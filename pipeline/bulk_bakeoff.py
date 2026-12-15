@@ -10,7 +10,7 @@ x FS      = {feature-selection ON (diff-select top-K), OFF (all genes)}
 EVALUATION (per the request): every run scored on our sealed 29 (26 w/ bulk) single-cell held-out; the
 BeatAML-only runs (which never train on Leucegene) ALSO externally validated on Leucegene.
 
-Output: gui/bulk_bakeoff_results.json  (tidy: test, fs, driver, model, eval_target -> AUROC + n).
+Output: results/board_data/bulk_bakeoff_results.json  (tidy: test, fs, driver, model, eval_target -> AUROC + n).
 Env: AMLMM_SMOKE=1 -> few drivers / FS-on only / fast models (validation).  Runs locally.
 """
 import os, sys, json, time, warnings
@@ -119,7 +119,7 @@ def main():
     tests = {"beataml": [(baZ, baLin, baL)],
              "beataml_leucegene": [(baZ, baLin, baL), (lgZ, lgLin, lgL)]}
     rows = []
-    outp = os.path.join(ROOT, "gui", "bulk_bakeoff_results.json")
+    outp = os.path.join(ROOT, "results", "board_data", "bulk_bakeoff_results.json")
     def dump(done):                                                    # incremental: survives a walltime kill
         json.dump({"rows": rows, "drivers": drivers, "complete": done, "built": time.strftime("%Y-%m-%d %H:%M"),
                    "note": "AUROC by test x modality x fs x driver x model x eval-target"}, open(outp, "w"), indent=1)

@@ -1,0 +1,243 @@
+{
+ "meta": {
+  "fitted_on": "TCGA-LAML (151, bulk RNA-seq per million, ref beataml) + 32266596 (184, Rhapsody pseudobulk per 10,000, ref sc)",
+  "model": "bulk_mutation_predictor.pkl (shipped caller)",
+  "label": "gene-level mutation status",
+  "method": "Platt: p = sigmoid(a * logit(percentile) + b)",
+  "min_carriers": 8
+ },
+ "categories": {
+  "ASXL1": {
+   "gene": "ASXL1",
+   "a": 0.11183,
+   "b": -1.99409,
+   "n": 323,
+   "carriers": 28,
+   "auroc": 0.586
+  },
+  "BCOR": {
+   "gene": "BCOR",
+   "a": 0.26467,
+   "b": -3.58122,
+   "n": 321,
+   "carriers": 15,
+   "auroc": 0.778
+  },
+  "CEBPA_Nterminal_frameshift/nonsense": {
+   "gene": "CEBPA",
+   "a": 0.2646,
+   "b": -2.82443,
+   "n": 327,
+   "carriers": 37,
+   "auroc": 0.714
+  },
+  "CEBPA_bZIP": {
+   "gene": "CEBPA",
+   "a": 0.11119,
+   "b": -2.27051,
+   "n": 327,
+   "carriers": 37,
+   "auroc": 0.62
+  },
+  "CEBPA_biallelic_or_double": {
+   "gene": "CEBPA",
+   "a": 0.20624,
+   "b": -2.29236,
+   "n": 327,
+   "carriers": 37,
+   "auroc": 0.713
+  },
+  "DNMT3A_R882": {
+   "gene": "DNMT3A",
+   "a": 0.219,
+   "b": -1.40732,
+   "n": 323,
+   "carriers": 76,
+   "auroc": 0.679
+  },
+  "DNMT3A_nonR882": {
+   "gene": "DNMT3A",
+   "a": 0.08891,
+   "b": -1.33728,
+   "n": 323,
+   "carriers": 76,
+   "auroc": 0.544
+  },
+  "FLT3_ITD": {
+   "gene": "FLT3-ITD",
+   "a": 0.43184,
+   "b": -1.36528,
+   "n": 317,
+   "carriers": 84,
+   "auroc": 0.794
+  },
+  "FLT3_TKD_D835/I836": {
+   "gene": "FLT3-TKD",
+   "a": 0.0479,
+   "b": -2.62426,
+   "n": 325,
+   "carriers": 24,
+   "auroc": 0.534
+  },
+  "IDH1_R132": {
+   "gene": "IDH1",
+   "a": 0.34986,
+   "b": -2.54086,
+   "n": 318,
+   "carriers": 23,
+   "auroc": 0.786
+  },
+  "IDH2_R140": {
+   "gene": "IDH2",
+   "a": 0.14564,
+   "b": -2.25782,
+   "n": 327,
+   "carriers": 32,
+   "auroc": 0.667
+  },
+  "IDH2_R172": {
+   "gene": "IDH2",
+   "a": 0.19335,
+   "b": -2.52048,
+   "n": 327,
+   "carriers": 32,
+   "auroc": 0.66
+  },
+  "KIT_D816": {
+   "gene": "KIT",
+   "a": 0.3191,
+   "b": -3.30126,
+   "n": 324,
+   "carriers": 17,
+   "auroc": 0.676
+  },
+  "KRAS_G12": {
+   "gene": "KRAS",
+   "a": -0.04373,
+   "b": -3.00691,
+   "n": 322,
+   "carriers": 14,
+   "auroc": 0.473
+  },
+  "KRAS_G13": {
+   "gene": "KRAS",
+   "a": 0.12998,
+   "b": -3.14188,
+   "n": 322,
+   "carriers": 14,
+   "auroc": 0.628
+  },
+  "NPM1_exon12_frameshift": {
+   "gene": "NPM1",
+   "a": 0.80291,
+   "b": -0.1943,
+   "n": 331,
+   "carriers": 84,
+   "auroc": 0.928
+  },
+  "NRAS_G12": {
+   "gene": "NRAS",
+   "a": 0.14138,
+   "b": -2.16457,
+   "n": 323,
+   "carriers": 35,
+   "auroc": 0.628
+  },
+  "NRAS_G13": {
+   "gene": "NRAS",
+   "a": -0.04612,
+   "b": -2.17749,
+   "n": 323,
+   "carriers": 35,
+   "auroc": 0.459
+  },
+  "NRAS_Q61": {
+   "gene": "NRAS",
+   "a": 0.2164,
+   "b": -1.71464,
+   "n": 323,
+   "carriers": 35,
+   "auroc": 0.725
+  },
+  "PTPN11_other": {
+   "gene": "PTPN11",
+   "a": 0.2261,
+   "b": -3.32307,
+   "n": 294,
+   "carriers": 14,
+   "auroc": 0.719
+  },
+  "RUNX1_LOF": {
+   "gene": "RUNX1",
+   "a": -0.04338,
+   "b": -1.84112,
+   "n": 324,
+   "carriers": 49,
+   "auroc": 0.465
+  },
+  "SRSF2": {
+   "gene": "SRSF2",
+   "a": 0.57721,
+   "b": -2.53865,
+   "n": 292,
+   "carriers": 20,
+   "auroc": 0.804
+  },
+  "STAG2": {
+   "gene": "STAG2",
+   "a": -0.1496,
+   "b": -3.63957,
+   "n": 320,
+   "carriers": 11,
+   "auroc": 0.376
+  },
+  "TET2": {
+   "gene": "TET2",
+   "a": 0.13474,
+   "b": -1.78621,
+   "n": 323,
+   "carriers": 40,
+   "auroc": 0.63
+  },
+  "TP53_LOF/splice/frameshift": {
+   "gene": "TP53",
+   "a": 0.36152,
+   "b": -1.9296,
+   "n": 324,
+   "carriers": 35,
+   "auroc": 0.739
+  },
+  "TP53_hotspot_DBD": {
+   "gene": "TP53",
+   "a": 0.13866,
+   "b": -1.82402,
+   "n": 324,
+   "carriers": 35,
+   "auroc": 0.652
+  },
+  "U2AF1_Q157/R156": {
+   "gene": "U2AF1",
+   "a": 0.11809,
+   "b": -3.06036,
+   "n": 282,
+   "carriers": 12,
+   "auroc": 0.636
+  },
+  "U2AF1_S34": {
+   "gene": "U2AF1",
+   "a": 0.59598,
+   "b": -3.63013,
+   "n": 282,
+   "carriers": 12,
+   "auroc": 0.852
+  },
+  "WT1_LOF": {
+   "gene": "WT1",
+   "a": 0.1201,
+   "b": -3.0052,
+   "n": 320,
+   "carriers": 21,
+   "auroc": 0.586
+  }
+ }
+}

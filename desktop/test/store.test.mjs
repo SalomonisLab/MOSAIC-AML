@@ -1,0 +1,61 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { makeId, summaryFromReport, createStore, slug } = require("../electron/store.js");
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "mosaic-store-"));
+
+test("uniqueIds: same name twice gives two folders", () => {
+  const s = createStore(tmp());
+  const a = s.create({ name: "AML 7" }), b = s.create({ name: "AML 7" });
+  assert.notEqual(a.id, b.id);
+  assert.match(a.id, /^aml-7-[0-9a-f]{6}$/);
+  assert.equal(s.list().length, 2);
+});
+
+test("makeId retries when an id exists", () => {
+  let n = 0;
+  const id = makeId("x", () => n++ < 2);
+  assert.match(id, /^x-[0-9a-f]{6}$/); assert.equal(n, 3);
+});
+
+test("slug handles empty and odd names", () => {
+  assert.equal(slug(""), "patient"); assert.equal(slug("  ##  "), "patient"); assert.equal(slug("Pt/01 (dx)"), "pt-01-dx");
+});
+
+test("summaryFromReport: present calls by calibrated strength, remission, risk", () => {
+  const rep = {
+    mutation_predictions: [
+      { mutation: "NRAS_G13", call: "present", probability: 0.98, calibrated_probability: 0.2 },
+      { mutation: "NPM1_exon12_frameshift", call: "present", probability: 0.97, calibrated_probability: 0.9 },
+      { mutation: "TP53", call: "absent", probability: 0.5 },
+    ],
+    treatment_response: [{ available: true, probability: 0.42 }],
+    survival: { available: true, risk_group: "high" },
+  };
+  const s = summaryFromReport(rep);
+  assert.deepEqual(s.mutations, ["NPM1_exon12_frameshift", "NRAS_G13"]);
+  assert.equal(s.remission, 0.42); assert.equal(s.risk, "high");
+});
+
+test("summaryFromReport tolerates missing sections", () => {
+  const s = summaryFromReport({ survival: { available: false } });
+  assert.deepEqual(s, { mutations: [], remission: null, risk: null });
+});
+
+test("staleRunningBecomesFailed", () => {
+  const s = createStore(tmp());
+  const a = s.create({ name: "a" }), b = s.create({ name: "b" });
+  s.failStale(new Set([b.id]));
+  assert.equal(s.meta(a.id).state, "failed");
+  assert.equal(s.meta(b.id).state, "running");
+});
+
+test("remove refuses path tricks", () => {
+  const s = createStore(tmp());
+  assert.throws(() => s.remove("../x"));
+});

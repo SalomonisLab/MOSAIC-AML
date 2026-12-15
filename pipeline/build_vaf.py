@@ -7,7 +7,7 @@ DNA panels. This script harvests whatever VAF we have from the banked cohort fil
 deployed driver, and writes:
 
   labels/vaf_per_sample.tsv   -- canonical long table: one row per (sample, variant) with VAF + provenance
-  gui/vaf_by_mutation.json    -- per-DEPLOYED-mutation aggregate, with an explicit slot for EVERY mutation:
+  results/board_data/vaf_by_mutation.json    -- per-DEPLOYED-mutation aggregate, with an explicit slot for EVERY mutation:
                                    status = has_vaf | awaiting (SNV, no data yet) | not_applicable (cytogenetic)
 
 To add a cohort: drop its VAF file in labels/vaf_sources/, extend load_* below, and re-run. Mutations whose
@@ -170,8 +170,8 @@ def main():
             n_wait += 1
     out["meta"].update({"n_has_vaf": n_has, "n_awaiting": n_wait, "n_cytogenetic": n_na,
                         "n_variant_rows": int(len(df))})
-    json.dump(out, open(os.path.join(ROOT, "gui", "vaf_by_mutation.json"), "w"), indent=1)
-    print("wrote labels/vaf_per_sample.tsv (%d variant rows) and gui/vaf_by_mutation.json" % len(df))
+    json.dump(out, open(os.path.join(ROOT, "results", "board_data", "vaf_by_mutation.json"), "w"), indent=1)
+    print("wrote labels/vaf_per_sample.tsv (%d variant rows) and results/board_data/vaf_by_mutation.json" % len(df))
     print("per-mutation VAF slots: %d has_vaf, %d awaiting, %d cytogenetic(N/A)" % (n_has, n_wait, n_na))
     for m in muts:
         e = out["mutations"][m]

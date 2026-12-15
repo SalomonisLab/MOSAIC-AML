@@ -1,0 +1,26 @@
+import React, { useEffect, useState } from "react";
+import { Summary, Mutations, Treatment, Survival, Evidence } from "../sections/Sections.jsx";
+
+const api = window.mosaic;
+
+// The PDF layout: every section stacked, light theme, then tell the main process it can print.
+export default function PrintReport({ id }) {
+  const [meta, setMeta] = useState(null);
+  const [report, setReport] = useState(null);
+  useEffect(() => { (async () => { setMeta(await api.getMeta(id)); setReport(await api.getReport(id)); })(); }, [id]);
+  useEffect(() => {
+    if (meta && report) requestAnimationFrame(() => requestAnimationFrame(() => api.printReady()));
+  }, [meta, report]);
+  if (!meta || !report) return null;
+  return (
+    <div className="print" data-theme="light">
+      <header className="print-head">
+        <div><div className="brand-name">MOSAIC-AML report</div><h1>{meta.name}</h1>
+          <div className="muted small">{meta.kind === "sc" ? "Single-cell sample" : "Bulk RNA"} · analyzed {new Date(meta.finished || meta.created).toLocaleString()}</div></div>
+      </header>
+      <div className="disclaimer">Research decision support, not medical advice. Predicted mutations are hypotheses until sequenced.</div>
+      <Summary report={report} /><Mutations report={report} compact={false} /><Treatment report={report} /><Survival report={report} /><Evidence report={report} />
+      <footer className="muted small">Generated on this computer by MOSAIC-AML desktop. No patient data left the machine.</footer>
+    </div>
+  );
+}

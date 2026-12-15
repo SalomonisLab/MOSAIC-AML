@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Companion to gui/evidence.json: each atlas sample's own per-cell-state marker expression, so the
+"""Companion to results/board_data/evidence.json: each atlas sample's own per-cell-state marker expression, so the
 evidence view can highlight THE CURRENT PATIENT'S dot on the violin (larger, distinct) instead of
 just the anonymous mutant/control clouds.
 
@@ -11,7 +11,7 @@ Only the molecules/cell-states that already appear in evidence.json are emitted.
 omitted (sparse markers) — the frontend treats "sample in `samples` but missing here" as 0.0, and a
 sample NOT in `samples` (Trumpp / uploads / Leucegene — not in this atlas) simply gets no dot.
 
-Output: gui/evidence_samples.json  = {"samples":[atlas sample_keys], "drivers":{driver:{mol:{state:{sample_key:value}}}}}
+Output: results/board_data/evidence_samples.json  = {"samples":[atlas sample_keys], "drivers":{driver:{mol:{state:{sample_key:value}}}}}
 
 Run on an LSF compute node (needs numpy/anndata):
   bsub -q test -W 30 -M 24000 -R "rusage[mem=24000]" -o bes.log \
@@ -24,8 +24,8 @@ import numpy as np
 from amlmm.context import build_context, Config
 from amlmm import pseudobulk_io as pio
 
-EVPATH = os.path.join(HERE, "..", "gui", "evidence.json")
-OUTPATH = os.path.join(HERE, "..", "gui", "evidence_samples.json")
+EVPATH = os.path.join(HERE, "..", "results", "board_data", "evidence.json")
+OUTPATH = os.path.join(HERE, "..", "results", "board_data", "evidence_samples.json")
 EV = json.load(open(EVPATH))["drivers"]
 
 ctx = build_context(Config())

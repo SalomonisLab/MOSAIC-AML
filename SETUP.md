@@ -33,8 +33,8 @@ Cell-state / genotype labels and UDON program assignments are already in `labels
 
 ## 4. Run
 ```bash
-# Decision board (browse per-patient calls, evidence, add a patient)
-python gui/gui_server.py runs 8765          # -> http://127.0.0.1:8765
+# Desktop app: add a patient and run the whole analysis on this computer (see desktop/)
+cd desktop && npm run dev                   # or install desktop/release/MOSAIC-AML Setup <version>.exe
 
 # Train / deploy the multimodal predictor (LSF compute node)
 python pipeline/train_predictor.py
@@ -45,7 +45,8 @@ python pipeline/ingest_patient.py "PATIENT=/path/to/sample.h5"
 
 ## Layout
 - `pipeline/` — `amlmm` package: context, dataio, cell-state assignment (`scrna.py`), genetics anchor, per-(mutation × modality) classifiers + late fusion (`predictor.py`), multi-agent arbiter/witnesses, control gate, per-patient ingest + reporting.
-- `gui/` — decision board (`gui_server.py` + `mosaic_board.html`) and the CEBPA evidence drill-down.
+- `desktop/` — the desktop app (Electron UI + bundled Python engine that runs `pipeline/ingest_patient.py` locally).
+- `results/board_data/` — analysis outputs the old decision board displayed (VAF, bake-off, cell-state localization, evidence).
 - `scripts/` — per-modality algorithms (LSC RandomForest, fastComm, imputers).
 - `engine-code/altanalyze3` — the AltAnalyze3 engine (submodule).
 
@@ -53,7 +54,6 @@ python pipeline/ingest_patient.py "PATIENT=/path/to/sample.h5"
 
 - **CIPHER-AML** — the mutation predictor. Train `pipeline/train_predictor.py` (multimodal) and
   `pipeline/train_bulk_predictor.py` (bulk variant-level, the deployed primary caller).
-  Validation pages: `gui/validation.html`, `gui/calibration.html`, `gui/evidence.html`.
 - **COMPASS-AML** — the drug predictor. Needs the BeatAML2 inhibitor screen in
   `data/external/beataml/` (fetch from https://github.com/biodev/beataml2.0_data), then:
 
@@ -64,9 +64,7 @@ python pipeline/ingest_patient.py "PATIENT=/path/to/sample.h5"
   python pipeline/eval_drug_model.py            # the validation battery
   ```
 
-  Validation page: `gui/rx_validation.html`; per-patient view: `gui/therapy.html`.
 
 ## Try it without any of the above
 
-`python pipeline/build_static_site.py` freezes the whole board and every validation page into
-`deliverables/mosaic_static/` — open `index.html` in a browser, no server needed.
+Install `desktop/release/MOSAIC-AML Setup <version>.exe` (built with `cd desktop && npm run dist`); it carries its own Python and models.

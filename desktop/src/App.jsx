@@ -1,0 +1,97 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { Plus, FolderOpen } from "lucide-react";
+import PatientList from "./views/PatientList.jsx";
+import AddPatient from "./views/AddPatient.jsx";
+import PatientPage from "./views/PatientPage.jsx";
+import PrintReport from "./views/PrintReport.jsx";
+
+const api = window.mosaic;
+
+function useHash() {
+  const [hash, setHash] = useState(window.location.hash.replace(/^#/, "") || "/");
+  useEffect(() => {
+    const h = () => setHash(window.location.hash.replace(/^#/, "") || "/");
+    window.addEventListener("hashchange", h);
+    return () => window.removeEventListener("hashchange", h);
+  }, []);
+  return hash;
+}
+
+export const go = (path) => { window.location.hash = path; };
+
+export default function App() {
+  const hash = useHash();
+  const [patients, setPatients] = useState([]);
+  const [adding, setAdding] = useState(false);
+  const [live, setLive] = useState({});              // id -> latest job event
+
+  const refresh = useCallback(async () => setPatients(await api.listPatients()), []);
+  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => api.onJob((ev) => {
+    setLive((m) => ({ ...m, [ev.id]: ev }));
+    if (ev.state !== "running") refresh();
+  }), [refresh]);
+
+  const print = hash.match(/^\/print\/([a-z0-9-]+)$/);
+  if (print) return <PrintReport id={print[1]} />;
+
+  const m = hash.match(/^\/patient\/([a-z0-9-]+)$/);
+  const selected = m ? m[1] : null;
+
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="logo" aria-hidden>M</div>
+          <div><div className="brand-name">MOSAIC-AML</div><div className="brand-sub">runs on this computer</div></div>
+        </div>
+        <button className="btn primary wide" onClick={() => setAdding(true)}><Plus size={16} /> Add patient</button>
+        <PatientList patients={patients} live={live} selected={selected} />
+        <div className="side-foot">
+          <button className="btn ghost small" onClick={() => api.openDataDir()} title="Where reports are stored"><FolderOpen size={14} /> Data folder</button>
+          <UpdateLine />
+        </div>
+      </aside>
+      <main className="main">
+        {selected
+          ? <PatientPage key={selected} id={selected} live={live[selected]} onChanged={refresh} />
+          : <Home count={patients.length} onAdd={() => setAdding(true)} />}
+      </main>
+      {adding && <AddPatient onClose={() => setAdding(false)} onStarted={(id) => { setAdding(false); refresh(); go(`/patient/${id}`); }} />}
+    </div>
+  );
+}
+
+function Home({ count, onAdd }) {
+  return (
+    <div className="home">
+      <h1>Run a patient through MOSAIC</h1>
+      <p className="muted">Add a single-cell sample or a bulk RNA table. The analysis runs on this computer; no patient data is sent anywhere.</p>
+      <ol className="steps">
+        <li><b>Add the sample.</b> A 10x folder or <code>.h5</code>, an <code>.h5ad</code>, or a gene-by-value table.</li>
+        <li><b>Add what you know</b> (optional): sequenced mutations, age, ELN risk.</li>
+        <li><b>Read the report:</b> likely mutations, treatment options, survival, and the evidence behind each.</li>
+      </ol>
+      <button className="btn primary" onClick={onAdd}><Plus size={16} /> Add patient</button>
+      {count > 0 && <p className="muted small">Or pick one of your {count} patient{count > 1 ? "s" : ""} on the left.</p>}
+    </div>
+  );
+}
+
+const UPDATE_TEXT = {
+  idle: () => "", checking: () => "checking for updates…", current: () => "up to date", off: () => "updates off",
+  available: (u) => u.message, waiting: (u) => u.message, downloading: (u) => u.message, installing: (u) => u.message,
+  error: (u) => `update check failed: ${u.message}`,
+};
+
+function UpdateLine() {
+  const [u, setU] = useState(null);
+  useEffect(() => { api.updateState().then(setU); return api.onUpdate(setU); }, []);
+  if (!u) return null;
+  const text = (UPDATE_TEXT[u.status] || (() => ""))(u);
+  return (
+    <button className="update-line" onClick={() => api.checkUpdate()} title="Check GitHub for a newer version">
+      v{u.version}{text ? ` · ${text}` : ""}
+    </button>
+  );
+}
