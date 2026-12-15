@@ -1,0 +1,73 @@
+{
+  "name": "mosaic-aml-desktop",
+  "productName": "MOSAIC-AML",
+  "version": "0.1.0",
+  "description": "MOSAIC-AML on your own computer: add a patient, run the analysis locally, read the report.",
+  "main": "electron/main.js",
+  "private": true,
+  "scripts": {
+    "dev": "vite build && electron .",
+    "build": "vite build",
+    "start": "electron .",
+    "test": "node --test test/store.test.mjs test/report.test.mjs test/updater.test.mjs",
+    "bundle-python": "node scripts/bundle-python.mjs",
+    "dist": "vite build && node scripts/bundle-python.mjs && electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "5.2.5",
+    "@vitejs/plugin-react": "4.5.0",
+    "electron": "38.2.2",
+    "electron-builder": "26.15.3",
+    "lucide-react": "0.511.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "vite": "6.3.5"
+  },
+  "build": {
+    "appId": "org.salomonislab.mosaic-aml",
+    "productName": "MOSAIC-AML",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "dist/**/*",
+      "package.json",
+      "!**/*.map",
+      "!node_modules/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/python",
+        "to": "python"
+      },
+      {
+        "from": "resources/mosaic",
+        "to": "mosaic"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico",
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "MOSAIC-AML",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    },
+    "electronDist": "node_modules/electron/dist",
+    "electronVersion": "38.2.2",
+    "artifactName": "MOSAIC-AML-Setup-x64.${ext}",
+    "publish": null
+  },
+  "repository": "github:SalomonisLab/MOSAIC-AML",
+  "author": "Salomonis Lab"
+}

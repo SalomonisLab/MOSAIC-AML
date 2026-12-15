@@ -9,9 +9,9 @@ how everything works, where everything lives, and what is done vs. still ahead.
 
 | name | what it is |
 |---|---|
-| **MOSAIC-AML** | the platform — *Multimodal Omics and State-Aware Inference of Cancer Drivers in Acute Myeloid Leukemia*. The atlas, the ingest path, the witness panel, the arbiter, the decision board. |
+| **MOSAIC-AML** | the platform — *Multimodal Omics and State-Aware Inference of Cancer Drivers in Acute Myeloid Leukemia*. The atlas, the ingest path, the witness panel, the arbiter, the desktop app. |
 | **CIPHER-AML** | the **mutation predictor** — *Cell-state Inference of Pathogenic Hits from Expression and Regulation*. Infers driver lesions from expression, cell state and regulon activity, without sequencing. |
-| **COMPASS-AML** | the **drug predictor** — *Cell-state Oriented Modelling of Pharmacologic Assay Sensitivity*. Predicts ex-vivo inhibitor sensitivity from the BeatAML2 functional screen, resolved by cell state. |
+| **COMPASS-AML** | the **drug predictor** — *Cell-state Oriented Modeling of Pharmacologic Assay Sensitivity*. Predicts ex-vivo inhibitor sensitivity from the BeatAML2 functional screen, resolved by cell state. |
 
 CIPHER-AML and COMPASS-AML are deliberately **parallel** layers, not a chain: a mutation call enters the
 drug layer as one piece of evidence among several, never as a look-up key for a therapy.
@@ -98,7 +98,7 @@ interpretive lenses weighted by imputation fidelity, and the arbiter is told thi
 **Local working copy** (Windows, dev): `C:\Users\krog5w\.gemini\antigravity\scratch\AML-multimodal\`
 - `data/` (curated row-aligned matrices ~1.5 GB), `labels/` (metadata + composition + UDON +
   LSC TSVs), `engine-code/altanalyze3/` (GitHub clone), `pipeline/` (the code, mirrors cluster),
-  `runs/` (local run outputs), `gui/` (zero-dep decision-board viewer over `runs/`; see `gui/README.md`),
+  `runs/` (local run outputs), `desktop/` (the desktop app; see below), `results/board_data/` (data the retired board showed),
   `README.md`, `OVERVIEW.md` (this file), `requirements-lock.txt`.
 - Local Python has the full stack incl. anndata (sklearn 1.9 — newer than cluster; see §8).
 
@@ -173,7 +173,7 @@ fail-closed status). The headline metric is an **honest out-of-fold balanced acc
 | `amlmm/genetics.py` | mutation/cytogenetic matrix from annotation + karyotype + ELN |
 | `amlmm/udon.py` | UDON program ↔ subtype/dataset associations (SATAY-UDON style) |
 | `amlmm/panel.py` | the 9 witness gather/assess fns (predictive, genetic, UDON, LSC, surfaceome/ADT, metabolic, lipid, GRN-regulon, cell-communication) + `run_panel` (cohort) + `run_patient_panel` |
-| `amlmm/agent.py` | `AgentSpec`/`AgentResult`/registry/`run_agent` (witness analogue of `step.py`); grounding + independence weight factors |
+| `amlmm/agent.py` | `AgentSpec`/`AgentResult`/registry/`run_agent` (witness analog of `step.py`); grounding + independence weight factors |
 | `amlmm/agents/__init__.py` | witness roster: registers all 9 as AgentSpecs, `default_roster` (de-dups by name) |
 | `amlmm/ledger.py` | shared **evidence ledger** (immutable evidence + revisable opinion, `deterministic_evidence_hash`) |
 | `amlmm/arbiter.py` | **arbiter v2**: deterministic genetic anchor + concordance + additive harvest (surface therapies / validations / descriptive findings); LLM narrates only |
@@ -210,25 +210,17 @@ $PY panel.py --patient "WashU::10DD-1002__Diagnosis" --rounds 2  # + Phase C del
 Outputs land in `…/AML-multimodal/runs/<run_id>/`. Develop locally (same commands, layout
 auto-detected); the cluster is the canonical run environment.
 
-### GUI — decision board + uploader (`gui/`)
-A zero-dependency board (stdlib `http.server` + one HTML file) that VIEWS per-patient reports and
-UPLOADS new scRNA samples to process. Run it on the cluster login node and tunnel in:
-```bash
-python3 gui/gui_server.py 8765            # on the cluster login node (server is stdlib-only, 3.6-safe)
-ssh -L 8765:127.0.0.1:8765 bmiclusterp-head   # from your laptop -> open :8765
-```
-The server runs under any python3; ingest jobs use the analysis python on the compute node
-(`/usr/local/anaconda3-2020/bin/python`, override `AMLMM_PYTHON`).
-Viewing shows the anchored leading hypothesis, ranked therapies/validations, the 9-witness evidence
-panel with the grounding × independence weighting made visible, recorded conflicts (how the
-observed-driver anchor overrules an imputed disagreement), and the Phase C deliberation. **+ Add
-patient** uploads a sample (10x dir / `filtered_feature_bc_matrix.h5` / `.h5ad`; optional observed
-mutations) → `POST /api/ingest` dispatches `ingest_patient.py` as an LSF job → live status in the
-sidebar → the report joins the roster when done. Also opens standalone (drag a `patient_report.json`
-onto the HTML, view-only). See `gui/README.md`.
+### Desktop app (`desktop/`)
+Replaced the browser decision board (`gui/`, removed 2026-12-14). An Electron app with a bundled Python 3.12: **Add
+patient** takes a 10x folder or `.h5`, an `.h5ad`, or a bulk RNA table (optional sequenced mutations, age, ELN risk),
+runs `pipeline/ingest_patient.py` on the same computer with AI narration off, and shows Summary, Mutations (calibrated
+likelihood), Treatment, Survival and Evidence, with PDF export. Without the atlas it uses the `lite` cohort layout
+(composition and subtype labels from `labels/`); without the COMPASS reference bundle the drug ranking skips
+mechanism evidence and says so. Build the Windows installer with `cd desktop && npm run dist`; design and plan in
+`docs/superpowers/`.
 
 ### New-patient entry path (`ingest_patient.py`)
-Turns a NEW external gene-level scRNA sample into a decision-board report:
+Turns a NEW external gene-level scRNA sample into a patient report:
 gene-level scRNA → **composition** (cosine to the 89-state cellHarmony reference; `amlmm.scrna`,
 sparse-aware) → **cohort-trained** subtype prediction (RF on the atlas composition→subtype, applied
 out-of-cohort: `held_out=False`) + optional **genetic anchor** from supplied mutations → arbiter →
@@ -456,12 +448,12 @@ retrieval **34%** vs 10% matched chance; ECE **0.012**; leave-wave-out 0.722/0.7
 
 **Model B's falsifiable test.** Fitted only on BeatAML bulk and never shown a cell-state label, it
 predicts higher venetoclax sensitivity in primitive than in monocytic states in **93.2%** of the 387
-atlas samples (p = 8.4e-51) — **rank 1 of 118 inhibitors**, so not a generic artefact.
+atlas samples (p = 8.4e-51) — **rank 1 of 118 inhibitors**, so not a generic artifact.
 
 **Entry points.** `pipeline/predict_drugs.py` (one sample), `pipeline/drug_layer.py` (the hook
 `ingest_patient.py` calls, non-fatal), `pipeline/batch_drug_reports.py` (backfill).
-**GUI.** `/therapy.html` per-patient prioritisation (tiered, click a row for evidence),
+**GUI.** `/therapy.html` per-patient prioritization (tiered, click a row for evidence),
 `/rx_validation.html` the validation page. Full methods: `deliverables/METHODS_COMPASS-AML.md`.
 
-**Standing caveat.** Ex-vivo sensitivity is an experimentally grounded prioritisation signal, not an
+**Standing caveat.** Ex-vivo sensitivity is an experimentally grounded prioritization signal, not an
 estimate of clinical benefit. Every surface says so.

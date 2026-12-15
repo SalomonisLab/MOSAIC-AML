@@ -7,9 +7,9 @@ and testing an agent / modeling framework on top of it.
 
 | name | what it is |
 |---|---|
-| **MOSAIC-AML** | the platform — *Multimodal Omics and State-Aware Inference of Cancer Drivers in Acute Myeloid Leukemia*. The atlas, the ingest path, the witness panel, the arbiter, the decision board. |
+| **MOSAIC-AML** | the platform — *Multimodal Omics and State-Aware Inference of Cancer Drivers in Acute Myeloid Leukemia*. The atlas, the ingest path, the witness panel, the arbiter, the desktop app. |
 | **CIPHER-AML** | the **mutation predictor** — *Cell-state Inference of Pathogenic Hits from Expression and Regulation*. Infers driver lesions from expression, cell state and regulon activity, without sequencing. |
-| **COMPASS-AML** | the **drug predictor** — *Cell-state Oriented Modelling of Pharmacologic Assay Sensitivity*. Predicts ex-vivo inhibitor sensitivity from the BeatAML2 functional screen, resolved by cell state. |
+| **COMPASS-AML** | the **drug predictor** — *Cell-state Oriented Modeling of Pharmacologic Assay Sensitivity*. Predicts ex-vivo inhibitor sensitivity from the BeatAML2 functional screen, resolved by cell state. |
 
 CIPHER-AML and COMPASS-AML are deliberately **parallel** layers, not a chain: a mutation call enters the
 drug layer as one piece of evidence among several, never as a look-up key for a therapy.
@@ -89,8 +89,8 @@ Needs Python with `anndata`/`scanpy` (e.g. an AltAnalyze/scanpy conda env). Larg
 BeatAML2 functional screen (`data/external/beataml/beataml_probit_curve_fits_v4_dbgap.txt`, fetched
 from the public BeatAML2 repo). Three separate models — patient-level response (A), the same model
 re-applied per cell state (B), and independent mechanistic target evidence (C) — combined into a
-per-tier prioritisation. See `deliverables/METHODS_COMPASS-AML.md` for methods and validation, and
-`gui/therapy.html` / `gui/rx_validation.html` for the two front ends.
+per-tier prioritization. See `deliverables/METHODS_COMPASS-AML.md` for methods and validation; the per-patient
+view is the Treatment section of the desktop app (`desktop/`).
 
-**Ex-vivo sensitivity is a prioritisation signal for trial matching or laboratory validation, not an
+**Ex-vivo sensitivity is a prioritization signal for trial matching or laboratory validation, not an
 estimate of clinical benefit.**

@@ -1,0 +1,119 @@
+// Pure helpers that turn a pipeline report (patient_report.json) into what the screens show.
+// Every helper tolerates a missing section and returns an "unavailable" shape instead of throwing.
+
+export const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+export const pct = (v, d = 0) => (num(v) === null ? "–" : `${(v * 100).toFixed(d)}%`);
+
+const NICE = {
+  "exon12_frameshift": "exon 12 frameshift", "LOF": "loss of function", "hotspot_DBD": "hotspot (DNA-binding)",
+  "LOF/splice/frameshift": "truncating", "other_TKD_or_JM": "other kinase/JM", "TKD_D835/I836": "TKD D835/I836",
+  "biallelic_or_double": "biallelic", "Nterminal_frameshift/nonsense": "N-terminal truncating", "nonR882": "non-R882",
+};
+
+export function splitCategory(cat) {
+  const s = String(cat || "");
+  if (s.startsWith("FLT3_ITD")) return { gene: "FLT3", variant: "ITD" };
+  const i = s.indexOf("_");
+  if (i < 0) return { gene: s, variant: "" };
+  const v = s.slice(i + 1);
+  return { gene: s.slice(0, i), variant: NICE[v] || v.replace(/_/g, " ") };
+}
+
+export function strength(r) {
+  return num(r && r.calibrated_probability) ?? null;
+}
+
+// Plain-language label for how likely a call is. Calibrated values carry their meaning; uncalibrated ones say so.
+export function likelihoodLabel(r) {
+  const p = strength(r);
+  if (p === null) return { level: "unrated", text: "not calibrated" };
+  if (p >= 0.9) return { level: "high", text: "very likely" };
+  if (p >= 0.5) return { level: "medium", text: "likely" };
+  if (p >= 0.2) return { level: "low", text: "possible" };
+  return { level: "none", text: "unlikely" };
+}
+
+export function mutationRows(report) {
+  const preds = (report && report.mutation_predictions) || [];
+  const rows = preds.map((r) => {
+    const { gene, variant } = splitCategory(r.mutation);
+    const routed = Boolean(r.cohort_adapter && r.cohort_adapter.applied);
+    return {
+      category: r.mutation, gene, variant, call: r.call, present: r.call === "present",
+      calibrated: strength(r), score: num(r.probability), threshold: num(r.threshold),
+      auroc: num(r.heldout_auc ?? r.cv_auroc), nTrain: r.n_pos_train ?? null,
+      basis: r.calibration_basis || null, source: r.source || "", routed,
+      supplied: r.supplied_truth === "present", likelihood: likelihoodLabel(r),
+    };
+  });
+  const key = (r) => (r.calibrated ?? (r.score ?? 0) * 0.5);
+  return rows.sort((a, b) => (b.present - a.present) || (key(b) - key(a)));
+}
+
+export function compositionOf(report) {
+  const panel = (report && report.panel) || [];
+  const c = panel.find((p) => p.witness === "composition");
+  const ev = c && c.evidence;
+  if (!ev || ev.status !== "ok") return null;
+  return {
+    subtype: ev.patient_prediction, probability: num(ev.patient_probability), accuracy: num(ev.cohort_balanced_accuracy),
+    states: Object.entries(ev.patient_top_cellstates || {}).map(([state, f]) => ({ state, fraction: f })),
+    nCells: ev.n_cells ?? null, classes: ev.trained_classes || [],
+  };
+}
+
+export function remission(report) {
+  const tr = report && report.treatment_response;
+  const list = Array.isArray(tr) ? tr : tr ? [tr] : [];
+  const m = list.find((x) => x && x.available !== false && num(x.probability) !== null);
+  if (m) return { available: true, ...m };
+  const refused = list.find((x) => x && x.available === false);
+  const m2 = refused && /correlates ([\d.]+) .*limit ([\d.]+)/.exec(refused.reason || "");
+  if (m2) return { available: false, reason: `The remission model only applies to samples that look like the ones it was calibrated on (BD Rhapsody whole-transcriptome). This sample's expression profile is too different (similarity ${m2[1]}; it needs ${m2[2]}), so no estimate is given.` };
+  return { available: false, reason: refused ? (refused.reason || "the remission model declined this sample")
+    : "the remission model needs a sample from a platform it was calibrated on (BD Rhapsody whole-transcriptome); it was not applied to this sample" };
+}
+
+export function survivalCurve(report) {
+  const s = (report && report.survival) || {};
+  if (s.available === false || !s.survival_probability) return [];
+  const sp = s.survival_probability;
+  const pts = [{ years: 0, p: 1 }];
+  for (const [k, y] of [["1y", 1], ["2y", 2], ["5y", 5]]) if (num(sp[k]) !== null) pts.push({ years: y, p: sp[k] });
+  return pts;
+}
+
+export function drugsOf(report) {
+  const d = (report && report.drug_response) || {};
+  if (!d.available) return { available: false, reason: d.reason || "the drug-response model did not run for this sample" };
+  const t = d.top_by_tier || {};
+  return { available: true, approved: t.approved_AML || [], other: t.approved_other || [], trial: t.trial || [],
+           research: t.research || [], caveat: d.caveat || "", note: d.note || "" };
+}
+
+export function summaryFindings(report) {
+  const out = [];
+  const rows = mutationRows(report).filter((r) => r.present);
+  const likely = rows.filter((r) => (r.calibrated ?? 0) >= 0.5);
+  if (likely.length) {
+    out.push(`Likely mutation${likely.length > 1 ? "s" : ""}: ${likely.slice(0, 3).map((r) => `${r.gene}${r.variant ? " " + r.variant : ""} (${pct(r.calibrated)})`).join(", ")}. Confirm by sequencing before acting.`);
+  } else if (rows.length) {
+    out.push(`${rows.length} mutation signal${rows.length > 1 ? "s" : ""} flagged, none above 50% likelihood; treat as leads for sequencing.`);
+  } else {
+    out.push("No mutation was called from expression.");
+  }
+  const gate = report && report.control_gate;
+  if (gate && gate.call) out.push(gate.call === "diseased" ? `The sample looks leukemic (healthy-vs-AML check ${pct(gate.p_diseased)}).` : "The sample looks like healthy marrow; check the specimen before reading further.");
+  const comp = compositionOf(report);
+  if (comp && comp.subtype) out.push(`Cell makeup most resembles ${comp.subtype} AML (${pct(comp.probability)}; this classifier is right ${pct(comp.accuracy)} of the time on average).`);
+  const rem = remission(report);
+  if (rem.available) out.push(`Estimated chance of complete remission after intensive induction: ${pct(rem.probability)}.`);
+  const s = (report && report.survival) || {};
+  if (s.available && s.risk_group) {
+    const two = num(s.survival_probability && s.survival_probability["2y"]);
+    out.push(`Survival risk group: ${s.risk_group}${two !== null ? ` (estimated 2-year survival ${pct(two)})` : ""}.`);
+  }
+  const d = drugsOf(report);
+  if (out.length < 5 && d.available && d.approved.length) out.push(`Strongest predicted ex-vivo response among approved AML drugs: ${d.approved[0].inhibitor}.`);
+  return out.slice(0, 5);
+}

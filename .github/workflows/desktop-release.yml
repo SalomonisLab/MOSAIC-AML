@@ -1,0 +1,156 @@
+# Builds the MOSAIC-AML desktop app (Windows) on every change to it, the way LabDash releases itself.
+# Changes that land on main are released automatically once the build and its checks pass: the version in
+# desktop/package.json if it is newer than the latest release, else the next patch. Branches and PRs only build.
+# To choose the version or make a draft, run it by hand: Actions > "Build & release MOSAIC-AML desktop" > Run workflow.
+# A release carries the installer under a fixed name (MOSAIC-AML-Setup-x64.exe) and SHA256SUMS; every installed
+# app checks the latest release, installs it only if the checksum matches, and restarts on it.
+name: Build & release MOSAIC-AML desktop
+
+on:
+  push:
+    paths: ["desktop/**", "pipeline/**", "labels/**", ".github/workflows/desktop-release.yml"]
+  pull_request:
+    paths: ["desktop/**", "pipeline/**", "labels/**", ".github/workflows/desktop-release.yml"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, e.g. 0.2.0 (leave blank to only build)"
+        required: false
+        default: ""
+      draft:
+        description: "Create the release as a draft (installed apps are not offered it until you publish it)"
+        type: boolean
+        default: false
+
+# Read-only by default; only the release job can write. Actions are pinned to full commit SHAs.
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.workflow }}-${{ inputs.version || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Work out the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT: ${{ inputs.version }}
+        run: |
+          V="${INPUT#v}"; V="${V// /}"
+          LATEST="$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null | sed 's/^v//')"
+          PKG="$(node -p "require('./desktop/package.json').version")"
+          newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }   # $1 > $2
+          if [ -z "$V" ] && [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            if [ -z "$LATEST" ] || newer "$PKG" "$LATEST"; then V="$PKG"
+            else IFS=. read -r MA MI PA <<< "$LATEST"; V="$MA.$MI.$((PA + 1))"; fi
+            echo "auto-release: latest v${LATEST:-none}, package.json $PKG -> releasing v$V"
+          fi
+          if [ -n "$V" ]; then
+            echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::version must look like 0.2.0, got '$V'"; exit 1; }
+            if gh release view "v$V" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "::error::release v$V already exists"; exit 1; fi
+            if [ -n "$LATEST" ] && ! newer "$V" "$LATEST"; then echo "::error::v$V is not newer than the latest release v$LATEST"; exit 1; fi
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            V="$PKG"; echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build and check (Windows)
+    needs: version
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: true          # engine-code/altanalyze3 carries the marrow reference
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: Python packages (exact versions)
+        run: python -m pip install -r desktop/engine/requirements.txt
+      - name: Node packages
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: Tests
+        run: |
+          (cd desktop && npm test)
+          (cd desktop/engine && python test_engine.py)
+      - name: Stamp the version
+        working-directory: desktop
+        run: npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
+      - name: Build the installer
+        working-directory: desktop
+        run: |
+          npx vite build
+          node scripts/bundle-python.mjs --python "$pythonLocation"
+          npx electron-builder --win nsis --publish never
+      - name: Smoke-test the packaged app
+        working-directory: desktop
+        run: |
+          set -e
+          PY=release/win-unpacked/resources/python/python.exe
+          "$PY" -c "import sys; sys.path.insert(0, 'release/win-unpacked/resources/mosaic/pipeline'); import ingest_patient, predict_drugs, survival_layer, control_gate; print('engine imports ok')"
+          # a bulk patient end to end on the bundled Python only: synthetic counts over the model's genes
+          "$PY" - <<'EOF'
+          import sys, pickle, numpy as np
+          sys.path.insert(0, "release/win-unpacked/resources/mosaic/pipeline")
+          bp = pickle.load(open("release/win-unpacked/resources/mosaic/pipeline/bulk_mutation_predictor.pkl", "rb"))
+          inv = {e: s for s, e in bp.sym2ens.items()}
+          rng = np.random.default_rng(0)
+          with open("smoke_bulk.tsv", "w") as f:
+              f.write("gene\tcounts\n")
+              for g in bp.genes:
+                  f.write("%s\t%d\n" % (inv.get(g, g), rng.poisson(200)))
+          EOF
+          MOSAIC_DATA_DIR="$PWD/smoke_data" MOSAIC_TEST_OUT="$PWD/smoke.json" \
+            MOSAIC_TEST_ADD="{\"name\":\"smoke\",\"kind\":\"bulk\",\"input\":\"$(cygpath -m "$PWD/smoke_bulk.tsv")\"}" \
+            timeout 600 ./release/win-unpacked/MOSAIC-AML.exe || true
+          cat smoke.json
+          node -e "const r=require('./smoke.json'); if (r.meta.state !== 'done' || !r.report) { console.error('smoke test failed: ' + r.meta.message); process.exit(1) }"
+      - name: SHA256SUMS
+        working-directory: desktop/release
+        run: sha256sum MOSAIC-AML-Setup-x64.exe > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installer
+          path: |
+            desktop/release/MOSAIC-AML-Setup-x64.exe
+            desktop/release/SHA256SUMS
+          retention-days: 14
+
+  release:
+    name: Publish the release
+    needs: [version, build]
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: installer
+          path: out
+      - name: Check the checksum and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.version.outputs.version }}
+          DRAFT: ${{ inputs.draft && '--draft' || '' }}
+        run: |
+          cd out && sha256sum -c SHA256SUMS
+          gh release create "v$V" MOSAIC-AML-Setup-x64.exe SHA256SUMS -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "MOSAIC-AML desktop v$V" $DRAFT \
+            --notes "MOSAIC-AML desktop app for Windows. Install MOSAIC-AML-Setup-x64.exe; installed apps update themselves to new releases (the installer is checked against SHA256SUMS before it runs). The analysis runs on your computer; no patient data is sent anywhere. Research decision support, not medical advice. The installer is not code-signed, so Windows shows a warning the first time."

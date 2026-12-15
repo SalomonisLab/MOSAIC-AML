@@ -144,6 +144,15 @@ def resolve_paths(base_dir) -> dict:
                 "lsc": os.path.join(base_dir, lyt["lsc"]),
                 "udon_programs": os.path.join(base_dir, lyt["udon_programs"]),
             }
+    # "lite": no atlas expression matrix on this machine (e.g. the desktop app), but the small per-sample tables
+    # the composition witness needs are present. Sample keys, datasets and subtype annotations then come from the
+    # LSC table instead of the atlas pseudobulk obs; analyses that need the expression matrices are unavailable.
+    lite = LAYOUTS["local"]
+    if all(os.path.exists(os.path.join(base_dir, lite[k])) for k in ("composition", "lsc", "udon_programs")):
+        md = os.path.join(base_dir, lite["metadata"])
+        return {"layout": "lite", "modalities": {},
+                "metadata": _find_meta(os.path.dirname(md), os.path.basename(md)),
+                **{k: os.path.join(base_dir, lite[k]) for k in ("composition", "lsc", "udon_programs")}}
     raise FileNotFoundError(
         f"Could not find the RNA matrix under {base_dir} for any known layout "
         f"(tried {[l['modality_root'] for l in LAYOUTS.values()]}).")
@@ -155,8 +164,14 @@ def load_into(ctx) -> None:
     ctx._modality_paths = dict(p["modalities"])
     ctx.layout = p["layout"]
 
-    # ---- pseudobulks from RNA obs ----
-    obs = ad.read_h5ad(p["modalities"]["RNA"], backed="r").obs.copy()
+    # ---- pseudobulks from RNA obs (lite layout: one row per sample from the LSC table) ----
+    if "RNA" in p["modalities"]:
+        obs = ad.read_h5ad(p["modalities"]["RNA"], backed="r").obs.copy()
+    else:
+        t = pd.read_csv(p["lsc"], sep="	", dtype=str)
+        obs = pd.DataFrame({"Sample": t["Sample"], "Dataset": t["Dataset"], CELLSTATE_COL: "all",
+                            "Annotation": t["Annotation"], "n_cells": t["TotalCells"]})
+        obs.index = t["SampleID"].astype(str)
     pb = pd.DataFrame({
         "sample": obs["Sample"].astype(str).values,
         "dataset": obs["Dataset"].astype(str).values,

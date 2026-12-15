@@ -166,6 +166,22 @@ BASELINE_TESTS = [
 ]
 
 ABSTAIN_AUC = 0.65        # below this the model is unreliable for that category
+# Evidence grade of a PREDICTED (unsequenced) driver, from its model's held-out AUROC. A drug is suggested only for
+# strong or moderate predictions; a weak one (0.65 <= AUROC < 0.75) becomes a test to order instead of a therapy row.
+STRONG_AUC, MODERATE_AUC = 0.90, 0.75
+
+
+def evidence_grade(auc):
+    """'strong' (AUROC >= 0.90), 'moderate' (>= 0.75), 'weak' (below), or 'unknown' when no AUROC is recorded."""
+    if not isinstance(auc, (int, float)):
+        return "unknown"
+    return "strong" if auc >= STRONG_AUC else ("moderate" if auc >= MODERATE_AUC else "weak")
+
+
+def _predicted_status(auc):
+    g = evidence_grade(auc)
+    return "PREDICTED (%s evidence%s) — confirm before acting" % (
+        g, "" if g == "unknown" else ", held-out AUROC %.2f" % auc)
 
 
 def _gene_of(cat):
@@ -274,7 +290,7 @@ def explain_treatments(client, treatments, context=None):
                 if d2 == t["driver"]:
                     continue
                 other |= ds
-            leaked = [x for x in other - allowed[t["driver"]] if x.lower() in low and len(x) > 4]
+            leaked = [x for x in sorted(other - allowed[t["driver"]]) if x.lower() in low and len(x) > 4]
             if leaked:
                 continue                                   # keep the deterministic text instead
             if t.get("predicted") and "confirm" not in low and "sequenc" not in low:
@@ -329,16 +345,26 @@ def build_panels(predictions, supplied=None, client=None, context=None, class_ca
         if key in seen_t:
             continue
         seen_t.add(key)
+        auc = p.get("heldout_auc", p.get("cv_auroc"))
+        if not _confirmed(cat) and evidence_grade(auc) == "weak":
+            # too weak to suggest a drug from: order the confirmatory test instead
+            t = rule.get("test")
+            if t and t not in seen_x:
+                seen_x.add(t)
+                tests.append({"test": t, "why": rule.get("why", ""), "driver": cat, "priority": "confirm",
+                              "reason": "weak prediction (held-out AUROC %.2f): test before considering %s"
+                                        % (auc, ", ".join(d["drug"] for d in rule["drugs"]))})
+            continue
         if _exact(cat):
             status = "confirmed (sequenced)"
         elif _gene_sup(cat):
             status = "gene confirmed · variant predicted"
         else:
-            status = "PREDICTED — confirm before acting"
+            status = _predicted_status(auc)
         treatments.append({
             "driver": cat, "match": level, "status": status,
-            "predicted": not _exact(cat),
-            "confidence": p.get("probability"), "reliability_auc": p.get("heldout_auc", p.get("cv_auroc")),
+            "predicted": not _exact(cat), "evidence": "sequenced" if _confirmed(cat) else evidence_grade(auc),
+            "confidence": p.get("probability"), "reliability_auc": auc,
             "drugs": rule["drugs"], "rationale": rule.get("why", ""),
         })
         # the matching confirmatory test, highest priority
@@ -362,10 +388,19 @@ def build_panels(predictions, supplied=None, client=None, context=None, class_ca
         if not rule:
             continue
         ho = c.get("held_out") or {}
+        cauc = ho.get("class_auroc", c.get("cv_auroc"))
+        if evidence_grade(cauc) == "weak":
+            t = rule.get("test")
+            if t and t not in seen_x:
+                seen_x.add(t)
+                tests.append({"test": t, "why": rule.get("why", ""), "driver": c["drug_class"], "priority": "confirm",
+                              "reason": "weak class prediction (held-out AUROC %.2f): test %s before considering %s"
+                                        % (cauc, " / ".join(c.get("triggers", [])), ", ".join(d["drug"] for d in rule["drugs"]))})
+            continue
         treatments.append({
             "driver": c["drug_class"], "match": "drug class", "most_likely_driver": best,
-            "status": "PREDICTED — confirm before acting", "predicted": True,
-            "confidence": c.get("probability"), "reliability_auc": ho.get("class_auroc", c.get("cv_auroc")),
+            "status": _predicted_status(cauc), "predicted": True, "evidence": evidence_grade(cauc),
+            "confidence": c.get("probability"), "reliability_auc": cauc,
             "drugs": rule["drugs"], "rationale": rule.get("why", ""),
             "class_model": {"triggers": c.get("triggers"), "held_out_precision": ho.get("precision"),
                             "held_out_recall": ho.get("recall")},

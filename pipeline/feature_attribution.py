@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 OUTD = os.path.join(ROOT, "deliverables"); os.makedirs(OUTD, exist_ok=True)
 P = MutationPredictor.load(os.path.join(HERE, "mutation_predictor.pkl"))
 try:
-    LOC = json.load(open(os.path.join(ROOT, "gui", "cellstate_localization.json"))).get("drivers", {})
+    LOC = json.load(open(os.path.join(ROOT, "results", "board_data", "cellstate_localization.json"))).get("drivers", {})
 except Exception:
     LOC = {}
 

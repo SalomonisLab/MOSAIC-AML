@@ -1,0 +1,105 @@
+// Patient store: one folder per patient under <root>/<id>/ with meta.json and run/patient_report.json.
+// Pure Node (no Electron) so it can be tested with node:test.
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+
+function slug(name) {
+  const s = String(name || "patient").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return s || "patient";
+}
+
+function makeId(name, exists = () => false) {
+  for (;;) {
+    const id = `${slug(name)}-${crypto.randomBytes(3).toString("hex")}`;
+    if (!exists(id)) return id;
+  }
+}
+
+const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+// The calibrated chance a call is right when the app has one, otherwise the caller's own number.
+function callStrength(r) {
+  return num(r.calibrated_probability) ?? num(r.probability) ?? 0;
+}
+
+function remissionOf(report) {
+  const tr = report && report.treatment_response;
+  const list = Array.isArray(tr) ? tr : tr ? [tr] : [];
+  const ok = list.find((m) => m && m.available !== false && num(m.probability) !== null);
+  return ok ? ok.probability : null;
+}
+
+function summaryFromReport(report) {
+  const preds = (report && report.mutation_predictions) || [];
+  const present = preds.filter((r) => r.call === "present").sort((a, b) => callStrength(b) - callStrength(a));
+  const surv = (report && report.survival) || {};
+  return {
+    mutations: present.slice(0, 4).map((r) => r.mutation),
+    remission: remissionOf(report),
+    risk: surv.available === false ? null : surv.risk_group || null,
+  };
+}
+
+function readJSON(p) {
+  try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; }
+}
+
+function writeJSON(p, obj) {
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  const tmp = p + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, 1));
+  fs.renameSync(tmp, p);
+}
+
+function createStore(root) {
+  fs.mkdirSync(root, { recursive: true });
+  const dir = (id) => path.join(root, id);
+  const metaPath = (id) => path.join(dir(id), "meta.json");
+  const reportPath = (id) => path.join(dir(id), "run", "patient_report.json");
+
+  return {
+    root,
+    runRoot: (id) => dir(id),
+    reportPath,
+    create(fields) {
+      const id = makeId(fields.name, (x) => fs.existsSync(dir(x)));
+      const meta = { id, created: new Date().toISOString(), state: "running", stage: "queued", pct: 0, message: "", ...fields };
+      writeJSON(metaPath(id), meta);
+      return meta;
+    },
+    update(id, patch) {
+      const m = readJSON(metaPath(id));
+      if (!m) return null;
+      const next = { ...m, ...patch };
+      writeJSON(metaPath(id), next);
+      return next;
+    },
+    meta: (id) => readJSON(metaPath(id)),
+    report: (id) => readJSON(reportPath(id)),
+    list() {
+      if (!fs.existsSync(root)) return [];
+      return fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory())
+        .map((d) => readJSON(metaPath(d.name))).filter(Boolean)
+        .map((m) => {
+          const rep = m.state === "done" ? readJSON(reportPath(m.id)) : null;
+          return { ...m, headline: rep ? summaryFromReport(rep) : null };
+        })
+        .sort((a, b) => String(b.created).localeCompare(String(a.created)));
+    },
+    // Jobs that were "running" when the app last closed cannot still be running: mark them failed.
+    failStale(liveIds = new Set()) {
+      for (const m of this.list()) {
+        if (m.state === "running" && !liveIds.has(m.id)) {
+          this.update(m.id, { state: "failed", message: "the app closed before this analysis finished" });
+        }
+      }
+    },
+    remove(id) {
+      if (!/^[a-z0-9-]+$/.test(id)) throw new Error("bad id");
+      fs.rmSync(dir(id), { recursive: true, force: true });
+    },
+  };
+}
+
+module.exports = { slug, makeId, summaryFromReport, callStrength, remissionOf, createStore };

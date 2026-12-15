@@ -23,7 +23,7 @@ TWO THINGS IT RECORDS THAT THE RNA VIOLINS NEVER HAD TO:
               fidelity next to the violin is the minimum honest framing.
 
   bsub -q test -W 4:00 -M 48000 -o mv.log /usr/local/anaconda3-2020/bin/python build_modality_violins.py
-  -> gui/evidence_modalities.json
+  -> results/board_data/evidence_modalities.json
 """
 import os, sys, json, time
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,8 +34,8 @@ from amlmm.context import build_context, Config
 from amlmm import pseudobulk_io as pio
 from amlmm import discovery as DSC
 
-EVPATH = os.path.join(HERE, "..", "gui", "evidence.json")
-OUTPATH = os.path.join(HERE, "..", "gui", "evidence_modalities.json")
+EVPATH = os.path.join(HERE, "..", "results", "board_data", "evidence.json")
+OUTPATH = os.path.join(HERE, "..", "results", "board_data", "evidence_modalities.json")
 
 MODALITIES = ["ADT", "GRN", "Lipid", "Metabolite"]      # RNA already has violins in evidence.json
 UNITS = {"ADT": "imputed ADT (CLR)", "GRN": "imputed regulon activity",

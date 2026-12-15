@@ -56,6 +56,12 @@ SYN = {"NPM1C": "NPM1", "FLT3-ITD": "FLT3", "FLT3ITD": "FLT3", "CKIT": "KIT",
        "COMPLEX": "complex"}
 
 
+def _clinical(args):
+    """Clinical values the user supplied, in the survival layer's keys; None when none were given."""
+    c = {k: v for k, v in (("age", getattr(args, "age", None)), ("eln", getattr(args, "eln", None))) if v not in (None, "")}
+    return c or None
+
+
 def _status(run_dir, state, step, message=""):
     """Tiny progress file the GUI polls (state: running|done|error)."""
     try:
@@ -240,6 +246,22 @@ def parse_bulk_expression(path, scale="auto", column=None):
     return ser, col, scale
 
 
+# Library size each score reference was built at (log2(x + 1) is applied after): the BeatAML reference is per
+# million (a raw-count BeatAML2 specimen lands at mean z +6.5 on the model's genes, per million at +0.24), the
+# single-cell reference per 10,000. Leucegene's reference scale was not checked, so it is left as uploaded.
+REF_LIBRARY_SIZE = {"beataml": 1e6, "sc": 1e4}
+
+
+def normalize_bulk(ser, ref, scale):
+    """Rescale a linearized bulk vector to the library size of the reference it will be z-scored against.
+    Raw counts, TPM and CP10k uploads otherwise sit a constant log offset away from the reference."""
+    size = REF_LIBRARY_SIZE.get(ref)
+    total = float(np.nansum(ser.values))
+    if not size or total <= 0:
+        return ser, scale
+    return ser / total * size, "%s, rescaled to %g per sample" % (scale, size)
+
+
 def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None):
     """PRIMARY mutation caller: predict ~50 variant-level categories from a LINEAR gene-expression Series
     (a single-cell bulk-equivalent with ref='sc', or an uploaded bulk sample with ref='beataml').
@@ -340,6 +362,7 @@ def main_bulk(args, cfg, run_dir, sample_key):
     try:
         _status(run_dir, "running", "loading_bulk", "parsing bulk expression file")
         ser, col, scale = parse_bulk_expression(args.bulk, scale=args.bulk_scale)
+        ser, scale = normalize_bulk(ser, args.bulk_ref, scale)
 
         _status(run_dir, "running", "genetic", "applying genetic anchor")
         present, unknown = normalize_mutations(args.mutations.split(","))
@@ -370,7 +393,7 @@ def main_bulk(args, cfg, run_dir, sample_key):
         try:
             import survival_layer
             survival = survival_layer.run_for_sample(ser, cohort="beataml", mut_preds=mut_preds,
-                                                     observed=present)
+                                                     observed=present, clinical=_clinical(args))
         except Exception as _e:
             print("WARN survival layer skipped: %s" % _e, file=sys.stderr)
             survival = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
@@ -432,6 +455,7 @@ def main():
     ap.add_argument("--name", required=True, help="patient/sample display name")
     ap.add_argument("--mutations", default="", help="comma-separated observed drivers, e.g. 'TP53,FLT3'")
     ap.add_argument("--eln", default=None, help="optional ELN risk label")
+    ap.add_argument("--age", type=float, default=None, help="optional age at diagnosis (years), used by the survival layer")
     ap.add_argument("--dataset", default="uploaded", help="dataset/source label for the report")
     ap.add_argument("--run-id", default=None, help="runs/<id> subdir (default: slug of --name)")
     ap.add_argument("--out-root", default=None, help="override the runs/ root dir")
@@ -510,7 +534,7 @@ def main():
             import survival_layer
             survival = survival_layer.run_for_sample(
                 bulk_equiv_from_adata(adata), cohort="sc", mut_preds=mut_preds, observed=present,
-                specimen_class=(meta.get("control_gate") or {}).get("call"))
+                clinical=_clinical(args), specimen_class=(meta.get("control_gate") or {}).get("call"))
         except Exception as _e:
             print("WARN survival layer skipped: %s" % _e, file=sys.stderr)
             survival = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}

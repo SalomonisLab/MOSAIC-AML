@@ -1,0 +1,78 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { createUpdater, newer, expectedSum, sha256, ASSET } = require("../electron/updater.js");
+
+test("version comparison", () => {
+  assert.equal(newer("v0.1.1", "0.1.0"), true);
+  assert.equal(newer("0.2.0", "0.1.9"), true);
+  assert.equal(newer("v0.1.0", "0.1.0"), false);
+  assert.equal(newer("0.0.9", "0.1.0"), false);
+  assert.equal(newer("garbage", "0.1.0"), false);
+});
+
+test("expectedSum reads sha256sum lines", () => {
+  const h = "a".repeat(64);
+  assert.equal(expectedSum(`${h}  ${ASSET}\n${"b".repeat(64)} *other.exe`, ASSET), h);
+  assert.equal(expectedSum(`${"b".repeat(64)} *other.exe`, ASSET), null);
+});
+
+function fakeGitHub(release, files) {
+  const calls = [];
+  const fetchImpl = async (url, opts) => {
+    calls.push(url);
+    if (url.includes("/releases/latest")) {
+      if (!release) return { status: 404, ok: false, headers: { get: () => null } };
+      return { status: 200, ok: true, headers: { get: () => '"etag1"' }, json: async () => release };
+    }
+    const body = files[url];
+    return body ? { status: 200, ok: true, arrayBuffer: async () => body } : { status: 404, ok: false };
+  };
+  return { fetchImpl, calls };
+}
+
+function rel(tag, installer, sums) {
+  return { tag_name: tag, assets: [{ name: ASSET, browser_download_url: "u/inst" }, { name: "SHA256SUMS", browser_download_url: "u/sums" }] };
+}
+
+test("installs a newer release only when its checksum matches", async () => {
+  const bin = Buffer.from("installer bytes");
+  const good = Buffer.from(`${sha256(bin)}  ${ASSET}\n`);
+  for (const [sums, expect] of [[good, "installing"], [Buffer.from(`${"0".repeat(64)}  ${ASSET}\n`), "none"]]) {
+    const { fetchImpl } = fakeGitHub(rel("v0.2.0"), { "u/inst": bin, "u/sums": sums });
+    let spawned = null, quit = false, last = null;
+    const up = createUpdater({ currentVersion: "0.1.0", isPackaged: true, isBusy: () => false, quit: () => { quit = true; },
+      notify: (s) => { last = s; }, fetchImpl, tmpdir: fs.mkdtempSync(path.join(os.tmpdir(), "mu-")),
+      spawnImpl: (file, args) => { spawned = { file, args }; return { unref() {} }; } });
+    assert.equal(await up.checkOnce(), expect);
+    if (expect === "installing") {
+      assert.deepEqual(spawned.args, ["/S", "--updated", "--force-run"]);
+      assert.equal(fs.readFileSync(spawned.file, "utf8"), "installer bytes");
+    } else {
+      assert.equal(spawned, null); assert.match(last.message, /checksum/);
+    }
+  }
+});
+
+test("waits while an analysis is running, and never installs in development builds", async () => {
+  const { fetchImpl, calls } = fakeGitHub(rel("v0.2.0"), {});
+  const busy = createUpdater({ currentVersion: "0.1.0", isPackaged: true, isBusy: () => true, quit() {}, fetchImpl });
+  assert.equal(await busy.checkOnce(), "busy");
+  assert.equal(busy.state().status, "waiting");
+  const dev = createUpdater({ currentVersion: "0.1.0", isPackaged: false, isBusy: () => false, quit() {}, fetchImpl });
+  assert.equal(await dev.checkOnce(), "dev");
+  assert.ok(!calls.some((u) => u.startsWith("u/")), "nothing downloaded");
+});
+
+test("no release yet or same version: nothing happens", async () => {
+  for (const r of [null, rel("v0.1.0")]) {
+    const { fetchImpl } = fakeGitHub(r, {});
+    const up = createUpdater({ currentVersion: "0.1.0", isPackaged: true, isBusy: () => false, quit() { throw new Error("quit"); }, fetchImpl });
+    assert.equal(await up.checkOnce(), "none");
+    assert.equal(up.state().status, "current");
+  }
+});

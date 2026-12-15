@@ -1,0 +1,46 @@
+// Runs the Python engine for one patient and turns its JSON-line output into events.
+const { spawn } = require("child_process");
+
+function parseLines(buffer, onLine) {
+  const parts = buffer.split(/\r?\n/);
+  const rest = parts.pop();
+  for (const p of parts) if (p.trim()) onLine(p);
+  return rest;
+}
+
+// python: {cmd, args} ; engine: path to mosaic_engine.py ; job: {kind, input, name, mutations, age, eln}
+function runIngest({ python, engine, pipeline, outRoot, runId = "run", job }, onEvent) {
+  const args = [...python.args, engine, "ingest", "--kind", job.kind, "--input", job.input, "--name", job.name,
+    "--out-root", outRoot, "--run-id", runId];
+  if (job.mutations) args.push("--mutations", job.mutations);
+  if (job.age !== undefined && job.age !== null && job.age !== "") args.push("--age", String(job.age));
+  if (job.eln) args.push("--eln", job.eln);
+  const env = { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONNOUSERSITE: "1" };
+  delete env.PYTHONPATH; delete env.PYTHONHOME;
+  if (pipeline) env.MOSAIC_PIPELINE = pipeline;
+  let child;
+  try {
+    child = spawn(python.cmd, args, { env, windowsHide: true });
+  } catch (e) {
+    setImmediate(() => onEvent({ event: "error", message: `could not start Python: ${e.message}` }));
+    return { kill() {} };
+  }
+  let out = "", err = "", finished = false;
+  const finish = (ev) => { if (!finished) { finished = true; onEvent(ev); } };
+  child.stdout.on("data", (d) => {
+    out = parseLines(out + d.toString("utf8"), (line) => {
+      let ev;
+      try { ev = JSON.parse(line); } catch { return; }
+      if (ev.event === "done" || ev.event === "error") finish(ev); else onEvent(ev);
+    });
+  });
+  child.stderr.on("data", (d) => { err = (err + d.toString("utf8")).slice(-4000); });
+  child.on("error", (e) => finish({ event: "error", message: `could not start Python (${python.cmd}): ${e.message}` }));
+  child.on("close", (code) => {
+    if (code === 0) finish({ event: "error", message: "the analysis ended without a result" });
+    else finish({ event: "error", message: (err.trim().split(/\r?\n/).pop() || `the analysis stopped (exit code ${code})`) });
+  });
+  return { kill: () => { try { child.kill(); } catch {} }, pid: child.pid };
+}
+
+module.exports = { runIngest, parseLines };

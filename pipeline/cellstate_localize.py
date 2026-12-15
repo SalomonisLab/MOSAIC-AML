@@ -16,7 +16,7 @@ Both axes are MEASURED / COMPUTED (RNA + composition), NOT imputed from RNA, so 
 not a circular RNA->RNA claim. Descriptive interpretation layer, consistent with (not overriding) the
 sample-level call. Runs locally (no LSF): reads data/RNA/pseudobulk_counts_hashed.h5ad directly.
 
-Usage:  python cellstate_localize.py [--drivers NPM1,TP53,...] [--out gui/cellstate_localization.json]
+Usage:  python cellstate_localize.py [--drivers NPM1,TP53,...] [--out results/board_data/cellstate_localization.json]
 """
 import os, sys, json, time, argparse, warnings
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
