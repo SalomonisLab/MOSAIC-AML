@@ -306,3 +306,42 @@ Tested on the same folds and not adopted:
   same genes (expression only; -0.007, 95% CI -0.022 to +0.010), 0.719 against 0.721 with age.
 - **Mutually exclusive lesions:** dropping the weaker of two calls that BeatAML2 shows are mutually
   exclusive (58 pairs) changed suggestion F1 from 0.685 to 0.682.
+
+### Treatment-prediction review (2026-12-11)
+
+Each proposal was tested on patients the model had not seen. Scripts and tables are in
+`Downloads/32266596_experiments` (`tx_*.py`, `data/tx_*.tsv`). Cohorts: 32266596 (134 intensive, 23
+non-intensive first-line patients with a response), BeatAML2 (189 adults whose first regimen was intensive,
+39 non-intensive), GSE106291 (235 intensive).
+
+**Remission model: unchanged.** Five recipes were compared leave-one-cohort-out (train on two cohorts, score
+the third). The served recipe, one ridge model per cohort with the decisions averaged, transferred best
+(mean AUROC 0.727 vs 0.699-0.714 for a pooled model, the pooled model with age, and models restricted to
+genes with a consistent effect in every training cohort). Age alone scored 0.716 on GSE106291 but 0.487 on
+32266596. A stricter definition of intensive induction for BeatAML2 (first regimen, adults) was -0.060 on
+32266596 and +0.036 on GSE106291; removing only APL and pediatric patients was -0.013 and +0.011 (both
+within chance). By the no-regression rule the served model was kept.
+
+**Non-intensive therapy.** The served model scored AUROC 0.765 (95% CI 0.55-0.94) on the 23 non-intensive
+patients of 32266596, none of whom were in its training. COMPASS predicted venetoclax (0.470 and 0.516 in
+32266596 and BeatAML2) and azacitidine (0.455 and 0.540) sensitivity and a monocytic score (0.470 and
+0.434) were near chance. A model trained only on non-intensive patients was near chance (0.470 and 0.495;
+62 patients in all). Only 10 BeatAML2 patients started on a venetoclax regimen, too few to evaluate a
+venetoclax-specific predictor; that needs a cohort with venetoclax outcomes and RNA.
+
+**Choosing between regimens: not supported.** In BeatAML2 and 32266596 (385 patients, logistic model with
+cohort and age), the score predicted remission under both regimens (odds ratio 2.53 per SD under intensive
+induction, 1.93 under non-intensive therapy; interaction odds ratio 0.76, 95% CI 0.39-1.49). The score
+says how likely a response is, not which regimen to choose. Regimens were not randomized, so this
+comparison is confounded by age and fitness.
+
+**Changes made:**
+- `response_models[0].held_out` gains 95% CIs (Hanley-McNeil), the non-intensive result and the
+  regimen-choice test; the board shows them. `survival_models.held_out` gains the patient and death counts.
+- `therapy.build_panels` grades each predicted driver by its held-out AUROC (strong at 0.90 or more,
+  moderate at 0.75 or more). A weaker prediction (0.65 to 0.75) no longer suggests a drug; it becomes a
+  confirmatory test. Sequenced drivers are unaffected.
+- `predict_drugs.run` declines the 40 inhibitors whose ex-vivo assay does not reproduce (reliability tiers
+  "unreliable" and "unmeasurable") instead of ranking them; `--rank-unreliable` restores the old behavior.
+- `deliverables/DRUG_ASSAY_REPLICATE_REQUEST.md` asks the wet lab for duplicate wells, the only change that
+  can raise the drug model's ceiling.
