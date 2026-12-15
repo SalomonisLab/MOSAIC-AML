@@ -28,24 +28,27 @@ OUT_JSON = os.path.join(ROOT, "deliverables", "coarse_deconv_validation.json")
 
 
 def map_cluster(c):
+    """Map 32266596 projected cell clusters onto 9 biologically orthogonal hematopoietic/AML lineages.
+    NOTE: Match Promonocyte & Eosinophil into Promono_Granulocytic (NOT LMPP_GMP or mature Monocytic!)."""
     s = str(c)
-    if "HSC" in s or "MPP" in s:
+    sl = s.lower()
+    if "hsc" in sl or "mpp" in sl:
         return "HSC_MPP"
-    if "Lymphomyeloid" in s or "Eosinophil" in s:
+    if "lymphomyeloid" in sl or "lmpp" in sl or "gmp" in sl:
         return "LMPP_GMP"
-    if "promyelocyte" in s.lower() or "Myelocyte" in s:
+    if "promonocyte" in sl or "promyelocyte" in sl or "myelocyte" in sl or "eosinophil" in sl or "neutrophil" in sl or "basophil" in sl:
         return "Promono_Granulocytic"
-    if "Monocyte" in s or "monocyte" in s:
+    if "monocyte" in sl or "macrophage" in sl:
         return "Monocytic"
-    if "dendritic" in s.lower():
+    if "dendritic" in sl or "pdc" in sl or "cdc" in sl:
         return "DC"
-    if "erythroid" in s.lower() or "Erythro" in s:
+    if "erythroid" in sl or "erythro" in sl:
         return "Erythroid"
-    if "Megakaryocyte" in s:
+    if "megakaryocyte" in sl:
         return "Megakaryocytic"
-    if "T cell" in s or "NK" in s:
+    if "t cell" in sl or "nk" in sl:
         return "T_NK"
-    if "B cell" in s or "Plasma" in s or "pre-B" in s or "Pro-B" in s:
+    if "b cell" in sl or "plasma" in sl or "pre-b" in sl or "pro-b" in sl:
         return "B_lineage"
     return None
 

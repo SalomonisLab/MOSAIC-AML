@@ -403,14 +403,21 @@ class DrugResponseModel:
             if len(v) >= 20:
                 self.oof_score_ref[drug] = np.sort(v)
         for drug, sub in long.groupby("inhibitor"):
-            m = sub["y_sens"].notna() & oof_pred.loc[sub.index].notna()
-            y = sub.loc[m, "y_sens"].values.astype(int)
-            if len(y) < 20 or len(set(y)) < 2 or drug not in self.oof_score_ref:
+            # Full-cohort calibration: P(top-20% sensitive) across ALL training specimens (honest ~20% base rate),
+            # never 50/50 tail-only (which previously centered a median patient at ~50% instead of ~20%).
+            m = sub["sens"].notna() & oof_pred.loc[sub.index].notna()
+            if m.sum() < 25 or drug not in self.oof_score_ref:
+                continue
+            y = (sub.loc[m, "y_sens"] == 1).astype(int).values
+            if len(set(y)) < 2:
                 continue
             q = _pct(self.oof_score_ref[drug], oof_pred.loc[sub.index][m].values).reshape(-1, 1)
             lr = LogisticRegression(C=1e6, max_iter=1000).fit(q, y)
-            self.calib[drug] = {"a": float(lr.coef_[0][0]), "b": float(lr.intercept_[0]),
-                                "n": int(len(y)), "n_pos": int(y.sum())}
+            a = max(1e-4, float(lr.coef_[0][0]))
+            self.calib[drug] = {"a": a, "b": float(lr.intercept_[0]),
+                                "n": int(len(y)), "n_pos": int(y.sum()),
+                                "base_rate": round(float(y.mean()), 4),
+                                "basis": "full-cohort OOF Platt P(top-20% sensitive)"}
         return self
 
     def calibrated(self, drug, score, ref="beataml"):
@@ -489,10 +496,15 @@ class DrugResponseModel:
         for ref_name, X_lin in X_lin_by_ref.items():
             if X_lin is None or len(X_lin) < 10:
                 continue
-            L = np.log2(np.clip(np.asarray(X_lin, float), 0, None) + 1.0)
+            # Scale-normalise every sample to CP10k before log2(x+1) so Model C percentiles are
+            # invariant to library-size scale (TPM vs raw counts vs CP10k) and match MechanismModel._pct().
+            X_pos = np.clip(np.asarray(X_lin, float), 0, None)
+            tot = X_pos.sum(axis=1, keepdims=True); tot[tot == 0] = 1.0
+            L = np.log2(X_pos / tot * 1e4 + 1.0)
             mech_refs[ref_name] = {
                 "genes": ens_list,
                 "sorted_log2": np.sort(L[:, cols], axis=0).astype(np.float32),
+                "scale": "cp10k_log2p1",
             }
             if ref_name in self.fs.ref:
                 Z = self.fs.z(X_lin, ref_name)

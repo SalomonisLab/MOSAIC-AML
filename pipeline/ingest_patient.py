@@ -347,28 +347,90 @@ def composition_result(ctx, adata, permutations):
                        status="ok", evidence=evidence, opinion=opinion), meta
 
 
+def _preserve_sequenced_variants(tokens, present_genes):
+    """Preserve exact variant-level sequenced tokens (e.g. FLT3-ITD -> FLT3_ITD, IDH2-R140 -> IDH2_R140)
+    alongside canonical gene anchors so downstream therapy, survival, and COMPASS never lose variant
+    specificity or broadcast mutually exclusive alleles."""
+    _VAR_MAP = {
+        "FLT3-ITD": "FLT3_ITD", "FLT3_ITD": "FLT3_ITD",
+        "FLT3-TKD": "FLT3_TKD_D835/I836", "FLT3_TKD": "FLT3_TKD_D835/I836",
+        "FLT3-D835": "FLT3_TKD_D835/I836", "FLT3_TKD_D835/I836": "FLT3_TKD_D835/I836",
+        "IDH1-R132": "IDH1_R132", "IDH1_R132": "IDH1_R132",
+        "IDH2-R140": "IDH2_R140", "IDH2_R140": "IDH2_R140",
+        "IDH2-R172": "IDH2_R172", "IDH2_R172": "IDH2_R172",
+        "NPM1-EXON12": "NPM1_exon12_frameshift", "NPM1_EXON12_FRAMESHIFT": "NPM1_exon12_frameshift",
+        "DNMT3A-R882": "DNMT3A_R882", "DNMT3A_R882": "DNMT3A_R882",
+        "KIT-D816": "KIT_D816", "KIT_D816": "KIT_D816", "KIT-D816V": "KIT_D816",
+        "JAK2-V617F": "JAK2_V617F", "JAK2_V617F": "JAK2_V617F",
+        "CEBPA-BZIP": "CEBPA_bZIP", "CEBPA_BZIP": "CEBPA_bZIP",
+        "SF3B1-K700": "SF3B1_K700", "SF3B1_K700": "SF3B1_K700",
+        "SF3B1-K666": "SF3B1_K666", "SF3B1_K666": "SF3B1_K666",
+        "U2AF1-S34": "U2AF1_S34", "U2AF1_S34": "U2AF1_S34",
+        "NRAS-G12": "NRAS_G12", "NRAS-G13": "NRAS_G13", "NRAS-Q61": "NRAS_Q61",
+        "KRAS-G12": "KRAS_G12", "KRAS-G13": "KRAS_G13",
+    }
+    out = []
+    seen = set()
+    for raw in (tokens or []):
+        t = str(raw).strip()
+        if not t:
+            continue
+        u = t.upper()
+        mapped = _VAR_MAP.get(u)
+        if mapped and mapped not in seen:
+            out.append(mapped); seen.add(mapped)
+    for g in (present_genes or []):
+        # Only append bare gene anchor if no specific variant of that gene was already supplied
+        g_up = str(g).upper()
+        if not any(v.upper().startswith(g_up + "_") for v in out) and g not in seen:
+            out.append(g); seen.add(g)
+    return out
+
+
 def bulk_equiv_from_adata(adata):
-    """Collapse a single-cell sample to a whole-sample bulk-equivalent: sum counts across all cells per
-    gene -> CP10k (linear), the same representation the atlas 'sc' reference was built from. Returns a
-    Series indexed by gene symbol (the predictor maps symbol->ENSG internally)."""
+    """Collapse a single-cell sample to a whole-sample bulk-equivalent: sum linear counts across all
+    cells per gene -> CP10k (linear). Automatically linearises pre-log1p-normalised .h5ad matrices
+    so Scanpy/GEO uploads are never silently summed in log space!"""
     import scipy.sparse as sp
     X = adata.X
-    tot = np.asarray(X.sum(axis=0)).ravel() if sp.issparse(X) else np.asarray(X).sum(axis=0).ravel()
+    pre_log = scrna.is_pre_log_normalized(X)
+    if sp.issparse(X):
+        if pre_log:
+            Xc = X.copy()
+            Xc.data = np.expm1(np.clip(Xc.data, 0.0, 20.0))
+            tot = np.asarray(Xc.sum(axis=0)).ravel()
+        else:
+            tot = np.asarray(X.sum(axis=0)).ravel()
+    else:
+        Xd = np.asarray(X, dtype=np.float64)
+        if pre_log:
+            Xd = np.expm1(np.clip(Xd, 0.0, 20.0))
+        tot = Xd.sum(axis=0).ravel()
     s = float(tot.sum()) or 1.0
-    cp10k = tot / s * 1e4                                    # counts-per-10k; predictor applies log2 + z internally
+    cp10k = tot / s * 1e4                                    # counts-per-10k; predictor applies rank_z internally
     return pd.Series(cp10k, index=[str(g) for g in adata.var_names])
 
 
 def parse_bulk_expression(path, scale="auto", column=None, return_columns=False):
     """Parse an uploaded BULK RNA expression file -> linear Series(gene -> value).
 
-    Accepts any delimited table (tsv/csv/txt) with genes in the first column and one or more sample
-    columns (ENSG or symbol index; the predictor maps symbols internally). Picks `column` if given, else
-    the first numeric column. Linearizes to the scale the predictor expects (log2(x+1) is applied inside):
-    log2-normalized (has negatives, e.g. BeatAML norm_exp) -> 2^x; log1p (compressed, non-negative) ->
-    expm1; linear counts/TPM/RPKM -> as-is. Auto-detect is overridable via `scale`. Returns (series, col, scale)
-    or (series, col, scale, numeric_columns) when return_columns=True."""
+    Handles:
+      - Standard headered multi-sample or single-sample tables (TSV/CSV/TXT, optional .gz)
+      - Headerless 2-column TSVs (`gene <tab> value`) without dropping gene #1 as a column header
+      - Auto scale detection:
+          * z-scored tables (min < -1, |mean| < 0.5, 0.5 <= std <= 2.5) -> monotone rank-preserving positive scale
+          * log2(TPM+1) / BeatAML log2 (min < -0.01 OR max in (11.5, 30]) -> 2^x - 1 (or 2^x when negative)
+          * natural log1p(CP10k) (min >= 0 and max <= 11.5) -> expm1(x)
+          * linear counts / TPM / FPKM (max > 30) -> as-is."""
     df = pd.read_csv(path, sep=None, engine="python", index_col=0)
+    # Detect headerless 2-column table where the first row's value became the column name
+    if df.shape[1] == 1 and column is None:
+        try:
+            float(str(df.columns[0]).strip())
+            df = pd.read_csv(path, sep=None, engine="python", header=None, index_col=0)
+            df.columns = ["sample"]
+        except Exception:
+            pass
     num = df.apply(pd.to_numeric, errors="coerce").dropna(axis=1, how="all")
     if num.shape[1] == 0:
         raise ValueError("no numeric expression column found in the bulk file")
@@ -383,17 +445,28 @@ def parse_bulk_expression(path, scale="auto", column=None, return_columns=False)
     ser.index = ser.index.astype(str).str.split(".").str[0]   # strip ENSG version suffixes
     ser = ser.groupby(ser.index).max()                        # collapse duplicate gene rows
     v = ser.values.astype(float)
+    vmin, vmax = float(np.nanmin(v)), float(np.nanmax(v))
+    vmean, vsd = float(np.nanmean(v)), float(np.nanstd(v))
     if scale == "auto":
-        if np.nanmin(v) < -0.01:
+        if vmin < -1.0 and abs(vmean) < 0.5 and 0.5 <= vsd <= 2.5:
+            scale = "z_scored"
+        elif vmin < -0.01:
             scale = "log2"
-        elif np.nanmax(v) <= 30:
+        elif 11.5 < vmax <= 30.0:
+            scale = "log2p1"
+        elif vmax <= 11.5:
             scale = "log1p"
         else:
             scale = "linear"
-    if scale == "log2":
+    if scale == "z_scored":
+        # Monotone positive transform preserving exact gene rank order for rank_z / rank_probit models
+        ser = np.exp(np.clip(ser, -6.0, 6.0))
+    elif scale == "log2":
         ser = np.power(2.0, ser)                              # BeatAML norm_exp is log2 -> linearize
+    elif scale == "log2p1":
+        ser = np.clip(np.power(2.0, ser) - 1.0, 0.0, None)    # UCSC Xena / GDC log2(TPM+1) -> linear
     elif scale == "log1p":
-        ser = np.expm1(ser)                                   # CP10k+log1p -> linear
+        ser = np.clip(np.expm1(ser), 0.0, None)               # natural log1p(CP10k) -> linear
     if return_columns:
         return ser, col, scale, cols
     return ser, col, scale
@@ -428,7 +501,9 @@ def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None, age
     preds = []
     for cat, v in calls.items():
         pr = dict(v); pr["mutation"] = cat
-        pr["heldout_auc"] = v.get("cv_auroc")               # GUI keys reliability/abstain off heldout_auc
+        # Report BeatAML CV AUROC honestly as `cv_auroc` (never masquerade internal CV as external `heldout_auc`!)
+        pr["cv_auroc"] = v.get("cv_auroc")
+        pr["heldout_auc"] = None
         pr.setdefault("source", "bulk_rna (BeatAML-trained, variant-level)")
         gene = cat.split("_")[0].upper()                    # coarse gene for a cross-check vs supplied truth
         pr["supplied_truth"] = ("present" if (gene in truth or cat.upper() in truth) else None)
@@ -472,19 +547,27 @@ def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None, age
                                                        "reason": "%s: %s" % (type(_e).__name__, _e)}])
     top = [p["mutation"] for p in preds if p["call"] == "present" and p["confidence"] == "ok"][:8]
     # Provide top predicted driver as a subtype signal for the arbiter when confident
+    top_cat = None
     top_sub = None
     for c_name in top:
         g_up = c_name.split("_")[0].upper()
         for k_map, v_map in arbiter.ANCHOR_MAP.items():
             if k_map.upper() == g_up:
                 top_sub = v_map
+                top_cat = c_name
                 break
         if top_sub:
             break
+    # Real OOF Mann-Whitney p-value from the top called category's donor-grouped CV (never hardcode fake 0.001!)
+    real_oof_p = (BP.models[top_cat].get("oof_p") if (top_cat and top_cat in BP.models) else None)
+    if real_oof_p is None:
+        all_p = [m.get("oof_p") for m in BP.models.values() if m.get("oof_p") is not None]
+        real_oof_p = float(np.median(all_p)) if all_p else 1.0
     ev = {"witness": "bulk_mutation", "kind": "predictive", "status": "ok",
           "n_confident_present": n_called, "top_predicted_present": top,
           "patient_prediction": top_sub,
-          "cohort_permutation_p": 0.001 if (BP.summary().get("mean_cv_auroc") or 0) >= 0.70 else 1.0,
+          "cohort_permutation_p": round(float(real_oof_p), 6),
+          "p_value_basis": "OOF Mann-Whitney U (BeatAML donor-grouped CV)",
           "mean_cv_auroc": BP.summary().get("mean_cv_auroc"), "n_categories": len(BP.categories)}
     op = {"confidence": 0.5, "reliability_weight": 0.65,
           "summary": f"predicts {n_called} driver categories present (top: {top})",
@@ -553,17 +636,19 @@ def main_bulk(args, cfg, run_dir, sample_key):
                           % (len(bulk_cols), ", ".join(bulk_cols[:5]), "…" if len(bulk_cols) > 5 else "", col))
 
         _status(run_dir, "running", "genetic", "applying genetic anchor")
-        present, unknown = normalize_mutations(args.mutations.split(","))
+        raw_mut_tokens = args.mutations.split(",")
+        present, unknown = normalize_mutations(raw_mut_tokens)
+        sequenced_all = _preserve_sequenced_variants(raw_mut_tokens, present)
         gen_res = genetic_result(present, unknown, args.eln)
 
         _status(run_dir, "running", "mutation_calling", "predicting drivers from bulk RNA (primary)")
-        mut_preds, mut_caller, _ = bulk_mutation_result(ser, present, ref=args.bulk_ref,
+        mut_preds, mut_caller, _ = bulk_mutation_result(ser, sequenced_all, ref=args.bulk_ref,
                                                         adapter=args.cohort_adapter, age=args.age)
         if mut_preds is None:
             raise RuntimeError("bulk mutation predictor not found (pipeline/bulk_mutation_predictor.pkl)")
         top_present = [p["mutation"] for p in mut_preds
                        if p["call"] == "present" and p["confidence"] == "ok"]
-        panels = therapy.build_panels(mut_preds, present, client=make_client(args),
+        panels = therapy.build_panels(mut_preds, sequenced_all, client=make_client(args),
                                       context={"input": "bulk RNA", "dataset": args.dataset},
                                       class_calls=(mut_caller or {}).get("drug_class_calls"))
 
@@ -581,7 +666,7 @@ def main_bulk(args, cfg, run_dir, sample_key):
         try:
             import drug_layer
             drug_summary = drug_layer.run_for_bulk(ser, run_dir, mut_preds=mut_preds,
-                                                   observed=present, clinical=_clinical(args))
+                                                   observed=sequenced_all, clinical=_clinical(args))
         except Exception as _e:
             print("WARN COMPASS-AML drug layer skipped: %s" % _e, file=sys.stderr)
             drug_summary = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
@@ -590,7 +675,7 @@ def main_bulk(args, cfg, run_dir, sample_key):
         try:
             import survival_layer
             survival = survival_layer.run_for_sample(ser, cohort="beataml", mut_preds=mut_preds,
-                                                     observed=present, clinical=_clinical(args))
+                                                     observed=sequenced_all, clinical=_clinical(args))
         except Exception as _e:
             print("WARN survival layer skipped: %s" % _e, file=sys.stderr)
             survival = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
@@ -669,6 +754,8 @@ def main():
     ap.add_argument("--out-root", default=None, help="override the runs/ root dir")
     ap.add_argument("--permutations", type=int, default=40)
     ap.add_argument("--no-llm", action="store_true", help="skip LLM narration (deterministic only)")
+    ap.add_argument("--force-aml", action="store_true",
+                    help="run AML mutation/therapy/drug/CR/survival models even if the control gate calls the sample healthy")
     ap.add_argument("--cohort-adapter", default=None,
                     help="cohort adapter JSON from train_cohort_adapter.py: routes the mutation categories that "
                          "cohort's model calls better, keeps the shipped call for all others (opt-in)")
@@ -693,24 +780,40 @@ def main():
 
         _status(run_dir, "running", "composition", "assigning cells -> composition + subtype")
         adata, how = load_query(args.sample)
+        sc_pre_log = bool(scrna.is_pre_log_normalized(adata.X))
         comp_res, meta = composition_result(ctx, adata, args.permutations)
+        meta["sc_scale_detected"] = "pre_log1p_linearized" if sc_pre_log else "raw_counts"
 
         _status(run_dir, "running", "genetic", "applying genetic anchor")
-        present, unknown = normalize_mutations(args.mutations.split(","))
+        raw_mut_tokens = args.mutations.split(",")
+        present, unknown = normalize_mutations(raw_mut_tokens)
+        sequenced_all = _preserve_sequenced_variants(raw_mut_tokens, present)
         gen_res = genetic_result(present, unknown, args.eln)
 
         client = make_client(args)                               # shared by the therapy agent + the arbiter
+        gate_call = meta.get("control_gate")
+        is_healthy_gated = bool(gate_call and gate_call.get("call") == "control" and not getattr(args, "force_aml", False))
+        gate_reason = ("Control gate called this specimen healthy marrow; AML-specific models were suppressed "
+                       "(re-run with --force-aml if confirmed AML).")
 
         _status(run_dir, "running", "mutation_calling", "predicting drivers from bulk-equivalent (primary)")
         mut_preds, mut_caller, mut_res, panels = None, None, None, None
-        try:
-            mut_preds, mut_caller, mut_res = bulk_mutation_result(bulk_equiv_from_adata(adata), present, ref="sc",
-                                                                  adapter=args.cohort_adapter, age=args.age)
-            panels = therapy.build_panels(mut_preds, present, client=client,
-                                          context={"input": "single-cell", "dataset": args.dataset},
-                                          class_calls=(mut_caller or {}).get("drug_class_calls"))
-        except Exception as _e:
-            print("WARN bulk mutation caller skipped: %s" % _e, file=sys.stderr)
+        if is_healthy_gated:
+            mut_preds = []
+            mut_caller = {"mode": "gated_by_control", "caller": "BulkMutationPredictor", "gated": True,
+                          "n_confident_present": 0, "reason": gate_reason,
+                          "treatment_response": [{"name": "intensive_cr", "available": False, "reason": gate_reason}],
+                          "cohort_survival": {"available": False, "reason": gate_reason}}
+            panels = {"treatments": [], "tests": [], "note": gate_reason}
+        else:
+            try:
+                mut_preds, mut_caller, mut_res = bulk_mutation_result(bulk_equiv_from_adata(adata), sequenced_all, ref="sc",
+                                                                      adapter=args.cohort_adapter, age=args.age)
+                panels = therapy.build_panels(mut_preds, sequenced_all, client=client,
+                                              context={"input": "single-cell", "dataset": args.dataset},
+                                              class_calls=(mut_caller or {}).get("drug_class_calls"))
+            except Exception as _e:
+                print("WARN bulk mutation caller skipped: %s" % _e, file=sys.stderr)
 
         _status(run_dir, "running", "arbiter", "reconciling witnesses")
         led = _led.Ledger(sample_key, "subtype", provenance=ctx.getart("provenance"))
@@ -726,28 +829,34 @@ def main():
         led.finalize("single_pass")
         led.persist(ctx)
 
-        # COMPASS-AML: ex-vivo drug-response prioritisation (with clinical + calibrated mutations wired).
+        # COMPASS-AML: suppressed when control gate calls specimen healthy (unless --force-aml).
         _status(run_dir, "running", "drug_layer", "predicting ex-vivo drug response (COMPASS-AML)")
         drug_summary = None
-        try:
-            import drug_layer
-            drug_summary = drug_layer.run_for_adata(adata, run_dir, mut_preds=mut_preds,
-                                                    observed=present, clinical=_clinical(args))
-        except Exception as _e:
-            print("WARN COMPASS-AML drug layer skipped: %s" % _e, file=sys.stderr)
-            drug_summary = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
+        if is_healthy_gated:
+            drug_summary = {"available": False, "reason": gate_reason}
+        else:
+            try:
+                import drug_layer
+                drug_summary = drug_layer.run_for_adata(adata, run_dir, mut_preds=mut_preds,
+                                                        observed=sequenced_all, clinical=_clinical(args))
+            except Exception as _e:
+                print("WARN COMPASS-AML drug layer skipped: %s" % _e, file=sys.stderr)
+                drug_summary = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
 
-        # Survival layer. Additive and non-fatal, like the drug layer.
+        # Survival layer: suppressed on healthy control calls.
         _status(run_dir, "running", "survival", "estimating prognosis")
         survival = None
-        try:
-            import survival_layer
-            survival = survival_layer.run_for_sample(
-                bulk_equiv_from_adata(adata), cohort="sc", mut_preds=mut_preds, observed=present,
-                clinical=_clinical(args), specimen_class=(meta.get("control_gate") or {}).get("call"))
-        except Exception as _e:
-            print("WARN survival layer skipped: %s" % _e, file=sys.stderr)
-            survival = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
+        if is_healthy_gated:
+            survival = {"available": False, "reason": gate_reason}
+        else:
+            try:
+                import survival_layer
+                survival = survival_layer.run_for_sample(
+                    bulk_equiv_from_adata(adata), cohort="sc", mut_preds=mut_preds, observed=sequenced_all,
+                    clinical=_clinical(args), specimen_class=(gate_call or {}).get("call"))
+            except Exception as _e:
+                print("WARN survival layer skipped: %s" % _e, file=sys.stderr)
+                survival = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
 
         coarse_comp = None
         try:
@@ -757,8 +866,7 @@ def main():
             print("WARN coarse bulk deconvolution skipped: %s" % _e, file=sys.stderr)
             coarse_comp = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
 
-        gate_call = meta.get("control_gate")
-        if gate_call and gate_call.get("call") == "control":     # healthy-vs-diseased gate fires before mutation calling
+        if gate_call and gate_call.get("call") == "control":
             consensus["subtype_if_diseased"] = consensus.get("leading_hypothesis")
             consensus["leading_hypothesis"] = "control / no mutation"
             consensus["specimen_class"] = "control"

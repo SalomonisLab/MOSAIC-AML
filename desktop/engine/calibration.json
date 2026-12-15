@@ -1,245 +1,255 @@
 {
-  "meta": {
-    "generated": "2026-12-15 14:18",
-    "cohorts": [
-      "TCGA-LAML (n=151)",
-      "32266596 BD Rhapsody (n=184)"
-    ],
-    "model_version": "2.0",
-    "note": "Strictly monotone (a > 0, external AUROC >= 0.60) external Platt calibration; weak categories abstain."
+ "meta": {
+  "fitted_on": "TCGA-LAML (151, bulk RNA-seq per million, ref beataml) + 32266596 (184, Rhapsody pseudobulk per 10,000, ref sc)",
+  "model": "bulk_mutation_predictor.pkl (rank_z v2 shipped caller)",
+  "label": "variant-level for FLT3_ITD/FLT3_TKD; gene-level for other categories",
+  "method": "Monotone Platt (a > 0, external AUROC >= 0.60): p = sigmoid(a * logit(percentile) + b)",
+  "min_carriers": 8,
+  "n_calibrated": 27
+ },
+ "categories": {
+  "ASXL1": {
+   "gene": "ASXL1",
+   "a": 0.69723,
+   "b": -2.63798,
+   "n": 323,
+   "carriers": 28,
+   "auroc": 0.7412,
+   "label_granularity": "gene-level"
   },
-  "categories": {
-    "FLT3_TKD_D835/I836": {
-      "gene": "FLT3-TKD",
-      "n": 325,
-      "carriers": 24,
-      "auroc": 0.6296,
-      "a": 0.23774,
-      "b": -2.92787
-    },
-    "NPM1_exon12_frameshift": {
-      "gene": "NPM1",
-      "n": 331,
-      "carriers": 84,
-      "auroc": 0.9606,
-      "a": 2.2356,
-      "b": -2.56975
-    },
-    "DNMT3A_R882": {
-      "gene": "DNMT3A",
-      "n": 323,
-      "carriers": 76,
-      "auroc": 0.7704,
-      "a": 0.6496,
-      "b": -1.31618
-    },
-    "DNMT3A_nonR882": {
-      "gene": "DNMT3A",
-      "n": 323,
-      "carriers": 76,
-      "auroc": 0.7521,
-      "a": 0.56947,
-      "b": -1.40273
-    },
-    "IDH1_R132": {
-      "gene": "IDH1",
-      "n": 318,
-      "carriers": 23,
-      "auroc": 0.9193,
-      "a": 1.3467,
-      "b": -4.33476
-    },
-    "IDH2_R140": {
-      "gene": "IDH2",
-      "n": 327,
-      "carriers": 32,
-      "auroc": 0.7901,
-      "a": 0.77384,
-      "b": -2.61239
-    },
-    "IDH2_R172": {
-      "gene": "IDH2",
-      "n": 327,
-      "carriers": 32,
-      "auroc": 0.7274,
-      "a": 0.50602,
-      "b": -2.60435
-    },
-    "NRAS_G12": {
-      "gene": "NRAS",
-      "n": 323,
-      "carriers": 35,
-      "auroc": 0.7205,
-      "a": 0.51639,
-      "b": -2.33065
-    },
-    "NRAS_G13": {
-      "gene": "NRAS",
-      "n": 323,
-      "carriers": 35,
-      "auroc": 0.7272,
-      "a": 0.52381,
-      "b": -2.15231
-    },
-    "NRAS_Q61": {
-      "gene": "NRAS",
-      "n": 323,
-      "carriers": 35,
-      "auroc": 0.7611,
-      "a": 0.45373,
-      "b": -2.14424
-    },
-    "KRAS_G12": {
-      "gene": "KRAS",
-      "n": 322,
-      "carriers": 14,
-      "auroc": 0.6009,
-      "a": 0.1743,
-      "b": -3.18275
-    },
-    "KRAS_G13": {
-      "gene": "KRAS",
-      "n": 322,
-      "carriers": 14,
-      "auroc": 0.635,
-      "a": 0.30002,
-      "b": -3.24323
-    },
-    "PTPN11_other": {
-      "gene": "PTPN11",
-      "n": 294,
-      "carriers": 14,
-      "auroc": 0.812,
-      "a": 0.73854,
-      "b": -3.2432
-    },
-    "CEBPA_bZIP": {
-      "gene": "CEBPA",
-      "n": 327,
-      "carriers": 37,
-      "auroc": 0.7521,
-      "a": 0.62541,
-      "b": -2.50425
-    },
-    "CEBPA_Nterminal_frameshift/nonsense": {
-      "gene": "CEBPA",
-      "n": 327,
-      "carriers": 37,
-      "auroc": 0.8231,
-      "a": 0.84255,
-      "b": -2.87901
-    },
-    "CEBPA_biallelic_or_double": {
-      "gene": "CEBPA",
-      "n": 327,
-      "carriers": 37,
-      "auroc": 0.8385,
-      "a": 0.78548,
-      "b": -2.49301
-    },
-    "TP53_hotspot_DBD": {
-      "gene": "TP53",
-      "n": 324,
-      "carriers": 35,
-      "auroc": 0.9098,
-      "a": 1.44692,
-      "b": -3.60061
-    },
-    "TP53_LOF/splice/frameshift": {
-      "gene": "TP53",
-      "n": 324,
-      "carriers": 35,
-      "auroc": 0.8662,
-      "a": 1.17343,
-      "b": -3.27532
-    },
-    "RUNX1_LOF": {
-      "gene": "RUNX1",
-      "n": 324,
-      "carriers": 49,
-      "auroc": 0.7951,
-      "a": 0.70049,
-      "b": -2.22531
-    },
-    "U2AF1_S34": {
-      "gene": "U2AF1",
-      "n": 282,
-      "carriers": 12,
-      "auroc": 0.9526,
-      "a": 1.75734,
-      "b": -6.3558
-    },
-    "U2AF1_Q157/R156": {
-      "gene": "U2AF1",
-      "n": 282,
-      "carriers": 12,
-      "auroc": 0.6752,
-      "a": 0.37447,
-      "b": -3.39217
-    },
-    "KIT_D816": {
-      "gene": "KIT",
-      "n": 324,
-      "carriers": 17,
-      "auroc": 0.8179,
-      "a": 0.7279,
-      "b": -3.88994
-    },
-    "WT1_LOF": {
-      "gene": "WT1",
-      "n": 320,
-      "carriers": 21,
-      "auroc": 0.7167,
-      "a": 0.50357,
-      "b": -3.09995
-    },
-    "FLT3_ITD": {
-      "gene": "FLT3-ITD",
-      "n": 317,
-      "carriers": 84,
-      "auroc": 0.9069,
-      "a": 1.35607,
-      "b": -1.86589
-    },
-    "TET2": {
-      "gene": "TET2",
-      "n": 323,
-      "carriers": 40,
-      "auroc": 0.8069,
-      "a": 0.66931,
-      "b": -1.75082
-    },
-    "ASXL1": {
-      "gene": "ASXL1",
-      "n": 323,
-      "carriers": 28,
-      "auroc": 0.7584,
-      "a": 0.73604,
-      "b": -2.5974
-    },
-    "SRSF2": {
-      "gene": "SRSF2",
-      "n": 292,
-      "carriers": 20,
-      "auroc": 0.861,
-      "a": 1.06792,
-      "b": -2.92412
-    },
-    "STAG2": {
-      "gene": "STAG2",
-      "n": 320,
-      "carriers": 11,
-      "auroc": 0.6359,
-      "a": 0.26771,
-      "b": -3.55049
-    },
-    "BCOR": {
-      "gene": "BCOR",
-      "n": 321,
-      "carriers": 15,
-      "auroc": 0.7071,
-      "a": 0.73268,
-      "b": -3.3073
-    }
+  "BCOR": {
+   "gene": "BCOR",
+   "a": 0.76237,
+   "b": -3.3191,
+   "n": 321,
+   "carriers": 15,
+   "auroc": 0.7074,
+   "label_granularity": "gene-level"
+  },
+  "CEBPA_Nterminal_frameshift/nonsense": {
+   "gene": "CEBPA",
+   "a": 0.74243,
+   "b": -2.48727,
+   "n": 327,
+   "carriers": 37,
+   "auroc": 0.8347,
+   "label_granularity": "gene-level"
+  },
+  "CEBPA_bZIP": {
+   "gene": "CEBPA",
+   "a": 0.56111,
+   "b": -2.22519,
+   "n": 327,
+   "carriers": 37,
+   "auroc": 0.7695,
+   "label_granularity": "gene-level"
+  },
+  "CEBPA_biallelic_or_double": {
+   "gene": "CEBPA",
+   "a": 0.72301,
+   "b": -2.31306,
+   "n": 327,
+   "carriers": 37,
+   "auroc": 0.8343,
+   "label_granularity": "gene-level"
+  },
+  "DNMT3A_R882": {
+   "gene": "DNMT3A",
+   "a": 0.71429,
+   "b": -1.43672,
+   "n": 323,
+   "carriers": 76,
+   "auroc": 0.7727,
+   "label_granularity": "gene-level"
+  },
+  "DNMT3A_nonR882": {
+   "gene": "DNMT3A",
+   "a": 0.56254,
+   "b": -1.46802,
+   "n": 323,
+   "carriers": 76,
+   "auroc": 0.7461,
+   "label_granularity": "gene-level"
+  },
+  "FLT3_ITD": {
+   "gene": "FLT3-ITD",
+   "a": 1.64544,
+   "b": -2.37661,
+   "n": 317,
+   "carriers": 84,
+   "auroc": 0.9135,
+   "label_granularity": "variant-level"
+  },
+  "IDH1_R132": {
+   "gene": "IDH1",
+   "a": 1.11208,
+   "b": -3.56425,
+   "n": 318,
+   "carriers": 23,
+   "auroc": 0.9023,
+   "label_granularity": "gene-level"
+  },
+  "IDH2_R140": {
+   "gene": "IDH2",
+   "a": 0.77545,
+   "b": -2.69772,
+   "n": 327,
+   "carriers": 32,
+   "auroc": 0.7812,
+   "label_granularity": "gene-level"
+  },
+  "IDH2_R172": {
+   "gene": "IDH2",
+   "a": 0.517,
+   "b": -2.74898,
+   "n": 327,
+   "carriers": 32,
+   "auroc": 0.723,
+   "label_granularity": "gene-level"
+  },
+  "KIT_D816": {
+   "gene": "KIT",
+   "a": 0.74586,
+   "b": -4.0502,
+   "n": 324,
+   "carriers": 17,
+   "auroc": 0.8122,
+   "label_granularity": "gene-level"
+  },
+  "KRAS_G13": {
+   "gene": "KRAS",
+   "a": 0.28233,
+   "b": -3.18156,
+   "n": 322,
+   "carriers": 14,
+   "auroc": 0.6357,
+   "label_granularity": "gene-level"
+  },
+  "NPM1_exon12_frameshift": {
+   "gene": "NPM1",
+   "a": 1.86123,
+   "b": -2.02983,
+   "n": 331,
+   "carriers": 84,
+   "auroc": 0.9482,
+   "label_granularity": "gene-level"
+  },
+  "NRAS_G12": {
+   "gene": "NRAS",
+   "a": 0.53345,
+   "b": -2.30055,
+   "n": 323,
+   "carriers": 35,
+   "auroc": 0.7277,
+   "label_granularity": "gene-level"
+  },
+  "NRAS_G13": {
+   "gene": "NRAS",
+   "a": 0.44567,
+   "b": -2.21173,
+   "n": 323,
+   "carriers": 35,
+   "auroc": 0.7015,
+   "label_granularity": "gene-level"
+  },
+  "NRAS_Q61": {
+   "gene": "NRAS",
+   "a": 0.48475,
+   "b": -2.27282,
+   "n": 323,
+   "carriers": 35,
+   "auroc": 0.7536,
+   "label_granularity": "gene-level"
+  },
+  "PTPN11_other": {
+   "gene": "PTPN11",
+   "a": 0.50502,
+   "b": -2.82707,
+   "n": 294,
+   "carriers": 14,
+   "auroc": 0.7611,
+   "label_granularity": "gene-level"
+  },
+  "RUNX1_LOF": {
+   "gene": "RUNX1",
+   "a": 0.6081,
+   "b": -2.2905,
+   "n": 324,
+   "carriers": 49,
+   "auroc": 0.7571,
+   "label_granularity": "gene-level"
+  },
+  "SRSF2": {
+   "gene": "SRSF2",
+   "a": 1.20831,
+   "b": -2.81404,
+   "n": 292,
+   "carriers": 20,
+   "auroc": 0.8832,
+   "label_granularity": "gene-level"
+  },
+  "STAG2": {
+   "gene": "STAG2",
+   "a": 0.42434,
+   "b": -3.61104,
+   "n": 320,
+   "carriers": 11,
+   "auroc": 0.6767,
+   "label_granularity": "gene-level"
+  },
+  "TET2": {
+   "gene": "TET2",
+   "a": 0.75715,
+   "b": -1.9178,
+   "n": 323,
+   "carriers": 40,
+   "auroc": 0.806,
+   "label_granularity": "gene-level"
+  },
+  "TP53_LOF/splice/frameshift": {
+   "gene": "TP53",
+   "a": 1.16984,
+   "b": -2.7944,
+   "n": 324,
+   "carriers": 35,
+   "auroc": 0.8887,
+   "label_granularity": "gene-level"
+  },
+  "TP53_hotspot_DBD": {
+   "gene": "TP53",
+   "a": 1.47093,
+   "b": -3.74753,
+   "n": 324,
+   "carriers": 35,
+   "auroc": 0.9039,
+   "label_granularity": "gene-level"
+  },
+  "U2AF1_Q157/R156": {
+   "gene": "U2AF1",
+   "a": 0.3713,
+   "b": -3.48474,
+   "n": 282,
+   "carriers": 12,
+   "auroc": 0.6656,
+   "label_granularity": "gene-level"
+  },
+  "U2AF1_S34": {
+   "gene": "U2AF1",
+   "a": 1.66441,
+   "b": -5.81854,
+   "n": 282,
+   "carriers": 12,
+   "auroc": 0.9465,
+   "label_granularity": "gene-level"
+  },
+  "WT1_LOF": {
+   "gene": "WT1",
+   "a": 0.52533,
+   "b": -3.19868,
+   "n": 320,
+   "carriers": 21,
+   "auroc": 0.7209,
+   "label_granularity": "gene-level"
   }
+ }
 }

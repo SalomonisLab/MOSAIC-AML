@@ -172,31 +172,112 @@ def boot_delta(t, e, r1, r0, B=2000, seed=0):
         round(float(np.percentile(d, 97.5)), 4), round(float((d <= 0).mean()), 4)
 
 
+def load_local_tcga(tcga_dir, bundle_npz):
+    """Load local GDC STAR counts (from bundle_data.npz) + Nationwide Children's Hospital TCGA-LAML clinical."""
+    d = np.load(bundle_npz, allow_pickle=True)
+    genes = [str(g) for g in d["genes"]]
+    tcga_X = d["tcga_X"].astype(float)
+    tcga_samples = [str(s) for s in d["tcga_samples"]]
+    man = json.load(open(os.path.join(tcga_dir, "manifest_star.json"), encoding="utf-8"))
+    uuid2pid = {}
+    for item in (man if isinstance(man, list) else man.get("data", {}).get("hits", [])):
+        fid = item.get("file_id") or item.get("id")
+        cases = item.get("cases") or []
+        if fid and cases:
+            pid = cases[0].get("submitter_id") or cases[0].get("case_id")
+            if pid:
+                uuid2pid[str(fid)] = str(pid)[:12]
+    tc = pd.read_csv(os.path.join(tcga_dir, "clinical", "nationwidechildrens.org_clinical_patient_laml.txt"),
+                     sep="\t", skiprows=[1, 2])
+    tc = tc.drop_duplicates("bcr_patient_barcode").set_index("bcr_patient_barcode")
+    keep_i, t_l, e_l, cl_rows = [], [], [], []
+    for i, sid in enumerate(tcga_samples):
+        pid = uuid2pid.get(sid, sid[:12])
+        if pid not in tc.index:
+            continue
+        row = tc.loc[pid]
+        vs = str(row.get("vital_status", "")).strip().lower()
+        if vs not in ("dead", "alive"):
+            continue
+        ev = 1 if vs == "dead" else 0
+        d1 = pd.to_numeric(row.get("death_days_to"), errors="coerce")
+        d2 = pd.to_numeric(row.get("last_contact_days_to"), errors="coerce")
+        days = d1 if (ev == 1 and np.isfinite(d1)) else d2
+        if not (np.isfinite(days) and days >= 0):
+            continue
+        age = pd.to_numeric(row.get("age_at_diagnosis"), errors="coerce")
+        cyto = str(row.get("cyto_risk_group", ""))
+        eln = ("Favorable" if "fav" in cyto.lower()
+               else ("Adverse" if "poor" in cyto.lower()
+                     else ("Intermediate" if "int" in cyto.lower() else None)))
+        sex = str(row.get("gender", "")).strip().capitalize() or None
+        keep_i.append(i)
+        t_l.append(float(days) / 365.25)
+        e_l.append(ev)
+        cl_rows.append({
+            "ageAtDiagnosis": float(age) if np.isfinite(age) else np.nan,
+            "ELN2017": eln, "consensus_sex": sex,
+            "%.Blasts.in.PB": np.nan, "%.Blasts.in.BM": np.nan, "wbcCount": np.nan,
+            "isRelapse": 0.0, "isDenovo": 1.0, "isTransformed": 0.0, "priorMDS": 0.0,
+            "typeInductionTx": "Standard Chemo",
+        })
+    X_lin = tcga_X[keep_i]
+    clf = pd.DataFrame(cl_rows)
+    return genes, X_lin, clf, np.asarray(t_l, float), np.asarray(e_l, int)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-fig", action="store_true")
+    ap.add_argument("--local-dir", default=os.path.join(os.path.dirname(ROOT), "tcga_laml"))
+    ap.add_argument("--bundle-npz", default=os.path.join(os.path.dirname(ROOT), "aml-bakeoff", "bundle_data.npz"))
     a = ap.parse_args()
     t0 = time.time()
 
     import pickle
-    ensure_data()
     bundle = pickle.load(open(BUNDLE, "rb"))
-    E, cl, t, e = load_tcga()
-    clf = tcga_clinical_frame(cl)
-    blocks, frac, matched = build_blocks(bundle, E, clf)
+    use_local = os.path.isdir(a.local_dir) and os.path.exists(a.bundle_npz)
+    if use_local:
+        genes, X_lin, clf, t, e = load_local_tcga(a.local_dir, a.bundle_npz)
+        fs = pickle.loads(pickle.dumps(bundle["feature_space"]))
+        fs.add_reference("tcga", X_lin)
+        Z = fs.z(X_lin, "tcga")
+        n_s = X_lin.shape[0]
+        P = fs.pca.transform(Z[:, fs.sel])
+        S, _ = fs._state_block(Z)
+        cols = bundle.get("mut_columns") or []
+        M = np.zeros((n_s, len(cols))); M[:, -1] = 1.0
+        fill = bundle.get("clin_medians")
+        C, _ = SD.clinical_block(clf, fill=fill)
+        AE, _ = SD.age_eln_block(clf, fill=fill)
+        age = AE[:, [0]]
+        kn = bundle.get("age_knots") or [45.0, 60.0, 71.0]
+        AGS = np.hstack([age] + [np.clip(age - q, 0, None) ** 3 for q in kn])
+        TXB = np.tile(np.array([[1.0, 0.0]]), (n_s, 1))
+        blocks = {"rna": P, "state": S, "mut": M, "clin": C, "age_eln": AE,
+                  "age_spline": AGS, "txbase": TXB}
+        matched, frac = len(genes), 1.0
+        cohort_label = "TCGA-LAML (GDC STAR + NCH clinical, zero refit, rank_z)"
+    else:
+        ensure_data()
+        E, cl, t, e = load_tcga()
+        clf = tcga_clinical_frame(cl)
+        blocks, frac, matched = build_blocks(bundle, E, clf)
+        cohort_label = "TCGA-LAML (UCSC Xena, HiSeqV2)"
+        genes, X_lin = None, None
     print("TCGA-LAML: %d patients, %d deaths, %d censored | median follow-up %.2f y"
           % (len(t), int(e.sum()), int((1 - e).sum()), float(np.median(t))))
     print("gene overlap: %d / %d of the model's space (%.1f%%)" % (matched, len(bundle["feature_space"].genes), 100 * frac))
     print("cytogenetic risk: %s" % clf["ELN2017"].value_counts(dropna=False).to_dict())
 
-    res = {"generated": time.strftime("%Y-%m-%d %H:%M"), "cohort": "TCGA-LAML (UCSC Xena, HiSeqV2)",
+    res = {"generated": time.strftime("%Y-%m-%d %H:%M"), "cohort": cohort_label,
            "n": int(len(t)), "deaths": int(e.sum()), "censored": int(len(t) - e.sum()),
            "median_followup_y": round(float(np.median(t)), 3),
            "max_followup_y": round(float(t.max()), 3),
            "gene_overlap": {"matched": matched, "of": len(bundle["feature_space"].genes),
                             "fraction": round(frac, 4)},
-           "frozen": ["cox coefficients", "PCA rotation", "variable-gene selection", "NNLS fusion"],
-           "refit_on_tcga": ["per-gene z-reference (median/MAD)"],
+           "frozen": ["cox coefficients", "PCA rotation", "variable-gene selection", "stacking weights"],
+           "refit_on_tcga": ["per-gene cohort z-reference (mean/sd on rank-probit)"],
            "arms": {}}
 
     risks = {}
@@ -224,11 +305,11 @@ def main():
         res["arms"][arm] = row
 
     print("\n== transferred arms (coefficients frozen on BeatAML) ==")
-    print("  %-12s %8s %-16s %8s %8s %8s" % ("arm", "C-index", "95% CI", "AUC 1y", "AUC 2y", "AUC 5y"))
+    print("  %-14s %8s %-16s %8s %8s %8s" % ("arm", "C-index", "95% CI", "AUC 1y", "AUC 2y", "AUC 5y"))
     for arm, row in res["arms"].items():
         if "c_index" not in row:
-            print("  %-12s  %s" % (arm, row.get("error"))); continue
-        print("  %-12s %8.3f  [%.3f, %.3f] %8s %8s %8s"
+            print("  %-14s  %s" % (arm, row.get("error"))); continue
+        print("  %-14s %8.3f  [%.3f, %.3f] %8s %8s %8s"
               % (arm, row["c_index"], row["c_index_ci95"][0], row["c_index_ci95"][1],
                  row.get("auc_1y"), row.get("auc_2y"), row.get("auc_5y")))
 
@@ -236,16 +317,39 @@ def main():
     if "age_eln" in risks:
         res["gain_over_age_eln"] = {}
         print("\n== gain over age + cytogenetic risk (bootstrap over patients) ==")
-        for arm in ("molecular", "full", "deployed"):
+        for arm in ("molecular", "full", "deployed_no_tx", "deployed"):
             if arm not in risks:
                 continue
             m = np.isfinite(risks[arm]) & np.isfinite(risks["age_eln"])
             d, lo, hi, p = boot_delta(t[m], e[m], risks[arm][m], risks["age_eln"][m])
             res["gain_over_age_eln"][arm] = {"delta_c": d, "ci95": [lo, hi], "p_one_sided": p}
-            print("  %-12s dC = %+.3f  [%+.3f, %+.3f]  P(dC<=0) = %.3f" % (arm, d, lo, hi, p))
+            print("  %-14s dC = %+.3f  [%+.3f, %+.3f]  P(dC<=0) = %.3f" % (arm, d, lo, hi, p))
+
+    # Also score the universal 3-cohort OS model on this unseen 4th cohort
+    if genes is not None and X_lin is not None:
+        try:
+            import clinical_response_layer as CRL
+            if CRL.available():
+                r_mc_e, r_mc_a = [], []
+                for i in range(len(t)):
+                    ser = pd.Series(X_lin[i], index=genes)
+                    ag = clf["ageAtDiagnosis"].iloc[i]
+                    r_mc_e.append(CRL.predict(ser, age=None)["multicohort_survival"]["risk_percentile"])
+                    r_mc_a.append(CRL.predict(ser, age=float(ag) if np.isfinite(ag) else None)["multicohort_survival"]["risk_percentile"])
+                ce = CX.c_index(t, e, np.asarray(r_mc_e))
+                ca = CX.c_index(t, e, np.asarray(r_mc_a))
+                res["multicohort_universal_os"] = {
+                    "expr_c_index": round(float(ce), 4),
+                    "expr_ci95": list(boot_c(t, e, np.asarray(r_mc_e))),
+                    "expr_age_c_index": round(float(ca), 4),
+                    "expr_age_ci95": list(boot_c(t, e, np.asarray(r_mc_a))),
+                }
+                print("  universal 3-cohort OS (unseen 4th cohort): expr=%.4f | expr+age=%.4f" % (ce, ca))
+        except Exception as ex:
+            print("  universal 3-cohort OS skipped:", ex)
 
     # ---- risk-group separation, on the arm the layer actually deploys ---------------------------
-    best = "deployed" if "deployed" in risks else ("full" if "full" in risks else None)
+    best = "deployed_no_tx" if "deployed_no_tx" in risks else ("full" if "full" in risks else None)
     if best:
         r = risks[best]
         ok = np.isfinite(r)

@@ -63,8 +63,13 @@ AML-multimodal/
    fidelity is modest (lipid median Spearman 0.36; metabolite 0.27, R² negative). Each `.h5ad`
    `var` carries `heldout_spearman` — filter on it. Treat them as interpretability layers, not
    extra evidence beyond RNA.
-2. **Labels are the bottleneck.** In `AML_clinical_metadata_CLEAN.tsv`: vital_status 0/405,
-   survival 20, WHO 42, FAB 49, ELN 75. Survival / drug-response are not trainable in-house yet.
+2. **Deployed & validated models (all cross-platform `rank_z` / `rank_probit`, donor-grouped CV)**:
+   - **Mutation caller** (`pipeline/bulk_mutation_predictor.pkl`): 50 variant-level drivers, BeatAML2 5-fold CV mean AUROC **0.823**; 27 categories externally calibrated on TCGA-LAML + 32266596 (21 categories remain internal-only); no bulk cytogenetic caller yet.
+   - **COMPASS-AML** (`pipeline/drug_response_model.pkl`): BeatAML2 ex-vivo drug screen (118 drugs; holdout mean AUROC **0.777**, interaction OOF AUROC **0.735**, full-cohort `P(top-20% sensitive)` calibration). Pure empirical Model A ranking with Model C strictly as decoupled mechanistic/contraindication annotations. *Limitations: BeatAML2-internal only (zero external cohort validation yet), only 4 rankable `approved_AML` drugs after excluding ex-vivo-discordant Cytarabine/Azacitidine.*
+   - **Survival** (`pipeline/survival_model.pkl`): BeatAML2 initial-diagnosis CoxPH (`deployed_no_tx`, zero untreated/early-death leakage): BeatAML CV **0.735**, holdout **0.770** (`1y/2y` quartile calibration gap **0.070 / 0.067**), external TCGA-LAML (`n=142`, zero refit) **0.725** (`log-rank p=1.4e-9`).
+   - **Universal Clinical Regimen Response** (`pipeline/clinical_response_model.pkl`): Multi-cohort (`BeatAML2 + 32266596 + GSE106291`, `n=882`): strict LOCO Intensive CR mean AUROC **0.709** (`32266596` 0.766, `BeatAML2` 0.728, `GSE106291` 0.632), exploratory Non-Intensive CR (`n=62`, 5-fold CV **0.637**), and unseen 4th-cohort TCGA-LAML 3-cohort OS **0.724** (`expr+age`).
+   - **Coarse 9-Lineage Bulk Deconvolution** (`pipeline/coarse_deconv.pkl`): 5-fold CV on 192 scRNA patients (`median r=0.969`, `85.9%` dominant accuracy; `Megakaryocytic r=0.398` flagged low-reliability; external BeatAML bulk FAB M4/M5 transfer `AUROC=0.817`).
+   - **Control Gate** (`pipeline/control_gate.pkl`): 3-zone healthy-vs-diseased scRNA gate (`CV AUC=0.970`, `n=324`, `40` unsorted healthy controls; suppresses downstream AML models on healthy calls unless `--force-aml`). Bulk RNA has no control gate.
 3. **Three nested leakage traps:** 12,255 pseudobulks from 383 donors → group CV by donor;
    10 datasets → leave-one-cohort-out; don't CV imputed features alongside parent RNA.
    `scripts/LSC-prediction/algorithm/honest_model_bakeoff.py` is the reference harness

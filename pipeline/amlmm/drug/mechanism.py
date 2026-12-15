@@ -76,22 +76,52 @@ RESISTANCE_PROXY = {
     "glycolytic shift":             ("expr", ["HK2", "SLC2A1", "LDHA"], "high"),
     "low FDX1":                     ("expr", ["FDX1"], "low"),
     "antioxidant capacity (GPX4/NRF2)": ("expr", ["GPX4", "NFE2L2"], "high"),
+    "FLT3 D835/F691L TKD":          ("mut", ["FLT3_TKD", "FLT3_other"], "present"),
+    "FLT3 D835 TKD":                ("mut", ["FLT3_TKD", "FLT3_other"], "present"),
+    "FLT3 TKD mutation":            ("mut", ["FLT3_TKD", "FLT3_other"], "present"),
+    "KIT D816V":                    ("mut", ["KIT_D816"], "present"),
+    "RAF dimerisation (paradoxical MAPK activation in BRAF-WT)": ("mut", ["NRAS", "KRAS", "PTPN11"], "present"),
+    "RAF dimerisation (paradoxical activation)":                 ("mut", ["NRAS", "KRAS", "PTPN11"], "present"),
+    "RAF dimerisation":                                          ("mut", ["NRAS", "KRAS", "PTPN11"], "present"),
 }
 
-# variant-level driver categories in the bundle that activate each pathway.
-# NOTE: TP53 is a tumour suppressor whose mutation confers RESISTANCE to apoptosis/MDM2 agents
-# (Venetoclax, Nutlin 3a) — never an activating target lesion!
+# Variant-level driver categories that activate each pathway (used ONLY when no drug-specific override applies).
+# NOTE:
+# - TP53 is a tumour suppressor (confers RESISTANCE to Venetoclax/Nutlin 3a, never activation).
+# - NRAS/KRAS confer downstream BYPASS RESISTANCE to RTK inhibitors and PARADOXICAL ACTIVATION to BRAF inhibitors.
+# - Type-II FLT3 inhibitors (Quizartinib, Sorafenib, KW-2449) are active ONLY on FLT3_ITD (resistant on FLT3_TKD).
 GENETIC_ACTIVATION = {
     "FLT3": ["FLT3_ITD", "FLT3_TKD", "FLT3_N676", "FLT3_other"],
     "MAPK": ["NRAS", "KRAS", "PTPN11", "NF1", "BRAF", "CBL"],
-    "RTK":  ["KIT", "FLT3_ITD", "NRAS", "KRAS", "CBL"],
+    "RTK":  ["KIT", "FLT3_ITD"],
     "JAK_STAT": ["JAK2", "MPL", "CALR", "SH2B3"],
     "metabolic": ["IDH1", "IDH2"],
     "epigenetic": ["DNMT3A", "TET2", "ASXL1", "EZH2", "KMT2A"],
+    "immunomodulatory": [],
     "apoptosis": [],
     "immune_signalling": [],
     "cell_cycle": [],
 }
+
+# Drug-specific genetic activation overrides (strict pharmacology)
+DRUG_GENETIC_ACTIVATION = {
+    "Vemurafenib (PLX-4032)": ["BRAF"],         # class-I BRAF-V600E only; NRAS/KRAS is a contraindication!
+    "RAF265 (CHIR-265)":      ["BRAF"],
+    "Quizartinib (AC220)":    ["FLT3_ITD"],     # type-II FLT3i: ITD only, inactive against TKD!
+    "Sorafenib":              ["FLT3_ITD"],     # type-II FLT3i: ITD only, inactive against TKD!
+    "KW-2449":                ["FLT3_ITD"],     # inactive against TKD!
+    "Imatinib":               [],               # KIT_D816 is resistant to Imatinib; BCR-ABL1 not in bulk panel
+    "Masitinib (AB-1010)":    [],               # KIT_D816 is resistant to Masitinib
+    "Nilotinib":              [],
+    "AGI-5198":               ["IDH1"],
+    "AGI-6780":               ["IDH2"],
+}
+
+
+def _cp10k_1d(x_lin):
+    xv = np.clip(np.asarray(x_lin, float), 0, None)
+    tot = float(np.sum(xv))
+    return (xv / tot * 1e4) if tot > 0 else xv
 
 
 class MechanismModel:
@@ -104,9 +134,11 @@ class MechanismModel:
         if pre_sorted_log2 is not None:
             self.ref_sorted = np.asarray(pre_sorted_log2, dtype=float)
         else:
-            L = np.log2(np.clip(np.asarray(X_ref_lin, float), 0, None) + 1.0)
-            self.ref_sorted = np.sort(L, axis=0)              # per-gene training distribution
-        self.state_ref = state_scores_ref                     # DataFrame (samples x state score) or None
+            X = np.clip(np.asarray(X_ref_lin, float), 0, None)
+            tot = X.sum(axis=1, keepdims=True); tot[tot == 0] = 1.0
+            L = np.log2(X / tot * 1e4 + 1.0)
+            self.ref_sorted = np.sort(L, axis=0)              # per-gene CP10k-normalised training distribution
+        self.state_ref = state_scores_ref                     # DataFrame/dict (samples x state score) or None
 
     @classmethod
     def from_compact(cls, compact_ref, sym2ens=None, state_scores_ref=None):
@@ -124,10 +156,10 @@ class MechanismModel:
         return out
 
     def _pct(self, x_lin, cols):
-        """Percentile of this sample's expression against the training cohort, per gene, averaged."""
+        """Percentile of this sample's CP10k-normalised expression against the training cohort, averaged."""
         if not cols:
             return None
-        L = np.log2(np.clip(np.asarray(x_lin, float), 0, None) + 1.0)
+        L = np.log2(_cp10k_1d(x_lin) + 1.0)
         ps = []
         n = self.ref_sorted.shape[0]
         for c in cols:
@@ -149,19 +181,16 @@ class MechanismModel:
         # yield comparable log2(x + 1) ratios regardless of library-size scale.
         bcl2 = self._cols(["BCL2"]); comp = self._cols(["MCL1", "BCL2L1", "BCL2A1"])
         if bcl2 and comp:
-            xv = np.clip(np.asarray(x_lin, float), 0, None)
-            tot = float(np.sum(xv))
-            if tot > 0:
-                xv = xv / tot * 1e4
-            L = np.log2(xv + 1.0)
+            L = np.log2(_cp10k_1d(x_lin) + 1.0)
             num = float(L[bcl2[0]]); den = num + float(np.sum(L[comp]))
             ev["bcl2_dependency"] = round(num / den, 4) if den > 0 else None
         else:
             ev["bcl2_dependency"] = None
 
-        # genetic activation of the target pathway
+        # genetic activation of the target pathway (drug-specific overrides take precedence over coarse family)
         gen, obs = [], set((mutations or {}).get("__observed__", []) or [])
-        for cat in GENETIC_ACTIVATION.get(fam, []):
+        act_cats = DRUG_GENETIC_ACTIVATION[drug] if drug in DRUG_GENETIC_ACTIVATION else GENETIC_ACTIVATION.get(fam, [])
+        for cat in act_cats:
             for k, v in (mutations or {}).items():
                 if k == "__observed__" or not isinstance(v, (int, float)):
                     continue
@@ -170,8 +199,10 @@ class MechanismModel:
                                 "source": "observed" if k in obs else "predicted"})
         ev["genetic_activation"] = gen
 
-        # resistance proxies
-        res = []
+        # resistance proxies & explicit clinical contraindications
+        res, contras = [], []
+        has_braf = any(float(v) >= 0.5 for k, v in (mutations or {}).items()
+                       if k != "__observed__" and isinstance(v, (int, float)) and k.upper().startswith("BRAF"))
         for r in ann["resistance"]:
             spec = RESISTANCE_PROXY.get(r)
             if spec is None:
@@ -199,10 +230,15 @@ class MechanismModel:
                 hit = any(float(v) >= 0.5 for k, v in (mutations or {}).items()
                           if k != "__observed__" and isinstance(v, (int, float))
                           and any(k.upper().startswith(g.upper()) for g in keys))
+                if "paradoxical" in r.lower() and has_braf:
+                    hit = False
                 res.append({"mechanism": r, "measurable": mutations is not None,
                             "proxy": "mut:" + "/".join(keys), "flagged": bool(hit)})
+                if hit and any(tok in r.lower() for tok in ("absolute", "paradoxical", "tkd", "d816")):
+                    contras.append("%s (%s)" % (r, "/".join(keys)))
         ev["resistance"] = res
         ev["resistance_flags"] = int(sum(1 for r in res if r.get("flagged")))
+        ev["contraindications"] = contras
 
         ev["mechanistic_score"] = self._combine(ev, fam)
         return ev

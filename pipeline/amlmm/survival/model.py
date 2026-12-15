@@ -116,8 +116,10 @@ class SurvivalModel:
 
     def _set_reference(self, blocks, t, e, oof_risk=None):
         r = self.risk(blocks)
-        # Fit the baseline hazard & calibration slope on OOF risks mapped to the deployed risk scale,
-        # preventing small-n strata (e.g. non_intensive n=71) from exploding beta to 3.7+ and collapsing S(1y)->0.
+        # Fit the baseline hazard & calibration slope on nested-OOF risks mapped to the deployed risk scale.
+        # Because `_final` has ONLY 1 scalar parameter, use light regularisation (alpha=1e-4) so the
+        # calibration slope is NOT over-shrunk (alpha=0.10 attenuated beta ~40% and caused 13-27 pp gaps),
+        # while still capping extreme slopes on tiny strata.
         if oof_risk is not None and np.isfinite(oof_risk).sum() >= 25:
             om = np.isfinite(oof_risk)
             ro = oof_risk[om]
@@ -125,10 +127,12 @@ class SurvivalModel:
             o_mu, o_sd = float(np.mean(ro)), float(np.std(ro) or 1.0)
             ro_aligned = (ro - o_mu) / o_sd * r_sd + r_mu
             self.risk_ref = np.sort(ro_aligned)
-            self._final = CoxPH(alpha=0.10).fit(ro_aligned.reshape(-1, 1), t[om], e[om])
+            self._final = CoxPH(alpha=1e-4).fit(ro_aligned.reshape(-1, 1), t[om], e[om])
+            if float(self._final.beta[0]) > 2.5:
+                self._final = CoxPH(alpha=0.05).fit(ro_aligned.reshape(-1, 1), t[om], e[om])
         else:
             self.risk_ref = np.sort(r)
-            self._final = CoxPH(alpha=0.10).fit(r.reshape(-1, 1), t, e)
+            self._final = CoxPH(alpha=1e-4).fit(r.reshape(-1, 1), t, e)
 
     # -------------------------------------------------------- predict ----
     def risk(self, blocks):

@@ -260,6 +260,66 @@ def main():
     stack_int_a, (age_med_int, age_mu_int, age_sd_int), ref_int_a = _fit_age_stacker(
         X_int_e, age_int, y_int, c_int, C=0.005)
 
+    # ---------------- 1b. Non-Intensive Regimen CR (BeatAML2 + 32266596, real frontline HMA/Ven/LDAC) ----------------
+    m_ni = (cl_all["regimen"] == "non_intensive") & cl_all["cr"].notna()
+    idx_ni = np.where(m_ni.values)[0]
+    y_ni = cl_all.loc[m_ni, "cr"].astype(int).values
+    c_ni = cl_all.loc[m_ni, "cohort"].values
+    age_ni = pd.to_numeric(cl_all.loc[m_ni, "age"], errors="coerce").values
+    nonint_bundle = None
+    if len(idx_ni) >= 30 and len(set(y_ni)) == 2:
+        from sklearn.model_selection import StratifiedKFold
+        loco_ni = {}
+        for held in sorted(set(c_ni)):
+            te = (c_ni == held); tr = ~te
+            if len(set(y_ni[tr])) < 2 or len(set(y_ni[te])) < 2:
+                continue
+            f_i, f_g, f_gp = _select_genes(X_raw_all[idx_ni[tr]], shared_genes, gpos, k=3000)
+            R_tr_n = rank_probit_rows(X_raw_all[idx_ni[tr]][:, f_i])
+            R_te_n = rank_probit_rows(X_raw_all[idx_ni[te]][:, f_i])
+            b_tr_n, _ = curated_scores(R_tr_n, f_gp)
+            b_te_n, _ = curated_scores(R_te_n, f_gp)
+            mr, sr = R_tr_n.mean(0), np.maximum(R_tr_n.std(0), 0.15)
+            mb, sb = b_tr_n.mean(0), np.maximum(b_tr_n.std(0), 0.15)
+            Xtr_n = np.hstack([np.clip((R_tr_n - mr) / sr, -5, 5), (b_tr_n - mb) / sb * 3.0])
+            Xte_n = np.hstack([np.clip((R_te_n - mr) / sr, -5, 5), (b_te_n - mb) / sb * 3.0])
+            clf_n = LogisticRegression(C=0.005, class_weight="balanced", max_iter=2000).fit(Xtr_n, y_ni[tr])
+            sn = clf_n.decision_function(Xte_n)
+            loco_ni[held] = {"n": int(te.sum()), "n_cr": int(y_ni[te].sum()),
+                             "auroc": round(float(roc_auc_score(y_ni[te], sn)), 4)}
+        # Pooled 5-fold stratified CV on all non-intensive patients
+        oof_ni = np.full(len(y_ni), np.nan)
+        for tri, tei in StratifiedKFold(5, shuffle=True, random_state=0).split(idx_ni, y_ni):
+            f_i, f_g, f_gp = _select_genes(X_raw_all[idx_ni[tri]], shared_genes, gpos, k=3000)
+            R_tr_n = rank_probit_rows(X_raw_all[idx_ni[tri]][:, f_i])
+            R_te_n = rank_probit_rows(X_raw_all[idx_ni[tei]][:, f_i])
+            b_tr_n, _ = curated_scores(R_tr_n, f_gp); b_te_n, _ = curated_scores(R_te_n, f_gp)
+            mr, sr = R_tr_n.mean(0), np.maximum(R_tr_n.std(0), 0.15)
+            mb, sb = b_tr_n.mean(0), np.maximum(b_tr_n.std(0), 0.15)
+            Xtr_n = np.hstack([np.clip((R_tr_n - mr) / sr, -5, 5), (b_tr_n - mb) / sb * 3.0])
+            Xte_n = np.hstack([np.clip((R_te_n - mr) / sr, -5, 5), (b_te_n - mb) / sb * 3.0])
+            oof_ni[tei] = LogisticRegression(C=0.005, class_weight="balanced", max_iter=2000).fit(Xtr_n, y_ni[tri]).decision_function(Xte_n)
+        cv_ni_auc = round(float(roc_auc_score(y_ni, oof_ni)), 4)
+        mean_loco_ni = round(float(np.mean([v["auroc"] for v in loco_ni.values()])), 4) if loco_ni else cv_ni_auc
+        print(f"\n== Non-Intensive CR (BeatAML2 + 32266596, n={len(y_ni)}, CR={int(y_ni.sum())}) ==")
+        print(f"  5-fold CV AUROC={cv_ni_auc:.4f} | LOCO per-cohort={loco_ni}")
+        # Deployed non-intensive model on shared `sel_genes` universe
+        mu_rn = R_sel[idx_ni].mean(0); sd_rn = np.maximum(R_sel[idx_ni].std(0), 0.15)
+        Z_ni = np.clip((R_sel[idx_ni] - mu_rn) / sd_rn, -5, 5)
+        mu_bn = bio_all[idx_ni].mean(0); sd_bn = np.maximum(bio_all[idx_ni].std(0), 0.15)
+        B_ni = (bio_all[idx_ni] - mu_bn) / sd_bn
+        X_ni = np.hstack([Z_ni, B_ni * 3.0])
+        clf_ni_f, platt_ni_f, ref_ni_f = _fit_logreg_platt(X_ni, y_ni, c_ni, C=0.005)
+        nonint_bundle = {
+            "mu_r": mu_rn.astype(np.float32), "sd_r": sd_rn.astype(np.float32),
+            "mu_b": mu_bn.astype(np.float32), "sd_b": sd_bn.astype(np.float32),
+            "expr": {"coef": clf_ni_f.coef_[0].astype(np.float32), "intercept": float(clf_ni_f.intercept_[0]),
+                     "platt": platt_ni_f, "oof_ref": ref_ni_f.astype(np.float32)},
+            "base_rate": round(float(y_ni.mean()), 4),
+            "n_train": int(len(y_ni)), "n_cr": int(y_ni.sum()),
+            "cv_auroc": cv_ni_auc, "loco_expr": loco_ni, "mean_loco_auroc_expr": mean_loco_ni,
+        }
+
     # ---------------- 2. Multi-Cohort Overall Survival (LOCO CV across BeatAML2 + 32266596 + GSE106291) ----------------
     m_os = cl_all["os_days"].notna() & cl_all["os_event"].notna() & (pd.to_numeric(cl_all["os_days"], errors="coerce") >= 0)
     idx_os = np.where(m_os.values)[0]
@@ -356,6 +416,7 @@ def main():
             "loco_expr": loco_cr_expr, "loco_expr_age": loco_cr_expr_age,
             "mean_loco_auroc_expr": mean_loco_e, "mean_loco_auroc_expr_age": mean_loco_a,
         },
+        "non_intensive_cr": nonint_bundle,
         "multicohort_os": {
             "mu_r": mu_ro.astype(np.float32), "sd_r": sd_ro.astype(np.float32),
             "mu_b": mu_bo.astype(np.float32), "sd_b": sd_bo.astype(np.float32),
@@ -381,6 +442,11 @@ def main():
             "loco_expr": loco_cr_expr, "loco_expr_age": loco_cr_expr_age,
             "mean_loco_auroc_expr": mean_loco_e, "mean_loco_auroc_expr_age": mean_loco_a,
         },
+        "non_intensive_cr": (None if nonint_bundle is None else {
+            "n_train": nonint_bundle["n_train"], "n_cr": nonint_bundle["n_cr"],
+            "base_rate": nonint_bundle["base_rate"], "cv_auroc": nonint_bundle["cv_auroc"],
+            "loco_expr": nonint_bundle["loco_expr"], "mean_loco_auroc_expr": nonint_bundle["mean_loco_auroc_expr"],
+        }),
         "multicohort_os": {
             "n_train": bundle["multicohort_os"]["n_train"], "events_train": bundle["multicohort_os"]["events_train"],
             "loco_expr": loco_os_expr, "loco_expr_age": loco_os_expr_age,

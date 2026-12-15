@@ -29,11 +29,14 @@ test("summaryFindings returns 3 to 5 findings for bulk and single-cell reports",
   assert.ok(summaryFindings(sc).some((s) => /Inv16/.test(s)));
 });
 
-test("summaryFindings warns about healthy marrow only on a control call", () => {
+test("summaryFindings warns about healthy marrow only on a control call and suppresses AML findings", () => {
   const healthy = /healthy marrow/;
   assert.ok(!summaryFindings(sc).some((s) => healthy.test(s)));
   assert.ok(!summaryFindings({ ...sc, control_gate: { call: "diseased", p_diseased: 0.9 } }).some((s) => healthy.test(s)));
-  assert.ok(summaryFindings({ ...sc, control_gate: { call: "control", p_diseased: 0.1 } }).some((s) => healthy.test(s)));
+  const ctrlF = summaryFindings({ ...sc, control_gate: { call: "control", p_diseased: 0.1 } });
+  assert.equal(ctrlF.length, 1);
+  assert.match(ctrlF[0], healthy);
+  assert.doesNotMatch(ctrlF[0], /NPM1/);
 });
 
 test("summaryFindings survives an empty report", () => {

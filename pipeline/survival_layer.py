@@ -69,22 +69,48 @@ CLIN_MEDIANS = {"ageAtDiagnosis": 61.0, "%.Blasts.in.BM": 74.0, "%.Blasts.in.PB"
 
 
 def _arm_note(arm, card, clinical, strat):
-    """Which model was used, and why, in words that match the arm actually chosen."""
+    """Which model was used, and why, in words that match the arm/stratum actually chosen."""
     ho = card.get("holdout", {})
     c = lambda a: ho.get(a, {}).get("c_index", float("nan"))
     if arm == "molecular":
         return ("no age was supplied, so the expression-only model was used; it is weaker (hold-out "
-                "C-index %.3f vs %.3f for the deployed model with clinical data)" % (c("molecular"), c("deployed")))
+                "C-index %.3f vs %.3f for the clinical+molecular model)" % (c("molecular"), c("deployed_no_tx")))
     given = [k for k in ("age", "eln", "wbc", "blasts_bm", "blasts_pb", "sex", "induction")
              if clinical and clinical.get(k) not in (None, "")]
     missing = [k for k in ("eln", "wbc", "blasts_bm", "blasts_pb") if k not in given]
-    note = "the %s model was used (expression + clinical, hold-out C-index %.3f); supplied: %s" % (
-        arm, c(arm), ", ".join(given) or "none")
+    if strat is not None:
+        s_cv = strat.get("cv_c_index")
+        s_ho = strat.get("holdout_c_index")
+        acc_txt = ("CV C-index %.3f" % s_cv if s_cv is not None else "CV n/a") + (
+            ", hold-out %.3f" % s_ho if s_ho is not None else "")
+        note = ("the %s-induction stratum model was used (n=%s train, %s); supplied: %s"
+                % (strat["name"], strat.get("n_train", "?"), acc_txt, ", ".join(given) or "none"))
+    else:
+        note = "the %s model was used (expression + clinical, hold-out C-index %.3f); supplied: %s" % (
+            arm, c(arm), ", ".join(given) or "none")
     if missing:
         note += "; not supplied, filled the way training filled missing values: %s" % ", ".join(missing)
-    if strat is not None:
-        note += "; %s-induction stratum model" % strat["name"]
     return note
+
+
+# Canonical primary variant when ONLY a bare gene symbol (e.g. "FLT3") is supplied without a variant suffix.
+# Never broadcast 1.0 simultaneously to mutually exclusive alleles (e.g. IDH2_R140 + IDH2_R172 or FLT3_ITD + FLT3_TKD).
+_PRIMARY_VARIANT_BY_GENE = {
+    "FLT3": "FLT3_ITD",
+    "NPM1": "NPM1_exon12_frameshift",
+    "DNMT3A": "DNMT3A_R882",
+    "IDH2": "IDH2_R140",
+    "IDH1": "IDH1_R132",
+    "CEBPA": "CEBPA_bZIP",
+    "TP53": "TP53_hotspot_DBD",
+    "KIT": "KIT_D816",
+    "NRAS": "NRAS_G12",
+    "KRAS": "KRAS_G12",
+    "RUNX1": "RUNX1_LOF",
+    "WT1": "WT1_LOF",
+    "SF3B1": "SF3B1_K700",
+    "U2AF1": "U2AF1_S34",
+}
 
 
 def _blocks_for(bundle, z_row, mutations=None, clinical=None,
@@ -101,22 +127,25 @@ def _blocks_for(bundle, z_row, mutations=None, clinical=None,
         M = np.zeros((1, len(cols)))
         drivers = cols[:-1]
         if mutations:
-            # Support both exact variant names (e.g. FLT3_ITD) and gene-level sequenced symbols
-            # (e.g. FLT3 -> matches FLT3_* when exact key is absent, and never overrides explicit variants).
-            mut_upper = {str(k).upper(): float(v) for k, v in mutations.items() if v is not None}
+            mut_upper = {str(k).upper(): float(v) for k, v in mutations.items()
+                         if k != "__observed__" and isinstance(v, (int, float))}
+            # Track genes that already have an explicit variant-level entry so bare gene symbols never overwrite
+            explicit_genes = {k.split("_", 1)[0] for k, v in mut_upper.items() if "_" in k and v >= 0.5}
             hit = 0
             for j, name in enumerate(drivers):
                 v = mutations.get(name)
-                if v is None:
+                if not isinstance(v, (int, float)):
                     nu = str(name).upper()
                     v = mut_upper.get(nu)
                     if v is None and "_" in nu:
                         gene_prefix = nu.split("_", 1)[0]
-                        if gene_prefix in mut_upper and mut_upper[gene_prefix] >= 0.99:
-                            # Only propagate confirmed sequenced gene-level presence (p >= 0.99)
-                            # to variant-level columns when exact variant isn't specified.
-                            v = mut_upper[gene_prefix]
-                if v is not None:
+                        if (gene_prefix not in explicit_genes
+                                and gene_prefix in mut_upper and mut_upper[gene_prefix] >= 0.99):
+                            # Map bare sequenced gene ONLY to its single primary variant (never mutually exclusive alleles)
+                            canon = _PRIMARY_VARIANT_BY_GENE.get(gene_prefix, "").upper()
+                            if nu == canon:
+                                v = mut_upper[gene_prefix]
+                if isinstance(v, (int, float)):
                     M[0, j] = float(v); hit += 1
             M[0, -1] = 1.0 - hit / max(1, len(drivers))
         else:
@@ -143,9 +172,15 @@ def _blocks_for(bundle, z_row, mutations=None, clinical=None,
         out["age_spline"] = np.hstack([age] + [np.clip(age - q, 0, None) ** 3 for q in kn])
         ty = str(clinical.get("induction") or "").strip().lower()
         is_int = bool(ty) and ("chemo" in ty or "intensive" in ty) and ("non" not in ty)
-        is_nonint = bool(ty) and ("palliat" in ty or "non" in ty or "hma" in ty or "ven" in ty)
-        is_untreated = ty in ("none", "untreated", "no_induction")
-        out["txbase"] = np.array([[float(is_int), float(is_nonint), float(is_untreated)]])
+        is_nonint = bool(ty) and any(tok in ty for tok in ("palliat", "non", "hma", "ven", "ldac", "low", "aza", "decitab"))
+        # Clean 2-col documented frontline treatment intent (never an untreated/early-death NaN column!)
+        dep_m = (bundle.get("models") or {}).get("deployed")
+        tx_m = (getattr(dep_m, "models", {}) or {}).get("txbase") if dep_m is not None else None
+        tx_dim = len(getattr(tx_m, "mu", [0, 0])) if tx_m is not None else 2
+        if tx_dim == 3:
+            out["txbase"] = np.array([[float(is_int), float(is_nonint), 0.0]])
+        else:
+            out["txbase"] = np.array([[float(is_int), float(is_nonint)]])
     return out
 
 
@@ -197,19 +232,12 @@ def _rmst(surv_t, surv_S, horizon):
 
 
 def _pick_arm(bundle, blocks, clinical):
-    """The best arm whose inputs are actually present.
+    """The best leak-free arm whose inputs are actually present.
 
-    CRITICAL: Never route a patient who supplied age WITHOUT induction into the `deployed` arm
-    (whose `txbase` third column encodes BeatAML's early-death/untreated stratum). When induction is
-    omitted, select `deployed_no_tx` (age spline + clinical + molecular, no txbase) or `full`."""
+    Primary pooled arm is `deployed_no_tx` (zero treatment-missingness / early-death confounding).
+    When `--induction` is supplied, `_pick_stratum()` selects the dedicated clean treatment stratum."""
     have_clin = bool(clinical) and clinical.get("age") is not None
-    have_ind = bool(clinical) and bool(str(clinical.get("induction") or "").strip())
-    if have_clin and have_ind:
-        order = ("deployed", "deployed_no_tx", "full", "molecular")
-    elif have_clin:
-        order = ("deployed_no_tx", "full", "molecular")
-    else:
-        order = ("molecular",)
+    order = ("deployed_no_tx", "full", "molecular") if have_clin else ("molecular",)
     for arm in order:
         if arm in bundle["models"] and all(b in blocks for b in bundle["arm_blocks"][arm]):
             return arm
@@ -233,6 +261,10 @@ def _pick_stratum(bundle, clinical):
     if name not in strata:
         return None
     st = strata[name]
+    # Quality gate: never deploy a small-n treatment stratum whose honest within-stratum CV C-index
+    # is below 0.58 (e.g. BeatAML documented non-intensive n=80 has CV C=0.44 -> fall back to pooled model).
+    if st.get("cv_c_index") is not None and float(st["cv_c_index"]) < 0.58:
+        return None
     return {"name": name, "model": st["model"], "arm": st.get("arm") or "deployed_no_tx",
             "feature_space": st.get("feature_space"),
             "mut_columns": st.get("mut_columns"), "age_knots": st.get("age_knots"),
@@ -338,8 +370,14 @@ def run_for_expression(z_row, mutations=None, clinical=None, cohort="beataml",
     spread = (tv.get("individual_spread_within_risk_group") or {}).get(tert)
 
     ho = card["holdout"].get(arm, {})
+    oof_a = (card.get("oof") or {}).get(arm, {})
+    # Report the ACTIVE model's real metrics (stratum metrics when stratified, pooled metrics when pooled).
+    active_cv_c = strat.get("cv_c_index") if strat is not None else oof_a.get("c_index")
+    active_ho_c = strat.get("holdout_c_index") if strat is not None else ho.get("c_index")
+    active_n_tr = strat.get("n_train") if strat is not None else (card["cohort"]["final_patients"] - card.get("holdout_patients", 0))
+    active_ev_tr = strat.get("events_train") if strat is not None else (card["cohort"]["events"] - card.get("holdout_events", 0))
     return {
-        "available": True, "arm": arm,
+        "available": True, "arm": (f"stratum_{strat['name']}" if strat is not None else arm),
         "arm_note": _arm_note(arm, card, clinical, strat),
         "risk_score": round(risk, 4), "risk_score_raw": round(raw, 4), "cohort_reference": cohort,
         "genes_matched": n_genes_matched,
@@ -360,23 +398,24 @@ def run_for_expression(z_row, mutations=None, clinical=None, cohort="beataml",
                                  "comparable patients were still alive" if not np.isfinite(med) else
                                  "a point estimate; see the spread below before quoting it"),
         "observed_spread_in_this_risk_group": spread,
-        "model_accuracy": {"c_index_holdout": ho.get("c_index"),
-                           "auc_2y_holdout": ho.get("auc_2y"),
-                           "c_index_gain_over_age_eln": (card["incremental"].get(arm) or {}).get("delta_c"),
-                           "n_train": card["cohort"]["final_patients"],
-                           "events_train": card["cohort"]["events"],
-                           "external_validation": _external_validation(arm),
+        "model_accuracy": {"c_index_cv": active_cv_c,
+                           "c_index_holdout": active_ho_c,
+                           "auc_2y_holdout": None if strat is not None else ho.get("auc_2y"),
+                           "c_index_gain_over_age_eln": None if strat is not None else (card["incremental"].get(arm) or {}).get("delta_c"),
+                           "n_train": active_n_tr,
+                           "events_train": active_ev_tr,
+                           "n_cohort_total": card["cohort"]["final_patients"],
+                           "external_validation": None if strat is not None else _external_validation(arm),
                            "treatment_stratum": (None if strat is None else {
                                "stratum": strat["name"], "n_train": strat["n_train"],
                                "events_train": strat["events_train"],
                                "cv_c_index": strat.get("cv_c_index"),
                                "holdout_c_index": strat.get("holdout_c_index"),
-                               "why": ("fitted within this treatment stratum with its own FeatureSpace. "
-                                       "The pooled model degrades in non-intensively-treated AML while "
-                                       "stratum-specific models remain calibrated within each regimen.")}),
+                               "why": ("fitted strictly within documented frontline %s patients (excluding "
+                                       "untreated/early-death rows) with its own FeatureSpace." % strat["name"])}),
                            "stratum_note": (None if strat is not None else
-                                            "no induction type supplied, so the pooled model was used; "
-                                            "supplying it selects a treatment-stratified model")},
+                                            "no induction type supplied, so the pooled leak-free model was used; "
+                                            "supplying it selects a documented frontline treatment stratum")},
         "caveat": ("Trained on BeatAML2 (bulk RNA, initial-diagnosis specimens). This is a prognostic "
                    "estimate from data available at diagnosis, not a statement about what will happen "
                    "to this patient, and it does not account for the treatment they go on to receive."),

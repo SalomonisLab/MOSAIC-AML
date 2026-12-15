@@ -65,7 +65,11 @@ export function mutationRows(report) {
       weak, confidentPresent: r.call === "present" && !weak,
       confidence: r.confidence || null,
       calibrated: strength(r), score: num(r.probability), threshold: num(r.threshold),
-      auroc: num(r.heldout_auc ?? r.cv_auroc), nTrain: r.n_pos_train ?? null,
+      auroc: num(r.external_auroc ?? r.heldout_auc ?? r.cv_auroc),
+      cvAuroc: num(r.cv_auroc),
+      externalAuroc: num(r.external_auroc),
+      calibrationScope: r.calibration_scope || null,
+      nTrain: r.n_pos_train ?? null,
       basis: r.calibration_basis || null, source: r.source || "", routed,
       supplied: r.supplied_truth === "present", likelihood: likelihoodLabel(r),
     };
@@ -121,6 +125,11 @@ export function drugsOf(report) {
 
 export function summaryFindings(report) {
   const out = [];
+  const gate = report && report.control_gate;
+  if (gate && gate.call === "control") {
+    out.push("The healthy-vs-AML check calls this sample healthy marrow; AML-specific mutation, drug, remission, and survival models were suppressed. Verify the specimen before reading further.");
+    return out;
+  }
   const allRows = mutationRows(report);
   const confident = allRows.filter((r) => r.confidentPresent);
   const weak = allRows.filter((r) => r.present && r.weak);
@@ -136,9 +145,7 @@ export function summaryFindings(report) {
   }
   const mm = referenceMismatchOf(report);
   if (mm) out.push(`Out-of-distribution warning: sample expression differs strongly from the ${mm.reference || "reference"} cohort (mean |z| = ${mm.mean_abs_z}, expected ~${mm.expected}); treat call thresholds as unreliable.`);
-  const gate = report && report.control_gate;
-  if (gate && gate.call === "control") out.push("The healthy-vs-AML check calls this sample healthy marrow; verify the specimen before interpreting AML models.");
-  else if (gate && gate.call === "indeterminate") out.push("The healthy-vs-AML check placed this sample in the indeterminate zone (could be low-blast disease, remission, or healthy marrow); confirm diagnosis clinically.");
+  if (gate && gate.call === "indeterminate") out.push("The healthy-vs-AML check placed this sample in the indeterminate zone (could be low-blast disease, remission, or healthy marrow); confirm diagnosis clinically.");
   if (gate && gate.progenitor_enriched_warning) out.push("Warning: composition looks like sorted CD34+/progenitor cells rather than unsorted marrow.");
   const comp = compositionOf(report);
   if (comp && comp.subtype) out.push(`Cell makeup most resembles ${comp.subtype} AML (${pct(comp.probability)}; this classifier is right ${pct(comp.accuracy)} of the time on average).`);

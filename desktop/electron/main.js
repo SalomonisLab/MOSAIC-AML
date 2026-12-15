@@ -92,7 +92,16 @@ function readBulkColumns(filePath) {
   try {
     let raw;
     if (String(filePath).toLowerCase().endsWith(".gz")) {
-      raw = zlib.gunzipSync(fs.readFileSync(filePath)).toString("utf8", 0, 65536);
+      // Read only the first 64 KB compressed chunk so huge .gz matrices never freeze the main UI thread
+      const fd = fs.openSync(filePath, "r");
+      const cbuf = Buffer.alloc(65536);
+      const n = fs.readSync(fd, cbuf, 0, cbuf.length, 0);
+      fs.closeSync(fd);
+      try {
+        raw = zlib.gunzipSync(cbuf.subarray(0, n), { finishFlush: zlib.constants.Z_SYNC_FLUSH }).toString("utf8", 0, 65536);
+      } catch {
+        raw = zlib.gunzipSync(fs.readFileSync(filePath)).toString("utf8", 0, 65536);
+      }
     } else {
       const fd = fs.openSync(filePath, "r");
       const buf = Buffer.alloc(65536);

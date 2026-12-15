@@ -50,6 +50,42 @@ ARM_BLOCKS = {"age": ["age"], "eln": ["eln"], "age_eln": ["age_eln"], "clin": ["
               "deployed": ["rna", "state", "mut", "clin", "age_spline", "txbase"]}
 
 
+def _classify_frontline_regimen(cl):
+    """Classify BeatAML documented frontline treatment intent WITHOUT ever using `typeInductionTx == NaN`
+    (which encodes early deaths before treatment, median OS 53 days — a fatal target leak!).
+
+    Returns array of labels in {'intensive', 'non_intensive', 'apl', 'untreated_or_unknown'}."""
+    import re
+    out = []
+    int_pat = re.compile(
+        r"(7\+3|3\+7|5\+2|cpx-?351|flag|gclam|hidac|clag|\bmec\b|\bade\b|cog-?aaml|swog|"
+        r"daunorubicin|idarubicin|mitoxantrone|fludarabine,\s*melphalan|busulfan,\s*fludarabine)",
+        re.I,
+    )
+    nonint_pat = re.compile(
+        r"(azacitidine|vidaza|decitabine|venetoclax|abt-199|ldac|low[- ]dose|ag-?120|ivosidenib|"
+        r"ag-?221|enasidenib|ruxolitinib|gilteritinib|glasdegib|sorafenib|midostaurin|palliative|"
+        r"hydroxyurea|targeted)",
+        re.I,
+    )
+    apl_pat = re.compile(r"(atra|arsenic|tretinoin)", re.I)
+    for _, row in cl.iterrows():
+        regs = str(row.get("cumulativeTreatmentRegimens") or "")
+        first = regs.split("|")[0].strip() if regs and regs.lower() != "nan" else ""
+        ty = str(row.get("typeInductionTx") or "").strip()
+        if apl_pat.search(first):
+            out.append("apl")
+        elif nonint_pat.search(first) and not int_pat.search(first):
+            out.append("non_intensive")
+        elif int_pat.search(first) or ("Standard Chemo" in ty):
+            out.append("intensive")
+        elif ("Palliative" in ty) or ("Targeted" in ty):
+            out.append("non_intensive")
+        else:
+            out.append("untreated_or_unknown")
+    return np.asarray(out, dtype=object)
+
+
 def build_blocks(cl, X_lin, mut_all, rows, train_rows, genes, n_pc, var_genes, train_idx=None, norm_mode="rank_z"):
     """All feature blocks for this cohort, with the expression space, mutation filter, clinical medians,
     and age knots all fit strictly on `train_rows` / `train_idx` only (zero holdout leakage)."""
@@ -78,10 +114,11 @@ def build_blocks(cl, X_lin, mut_all, rows, train_rows, genes, n_pc, var_genes, t
     kn = np.quantile(age[t_idx], [0.25, 0.5, 0.75])
     build_blocks.age_knots = [float(q) for q in kn]
     AGS = np.hstack([age] + [np.clip(age - q, 0, None) ** 3 for q in kn])
-    ty = cl["typeInductionTx"].astype(str)
-    TXB = np.vstack([ty.str.contains("Standard Chemo", na=False).astype(float).values,
-                     ty.str.contains("Palliative", na=False).astype(float).values,
-                     ty.eq("nan").astype(float).values]).T
+    # Documented frontline treatment intent ONLY (2 columns: intensive vs documented non-intensive).
+    # NEVER encode `typeInductionTx == NaN` (untreated/early death, med OS 53d) as a feature!
+    reg_cls = _classify_frontline_regimen(cl)
+    TXB = np.vstack([(reg_cls == "intensive").astype(float),
+                     (reg_cls == "non_intensive").astype(float)]).T
     return fs, {"rna": P, "state": S, "mut": M, "clin": C, "age": age, "eln": eln, "age_eln": AE,
                 "age_spline": AGS, "txbase": TXB}
 
@@ -249,7 +286,8 @@ def main():
             print("  %-11s %8.3f %8s %8s" % (arm, h["c_index"], h["auc_2y"], h.get("brier_2y")))
 
     # ---------------- risk-group separation ----------------
-    best = "deployed" if "deployed" in fitted else ("full" if "full" in fitted else "molecular")
+    # Primary pooled headline arm is `deployed_no_tx` (zero treatment-intent or early-death leakage).
+    best = "deployed_no_tx" if "deployed_no_tx" in fitted else ("full" if "full" in fitted else "molecular")
     r_ho = fitted[best].risk({b: Bho[b] for b in ARM_BLOCKS[best]}) if isinstance(fitted[best], SurvivalModel) \
         else fitted[best].risk(Bho[ARM_BLOCKS[best][0]])
     cut = np.quantile(oof[best], [1 / 3, 2 / 3])
@@ -301,10 +339,15 @@ def main():
             bundle["risk_ref"][arm] = np.sort(r_tr)
         if not isinstance(m, SurvivalModel):          # single-block arms need their own baseline hazard
             m._final = CX.CoxPH(alpha=0.10).fit(r_tr.reshape(-1, 1), t[tr], e[tr])
-    # --- treatment-stratified models (persisting each stratum's own FeatureSpace + honest CV) -------
-    ty_all = cl["typeInductionTx"].astype(str)
-    strata_masks = {"intensive": ty_all.str.contains("Standard Chemo", na=False).values}
-    strata_masks["non_intensive"] = ~strata_masks["intensive"]
+    # --- treatment-stratified models (strictly documented frontline regimens — NO untreated/early-death NaN!) ---
+    reg_all = _classify_frontline_regimen(cl)
+    strata_masks = {
+        "intensive": (reg_all == "intensive"),
+        "non_intensive": (reg_all == "non_intensive"),
+    }
+    print("  clean frontline regimen counts: intensive=%d, non_intensive=%d, apl=%d, untreated/unknown=%d (excluded from strata)"
+          % (int((reg_all == "intensive").sum()), int((reg_all == "non_intensive").sum()),
+             int((reg_all == "apl").sum()), int((reg_all == "untreated_or_unknown").sum())))
     bundle["strata"] = {}
     sc_X = d["sc_X"].astype(float)
     Zsc = fs.add_reference("sc", sc_X)

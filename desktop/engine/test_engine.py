@@ -115,17 +115,20 @@ def test_pipeline_inputs_mtx_v2h5_ensembl_and_multisample(tmp_path):
 
 def test_calibrate_report_preserves_monotone_and_blocks_negative_slope():
     cal = {"categories": {
-        "STAG2": {"gene": "STAG2", "a": -0.15, "b": -2.0, "n": 300, "carriers": 11},
-        "NPM1_exon12_frameshift": {"gene": "NPM1", "a": 1.2, "b": -1.0, "n": 300, "carriers": 80},
+        "STAG2": {"gene": "STAG2", "a": -0.15, "b": -2.0, "n": 300, "carriers": 11, "auroc": 0.45},
+        "NPM1_exon12_frameshift": {"gene": "NPM1", "a": 1.2, "b": -1.0, "n": 300, "carriers": 80, "auroc": 0.95},
     }}
     rep = {"mutation_predictions": [
         {"mutation": "STAG2", "probability": 0.9, "source": "bulk_rna (BeatAML-trained, variant-level)"},
         {"mutation": "NPM1_exon12_frameshift", "probability": 0.9, "calibrated_probability": 0.77,
          "calibration_basis": "OOF Platt", "source": "bulk_rna (BeatAML-trained, variant-level)"},
+        {"mutation": "KMT2A_fusion", "probability": 0.92, "calibrated_probability": 0.77,
+         "calibration_basis": "OOF Platt", "source": "bulk_rna (BeatAML-trained, variant-level)"},
     ]}
     out = M.calibrate_report(rep, cal)["mutation_predictions"]
     assert out[0]["calibrated_probability"] is None, "negative-slope external Platt must never be applied"
-    assert out[1]["calibrated_probability"] == 0.77, "valid model-internal calibrated_probability must be preserved"
+    assert out[1]["calibration_scope"] == "external" and out[1]["external_auroc"] == 0.95
+    assert out[2]["calibrated_probability"] == 0.77 and out[2]["calibration_scope"] == "internal_beataml_only"
 
 
 def test_arbiter_zeroes_failed_cv_and_caps_single_voter():
@@ -223,6 +226,81 @@ def test_red_team_regressions_fixed():
         raise ValueError("Invalid JSON constant: " + tok)
     card_p = M.PIPELINE.parent / "deliverables" / "drug_model_card.json"
     json.loads(card_p.read_text(encoding="utf-8"), parse_constant=_reject_nan)
+
+
+def test_phase1_clinical_safety_and_input_hardening(tmp_path):
+    import numpy as np, pandas as pd, anndata as ad
+    sys.path.insert(0, str(M.PIPELINE))
+    import ingest_patient as IP, predict_drugs as PD, survival_layer as SL
+    from amlmm import therapy, scrna
+    from amlmm.drug import mechanism as MC, targets as TG, utility as U, statemodel as SM
+    from amlmm.bulk_predictor import BulkMutationPredictor
+
+    # 1. Model C decoupled from numeric utility ranking (weight == 0.0)
+    assert U.WEIGHTS["mechanistic"] == 0.0
+    # 2. Midostaurin is type-I (not type-II), Lenalidomide is immunomodulatory (not epigenetic)
+    assert "type-I" in TG.get("Midostaurin")["mechanism"] and "FLT3 TKD D835" not in TG.get("Midostaurin")["resistance"]
+    assert TG.get("Lenalidomide")["family_group"] == "immunomodulatory"
+    # 3. Model C clinical safety: Vemurafenib+NRAS contraindicated (never activated); Quizartinib+FLT3_TKD contraindicated
+    assert "NRAS" not in MC.DRUG_GENETIC_ACTIVATION.get("Vemurafenib (PLX-4032)", [])
+    assert "FLT3_TKD" not in MC.DRUG_GENETIC_ACTIVATION.get("Quizartinib (AC220)", [])
+    assert "NRAS" not in MC.GENETIC_ACTIVATION.get("RTK", [])
+    assert "LMPP_CLP" not in SM.LSC_GROUPS
+
+    bp = BulkMutationPredictor.load(str(M.PIPELINE / "bulk_mutation_predictor.pkl"))
+    rng = np.random.RandomState(11)
+    ser = pd.Series(rng.lognormal(mean=1.5, sigma=1.5, size=len(bp.genes)), index=bp.genes)
+    d_nras = PD.run(bulk=ser, mutations={"NRAS_G12": 1.0, "__observed__": ["NRAS_G12"]}, coverage=1.0)
+    vem_ev = (d_nras["per_drug"].get("Vemurafenib (PLX-4032)") or {}).get("mechanism")
+    if vem_ev:
+        assert not vem_ev["genetic_activation"]
+        assert any("paradoxical" in c.lower() for c in vem_ev.get("contraindications", []))
+    d_tkd = PD.run(bulk=ser, mutations={"FLT3_TKD_D835/I836": 1.0, "__observed__": ["FLT3_TKD_D835/I836"]}, coverage=1.0)
+    quiz_ev = (d_tkd["per_drug"].get("Quizartinib (AC220)") or {}).get("mechanism")
+    if quiz_ev:
+        assert not quiz_ev["genetic_activation"]
+        assert any("tkd" in c.lower() for c in quiz_ev.get("contraindications", []))
+
+    # 4. Sequenced FLT3-ITD & IDH1 are NEVER dropped from treatment_panel even when RNA calls them absent
+    empty_preds = [{"mutation": "FLT3_ITD", "call": "absent", "probability": 0.1, "confidence": "ok", "cv_auroc": 0.85}]
+    seq_all = IP._preserve_sequenced_variants(["FLT3-ITD", "IDH1"], ["FLT3", "IDH1"])
+    panels = therapy.build_panels(empty_preds, seq_all)
+    drivers = {t["driver"] for t in panels["treatments"]}
+    assert "FLT3_ITD" in drivers and "IDH1" in drivers
+    # Discontinued H3B-8800 is removed from splicing panel
+    assert not any("H3B-8800" in d["drug"] for d in therapy.BY_CATEGORY["SRSF2"]["drugs"])
+
+    # 5. Mutually exclusive allele broadcast prevented: bare "IDH2" sets ONLY IDH2_R140, not IDH2_R172
+    mf = PD._mut_frame({"IDH2": 1.0}, ["IDH2_R140", "IDH2_R172"])
+    assert float(mf["IDH2_R140"].iloc[0]) == 1.0 and float(mf["IDH2_R172"].iloc[0]) == 0.0
+
+    # 6. Input hardening: log2(TPM+1), z-scored, headerless 2-col TSV, and pre-logged .h5ad
+    f_l2 = tmp_path / "xena_log2p1.tsv"
+    f_l2.write_text("gene\tS1\nNPM1\t15.2\nFLT3\t0.0\nTP53\t12.0\n", encoding="utf-8")
+    s_l2, _, sc_l2 = IP.parse_bulk_expression(str(f_l2))
+    assert sc_l2 == "log2p1" and abs(float(s_l2["NPM1"]) - (2.0 ** 15.2 - 1.0)) < 1.0
+
+    f_hdrless = tmp_path / "noheader.tsv"
+    f_hdrless.write_text("NPM1\t120.0\nFLT3\t50.0\n", encoding="utf-8")
+    s_hl, _, _ = IP.parse_bulk_expression(str(f_hdrless))
+    assert "NPM1" in s_hl.index and float(s_hl["NPM1"]) == 120.0
+
+    f_z = tmp_path / "zscore.tsv"
+    f_z.write_text("gene\tS1\nG1\t-2.1\nG2\t-0.8\nG3\t0.1\nG4\t1.0\nG5\t1.9\n", encoding="utf-8")
+    s_z, _, sc_z = IP.parse_bulk_expression(str(f_z))
+    assert sc_z == "z_scored" and float(s_z["G5"]) > float(s_z["G1"])
+
+    X_prelog = np.array([[0.0, 2.31, 4.12], [1.15, 0.0, 3.45]], dtype=np.float32)
+    assert scrna.is_pre_log_normalized(X_prelog) is True
+    assert scrna.is_pre_log_normalized(np.array([[0, 5, 12], [1, 0, 8]], dtype=np.float32)) is False
+
+    # 7. Survival active arm is leak-free deployed_no_tx; drug_model_validation.json matches drug_model_card.json
+    s_pool = SL.run_for_sample(ser, cohort="beataml", clinical={"age": 60})
+    assert s_pool["available"] and s_pool["arm"] == "deployed_no_tx"
+    val_d = json.loads((M.PIPELINE.parent / "deliverables" / "drug_model_validation.json").read_text(encoding="utf-8"))
+    card_d = json.loads((M.PIPELINE.parent / "deliverables" / "drug_model_card.json").read_text(encoding="utf-8"))
+    bms_val = next(r for r in val_d["per_drug"]["table"] if r["inhibitor"] == "BMS-345541")
+    assert bms_val["oof_spearman"] == card_d["per_drug"]["BMS-345541"]["oof"]["spearman"]
 
 
 def test_models_universal_fixes_smoke():

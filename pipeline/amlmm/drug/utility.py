@@ -23,8 +23,12 @@ import numpy as np
 
 from . import targets as TG
 
-WEIGHTS = {"sensitivity": 0.30, "coverage_blast": 0.15, "coverage_lsc": 0.15,
-           "mechanistic": 0.15, "clinical": 0.15,
+# Pure empirical ranking (Model A + Model B coverage + uncertainty/OOD).
+# Model C (`mechanistic` & curated pathway resistance) is deliberately DECOUPLED from numeric
+# ranking (weight = 0.0) and surfaced strictly as transparent evidence & contraindication badges
+# so hardcoded biological rules never silently rewrite empirical Model A rankings.
+WEIGHTS = {"sensitivity": 0.45, "coverage_blast": 0.15, "coverage_lsc": 0.15,
+           "mechanistic": 0.00, "clinical": 0.15,
            "uncertainty": 0.15, "resistance": 0.15, "infeasibility": 0.10, "ood": 0.20}
 
 
@@ -50,8 +54,9 @@ def uncertainty(prob, oof_auroc, n_train, spread=None, assay_reliability=None):
 
 
 def resistance_burden(mech_evidence, state_metrics=None, prob_cut=0.5):
-    """Flagged bypass mechanisms, plus an explicit escape term: a resistant primitive subclone under a
-    sensitive bulk prediction is the classic pattern behind ex-vivo-response-guided relapse."""
+    """Empirical subclone-escape term from Model B (bulk sensitive while primitive compartment is resistant).
+    Curated Model C resistance flags & contraindications are reported cleanly in detail/badges without
+    altering the empirical numeric utility ranking."""
     flags = (mech_evidence or {}).get("resistance") or []
     meas = [r for r in flags if r.get("measurable")]
     frac = (sum(1 for r in meas if r.get("flagged")) / len(meas)) if meas else 0.0
@@ -61,9 +66,10 @@ def resistance_burden(mech_evidence, state_metrics=None, prob_cut=0.5):
         pb = state_metrics.get("prob_sensitive_bulk")
         if cov is not None and pb is not None and pb >= prob_cut:
             escape = float(max(0.0, 1.0 - cov))        # bulk says yes, the primitive compartment does not
-    return float(min(1.0, 0.6 * frac + 0.6 * escape)), {"flagged_fraction": round(frac, 3),
-                                                        "subclone_escape": round(escape, 3),
-                                                        "n_measurable": len(meas)}
+    return float(min(1.0, 0.6 * escape)), {"flagged_fraction": round(frac, 3),
+                                           "subclone_escape": round(escape, 3),
+                                           "n_measurable": len(meas),
+                                           "contraindications": list((mech_evidence or {}).get("contraindications") or [])}
 
 
 def infeasibility(drug, clinical=None):

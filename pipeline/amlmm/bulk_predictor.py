@@ -432,13 +432,30 @@ class BulkMutationPredictor:
                 if len(set(yv[tri])) < 2:
                     continue
                 sel_f = topvar_from_raw(sc_sub[tri].var(0))
-                est_f = mk(base).fit(Z[tri][:, sel_f], yv[tri])
-                oof[tei] = est_f.decision_function(Z[tei][:, sel_f])
+                # Standardise strictly on training fold (zero test-fold mu/sd leakage into CV!)
+                Xtr_s = sc_sub[tri][:, sel_f]
+                Xte_s = sc_sub[tei][:, sel_f]
+                mu_f = Xtr_s.mean(0)
+                sd_f = np.maximum(Xtr_s.std(0), 0.15) if norm_mode == "rank_z" else np.where(Xtr_s.std(0) == 0, 1.0, Xtr_s.std(0))
+                Ztr_f = (Xtr_s - mu_f) / sd_f
+                Zte_f = (Xte_s - mu_f) / sd_f
+                if norm_mode == "rank_z":
+                    Ztr_f = np.clip(Ztr_f, -5.0, 5.0)
+                    Zte_f = np.clip(Zte_f, -5.0, 5.0)
+                est_f = mk(base).fit(Ztr_f, yv[tri])
+                oof[tei] = est_f.decision_function(Zte_f)
             om = ~np.isnan(oof)
             try:
                 a = float(roc_auc_score(yv[om], oof[om]))
             except Exception:
                 a = np.nan
+            # Real one-sided Mann-Whitney U p-value on OOF scores (never hardcode fake p=0.001!)
+            try:
+                from scipy.stats import mannwhitneyu
+                pos_s, neg_s = oof[om][yv[om] == 1], oof[om][yv[om] == 0]
+                oof_p = float(mannwhitneyu(pos_s, neg_s, alternative="greater").pvalue) if (len(pos_s) >= 2 and len(neg_s) >= 2) else 1.0
+            except Exception:
+                oof_p = 1.0
             # Never flip below-chance noise (removed max(a, 1 - a) inflation!).
             sign = 1.0
             cv_auroc = round(a, 3) if a == a else None
@@ -479,7 +496,7 @@ class BulkMutationPredictor:
                 self.score_refs.setdefault(_name, {})[cat] = np.sort(est.decision_function(_Z[:, sel]))
             self.categories.append(cat)
             self.models[cat] = {"est": est, "sel": sel, "sorted_scores": oof_sorted, "sign": sign,
-                                "threshold": round(bt, 3), "cv_auroc": cv_auroc,
+                                "threshold": round(bt, 3), "cv_auroc": cv_auroc, "oof_p": oof_p,
                                 "n_pos": int(yv.sum()), "n_total": int(len(yv)), "platt": platt}
         self.meta = {"trained_on": "BeatAML2 AML (n=%d, donor-grouped CV, %s)" % (len(baX), norm_mode),
                      "base_model": base, "C": C, "varcap": varcap, "min_pos": min_pos, "norm_mode": norm_mode}

@@ -5,6 +5,17 @@ Acute Myeloid Leukemia*). It answers a different question from the mutation call
 built as a **parallel** layer, not a downstream one: mutation calls enter as evidence, never as a drug
 look-up table.
 
+> **Current `rank_z` Model Summary & Honest Scope**: BeatAML2 donor-grouped OOF mean AUROC **0.774**
+> (interaction-only **0.735**, Spearman **0.369** / interaction **0.310**); sealed 15% hold-out mean AUROC
+> **0.777** (Spearman **0.359**, within-patient Spearman **0.317**). Top hold-out drugs include **Dasatinib**
+> (0.988) and **Venetoclax** (0.963); weaker hold-out drugs include **Ponatinib** (0.520), **Midostaurin**
+> (interaction 0.509), and **Azacytidine** (0.490, declined). Full-cohort Platt scaling reports honest
+> $P(\text{top-20\% sensitive})$ (base rate ~0.20). **Model C is strictly decoupled from numeric ranking**
+> (ranking weight = 0.0) and surfaced purely as factual mechanistic evidence and contraindication badges.
+> **Key limitations**: BeatAML2-internal validation only (zero external cohort validation yet), only **4
+> rankable `approved_AML` drugs** after excluding ex-vivo-discordant Cytarabine & Azacytidine, and Model B
+> cell-state coverage is experimental (not validated on single-cell drug-perturbation assays).
+
 ---
 
 ## 1. What the BeatAML2 inhibitor data are, and are not

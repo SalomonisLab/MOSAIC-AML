@@ -81,38 +81,56 @@ def calibrate_report(report, cal, units=None):
         conf = str(r.get("confidence", ""))
         ca = r.get("cohort_adapter") or {}
         shipped = src.startswith("bulk_rna (BeatAML-trained") and "re-referenced" not in src
+        c = cats.get(r.get("mutation"))
+        # Attach true external AUROC whenever measured in calibration.json (honest separation from BeatAML CV AUROC!)
+        if c and isinstance(c.get("auroc"), (int, float)):
+            r["external_auroc"] = round(float(c["auroc"]), 3)
+            r["external_n"] = c.get("n")
+            r["external_carriers"] = c.get("carriers")
         # Never overwrite abstained low-accuracy categories with an external calibration curve
         if conf.startswith("abstain"):
             r["calibrated_probability"] = None
+            r["calibration_scope"] = "abstained"
             r["calibration_basis"] = r.get("calibration_basis") or "abstained: model CV accuracy below reliability floor"
             continue
-        # Preserve valid monotone OOF-Platt calibrated_probability computed directly by the v2 predictor
+        # Prefer monotone external calibration (TCGA + 32266596) when available and positive-slope (a > 0, AUROC >= 0.60);
+        # otherwise fall back to BeatAML internal OOF Platt explicitly tagged as internal-only!
+        if shipped and c and float(c.get("a", 0.0)) > 0 and float(c.get("auroc", 1.0)) >= 0.60 and isinstance(p, (int, float)):
+            q = min(max(float(p), 0.001), 0.999)
+            r["calibrated_probability"] = round(1.0 / (1.0 + math.exp(-(c["a"] * math.log(q / (1 - q)) + c["b"]))), 4)
+            r["calibration_scope"] = "external"
+            r["calibration_basis"] = "chance %s is mutated; fitted on %d external patients (%d carriers, ext AUROC %.2f)" % (
+                c["gene"], c["n"], c["carriers"], float(c.get("auroc", 0.0)))
+            used_external_cal = True
+            continue
         if shipped and isinstance(r.get("calibrated_probability"), (int, float)):
+            r["calibration_scope"] = "internal_beataml_only"
             used_oof_platt = True
             continue
-        c = cats.get(r.get("mutation"))
         r["calibrated_probability"] = None
         if not isinstance(p, (int, float)):
             r["calibration_basis"] = "no score"
-            continue
-        if shipped and c and float(c.get("a", 0.0)) > 0:
-            q = min(max(float(p), 0.001), 0.999)
-            r["calibrated_probability"] = round(1.0 / (1.0 + math.exp(-(c["a"] * math.log(q / (1 - q)) + c["b"]))), 4)
-            r["calibration_basis"] = "chance %s is mutated; fitted on %d external patients (%d carriers)" % (c["gene"], c["n"], c["carriers"])
-            used_external_cal = True
             continue
         if src.startswith("cohort adapter") or "re-referenced" in src:
             u = by_name.get(ca.get("unit")) or by_cat.get(r.get("mutation"))
             auc = None if u is None else (u.get("cv_auroc") if src.startswith("cohort adapter") else u.get("shipped_auroc"))
             if u and auc and u.get("n"):
                 r["calibrated_probability"] = round(binormal_probability(p, auc, u["n_pos"] / u["n"]), 4)
+                r["calibration_scope"] = "cohort_adapter_binormal"
                 r["calibration_basis"] = ("chance %s is present; from the cohort model's held-out AUROC %.2f and carrier rate "
                                           "%d/%d (binormal)" % (u["name"], auc, u["n_pos"], u["n"]))
             else:
                 r["calibration_basis"] = "cohort-adapter call without a stored held-out accuracy"
             continue
+        r["calibration_scope"] = "uncalibrated"
         r["calibration_basis"] = "too few carriers in the external cohorts to calibrate"
-    if used_oof_platt and not used_external_cal:
+    if used_external_cal and used_oof_platt:
+        report["calibration"] = {
+            "method": "hybrid_external_plus_oof_platt",
+            "basis": "External Platt (TCGA-LAML + 32266596) where validated; BeatAML internal OOF Platt (marked internal-only) for the remaining categories.",
+            "external_validation": (cal or {}).get("meta"),
+        }
+    elif used_oof_platt and not used_external_cal:
         report["calibration"] = {
             "method": "oof_platt",
             "basis": "BeatAML2 internal out-of-fold Platt (monotone a > 0, cohort-standardized score)",

@@ -43,9 +43,12 @@ GROUPS = [
 ]
 # the compartment AML blasts occupy; coverage is reported over this, never over all cells
 BLAST_GROUPS = {"HSC_MPP", "LMPP_CLP", "GMP", "granulocytic", "monocytic", "MEP_Mk", "erythroid", "DC"}
-# the primitive compartment used as the LSC-like proxy
-LSC_GROUPS = {"HSC_MPP", "LMPP_CLP", "GMP"}
+# primitive myeloid/LSC-like blast states (strictly excluding lymphoid CLP!)
+LSC_GROUPS = {"HSC_MPP", "GMP"}
 LSC_STATES = re.compile(r"^(HSC-|MPP-|LMPP|MultiLin-GMP|Multilin-)")
+# states that receive patient somatic mutation context in Model B (exclude presumed-normal lymphoid,
+# stromal, mature dendritic, and mature erythroid bystanders)
+MUT_ELIGIBLE_GROUPS = {"HSC_MPP", "LMPP_CLP", "GMP", "granulocytic", "monocytic", "MEP_Mk"}
 
 MIN_CELLS = 20          # a state with fewer cells has an unusable pseudobulk
 MIN_FRAC = 0.01         # states below 1% of the sample are excluded from worst-state / escape calls
@@ -162,8 +165,8 @@ class StateResponse:
         mut_st = None
         if mut is not None and len(mut) == 1:
             mut_st = pd.concat([mut] * n_st, ignore_index=True)
-            for idx_s, is_bl in enumerate(blast):
-                if not is_bl:
+            for idx_s, s_name in enumerate(states):
+                if grp[s_name] not in MUT_ELIGIBLE_GROUPS:
                     mut_st.iloc[idx_s] = 0.0
         Xp, _, _ = self.mod.fs.transform(Z, meta=meta_st, mut=mut_st, blocks=self.mod.blocks)
         Xb, _, _ = self.mod.fs.transform(Zb, meta=meta, mut=mut, blocks=self.mod.blocks)

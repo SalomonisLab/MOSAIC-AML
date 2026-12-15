@@ -167,13 +167,24 @@ def _clinical_frame(clinical):
     return pd.DataFrame([row])
 
 
+_PRIMARY_VARIANT_BY_GENE = {
+    "FLT3": "FLT3_ITD", "NPM1": "NPM1_exon12_frameshift", "DNMT3A": "DNMT3A_R882",
+    "IDH2": "IDH2_R140", "IDH1": "IDH1_R132", "CEBPA": "CEBPA_bZIP",
+    "TP53": "TP53_hotspot_DBD", "KIT": "KIT_D816", "NRAS": "NRAS_G12",
+    "KRAS": "KRAS_G12", "RUNX1": "RUNX1_LOF", "WT1": "WT1_LOF",
+    "SF3B1": "SF3B1_K700", "U2AF1": "U2AF1_S34",
+}
+
+
 def _mut_frame(mutations, mut_cols):
     """Map calibrated mutation probability dict onto Model A's mut_cols DataFrame,
-    supporting both exact variant names (FLT3_ITD) and gene-level sequenced symbols (FLT3)."""
+    supporting exact variant names (FLT3_ITD) and mapping bare sequenced gene symbols
+    ONLY to their single primary variant (never broadcasting 1.0 to mutually exclusive alleles)."""
     if not mutations or not mut_cols:
         return None
     mut_upper = {str(k).upper(): float(v) for k, v in mutations.items()
                  if k != "__observed__" and isinstance(v, (int, float))}
+    explicit_genes = {k.split("_", 1)[0] for k, v in mut_upper.items() if "_" in k and v >= 0.5}
     row = {}
     for c in mut_cols:
         v = mutations.get(c)
@@ -182,8 +193,9 @@ def _mut_frame(mutations, mut_cols):
             v = mut_upper.get(cu)
             if v is None and "_" in cu:
                 gp = cu.split("_", 1)[0]
-                if gp in mut_upper and mut_upper[gp] >= 0.99:
-                    v = mut_upper[gp]
+                if gp not in explicit_genes and gp in mut_upper and mut_upper[gp] >= 0.99:
+                    if cu == _PRIMARY_VARIANT_BY_GENE.get(gp, "").upper():
+                        v = mut_upper[gp]
         row[c] = float(v) if isinstance(v, (int, float)) else 0.0
     return pd.DataFrame([row])
 
@@ -319,9 +331,12 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
                     mech_evidence=mech.get(dr), state_metrics=sm_, clinical=clinical,
                     ood_distance=ood_dist, ood_reference=ood_ref,
                     assay_reliability=None)
-        s["same_mechanism_corr"] = rel.get(dr)
-        s["same_mechanism_tier"] = rel_tier.get(dr)
+        s["same_family_concordance"] = rel.get(dr)
+        s["same_family_concordance_tier"] = rel_tier.get(dr)
+        s["model_oof_auroc"] = auc_oof
         s["interaction_oof_auroc"] = auc_int
+        s["contraindications"] = list((mech.get(dr) or {}).get("contraindications") or [])
+        s["mechanistic_flags"] = int((mech.get(dr) or {}).get("resistance_flags") or 0)
         ch = AG.skeptic_agent(mod, dr, p, mech.get(dr), sm_, state_result, ood_q,
                               tiers.get(dr), axis_q, curves=None, curve_reliance=curve_rel)
         s["challenges"] = ch

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-15 14:58",
+  "generated": "2026-12-15 18:47",
   "n_genes": 3019,
   "lsc17_coverage": 13,
   "training_cohorts": [
@@ -59,6 +59,25 @@
     },
     "mean_loco_auroc_expr": 0.7085,
     "mean_loco_auroc_expr_age": 0.6734
+  },
+  "non_intensive_cr": {
+    "n_train": 62,
+    "n_cr": 33,
+    "base_rate": 0.5323,
+    "cv_auroc": 0.6374,
+    "loco_expr": {
+      "32266596": {
+        "n": 23,
+        "n_cr": 12,
+        "auroc": 0.5379
+      },
+      "BeatAML2": {
+        "n": 39,
+        "n_cr": 21,
+        "auroc": 0.5212
+      }
+    },
+    "mean_loco_auroc_expr": 0.5295
   },
   "multicohort_os": {
     "n_train": 878,

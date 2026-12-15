@@ -157,7 +157,7 @@ def deconvolve_coarse(bulk, model_path=_COARSE_PKL):
     gpos = {g: i for i, g in enumerate(genes)}
     vals = bulk.values if hasattr(bulk, "values") else np.asarray(bulk)
     keys = list(bulk.index if hasattr(bulk, "index") else range(len(vals)))
-    vec = np.zeros(len(genes), dtype=float)
+    vec = np.full(len(genes), np.nan, dtype=float)
     matched = 0
     for k, v in zip(keys, np.asarray(vals, float).ravel()):
         ks = str(k).split(".")[0] if str(k).startswith("ENSG") else str(k)
@@ -165,10 +165,15 @@ def deconvolve_coarse(bulk, model_path=_COARSE_PKL):
         if j is None and ks in ens2sym:
             j = gpos.get(ens2sym[ks])
         if j is not None and np.isfinite(v):
-            vec[j] = float(v); matched += 1
-    if matched < 0.3 * len(genes):
-        return {"available": False, "reason": "too few matched genes (%d/%d)" % (matched, len(genes))}
-    rp = _rank_probit_1d(vec)
+            if np.isnan(vec[j]):
+                matched += 1
+            vec[j] = float(v)
+    if matched < 0.70 * len(genes):
+        return {"available": False, "reason": "too few matched genes (%d/%d; need >=70%%)" % (matched, len(genes))}
+    # Compute rank-probit STRICTLY over matched genes (never zero-fill missing genes before ranking!)
+    present_idx = np.where(np.isfinite(vec))[0]
+    rp = np.zeros(len(genes), dtype=float)
+    rp[present_idx] = _rank_probit_1d(vec[present_idx])
     z = np.clip((rp - m["mu"]) / m["sd"], -5.0, 5.0)
     raw = m["reg"].predict(z.reshape(1, -1))[0]
     frac = np.clip(raw, 0.0, None)
@@ -183,18 +188,22 @@ def deconvolve_coarse(bulk, model_path=_COARSE_PKL):
     lsc_hits = 0
     for g, w in _LSC17_W.items():
         j = gpos.get(g) if g in gpos else gpos.get(_LSC17_ALIAS.get(g, ""))
-        if j is not None:
+        if j is not None and np.isfinite(vec[j]):
             lsc17 += w * float(rp[j]); lsc_hits += 1
     prim_frac = lineages.get("HSC_MPP", 0.0) + lineages.get("LMPP_GMP", 0.0)
     mono_frac = lineages.get("Monocytic", 0.0) + 0.5 * lineages.get("Promono_Granulocytic", 0.0)
     bcl2_j = gpos.get("BCL2")
-    comp_j = [gpos[g] for g in ("MCL1", "BCL2L1", "BCL2A1") if g in gpos]
-    bcl2_idx = round(float(rp[bcl2_j] - np.mean(rp[comp_j])), 3) if (bcl2_j is not None and comp_j) else None
+    comp_j = [gpos[g] for g in ("MCL1", "BCL2L1", "BCL2A1") if g in gpos and np.isfinite(vec[gpos[g]])]
+    bcl2_idx = (round(float(rp[bcl2_j] - np.mean(rp[comp_j])), 3)
+                if (bcl2_j is not None and np.isfinite(vec[bcl2_j]) and comp_j) else None)
+    per_lin = ((m.get("cv_metrics") or {}).get("per_lineage") or {})
+    low_rel = [nm for nm, v in per_lin.items() if (v.get("pearson_r") or 1.0) < 0.60]
 
     return {
         "available": True,
         "lineages": lineages,
         "dominant_lineage": dom,
+        "low_reliability_lineages": low_rel,
         "stemness": {
             "lsc17_rank_score": round(float(lsc17), 4),
             "lsc17_genes_matched": lsc_hits,
@@ -204,5 +213,6 @@ def deconvolve_coarse(bulk, model_path=_COARSE_PKL):
             "bcl2_vs_mcl1_index": bcl2_idx,
         },
         "cv_validation": m.get("cv_metrics"),
+        "validation_scope": "Single-cohort pseudobulk 5-fold CV (32266596, n=192) + external BeatAML bulk FAB M4/M5 transfer; not yet validated against matched bulk RNA + flow cytometry.",
         "genes_matched": int(matched),
     }

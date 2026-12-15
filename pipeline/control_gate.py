@@ -279,8 +279,9 @@ def score_gate(gate, comp_series):
                   "Could represent low-blast disease, regenerating marrow, or a sorted progenitor fraction; "
                   "confirm diagnosis clinically." % (t_lo, t_hi))
     else:
-        interp = ("AML-like composition (disease not excluded; %.0f%% control specificity at this cutoff "
-                  "across %s healthy controls). Still confirm malignancy by pathology/cytogenetics."
+        interp = ("non-healthy marrow composition (AML / MDS / T-ALL not excluded; %.0f%% control specificity "
+                  "at this cutoff across %s unsorted healthy controls). Confirm specific diagnosis (AML vs MDS/T-ALL) "
+                  "by pathology and cytogenetics."
                   % (100 * (spec_y or 0.85), gate.get("n_control")))
     return {"call": call,
             "p_diseased": round(p, 4), "threshold": round(t_lo, 4), "threshold_high": round(t_hi, 4),
