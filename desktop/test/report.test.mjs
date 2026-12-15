@@ -11,7 +11,7 @@ const bulk = {
   survival: { available: true, risk_group: "high", survival_probability: { "1y": 0.5, "2y": 0.3, "5y": 0.1 } },
   drug_response: { available: true, top_by_tier: { approved_AML: [{ inhibitor: "Venetoclax", prob_sensitive: 0.8 }] } },
 };
-const sc = { ...bulk, control_gate: { call: "diseased", p_diseased: 0.97 },
+const sc = { ...bulk, control_gate: { call: "not_excluded", p_diseased: 0.97 },
   panel: [{ witness: "composition", evidence: { status: "ok", patient_prediction: "Inv16", patient_probability: 0.7, cohort_balanced_accuracy: 0.63, patient_top_cellstates: { "Mono-1": 0.2 } } }] };
 
 test("mutationRows puts calibrated present calls first", () => {
@@ -27,6 +27,13 @@ test("summaryFindings returns 3 to 5 findings for bulk and single-cell reports",
     assert.match(f[0], /NPM1/);
   }
   assert.ok(summaryFindings(sc).some((s) => /Inv16/.test(s)));
+});
+
+test("summaryFindings warns about healthy marrow only on a control call", () => {
+  const healthy = /healthy marrow/;
+  assert.ok(!summaryFindings(sc).some((s) => healthy.test(s)));
+  assert.ok(!summaryFindings({ ...sc, control_gate: { call: "diseased", p_diseased: 0.9 } }).some((s) => healthy.test(s)));
+  assert.ok(summaryFindings({ ...sc, control_gate: { call: "control", p_diseased: 0.1 } }).some((s) => healthy.test(s)));
 });
 
 test("summaryFindings survives an empty report", () => {

@@ -118,7 +118,7 @@ export function Evidence({ report }) {
     <section className="card">
       <h2>Evidence</h2>
       <h3>Sample check</h3>
-      {gate ? <p>Healthy-vs-AML check: <b>{gate.call}</b> (probability of AML {pct(gate.p_diseased)}, check accuracy AUROC {num(gate.cv_auc) !== null ? gate.cv_auc.toFixed(2) : "–"}).</p>
+      {gate ? <p>Healthy-vs-AML check: <b>{gate.call === "control" ? "looks like healthy marrow" : "AML not ruled out"}</b> (score {pct(gate.p_diseased)}, AUROC {num(gate.cv_auc) !== null ? gate.cv_auc.toFixed(2) : "–"}). {gate.interpretation || ""}</p>
         : <Unavailable>The healthy-vs-AML check needs single cells; it did not run for this sample.</Unavailable>}
       <h3>Cell makeup</h3>
       {comp ? (<>

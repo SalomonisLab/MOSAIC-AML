@@ -103,7 +103,9 @@ export function summaryFindings(report) {
     out.push("No mutation was called from expression.");
   }
   const gate = report && report.control_gate;
-  if (gate && gate.call) out.push(gate.call === "diseased" ? `The sample looks leukemic (healthy-vs-AML check ${pct(gate.p_diseased)}).` : "The sample looks like healthy marrow; check the specimen before reading further.");
+  // The gate answers "control" (strong: it is tuned to miss under 1% of AML) or "not_excluded"
+  // ("diseased" in older reports), which says little: it also passes about half of healthy marrow.
+  if (gate && gate.call === "control") out.push("The healthy-vs-AML check calls this sample healthy marrow, and it rarely says that of AML; check the specimen before reading further.");
   const comp = compositionOf(report);
   if (comp && comp.subtype) out.push(`Cell makeup most resembles ${comp.subtype} AML (${pct(comp.probability)}; this classifier is right ${pct(comp.accuracy)} of the time on average).`);
   const rem = remission(report);
