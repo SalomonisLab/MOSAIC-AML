@@ -33,21 +33,46 @@ export function likelihoodLabel(r) {
   return { level: "none", text: "unlikely" };
 }
 
+export function isWeakCall(r) {
+  return Boolean(r && typeof r.confidence === "string" && r.confidence.startsWith("abstain"));
+}
+
+export function referenceMismatchOf(report) {
+  const preds = (report && report.mutation_predictions) || [];
+  const hit = preds.find((r) => r && r.reference_mismatch);
+  return hit ? hit.reference_mismatch : null;
+}
+
+export function consensusOf(report) {
+  const c = report && report.consensus;
+  if (!c || !c.leading_hypothesis) return null;
+  return {
+    hypothesis: String(c.leading_hypothesis),
+    confidence: c.overall_confidence ? String(c.overall_confidence) : "",
+    confirmed: Boolean(c.leading_confirmed_by_genetics),
+    rationale: c.rationale ? String(c.rationale) : "",
+  };
+}
+
 export function mutationRows(report) {
   const preds = (report && report.mutation_predictions) || [];
   const rows = preds.map((r) => {
     const { gene, variant } = splitCategory(r.mutation);
     const routed = Boolean(r.cohort_adapter && r.cohort_adapter.applied);
+    const weak = isWeakCall(r);
     return {
       category: r.mutation, gene, variant, call: r.call, present: r.call === "present",
+      weak, confidentPresent: r.call === "present" && !weak,
+      confidence: r.confidence || null,
       calibrated: strength(r), score: num(r.probability), threshold: num(r.threshold),
       auroc: num(r.heldout_auc ?? r.cv_auroc), nTrain: r.n_pos_train ?? null,
       basis: r.calibration_basis || null, source: r.source || "", routed,
       supplied: r.supplied_truth === "present", likelihood: likelihoodLabel(r),
     };
   });
+  const tier = (r) => (r.confidentPresent ? 2 : r.present ? 1 : 0);
   const key = (r) => (r.calibrated ?? (r.score ?? 0) * 0.5);
-  return rows.sort((a, b) => (b.present - a.present) || (key(b) - key(a)));
+  return rows.sort((a, b) => (tier(b) - tier(a)) || (key(b) - key(a)));
 }
 
 export function compositionOf(report) {
@@ -87,21 +112,30 @@ export function drugsOf(report) {
   const d = (report && report.drug_response) || {};
   if (!d.available) return { available: false, reason: d.reason || "the drug-response model did not run for this sample" };
   const t = d.top_by_tier || {};
+  const mechanismAvailable = d.mechanism_available !== undefined ? Boolean(d.mechanism_available)
+    : (d.reference_bundle ? d.reference_bundle === "present" : null);
   return { available: true, approved: t.approved_AML || [], other: t.approved_other || [], trial: t.trial || [],
-           research: t.research || [], caveat: d.caveat || "", note: d.note || "" };
+           research: t.research || [], caveat: d.caveat || "", note: d.note || "",
+           mechanismAvailable, referenceBundle: d.reference_bundle || null };
 }
 
 export function summaryFindings(report) {
   const out = [];
-  const rows = mutationRows(report).filter((r) => r.present);
-  const likely = rows.filter((r) => (r.calibrated ?? 0) >= 0.5);
+  const allRows = mutationRows(report);
+  const confident = allRows.filter((r) => r.confidentPresent);
+  const weak = allRows.filter((r) => r.present && r.weak);
+  const likely = confident.filter((r) => (r.calibrated ?? 0) >= 0.5);
   if (likely.length) {
     out.push(`Likely mutation${likely.length > 1 ? "s" : ""}: ${likely.slice(0, 3).map((r) => `${r.gene}${r.variant ? " " + r.variant : ""} (${pct(r.calibrated)})`).join(", ")}. Confirm by sequencing before acting.`);
-  } else if (rows.length) {
-    out.push(`${rows.length} mutation signal${rows.length > 1 ? "s" : ""} flagged, none above 50% likelihood; treat as leads for sequencing.`);
+  } else if (confident.length) {
+    out.push(`${confident.length} mutation signal${confident.length > 1 ? "s" : ""} flagged, none above 50% likelihood; treat as leads for sequencing.`);
+  } else if (weak.length) {
+    out.push(`Only ${weak.length} weak (low-accuracy) mutation signal${weak.length > 1 ? "s" : ""} flagged; no confident expression-based call.`);
   } else {
     out.push("No mutation was called from expression.");
   }
+  const mm = referenceMismatchOf(report);
+  if (mm) out.push(`Out-of-distribution warning: sample expression differs strongly from the ${mm.reference || "reference"} cohort (mean |z| = ${mm.mean_abs_z}, expected ~${mm.expected}); treat call thresholds as unreliable.`);
   const gate = report && report.control_gate;
   // The gate answers "control" (strong: it is tuned to miss under 1% of AML) or "not_excluded"
   // ("diseased" in older reports), which says little: it also passes about half of healthy marrow.

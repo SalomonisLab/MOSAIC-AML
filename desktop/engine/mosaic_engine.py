@@ -107,12 +107,24 @@ def ingest_cmd(a, python):
     cmd = [python, str(PIPELINE / "ingest_patient.py"), "--name", a.name, "--out-root", a.out_root, "--run-id", a.run_id,
            "--no-llm", "--dataset", "desktop"]
     cmd += ["--bulk", a.input] if a.kind == "bulk" else ["--sample", a.input]
+    if getattr(a, "bulk_column", None) and a.kind == "bulk":
+        cmd += ["--bulk-column", a.bulk_column]
     if a.mutations:
         cmd += ["--mutations", a.mutations]
     if a.eln:
         cmd += ["--eln", a.eln]
     if a.age is not None:
         cmd += ["--age", str(a.age)]
+    if getattr(a, "sex", None):
+        cmd += ["--sex", a.sex]
+    if getattr(a, "wbc", None) is not None:
+        cmd += ["--wbc", str(a.wbc)]
+    if getattr(a, "blasts_bm", None) is not None:
+        cmd += ["--blasts-bm", str(a.blasts_bm)]
+    if getattr(a, "blasts_pb", None) is not None:
+        cmd += ["--blasts-pb", str(a.blasts_pb)]
+    if getattr(a, "induction", None):
+        cmd += ["--induction", a.induction]
     if ADAPTER.exists():
         cmd += ["--cohort-adapter", str(ADAPTER)]
     return cmd
@@ -153,7 +165,11 @@ def ingest(a):
     except Exception:
         cal = None
     report = calibrate_report(json.loads(rep.read_text(encoding="utf-8")), cal)
-    report.setdefault("clinical_supplied", {"age": a.age, "eln": a.eln})
+    report.setdefault("clinical_supplied", {
+        "age": a.age, "eln": a.eln, "sex": getattr(a, "sex", None), "wbc": getattr(a, "wbc", None),
+        "blasts_bm": getattr(a, "blasts_bm", None), "blasts_pb": getattr(a, "blasts_pb", None),
+        "induction": getattr(a, "induction", None),
+    })
     rep.write_text(json.dumps(report, allow_nan=False, default=str), encoding="utf-8")
     emit(event="progress", stage="done", message="finished", pct=100)
     emit(event="done", run_dir=str(run_dir)); return 0
@@ -164,7 +180,11 @@ def main(argv=None):
     g = sub.add_parser("ingest")
     g.add_argument("--kind", choices=["bulk", "sc"], required=True); g.add_argument("--input", required=True)
     g.add_argument("--name", required=True); g.add_argument("--out-root", required=True); g.add_argument("--run-id", default="run")
+    g.add_argument("--bulk-column", default=None)
     g.add_argument("--mutations", default=""); g.add_argument("--age", type=float, default=None); g.add_argument("--eln", default=None)
+    g.add_argument("--sex", default=None); g.add_argument("--wbc", type=float, default=None)
+    g.add_argument("--blasts-bm", type=float, default=None); g.add_argument("--blasts-pb", type=float, default=None)
+    g.add_argument("--induction", default=None)
     a = ap.parse_args(argv)
     return ingest(a)
 

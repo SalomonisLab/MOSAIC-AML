@@ -30,9 +30,15 @@ function remissionOf(report) {
   return ok ? ok.probability : null;
 }
 
+function isWeakCall(r) {
+  return Boolean(r && typeof r.confidence === "string" && r.confidence.startsWith("abstain"));
+}
+
 function summaryFromReport(report) {
   const preds = (report && report.mutation_predictions) || [];
-  const present = preds.filter((r) => r.call === "present").sort((a, b) => callStrength(b) - callStrength(a));
+  const present = preds
+    .filter((r) => r.call === "present" && !isWeakCall(r))
+    .sort((a, b) => callStrength(b) - callStrength(a));
   const surv = (report && report.survival) || {};
   return {
     mutations: present.slice(0, 4).map((r) => r.mutation),

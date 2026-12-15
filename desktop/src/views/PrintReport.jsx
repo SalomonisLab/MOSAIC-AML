@@ -19,7 +19,7 @@ export default function PrintReport({ id }) {
           <div className="muted small">{meta.kind === "sc" ? "Single-cell sample" : "Bulk RNA"} · analyzed {new Date(meta.finished || meta.created).toLocaleString()}</div></div>
       </header>
       <div className="disclaimer">Research decision support, not medical advice. Predicted mutations are hypotheses until sequenced.</div>
-      <Summary report={report} /><Mutations report={report} compact={false} /><Treatment report={report} /><Survival report={report} /><Evidence report={report} />
+      <Summary report={report} /><Mutations report={report} showAll /><Treatment report={report} printMode /><Survival report={report} /><Evidence report={report} />
       <footer className="muted small">Generated on this computer by MOSAIC-AML desktop. No patient data left the machine.</footer>
     </div>
   );

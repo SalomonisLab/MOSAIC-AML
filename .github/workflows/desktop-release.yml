@@ -121,6 +121,26 @@ jobs:
             timeout 600 ./release/win-unpacked/MOSAIC-AML.exe || true
           cat smoke.json
           node -e "const r=require('./smoke.json'); if (r.meta.state !== 'done' || !r.report) { console.error('smoke test failed: ' + r.meta.message); process.exit(1) }"
+          # a single-cell patient end to end on the bundled Python only: synthetic .h5ad over reference + model genes
+          "$PY" - <<'EOF'
+          import sys, pickle, numpy as np, anndata as ad
+          sys.path.insert(0, "release/win-unpacked/resources/mosaic/pipeline")
+          from amlmm import scrna
+          ref = scrna.load_reference()
+          bp = pickle.load(open("release/win-unpacked/resources/mosaic/pipeline/bulk_mutation_predictor.pkl", "rb"))
+          inv = {e: s for s, e in bp.sym2ens.items()}
+          genes = list(dict.fromkeys(list(ref.index[:400]) + [inv.get(g, g) for g in bp.genes]))
+          rng = np.random.default_rng(1)
+          a = ad.AnnData(X=rng.poisson(2, size=(60, len(genes))).astype(np.float32))
+          a.obs_names = [f"C{i}" for i in range(60)]
+          a.var_names = genes
+          a.write_h5ad("smoke_sc.h5ad")
+          EOF
+          MOSAIC_DATA_DIR="$PWD/smoke_data" MOSAIC_TEST_OUT="$PWD/smoke_sc.json" \
+            MOSAIC_TEST_ADD="{\"name\":\"smoke-sc\",\"kind\":\"sc\",\"input\":\"$(cygpath -m "$PWD/smoke_sc.h5ad")\",\"age\":64,\"eln\":\"Adverse\",\"induction\":\"non_intensive\"}" \
+            timeout 600 ./release/win-unpacked/MOSAIC-AML.exe || true
+          cat smoke_sc.json
+          node -e "const r=require('./smoke_sc.json'); if (r.meta.state !== 'done' || !r.report) { console.error('sc smoke test failed: ' + r.meta.message); process.exit(1) }"
       - name: SHA256SUMS
         working-directory: desktop/release
         run: sha256sum MOSAIC-AML-Setup-x64.exe > SHA256SUMS && cat SHA256SUMS

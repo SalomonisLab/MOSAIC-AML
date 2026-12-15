@@ -51,6 +51,68 @@ def test_ingest_unreadable_table_reports_pipeline_error(tmp_path):
     assert p.returncode == 1 and last["event"] == "error" and last["message"]
 
 
+def test_ingest_cmd_passes_extra_clinical_and_bulk_column():
+    import types
+    a = types.SimpleNamespace(
+        kind="bulk", input="x.tsv", name="P1", out_root="out", run_id="run",
+        bulk_column="SampleB", mutations="NPM1", eln="Intermediate", age=62,
+        sex="Female", wbc=45.0, blasts_bm=70.0, blasts_pb=30.0, induction="non_intensive",
+    )
+    cmd = M.ingest_cmd(a, "python")
+    for flag, val in [("--bulk-column", "SampleB"), ("--sex", "Female"), ("--wbc", "45.0"),
+                      ("--blasts-bm", "70.0"), ("--blasts-pb", "30.0"), ("--induction", "non_intensive")]:
+        i = cmd.index(flag)
+        assert cmd[i + 1] == val
+
+
+def test_pipeline_inputs_mtx_v2h5_ensembl_and_multisample(tmp_path):
+    import gzip, h5py, numpy as np, scipy.sparse as sp, scipy.io as sio, anndata as ad
+    sys.path.insert(0, str(M.PIPELINE))
+    import ingest_patient as IP
+
+    # 1. 10x MTX folder without .h5 (with Antibody Capture row filtered out)
+    mtx_dir = tmp_path / "tenx_mtx"
+    mtx_dir.mkdir()
+    mat = sp.csc_matrix(np.array([[1, 0], [0, 2], [5, 5]], dtype=np.float32))  # 3 features x 2 cells
+    sio.mmwrite(str(mtx_dir / "matrix.mtx"), mat)
+    (mtx_dir / "barcodes.tsv").write_text("BC1\nBC2\n", encoding="utf-8")
+    (mtx_dir / "features.tsv").write_text(
+        "ENSG1\tNPM1\tGene Expression\nENSG2\tFLT3\tGene Expression\nAB1\tCD34\tAntibody Capture\n",
+        encoding="utf-8",
+    )
+    a_mtx, kind = IP.load_query(str(mtx_dir))
+    assert kind == "10x_mtx" and a_mtx.shape == (2, 2) and list(a_mtx.var_names) == ["NPM1", "FLT3"]
+
+    # 2. CellRanger v2 .h5
+    v2_h5 = tmp_path / "v2.h5"
+    with h5py.File(v2_h5, "w") as h:
+        g = h.create_group("GRCh38")
+        g.create_dataset("data", data=mat[:2, :].data)
+        g.create_dataset("indices", data=mat[:2, :].indices)
+        g.create_dataset("indptr", data=mat[:2, :].indptr)
+        g.create_dataset("shape", data=np.array([2, 2]))
+        g.create_dataset("barcodes", data=np.array([b"BC1", b"BC2"]))
+        g.create_dataset("gene_names", data=np.array([b"NPM1", b"FLT3"]))
+    a_v2, kind_v2 = IP.load_query(str(v2_h5))
+    assert kind_v2 == "10x_h5" and a_v2.shape == (2, 2) and list(a_v2.var_names) == ["NPM1", "FLT3"]
+
+    # 3. Ensembl-keyed .h5ad with gene_symbols column
+    h5ad_p = tmp_path / "ens.h5ad"
+    ad_in = ad.AnnData(X=np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.float32))
+    ad_in.obs_names = ["C1", "C2"]
+    ad_in.var_names = ["ENSG00000181163.10", "ENSG00000122025.8"]
+    ad_in.var["gene_symbols"] = ["NPM1", "FLT3"]
+    ad_in.write_h5ad(h5ad_p)
+    a_ens, kind_ens = IP.load_query(str(h5ad_p))
+    assert kind_ens == "h5ad" and list(a_ens.var_names) == ["NPM1", "FLT3"]
+
+    # 4. Multi-sample bulk table with explicit column selection
+    bulk_p = tmp_path / "multi.tsv"
+    bulk_p.write_text("gene\tS1\tS2\nNPM1\t10\t50\nFLT3\t20\t60\n", encoding="utf-8")
+    ser, col, _scale, cols = IP.parse_bulk_expression(str(bulk_p), column="S2", return_columns=True)
+    assert col == "S2" and cols == ["S1", "S2"] and float(ser["NPM1"]) == 50.0
+
+
 if __name__ == "__main__":       # no pytest on this machine: a minimal runner with the same test functions
     import inspect, tempfile, traceback
     failed = 0

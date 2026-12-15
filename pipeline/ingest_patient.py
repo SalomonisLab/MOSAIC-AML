@@ -58,7 +58,16 @@ SYN = {"NPM1C": "NPM1", "FLT3-ITD": "FLT3", "FLT3ITD": "FLT3", "CKIT": "KIT",
 
 def _clinical(args):
     """Clinical values the user supplied, in the survival layer's keys; None when none were given."""
-    c = {k: v for k, v in (("age", getattr(args, "age", None)), ("eln", getattr(args, "eln", None))) if v not in (None, "")}
+    fields = (
+        ("age", getattr(args, "age", None)),
+        ("eln", getattr(args, "eln", None)),
+        ("sex", getattr(args, "sex", None)),
+        ("wbc", getattr(args, "wbc", None)),
+        ("blasts_bm", getattr(args, "blasts_bm", None)),
+        ("blasts_pb", getattr(args, "blasts_pb", None)),
+        ("induction", getattr(args, "induction", None)),
+    )
+    c = {k: v for k, v in fields if v not in (None, "")}
     return c or None
 
 
@@ -72,8 +81,12 @@ def _status(run_dir, state, step, message=""):
         pass
 
 
+def _decode_arr(arr):
+    return [x.decode("utf-8", errors="replace") if isinstance(x, (bytes, bytearray)) else str(x) for x in arr]
+
+
 def _read_10x_h5_nosc(path):
-    """Read a CellRanger 10x .h5 WITHOUT scanpy -> AnnData (cells x genes, Gene Expression only).
+    """Read a CellRanger 10x .h5 (v3 or v2) WITHOUT scanpy -> AnnData (cells x genes, Gene Expression only).
 
     scanpy pulls in numba, which refuses NumPy 2.x on the cluster python:
         ImportError: Numba needs NumPy 2.0 or less. Got NumPy 2.4.
@@ -86,18 +99,39 @@ def _read_10x_h5_nosc(path):
     import anndata as ad
     import scipy.sparse as sp
     with h5py.File(path, "r") as h:
-        if "matrix" not in h:
-            raise ValueError("not a CellRanger v3 10x .h5 (no /matrix group): %s" % path)
-        g = h["matrix"]
-        data = g["data"][:]
-        indices = g["indices"][:]
-        indptr = g["indptr"][:]
-        shape = tuple(int(x) for x in g["shape"][:])            # (n_genes, n_cells)
-        barcodes = [x.decode() if isinstance(x, bytes) else str(x) for x in g["barcodes"][:]]
-        names = [x.decode() if isinstance(x, bytes) else str(x) for x in g["features/name"][:]]
-        try:
-            ftype = [x.decode() if isinstance(x, bytes) else str(x) for x in g["features/feature_type"][:]]
-        except Exception:
+        if "matrix" in h:
+            g = h["matrix"]
+            data = g["data"][:]
+            indices = g["indices"][:]
+            indptr = g["indptr"][:]
+            shape = tuple(int(x) for x in g["shape"][:])            # (n_genes, n_cells)
+            barcodes = _decode_arr(g["barcodes"][:])
+            names = _decode_arr(g["features/name"][:])
+            try:
+                ftype = _decode_arr(g["features/feature_type"][:])
+            except Exception:
+                ftype = ["Gene Expression"] * len(names)
+        else:
+            # CellRanger v2: top-level genome group (e.g. /GRCh38 or /hg19) with gene_names / genes
+            v2 = None
+            for k in h.keys():
+                cand = h[k]
+                if isinstance(cand, h5py.Group) and all(x in cand for x in ("data", "indices", "indptr", "shape", "barcodes")):
+                    v2 = cand
+                    break
+            if v2 is None:
+                raise ValueError("not a CellRanger v2 or v3 10x .h5: %s" % path)
+            data = v2["data"][:]
+            indices = v2["indices"][:]
+            indptr = v2["indptr"][:]
+            shape = tuple(int(x) for x in v2["shape"][:])
+            barcodes = _decode_arr(v2["barcodes"][:])
+            if "gene_names" in v2:
+                names = _decode_arr(v2["gene_names"][:])
+            elif "genes" in v2:
+                names = _decode_arr(v2["genes"][:])
+            else:
+                raise ValueError("CellRanger v2 .h5 missing gene_names/genes: %s" % path)
             ftype = ["Gene Expression"] * len(names)
     M = sp.csc_matrix((data, indices, indptr), shape=shape)      # genes x cells
     a = ad.AnnData(X=M.T.tocsr().astype("float32"))              # -> cells x genes
@@ -111,22 +145,132 @@ def _read_10x_h5_nosc(path):
     return a
 
 
+def _open_maybe_gz(path):
+    import gzip
+    return gzip.open(path, "rt", encoding="utf-8", errors="replace") if str(path).endswith(".gz") else open(path, "r", encoding="utf-8", errors="replace")
+
+
+def _find_10x_mtx_dir(dirpath):
+    """Find a directory containing 10x matrix.mtx[.gz], barcodes.tsv[.gz], and features/genes.tsv[.gz]."""
+    candidates = [dirpath, os.path.join(dirpath, "filtered_feature_bc_matrix")]
+    v2_root = os.path.join(dirpath, "filtered_gene_bc_matrices")
+    if os.path.isdir(v2_root):
+        for sub in sorted(os.listdir(v2_root)):
+            sp = os.path.join(v2_root, sub)
+            if os.path.isdir(sp):
+                candidates.append(sp)
+    for d in candidates:
+        if not os.path.isdir(d):
+            continue
+        mtx = next((os.path.join(d, n) for n in ("matrix.mtx.gz", "matrix.mtx") if os.path.isfile(os.path.join(d, n))), None)
+        bc = next((os.path.join(d, n) for n in ("barcodes.tsv.gz", "barcodes.tsv") if os.path.isfile(os.path.join(d, n))), None)
+        feat = next((os.path.join(d, n) for n in ("features.tsv.gz", "features.tsv", "genes.tsv.gz", "genes.tsv") if os.path.isfile(os.path.join(d, n))), None)
+        if mtx and bc and feat:
+            return mtx, bc, feat
+    return None
+
+
+def _read_10x_mtx_nosc(dirpath):
+    """Read a 10x MTX folder (matrix.mtx[.gz] + features/genes.tsv[.gz] + barcodes.tsv[.gz]) without scanpy."""
+    import anndata as ad
+    import scipy.io as sio
+    found = _find_10x_mtx_dir(dirpath)
+    if not found:
+        return None
+    mtx_p, bc_p, feat_p = found
+    M = sio.mmread(mtx_p).tocsc()                                # genes x cells
+    with _open_maybe_gz(bc_p) as f:
+        barcodes = [line.strip().split("\t")[0] for line in f if line.strip()]
+    names, ftype = [], []
+    with _open_maybe_gz(feat_p) as f:
+        for line in f:
+            s = line.strip()
+            if not s:
+                continue
+            parts = s.split("\t")
+            names.append(parts[1] if len(parts) >= 2 and parts[1] else parts[0])
+            ftype.append(parts[2] if len(parts) >= 3 and parts[2] else "Gene Expression")
+    a = ad.AnnData(X=M.T.tocsr().astype("float32"))              # -> cells x genes
+    a.obs_names = barcodes
+    a.var_names = names
+    a.var["feature_types"] = ftype
+    keep = [t == "Gene Expression" for t in ftype]
+    if not all(keep):
+        a = a[:, keep].copy()
+    a.var_names_make_unique()
+    return a
+
+
+_ENS2SYM_CACHE = None
+
+
+def _ens2sym_map():
+    global _ENS2SYM_CACHE
+    if _ENS2SYM_CACHE is not None:
+        return _ENS2SYM_CACHE
+    inv = {}
+    if os.path.exists(BULK_PKL):
+        try:
+            BP = BulkMutationPredictor.load(BULK_PKL)
+            for sym, ens in (getattr(BP, "sym2ens", None) or {}).items():
+                if ens:
+                    inv.setdefault(str(ens).split(".")[0], str(sym))
+        except Exception:
+            pass
+    _ENS2SYM_CACHE = inv
+    return inv
+
+
+def _maybe_map_ensembl_var_names(adata):
+    """If an .h5ad / 10x sample uses Ensembl IDs (ENSG...) as var_names, translate to gene symbols so
+    cellHarmony composition and bulk-equivalent mapping both work."""
+    vn = [str(g) for g in adata.var_names]
+    if not vn:
+        return adata
+    n_ens = sum(1 for g in vn if g.startswith("ENSG"))
+    if n_ens / len(vn) < 0.2:
+        return adata
+    for col in ("gene_symbols", "gene_symbol", "feature_name", "gene_name", "symbol", "Symbol", "Gene"):
+        if col in adata.var.columns:
+            cand = [str(x) for x in adata.var[col].values]
+            non_ens = sum(1 for x in cand if x and x != "nan" and not x.startswith("ENSG"))
+            if non_ens / len(cand) >= 0.2:
+                adata.var["ensembl_id"] = vn
+                adata.var_names = [c if (c and c != "nan") else orig for c, orig in zip(cand, vn)]
+                adata.var_names_make_unique()
+                return adata
+    e2s = _ens2sym_map()
+    if e2s:
+        mapped = [e2s.get(g.split(".")[0], g) for g in vn]
+        if sum(1 for m, o in zip(mapped, vn) if m != o) >= 50:
+            adata.var["ensembl_id"] = vn
+            adata.var_names = mapped
+            adata.var_names_make_unique()
+    return adata
+
+
 def load_query(path):
     """gene-level scRNA -> AnnData with Gene-Expression features only (drops ADT). Returns (adata, note).
-    Reads 10x .h5 and .h5ad WITHOUT scanpy (see _read_10x_h5_nosc)."""
+    Reads 10x .h5 (v2/v3), 10x MTX folders, and .h5ad (including Ensembl-keyed) WITHOUT scanpy."""
     p = path
     if os.path.isdir(p):
         h5 = os.path.join(p, "filtered_feature_bc_matrix.h5")
-        p = h5 if os.path.exists(h5) else p
+        if os.path.exists(h5):
+            return _maybe_map_ensembl_var_names(_read_10x_h5_nosc(h5)), "10x_h5"
+        mtx_a = _read_10x_mtx_nosc(p)
+        if mtx_a is not None:
+            return _maybe_map_ensembl_var_names(mtx_a), "10x_mtx"
+        raise ValueError("unsupported 10x folder %r — expected filtered_feature_bc_matrix.h5 or "
+                         "matrix.mtx[.gz] + features/genes.tsv[.gz] + barcodes.tsv[.gz]" % path)
     if str(p).endswith(".h5ad"):
         import anndata as ad
         a = ad.read_h5ad(p)
         a.var_names_make_unique()
+        a = _maybe_map_ensembl_var_names(a)
         return a, "h5ad"
     if str(p).endswith(".h5"):
-        return _read_10x_h5_nosc(p), "10x_h5"
-    raise ValueError("unsupported sample input %r — give a 10x dir containing "
-                     "filtered_feature_bc_matrix.h5, that .h5 itself, or a .h5ad" % path)
+        return _maybe_map_ensembl_var_names(_read_10x_h5_nosc(p)), "10x_h5"
+    raise ValueError("unsupported sample input %r — give a 10x folder (.h5 or MTX), a 10x .h5, or a .h5ad" % path)
 
 
 def normalize_mutations(tokens):
@@ -215,19 +359,26 @@ def bulk_equiv_from_adata(adata):
     return pd.Series(cp10k, index=[str(g) for g in adata.var_names])
 
 
-def parse_bulk_expression(path, scale="auto", column=None):
+def parse_bulk_expression(path, scale="auto", column=None, return_columns=False):
     """Parse an uploaded BULK RNA expression file -> linear Series(gene -> value).
 
     Accepts any delimited table (tsv/csv/txt) with genes in the first column and one or more sample
     columns (ENSG or symbol index; the predictor maps symbols internally). Picks `column` if given, else
     the first numeric column. Linearizes to the scale the predictor expects (log2(x+1) is applied inside):
     log2-normalized (has negatives, e.g. BeatAML norm_exp) -> 2^x; log1p (compressed, non-negative) ->
-    expm1; linear counts/TPM/RPKM -> as-is. Auto-detect is overridable via `scale`. Returns (series, col, scale)."""
+    expm1; linear counts/TPM/RPKM -> as-is. Auto-detect is overridable via `scale`. Returns (series, col, scale)
+    or (series, col, scale, numeric_columns) when return_columns=True."""
     df = pd.read_csv(path, sep=None, engine="python", index_col=0)
     num = df.apply(pd.to_numeric, errors="coerce").dropna(axis=1, how="all")
     if num.shape[1] == 0:
         raise ValueError("no numeric expression column found in the bulk file")
-    col = column if (column and column in num.columns) else str(num.columns[0])
+    cols = [str(c) for c in num.columns]
+    if column:
+        if column not in num.columns:
+            raise ValueError("sample column %r not found in bulk file (available: %s)" % (column, ", ".join(cols[:10])))
+        col = str(column)
+    else:
+        col = cols[0]
     ser = num[col].dropna()
     ser.index = ser.index.astype(str).str.split(".").str[0]   # strip ENSG version suffixes
     ser = ser.groupby(ser.index).max()                        # collapse duplicate gene rows
@@ -243,6 +394,8 @@ def parse_bulk_expression(path, scale="auto", column=None):
         ser = np.power(2.0, ser)                              # BeatAML norm_exp is log2 -> linearize
     elif scale == "log1p":
         ser = np.expm1(ser)                                   # CP10k+log1p -> linear
+    if return_columns:
+        return ser, col, scale, cols
     return ser, col, scale
 
 
@@ -361,8 +514,15 @@ def main_bulk(args, cfg, run_dir, sample_key):
     this path skips the atlas load entirely and is fast."""
     try:
         _status(run_dir, "running", "loading_bulk", "parsing bulk expression file")
-        ser, col, scale = parse_bulk_expression(args.bulk, scale=args.bulk_scale)
+        ser, col, scale, bulk_cols = parse_bulk_expression(
+            args.bulk, scale=args.bulk_scale, column=getattr(args, "bulk_column", None), return_columns=True
+        )
         ser, scale = normalize_bulk(ser, args.bulk_ref, scale)
+        multi_warn = None
+        if len(bulk_cols) > 1 and not getattr(args, "bulk_column", None):
+            multi_warn = ("This bulk table contains %d numeric sample columns (%s%s); only the first column (%r) "
+                          "was analyzed. Choose a specific sample column if you intended another sample."
+                          % (len(bulk_cols), ", ".join(bulk_cols[:5]), "…" if len(bulk_cols) > 5 else "", col))
 
         _status(run_dir, "running", "genetic", "applying genetic anchor")
         present, unknown = normalize_mutations(args.mutations.split(","))
@@ -423,6 +583,8 @@ def main_bulk(args, cfg, run_dir, sample_key):
             "consensus": consensus, "deliberation": None,
             "ingest": {"source": args.bulk, "input_kind": "bulk_rna", "name": args.name,
                        "bulk_ref": args.bulk_ref, "bulk_scale_detected": scale, "bulk_column": col,
+                       "bulk_columns_available": bulk_cols[:50],
+                       "bulk_multi_sample_warning": multi_warn,
                        "n_genes": int(ser.shape[0]), "mutations_supplied": present,
                        "unrecognized_mutations": unknown,
                        "note": "BULK RNA input — variant-level mutation panel only. Cell-state composition, "
@@ -452,10 +614,17 @@ def main():
                     help="z-score reference cohort for a bulk upload (default beataml = the training cohort)")
     ap.add_argument("--bulk-scale", default="auto", choices=["auto", "linear", "log2", "log1p"],
                     help="expression scale of the bulk file (default auto-detect)")
+    ap.add_argument("--bulk-column", default=None,
+                    help="sample column name to read when a bulk table has multiple sample columns")
     ap.add_argument("--name", required=True, help="patient/sample display name")
     ap.add_argument("--mutations", default="", help="comma-separated observed drivers, e.g. 'TP53,FLT3'")
     ap.add_argument("--eln", default=None, help="optional ELN risk label")
     ap.add_argument("--age", type=float, default=None, help="optional age at diagnosis (years), used by the survival layer")
+    ap.add_argument("--sex", default=None, help="optional sex (Male/Female), used by the survival layer")
+    ap.add_argument("--wbc", type=float, default=None, help="optional white blood cell count (x10^9/L), used by the survival layer")
+    ap.add_argument("--blasts-bm", type=float, default=None, help="optional bone marrow blast %, used by the survival layer")
+    ap.add_argument("--blasts-pb", type=float, default=None, help="optional peripheral blood blast %, used by the survival layer")
+    ap.add_argument("--induction", default=None, help="optional induction type (intensive/non_intensive), selects treatment-stratified survival")
     ap.add_argument("--dataset", default="uploaded", help="dataset/source label for the report")
     ap.add_argument("--run-id", default=None, help="runs/<id> subdir (default: slug of --name)")
     ap.add_argument("--out-root", default=None, help="override the runs/ root dir")

@@ -88,9 +88,12 @@ def _summary(rep):
                       "prob_sensitive": r["components"]["sensitivity"],
                       "n_challenges": len(r.get("challenges") or [])}
                      for r in blk["ranked"][:5]]
+    ref_b = rep.get("reference_bundle")
     return {"available": True, "n_drugs_modelled": rep.get("n_drugs_modelled"),
             "n_drugs_reported": rep.get("n_drugs_reported"), "n_abstained": rep.get("n_abstained"),
             "patient": rep.get("patient"), "top_by_tier": top,
+            "reference_bundle": ref_b,
+            "mechanism_available": ref_b == "present",
             "caveat": ("predicted EX-VIVO sensitivity from the BeatAML2 functional screen; a "
                        "prioritisation for trial matching or laboratory validation, not a treatment "
                        "recommendation")}
