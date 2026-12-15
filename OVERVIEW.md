@@ -90,7 +90,8 @@ interpretive lenses weighted by imputation fidelity, and the arbiter is told thi
   **no openpyxl** → stdlib xlsx reader). **Canonical run env.**
 - LLM gateway (LiteLLM): `http://bmiclusterp2.chmcres.cchmc.org:4000/v1`; models
   `nemotron-3-super` (used), `gpt-oss-120b`, `qwen3.6-35b-a3b`, `qwen3-embedding-4b`.
-  Key embedded in `amlmm/llm.py` (override via `AMLMM_LLM_API_KEY`/`_BASE_URL`/`_MODEL`).
+  The key is not in the code: set `AMLMM_LLM_API_KEY` (and optionally `_BASE_URL`/`_MODEL`);
+  without it the agent seams use their deterministic defaults.
 - Engine source (UDON etc.): repo **github.com/SalomonisLab/altanalyze3** (`components/udon/`);
   per-user checkouts exist on the cluster. **scALABLE imputation + cellHarmony-web are NOT on
   the cluster** — only Nathan's machine produced the imputed `.h5ad`.
