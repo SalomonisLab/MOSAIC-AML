@@ -485,7 +485,7 @@ class DrugResponseModel:
         gidx = {g: i for i, g in enumerate(self.fs.genes)}
         ens_list = sorted({(s if s in gidx else self.sym2ens.get(s)) for s in syms} & set(gidx))
         cols = np.array([gidx[e] for e in ens_list], dtype=int)
-        mech_refs, axis_refs = {}, {}
+        mech_refs, axis_refs, state_refs = {}, {}, {}
         for ref_name, X_lin in X_lin_by_ref.items():
             if X_lin is None or len(X_lin) < 10:
                 continue
@@ -498,8 +498,11 @@ class DrugResponseModel:
                 Z = self.fs.z(X_lin, ref_name)
                 S, snames = self.fs._state_block(Z)
                 axis_refs[ref_name] = np.sort(S[:, snames.index("axis_prim_minus_mature")]).astype(np.float32)
+                if "state_monocytic" in snames:
+                    state_refs[ref_name] = {"monocytic": np.sort(S[:, snames.index("state_monocytic")]).astype(np.float32)}
         self.mech_refs = mech_refs
         self.axis_refs = axis_refs
+        self.state_refs = state_refs
         if curves is not None:
             self.curve_reliance = {dr: (TG.assay_reliance(curves, dr) or {}) for dr in self.drug_models}
         return self

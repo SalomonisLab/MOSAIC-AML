@@ -82,7 +82,8 @@ copy(path.join(REPO, "pipeline"), path.join(mo, "pipeline"), (p) => noCache(p) &
 copy(path.join(DESKTOP, "engine"), path.join(mo, "desktop", "engine"), (p) => noCache(p) && !/test_|trace_|fit_/.test(path.basename(p)));
 for (const rel of manifest.files) {
   if (/(^|[\\/])(runs|inbox)[\\/]/.test(rel) || /desktop[\\/]/.test(rel) && !/engine[\\/]calibration\.json$/.test(rel)) continue;
-  const src = path.join(REPO, rel); if (!fs.existsSync(src) || fs.statSync(src).isDirectory()) continue;
+  const src = path.join(REPO, rel);
+  if (!noCache(src) || !fs.existsSync(src) || fs.statSync(src).isDirectory()) continue;
   const dst = path.join(mo, rel); fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.copyFileSync(src, dst);
 }
 fs.copyFileSync(path.join(DESKTOP, "engine", "calibration.json"), path.join(mo, "desktop", "engine", "calibration.json"));

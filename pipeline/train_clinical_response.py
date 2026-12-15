@@ -7,7 +7,7 @@ Why this exists:
   to intensive 7+3 chemotherapy (Cytarabine CR AUROC = 0.436) or HMAs (Azacitidine holdout = 0.521).
   This layer learns in-vivo clinical CR and overall survival directly from multi-cohort treated AML
   patients using 100% platform-invariant within-sample rank-probit features + curated AML stemness
-  signatures (full 17/17 LSC17, primitive-vs-monocytic axis, BCL2 dependency) + age.
+  signatures (LSC17, primitive-vs-monocytic axis, BCL2 dependency) + age.
 
   Because features are rank-normalised WITHIN each patient at n=1, the exact same frozen model
   works universally on bulk RNA-seq, 10x Chromium scRNA-seq, and BD Rhapsody scRNA-seq without
@@ -106,6 +106,57 @@ def _fit_logreg_platt(X_tr, y_tr, cohorts_tr, C=0.01):
     return clf, (a, b), np.sort(oof[ok])
 
 
+def _select_genes(X_raw_tr, shared_genes, gpos, k=3000):
+    """Select top-k variable genes on rank-probit of X_raw_tr ONLY + union curated AML markers."""
+    R_tmp = rank_probit_rows(X_raw_tr)
+    raw_v = R_tmp.var(0)
+    top_idx = list(np.argsort(raw_v)[::-1][:min(k, X_raw_tr.shape[1])])
+    must = set()
+    for g in (list(LSC17_GENES) + list(LSC17_ALIASES.values()) + PRIMITIVE_MARKERS
+              + MONOCYTIC_MARKERS + ["BCL2L1", "TP53", "NPM1", "DNMT3A", "IDH1", "IDH2",
+                                     "CEBPA", "RUNX1", "SRSF2", "ASXL1"]):
+        if g in gpos:
+            must.add(gpos[g])
+    seen = set(top_idx)
+    for j in sorted(must):
+        if j not in seen:
+            top_idx.append(j); seen.add(j)
+    sel_idx = np.array(top_idx, dtype=int)
+    sel_genes = [shared_genes[j] for j in sel_idx]
+    return sel_idx, sel_genes, {g: i for i, g in enumerate(sel_genes)}
+
+
+def _fit_age_stacker(X_tr_e, age_tr, y_tr, cohorts_tr, C=0.005):
+    """Fit 2-parameter OOF stacker combining expression logit + standardised age so age
+    never overwhelms expression under L2 regularisation."""
+    uniq_c = sorted(set(cohorts_tr))
+    oof_e = np.full(len(y_tr), np.nan)
+    if len(uniq_c) >= 2:
+        for coh in uniq_c:
+            te = (cohorts_tr == coh); tr = ~te
+            if len(set(y_tr[tr])) == 2 and te.sum() > 0:
+                m = LogisticRegression(C=C, class_weight="balanced", max_iter=2000).fit(X_tr_e[tr], y_tr[tr])
+                oof_e[te] = m.decision_function(X_tr_e[te])
+    else:
+        from sklearn.model_selection import StratifiedKFold
+        for tri, tei in StratifiedKFold(5, shuffle=True, random_state=0).split(X_tr_e, y_tr):
+            m = LogisticRegression(C=C, class_weight="balanced", max_iter=2000).fit(X_tr_e[tri], y_tr[tri])
+            oof_e[tei] = m.decision_function(X_tr_e[tei])
+    age_med = float(np.nanmedian(age_tr))
+    a_fill = np.where(np.isfinite(age_tr), age_tr, age_med)
+    age_mu, age_sd = float(a_fill.mean()), float(a_fill.std() or 1.0)
+    az = (a_fill - age_mu) / age_sd
+    ok = np.isfinite(oof_e)
+    S = np.column_stack([oof_e[ok], az[ok]])
+    # Moderately regularised 2-feature logistic stacker directly produces calibrated log-odds
+    st = LogisticRegression(C=1.0, max_iter=1000).fit(S, y_tr[ok])
+    w_expr = max(1e-4, float(st.coef_[0][0]))
+    w_age = float(st.coef_[0][1])
+    b_st = float(st.intercept_[0])
+    oof_comb = w_expr * oof_e[ok] + w_age * az[ok] + b_st
+    return (w_expr, w_age, b_st), (age_med, age_mu, age_sd), np.sort(oof_comb)
+
+
 def main():
     t0 = time.time()
     tx = pickle.load(open(TX_PKL, "rb"))
@@ -116,44 +167,26 @@ def main():
     gpos = {g: i for i, g in enumerate(shared_genes)}
     print(f"Shared genes across 3 cohorts (BeatAML2 + 32266596 + GSE106291): {len(shared_genes)}")
 
-    # Assemble rank-probit matrices + clinical tables
+    # Assemble RAW expression matrices + clinical tables (rank-probit is ALWAYS computed on the
+    # exact selected gene universe so training and n=1 inference have 100% distribution parity!).
     blocks = []
     for key, coh in tx.items():
         name = coh["name"]
-        ex = coh["expr"].loc[shared_genes].values.T.astype(np.float64)   # samples x genes
-        R = rank_probit_rows(ex)
+        ex = coh["expr"].loc[shared_genes].values.T.astype(np.float64)   # samples x shared_genes
         cl = coh["clin"].copy().reset_index(drop=True)
         cl["cohort"] = name
-        blocks.append((name, R, cl))
+        blocks.append((name, ex, cl))
         print(f"  {name:12s}: n={len(cl):3d}, CR known={int(cl['cr'].notna().sum()):3d}, "
               f"intensive={int((cl['regimen']=='intensive').sum()):3d}, "
               f"non_intensive={int((cl['regimen']=='non_intensive').sum()):3d}, "
               f"OS known={int((cl['os_days'].notna() & cl['os_event'].notna()).sum()):3d}")
 
-    R_all = np.vstack([b[1] for b in blocks])
+    X_raw_all = np.vstack([b[1] for b in blocks])
     cl_all = pd.concat([b[2] for b in blocks], ignore_index=True)
 
-    # Select top-3000 most variable genes on pooled rank-probit + union all curated AML markers
-    raw_v = R_all.var(0)
-    top_idx = list(np.argsort(raw_v)[::-1][:3000])
-    must = set()
-    for g in list(LSC17_GENES) + list(LSC17_ALIASES.values()) + PRIMITIVE_MARKERS + MONOCYTIC_MARKERS + ["BCL2L1", "TP53", "NPM1", "DNMT3A", "IDH1", "IDH2", "CEBPA", "RUNX1", "SRSF2", "ASXL1"]:
-        if g in gpos:
-            must.add(gpos[g])
-    seen = set(top_idx)
-    for j in sorted(must):
-        if j not in seen:
-            top_idx.append(j); seen.add(j)
-    sel_idx = np.array(top_idx, dtype=int)
-    sel_genes = [shared_genes[j] for j in sel_idx]
-    sel_gpos = {g: i for i, g in enumerate(sel_genes)}
-    R_sel = R_all[:, sel_idx]
-
-    # Build curated scores
-    bio_all, lsc_hits = curated_scores(R_sel, sel_gpos)
-    print(f"Selected {len(sel_genes)} platform-invariant genes (LSC17 coverage: {lsc_hits}/17)")
-
     # ---------------- 1. Intensive Induction CR — strict Leave-One-Cohort-Out (LOCO) CV ----------------
+    # Gene selection, rank-probit universe, standardisation, and Platt/age stacking all happen
+    # STRICTLY inside each LOCO training split (zero leakage into the held-out cohort).
     m_int = (cl_all["regimen"] == "intensive") & cl_all["cr"].notna()
     idx_int = np.where(m_int.values)[0]
     y_int = cl_all.loc[m_int, "cr"].astype(int).values
@@ -165,18 +198,25 @@ def main():
     for held in sorted(set(c_int)):
         te = (c_int == held)
         tr = ~te
-        # Standardise on TRAIN cohorts only (zero leakage into held-out cohort!)
-        mu_r, sd_r = R_sel[idx_int[tr]].mean(0), np.maximum(R_sel[idx_int[tr]].std(0), 0.15)
-        Ztr = np.clip((R_sel[idx_int[tr]] - mu_r) / sd_r, -5, 5)
-        Zte = np.clip((R_sel[idx_int[te]] - mu_r) / sd_r, -5, 5)
-        mu_b, sd_b = bio_all[idx_int[tr]].mean(0), np.maximum(bio_all[idx_int[tr]].std(0), 0.15)
-        Btr = (bio_all[idx_int[tr]] - mu_b) / sd_b
-        Bte = (bio_all[idx_int[te]] - mu_b) / sd_b
+        f_idx, f_genes, f_gpos = _select_genes(X_raw_all[idx_int[tr]], shared_genes, gpos, k=3000)
+        # Rank-probit strictly on the exact `f_idx` selected universe (matches n=1 inference!)
+        R_tr = rank_probit_rows(X_raw_all[idx_int[tr]][:, f_idx])
+        R_te = rank_probit_rows(X_raw_all[idx_int[te]][:, f_idx])
+        bio_tr, _ = curated_scores(R_tr, f_gpos)
+        bio_te, _ = curated_scores(R_te, f_gpos)
+
+        mu_r, sd_r = R_tr.mean(0), np.maximum(R_tr.std(0), 0.15)
+        Ztr = np.clip((R_tr - mu_r) / sd_r, -5, 5)
+        Zte = np.clip((R_te - mu_r) / sd_r, -5, 5)
+        mu_b, sd_b = bio_tr.mean(0), np.maximum(bio_tr.std(0), 0.15)
+        Btr = (bio_tr - mu_b) / sd_b
+        Bte = (bio_te - mu_b) / sd_b
 
         Xtr_e = np.hstack([Ztr, Btr * 3.0])
         Xte_e = np.hstack([Zte, Bte * 3.0])
         clf_e, (ae, be), _ = _fit_logreg_platt(Xtr_e, y_int[tr], c_int[tr], C=0.005)
-        pe = 1.0 / (1.0 + np.exp(-(ae * clf_e.decision_function(Xte_e) + be)))
+        s_te = clf_e.decision_function(Xte_e)
+        pe = 1.0 / (1.0 + np.exp(-(ae * s_te + be)))
         loco_cr_expr[held] = {
             "n": int(te.sum()), "n_cr": int(y_int[te].sum()),
             "auroc": round(float(roc_auc_score(y_int[te], pe)), 4),
@@ -184,15 +224,11 @@ def main():
             "brier": round(float(brier_score_loss(y_int[te], pe)), 4),
         }
 
-        # With age (train-median imputed & scaled)
-        age_med = float(np.nanmedian(age_int[tr]))
-        a_tr = np.where(np.isfinite(age_int[tr]), age_int[tr], age_med)
+        # Clean 2-parameter OOF stacker: expression logit + age (never lets age drown expression)
+        (we, wa, bs), (age_med, a_mu, a_sd), _ = _fit_age_stacker(Xtr_e, age_int[tr], y_int[tr], c_int[tr], C=0.005)
         a_te = np.where(np.isfinite(age_int[te]), age_int[te], age_med)
-        a_mu, a_sd = float(a_tr.mean()), float(a_tr.std() or 1.0)
-        Xtr_a = np.hstack([Xtr_e, ((a_tr - a_mu) / a_sd).reshape(-1, 1) * 4.0])
-        Xte_a = np.hstack([Xte_e, ((a_te - a_mu) / a_sd).reshape(-1, 1) * 4.0])
-        clf_a, (aa, ba), _ = _fit_logreg_platt(Xtr_a, y_int[tr], c_int[tr], C=0.005)
-        pa = 1.0 / (1.0 + np.exp(-(aa * clf_a.decision_function(Xte_a) + ba)))
+        az_te = (a_te - a_mu) / a_sd
+        pa = 1.0 / (1.0 + np.exp(-(we * s_te + wa * az_te + bs)))
         loco_cr_expr_age[held] = {
             "n": int(te.sum()), "n_cr": int(y_int[te].sum()),
             "auroc": round(float(roc_auc_score(y_int[te], pa)), 4),
@@ -208,6 +244,12 @@ def main():
         print(f"  Held-out {coh:12s} (n={e_v['n']:3d}, CR={e_v['n_cr']:3d}) | expr AUROC={e_v['auroc']:.4f} Brier={e_v['brier']:.4f} | expr+age AUROC={a_v['auroc']:.4f} Brier={a_v['brier']:.4f}")
     print(f"  Mean LOCO AUROC: expr={mean_loco_e:.4f} | expr+age={mean_loco_a:.4f}  (vs COMPASS ex-vivo Cytarabine 0.4355!)")
 
+    # Select final deployed gene universe across all 3 cohorts and compute rank-probit strictly on it
+    sel_idx, sel_genes, sel_gpos = _select_genes(X_raw_all, shared_genes, gpos, k=3000)
+    R_sel = rank_probit_rows(X_raw_all[:, sel_idx])
+    bio_all, lsc_hits = curated_scores(R_sel, sel_gpos)
+    print(f"Selected {len(sel_genes)} platform-invariant genes (LSC17 coverage: {lsc_hits}/17)")
+
     # Fit final deployed Intensive CR models on ALL 3 cohorts
     mu_r = R_sel[idx_int].mean(0); sd_r = np.maximum(R_sel[idx_int].std(0), 0.15)
     Z_int = np.clip((R_sel[idx_int] - mu_r) / sd_r, -5, 5)
@@ -215,12 +257,8 @@ def main():
     B_int = (bio_all[idx_int] - mu_b) / sd_b
     X_int_e = np.hstack([Z_int, B_int * 3.0])
     clf_int_e, platt_int_e, ref_int_e = _fit_logreg_platt(X_int_e, y_int, c_int, C=0.005)
-
-    age_med_int = float(np.nanmedian(age_int))
-    a_fill = np.where(np.isfinite(age_int), age_int, age_med_int)
-    age_mu_int, age_sd_int = float(a_fill.mean()), float(a_fill.std() or 1.0)
-    X_int_a = np.hstack([X_int_e, ((a_fill - age_mu_int) / age_sd_int).reshape(-1, 1) * 4.0])
-    clf_int_a, platt_int_a, ref_int_a = _fit_logreg_platt(X_int_a, y_int, c_int, C=0.005)
+    stack_int_a, (age_med_int, age_mu_int, age_sd_int), ref_int_a = _fit_age_stacker(
+        X_int_e, age_int, y_int, c_int, C=0.005)
 
     # ---------------- 2. Multi-Cohort Overall Survival (LOCO CV across BeatAML2 + 32266596 + GSE106291) ----------------
     m_os = cl_all["os_days"].notna() & cl_all["os_event"].notna() & (pd.to_numeric(cl_all["os_days"], errors="coerce") >= 0)
@@ -232,16 +270,21 @@ def main():
 
     loco_os_expr = {}
     loco_os_expr_age = {}
+    from sklearn.decomposition import PCA
     for held in sorted(set(c_os)):
         te = (c_os == held); tr = ~te
-        mu_ro, sd_ro = R_sel[idx_os[tr]].mean(0), np.maximum(R_sel[idx_os[tr]].std(0), 0.15)
-        Ztr = np.clip((R_sel[idx_os[tr]] - mu_ro) / sd_ro, -5, 5)
-        Zte = np.clip((R_sel[idx_os[te]] - mu_ro) / sd_ro, -5, 5)
-        mu_bo, sd_bo = bio_all[idx_os[tr]].mean(0), np.maximum(bio_all[idx_os[tr]].std(0), 0.15)
-        Btr = (bio_all[idx_os[tr]] - mu_bo) / sd_bo
-        Bte = (bio_all[idx_os[te]] - mu_bo) / sd_bo
-        # Compact PCA + curated biological axes -> ridge CoxPH (fast, stable, zero overfit)
-        from sklearn.decomposition import PCA
+        f_idx, f_genes, f_gpos = _select_genes(X_raw_all[idx_os[tr]], shared_genes, gpos, k=3000)
+        R_tr = rank_probit_rows(X_raw_all[idx_os[tr]][:, f_idx])
+        R_te = rank_probit_rows(X_raw_all[idx_os[te]][:, f_idx])
+        bio_tr, _ = curated_scores(R_tr, f_gpos)
+        bio_te, _ = curated_scores(R_te, f_gpos)
+
+        mu_ro, sd_ro = R_tr.mean(0), np.maximum(R_tr.std(0), 0.15)
+        Ztr = np.clip((R_tr - mu_ro) / sd_ro, -5, 5)
+        Zte = np.clip((R_te - mu_ro) / sd_ro, -5, 5)
+        mu_bo, sd_bo = bio_tr.mean(0), np.maximum(bio_tr.std(0), 0.15)
+        Btr = (bio_tr - mu_bo) / sd_bo
+        Bte = (bio_te - mu_bo) / sd_bo
         pca_o = PCA(n_components=40, random_state=0).fit(Ztr)
         Xtr_oe = np.hstack([pca_o.transform(Ztr), Btr * 2.0])
         Xte_oe = np.hstack([pca_o.transform(Zte), Bte * 2.0])
@@ -270,7 +313,6 @@ def main():
     print(f"  Mean LOCO C-index: expr={mean_os_e:.4f} | expr+age={mean_os_a:.4f}")
 
     # Fit deployed Multi-Cohort OS models on ALL 3 cohorts
-    from sklearn.decomposition import PCA
     mu_ro = R_sel[idx_os].mean(0); sd_ro = np.maximum(R_sel[idx_os].std(0), 0.15)
     Z_os = np.clip((R_sel[idx_os] - mu_ro) / sd_ro, -5, 5)
     mu_bo = bio_all[idx_os].mean(0); sd_bo = np.maximum(bio_all[idx_os].std(0), 0.15)
@@ -285,7 +327,6 @@ def main():
     cx_os_a = CX.CoxPH(alpha=0.5).fit(X_os_a, t_os, e_os)
 
     # ---------------- Save compact model bundle + validation JSON ----------------
-    # Build sym->ensg map from bulk_mutation_predictor if present so ENSG inputs also work
     ens2sym = {}
     bp_path = os.path.join(HERE, "bulk_mutation_predictor.pkl")
     if os.path.exists(bp_path):
@@ -297,7 +338,7 @@ def main():
             pass
 
     bundle = {
-        "version": "1.0",
+        "version": "1.1",
         "trained": time.strftime("%Y-%m-%d %H:%M"),
         "genes": sel_genes,
         "ens2sym": ens2sym,
@@ -308,8 +349,7 @@ def main():
             "mu_b": mu_b.astype(np.float32), "sd_b": sd_b.astype(np.float32),
             "expr": {"coef": clf_int_e.coef_[0].astype(np.float32), "intercept": float(clf_int_e.intercept_[0]),
                      "platt": platt_int_e, "oof_ref": ref_int_e.astype(np.float32)},
-            "expr_age": {"coef": clf_int_a.coef_[0].astype(np.float32), "intercept": float(clf_int_a.intercept_[0]),
-                         "platt": platt_int_a, "oof_ref": ref_int_a.astype(np.float32),
+            "expr_age": {"stack": stack_int_a, "oof_ref": ref_int_a.astype(np.float32),
                          "age_med": age_med_int, "age_mu": age_mu_int, "age_sd": age_sd_int},
             "base_rate": round(float(y_int.mean()), 4),
             "n_train": int(len(y_int)), "n_cr": int(y_int.sum()),

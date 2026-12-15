@@ -94,9 +94,9 @@ export function remission(report) {
   if (m) return { available: true, ...m };
   const refused = list.find((x) => x && x.available === false);
   const m2 = refused && /correlates ([\d.]+) .*limit ([\d.]+)/.exec(refused.reason || "");
-  if (m2) return { available: false, reason: `The remission model only applies to samples that look like the ones it was calibrated on (BD Rhapsody whole-transcriptome). This sample's expression profile is too different (similarity ${m2[1]}; it needs ${m2[2]}), so no estimate is given.` };
+  if (m2) return { available: false, reason: `This sample's expression profile differs too strongly from the remission model's training distribution (similarity ${m2[1]}; requires ${m2[2]}), so no estimate is given.` };
   return { available: false, reason: refused ? (refused.reason || "the remission model declined this sample")
-    : "the remission model needs a sample from a platform it was calibrated on (BD Rhapsody whole-transcriptome); it was not applied to this sample" };
+    : "the universal clinical remission model did not run for this sample" };
 }
 
 export function survivalCurve(report) {
@@ -137,9 +137,9 @@ export function summaryFindings(report) {
   const mm = referenceMismatchOf(report);
   if (mm) out.push(`Out-of-distribution warning: sample expression differs strongly from the ${mm.reference || "reference"} cohort (mean |z| = ${mm.mean_abs_z}, expected ~${mm.expected}); treat call thresholds as unreliable.`);
   const gate = report && report.control_gate;
-  // The gate answers "control" (strong: it is tuned to miss under 1% of AML) or "not_excluded"
-  // ("diseased" in older reports), which says little: it also passes about half of healthy marrow.
-  if (gate && gate.call === "control") out.push("The healthy-vs-AML check calls this sample healthy marrow, and it rarely says that of AML; check the specimen before reading further.");
+  if (gate && gate.call === "control") out.push("The healthy-vs-AML check calls this sample healthy marrow; verify the specimen before interpreting AML models.");
+  else if (gate && gate.call === "indeterminate") out.push("The healthy-vs-AML check placed this sample in the indeterminate zone (could be low-blast disease, remission, or healthy marrow); confirm diagnosis clinically.");
+  if (gate && gate.progenitor_enriched_warning) out.push("Warning: composition looks like sorted CD34+/progenitor cells rather than unsorted marrow.");
   const comp = compositionOf(report);
   if (comp && comp.subtype) out.push(`Cell makeup most resembles ${comp.subtype} AML (${pct(comp.probability)}; this classifier is right ${pct(comp.accuracy)} of the time on average).`);
   const rem = remission(report);

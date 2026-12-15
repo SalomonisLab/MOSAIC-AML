@@ -2,7 +2,7 @@
 """Universal Clinical Regimen Response Layer (works across bulk RNA-seq, 10x scRNA, BD Rhapsody, h5ad).
 
 Predicts in-vivo clinical outcomes directly trained on BeatAML2 + 32266596 + GSE106291 using
-platform-invariant within-sample rank-probit features + full 17/17 LSC17 + differentiation axis + age.
+platform-invariant within-sample rank-probit features + LSC17 + differentiation axis + age.
 """
 from __future__ import annotations
 import os, sys, pickle
@@ -70,22 +70,32 @@ def predict(expr_series, age=None):
     B = (bio - ic["mu_b"]) / ic["sd_b"]
     Xe = np.hstack([Z, B * 3.0])
     use_age = age is not None and np.isfinite(float(age))
-    if use_age:
+    use_age_cr = use_age and (ic.get("mean_loco_auroc_expr_age", 0.0) > ic.get("mean_loco_auroc_expr", 0.0))
+    m_e = ic["expr"]
+    s_e = float(np.dot(Xe[0], m_e["coef"]) + m_e["intercept"])
+    if use_age_cr:
         m = ic["expr_age"]
         af = (float(age) - m["age_mu"]) / m["age_sd"]
-        X = np.hstack([Xe, np.array([[af * 4.0]])])
+        if "stack" in m:
+            we, wa, bs = m["stack"]
+            s = float(we * s_e + wa * af + bs)
+            prob = float(1.0 / (1.0 + np.exp(-s)))
+        else:
+            X = np.hstack([Xe, np.array([[af * 4.0]])])
+            s = float(np.dot(X[0], m["coef"]) + m["intercept"])
+            a, c = m["platt"]
+            prob = float(1.0 / (1.0 + np.exp(-(a * s + c))))
         loco = ic["loco_expr_age"]
         mean_auc = ic["mean_loco_auroc_expr_age"]
         model_tag = "expression + LSC17 + age"
     else:
-        m = ic["expr"]
-        X = Xe
+        m = m_e
+        s = s_e
+        a, c = m["platt"]
+        prob = float(1.0 / (1.0 + np.exp(-(a * s + c))))
         loco = ic["loco_expr"]
         mean_auc = ic["mean_loco_auroc_expr"]
         model_tag = "expression + LSC17"
-    s = float(np.dot(X[0], m["coef"]) + m["intercept"])
-    a, c = m["platt"]
-    prob = float(1.0 / (1.0 + np.exp(-(a * s + c))))
     pct = float(np.searchsorted(m["oof_ref"], s, side="right") / max(1, len(m["oof_ref"])))
     cr_rec = {
         "name": "intensive_cr",
@@ -98,9 +108,10 @@ def predict(expr_series, age=None):
         "base_rate": ic["base_rate"],
         "cohort": "universal (BeatAML2 + 32266596 + GSE106291)",
         "training_cohorts": b["training_cohorts"],
-        "held_out": {"mean_loco_auroc": mean_auc, "per_cohort": loco},
+        "held_out": {"auroc": mean_auc, "mean_loco_auroc": mean_auc, "per_cohort": loco},
         "provenance": {"platform_invariant": True, "normalization": "within-sample rank-probit",
-                       "genes_matched": int(matched), "gene_coverage": round(cov, 3)},
+                       "genes_matched": int(matched), "gene_coverage": round(cov, 3),
+                       "lsc17_coverage": b.get("lsc17_coverage")},
     }
 
     # ---- Multi-cohort Overall Survival ----

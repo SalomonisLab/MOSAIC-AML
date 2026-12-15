@@ -1,70 +1,78 @@
 {
-  "generated": "2026-12-15 14:17",
-  "cohort": "TCGA-LAML (GDC STAR, zero refit, rank_z)",
-  "n": 140,
-  "deaths": 87,
-  "arms": {
-    "age_eln": {
-      "c_index": 0.7079,
-      "auc_2y": 0.7761
-    },
-    "clin": {
-      "c_index": 0.6899,
-      "auc_2y": 0.7556
-    },
-    "molecular": {
-      "c_index": 0.7017,
-      "auc_2y": 0.7602
-    },
-    "full": {
-      "c_index": 0.7179,
-      "auc_2y": 0.7905
-    },
-    "deployed_no_tx": {
-      "c_index": 0.7371,
-      "auc_2y": 0.8106
-    },
-    "deployed": {
-      "c_index": 0.7368,
-      "auc_2y": 0.8088
-    }
+ "generated": "2026-12-15 14:17",
+ "cohort": "TCGA-LAML (GDC STAR, zero refit, rank_z)",
+ "n": 142,
+ "deaths": 89,
+ "arms": {
+  "age_eln": {
+   "c_index": 0.7032,
+   "c_index_ci95": [
+    0.648,
+    0.7596
+   ],
+   "auc_2y": 0.7682
   },
-  "gain_over_age_eln": {
-    "molecular": {
-      "delta_c": -0.0061,
-      "ci95": [
-        -0.0707,
-        0.0548
-      ],
-      "p_gt0": 0.586,
-      "B": 1000
-    },
-    "full": {
-      "delta_c": 0.01,
-      "ci95": [
-        -0.0241,
-        0.0466
-      ],
-      "p_gt0": 0.282,
-      "B": 1000
-    },
-    "deployed_no_tx": {
-      "delta_c": 0.0292,
-      "ci95": [
-        -0.0031,
-        0.0622
-      ],
-      "p_gt0": 0.043,
-      "B": 1000
-    },
-    "deployed": {
-      "delta_c": 0.0289,
-      "ci95": [
-        -0.0072,
-        0.0651
-      ],
-      "p_gt0": 0.055,
-      "B": 1000
-    }
+  "clin": {
+   "c_index": 0.6899,
+   "auc_2y": 0.7556
+  },
+  "molecular": {
+   "c_index": 0.6816,
+   "c_index_ci95": [
+    0.6205,
+    0.7364
+   ],
+   "auc_2y": 0.739
+  },
+  "full": {
+   "c_index": 0.7179,
+   "auc_2y": 0.7905
+  },
+  "deployed_no_tx": {
+   "c_index": 0.7283,
+   "c_index_ci95": [
+    0.674,
+    0.7834
+   ],
+   "auc_2y": 0.7983
+  },
+  "deployed": {
+   "c_index": 0.7283,
+   "c_index_ci95": [
+    0.674,
+    0.7834
+   ],
+   "auc_2y": 0.7983
   }
+ },
+ "gain_over_age_eln": {
+  "molecular": {
+   "delta_c": -0.0061,
+   "ci95": [
+    -0.0707,
+    0.0548
+   ],
+   "p_gt0": 0.586,
+   "B": 1000
+  },
+  "full": {
+   "delta_c": 0.01,
+   "ci95": [
+    -0.0241,
+    0.0466
+   ],
+   "p_gt0": 0.282,
+   "B": 1000
+  },
+  "deployed_no_tx": {
+   "delta_c": 0.0251
+  },
+  "deployed": {
+   "delta_c": 0.0251
+  }
+ },
+ "multicohort_universal_os": {
+  "expr_c_index": 0.6759,
+  "expr_age_c_index": 0.7249
+ }
 }

@@ -133,7 +133,7 @@ class BulkMutationPredictor:
                "cohort_percentile": round(float(prob), 3),
                "calibrated_probability": cal_p,
                "calibration_basis": cal_basis,
-               "call": "present" if prob >= thr else "absent",
+               "call": ("present" if (not weak and prob >= thr) else "absent"),
                "threshold": round(float(thr), 3), "cv_auroc": ca, "n_pos_train": m["n_pos"],
                "confidence": conf}
         if abs(float(thr) - float(m["threshold"])) > 1e-9:
@@ -147,13 +147,17 @@ class BulkMutationPredictor:
             self._gidx = set(self.genes)
         if ref not in self.refs:
             ref = next(iter(self.refs))
-        z = self._z(self._scale(self._align(sample)), ref)
+        scaled = self._scale(self._align(sample))
+        z = self._z(scaled, ref)
         out = {}
         for cat in self.categories:
             r = self.predict_one(cat, z, ref)
             if r is not None:
                 out[cat] = r
-        w = self.reference_fit(z, ref)
+        # Compute reference_fit on UNCLIPPED z so OOD magnitude is never hidden by rank_z clipping
+        mu, sd = self.refs[ref]
+        z_unclipped = (scaled - mu) / sd
+        w = self.reference_fit(z_unclipped, ref)
         if w:
             for r in out.values():
                 r["reference_mismatch"] = w
@@ -197,7 +201,8 @@ class BulkMutationPredictor:
         if v.size < 100:
             return None
         mz = float(np.mean(np.abs(v)))
-        if mz <= self.MISMATCH_AT:
+        cut = 1.65 if getattr(self, "norm_mode", "clog") == "rank_z" else self.MISMATCH_AT
+        if mz <= cut:
             return None
         return {"flag": "reference does not describe this specimen",
                 "mean_abs_z": round(mz, 3), "expected": self.EXPECTED_ABS_Z, "reference": ref,
@@ -240,6 +245,12 @@ class BulkMutationPredictor:
         leaves every call as shipped) on a sample that does not look like its cohort."""
         from .cohort_adapter import CohortAdapter
         ad = path_or_adapter if isinstance(path_or_adapter, CohortAdapter) else CohortAdapter.load(path_or_adapter)
+        bp_mode = getattr(self, "norm_mode", "clog")
+        ad_mode = getattr(ad, "norm_mode", "clog")
+        if ad_mode != bp_mode:
+            self.cohort_adapter = None
+            return {"applied": False, "cohort": getattr(ad, "cohort", None),
+                    "reason": "adapter norm_mode (%s) does not match predictor norm_mode (%s)" % (ad_mode, bp_mode)}
         self.cohort_adapter = ad
         return ad.summary()
 
@@ -295,16 +306,30 @@ class BulkMutationPredictor:
             m = self.models[cat]
             base = np.sort(np.asarray(vals, float))         # the cohort IS the reference
             q = _pct(base, np.asarray(vals, float))
+            ref_mu = float(np.mean(base)) if len(base) >= 10 else 0.0
+            ref_sd = float(np.std(base)) if len(base) >= 10 else 1.0
+            pl = m.get("platt")
             for k, d, qq in zip(keys, vals, q):
                 if qq != qq:
                     continue
-                prob = qq if m["sign"] > 0 else 1.0 - qq
+                prob = qq if m.get("sign", 1.0) > 0 else 1.0 - qq
                 thr, ca = m["threshold"], m["cv_auroc"]
+                weak = (ca is None or ca < 0.65)
+                cal_p = None
+                cal_basis = None
+                if not weak and pl and pl.get("a", 0.0) > 0:
+                    d_std = (float(d) - ref_mu) / (ref_sd if ref_sd > 1e-6 else 1.0)
+                    cal_p = round(float(1.0 / (1.0 + np.exp(-np.clip(pl["a"] * d_std + pl["b"], -20.0, 20.0)))), 4)
+                    cal_basis = "OOF Platt P(mut|x) from %d BeatAML patients (%d carriers, CV AUROC %.2f)" % (
+                        m.get("n_total", 0), m["n_pos"], ca)
                 out[k][cat] = {
                     "probability": round(float(prob), 3),
-                    "call": "present" if prob >= thr else "absent",
+                    "cohort_percentile": round(float(prob), 3),
+                    "calibrated_probability": cal_p,
+                    "calibration_basis": cal_basis,
+                    "call": "present" if (not weak and prob >= thr) else "absent",
                     "threshold": round(float(thr), 3), "cv_auroc": ca, "n_pos_train": m["n_pos"],
-                    "confidence": ("ok" if (ca is not None and ca >= 0.65)
+                    "confidence": ("ok" if not weak
                                    else ("abstain: weak (CV AUROC %.2f)" % ca if ca is not None
                                          else "abstain: unknown")),
                     "calibration": {"scope": "cohort", "reference": "self (%d samples)" % len(keys),
@@ -362,7 +387,14 @@ class BulkMutationPredictor:
             return mu, sd_eff, raw_v, Z
 
         Zs, raw_vars = {}, {}
-        for name, key in [("beataml", "ba_X"), ("sc", "sc_X"), ("leucegene", "lg_X")]:
+        ref_specs = [("beataml", "ba_X"), ("sc", "sc_X"), ("tcga", "tcga_X")]
+        if "lg_X" in d.files:
+            # Never silently alias TCGA under the name "leucegene"
+            is_dup_tcga = ("tcga_X" in d.files and d["lg_X"].shape == d["tcga_X"].shape
+                           and np.allclose(d["lg_X"], d["tcga_X"], equal_nan=True))
+            if not is_dup_tcga:
+                ref_specs.append(("leucegene", "lg_X"))
+        for name, key in ref_specs:
             if key not in d.files:
                 continue
             Xsrc = baX if key == "ba_X" else d[key].astype(float)

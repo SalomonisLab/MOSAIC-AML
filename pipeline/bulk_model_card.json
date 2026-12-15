@@ -14,7 +14,7 @@
   "refs": [
    "beataml",
    "sc",
-   "leucegene"
+   "tcga"
   ],
   "genes": 14237,
   "trained_on": "BeatAML2 AML (n=671, donor-grouped CV, rank_z)",

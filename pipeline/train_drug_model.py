@@ -261,18 +261,71 @@ def main():
     rel = D.drug_reliability(long)
     mod.reliability = dict(zip(rel["inhibitor"], rel["reliability"]))
     mod.reliability_tier = dict(zip(rel["inhibitor"], rel["reliability_tier"]))
-    card["assay_reliability"] = rel.round(4).to_dict("records")
+    card["assay_reliability"] = rel.round(4).where(rel.notna(), None).to_dict("records")
     card["assay_reliability_summary"] = rel["reliability_tier"].value_counts().to_dict()
     mod.oof_metrics = {d: per[d]["oof"] for d in drugs}
     mod.oof_interaction_metrics = oof_inter
     mod.holdout_metrics = {d: per[d]["holdout"] for d in drugs}
     mod.drug_tier = {d: per[d]["tier"] for d in drugs}
 
+    def _clean_json(obj):
+        if isinstance(obj, dict):
+            return {k: _clean_json(v) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [_clean_json(v) for v in obj]
+        if isinstance(obj, (float, np.floating)):
+            return None if not np.isfinite(obj) else float(obj)
+        if isinstance(obj, (np.integer,)):
+            return int(obj)
+        return obj
+
     tagged = CARD if not a.tag else CARD.replace(".json", "_%s.json" % a.tag)
-    json.dump(card, open(tagged, "w"), indent=1)
+    json.dump(_clean_json(card), open(tagged, "w"), indent=1, allow_nan=False)
     if not a.tag:
         with open(OUTP, "wb") as f:
             pickle.dump(mod, f)
+        # Update deliverables/drug_model_validation.json abstention curve from this model's OOF calls
+        # so predict_drugs.py always quotes measured error rates matching the deployed model.
+        try:
+            from sklearn.metrics import roc_auc_score
+            val_path = os.path.join(ROOT, "deliverables", "drug_model_validation.json")
+            val_obj = json.load(open(val_path, encoding="utf-8")) if os.path.exists(val_path) else {}
+            probs_oof, ys_oof = [], []
+            for idx_r, row_r in tr_long.iterrows():
+                yt = row_r.get("y_sens")
+                sc_v = oof.get(idx_r)
+                if pd.isna(yt) or pd.isna(sc_v):
+                    continue
+                dr_r = row_r["inhibitor"]
+                pr_r = mod.calibrated(dr_r, float(sc_v), "beataml")
+                if pr_r is None:
+                    continue
+                probs_oof.append(float(pr_r))
+                ys_oof.append(int(yt))
+            probs_oof = np.asarray(probs_oof, float)
+            ys_oof = np.asarray(ys_oof, int)
+            conf = np.abs(probs_oof - 0.5)
+            order = np.argsort(conf)[::-1]
+            ab_curve = []
+            for cov in (1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2):
+                k = max(20, int(round(cov * len(order))))
+                sel = order[:k]
+                p_s, y_s = probs_oof[sel], ys_oof[sel]
+                err = float(((p_s >= 0.5).astype(int) != y_s).mean())
+                auc_c = float(roc_auc_score(y_s, p_s)) if len(np.unique(y_s)) == 2 else None
+                ab_curve.append({
+                    "coverage": cov, "n": int(k),
+                    "error_rate": round(err, 4),
+                    "auroc": None if auc_c is None else round(auc_c, 4),
+                })
+            val_obj["generated"] = time.strftime("%Y-%m-%d %H:%M")
+            val_obj["norm_mode"] = a.norm_mode
+            val_obj["n_drugs"] = len(drugs)
+            val_obj["abstention"] = ab_curve
+            json.dump(_clean_json(val_obj), open(val_path, "w"), indent=1, allow_nan=False)
+            print("  updated abstention curve in %s (%d OOF tail calls)" % (val_path, len(ys_oof)))
+        except Exception as ex:
+            print("  WARNING: failed to update drug_model_validation.json: %s" % ex)
 
     print("\n== summary (%d drugs) ==" % len(drugs))
     for k, v in card["summary"].items():

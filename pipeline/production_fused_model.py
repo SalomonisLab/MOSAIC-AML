@@ -181,7 +181,7 @@ for mflag in MUTS:
     short = mflag.replace("mut_", "").replace("cyto_", "")
     yall = D._labels_for_field_raw(ctx, mflag).map(_m01); ym = D.labels_for_field(ctx, mflag).map(_m01)
     yba = ba_labels_for(short); nba = int(np.nansum(yba.values)) if yba is not None else 0
-    npos_atlas = int(sum(1 for s in ATL["RNA"].index if s not in hold and yall.get(s) == 1))
+    npos_atlas = int(sum(1 for s in ATL["RNA"].index if s not in hold and str(dg.get(s, "")) not in hold_donors and yall.get(s) == 1))
     for arm in ARMS:
         blocks = ATLAS8 if arm == "deployed" else (ATLAS8 + ["BulkRNA"])
         do_aug = (arm != "deployed") and yba is not None and nba >= 5

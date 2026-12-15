@@ -101,9 +101,21 @@ def _blocks_for(bundle, z_row, mutations=None, clinical=None,
         M = np.zeros((1, len(cols)))
         drivers = cols[:-1]
         if mutations:
+            # Support both exact variant names (e.g. FLT3_ITD) and gene-level sequenced symbols
+            # (e.g. FLT3 -> matches FLT3_* when exact key is absent, and never overrides explicit variants).
+            mut_upper = {str(k).upper(): float(v) for k, v in mutations.items() if v is not None}
             hit = 0
             for j, name in enumerate(drivers):
                 v = mutations.get(name)
+                if v is None:
+                    nu = str(name).upper()
+                    v = mut_upper.get(nu)
+                    if v is None and "_" in nu:
+                        gene_prefix = nu.split("_", 1)[0]
+                        if gene_prefix in mut_upper and mut_upper[gene_prefix] >= 0.99:
+                            # Only propagate confirmed sequenced gene-level presence (p >= 0.99)
+                            # to variant-level columns when exact variant isn't specified.
+                            v = mut_upper[gene_prefix]
                 if v is not None:
                     M[0, j] = float(v); hit += 1
             M[0, -1] = 1.0 - hit / max(1, len(drivers))
@@ -212,11 +224,16 @@ def _pick_stratum(bundle, clinical):
     ty = str(clinical.get("induction") or "").strip().lower()
     if not ty:
         return None
-    name = "intensive" if ("chemo" in ty or "intensive" in ty) and "non" not in ty else "non_intensive"
+    if ("chemo" in ty or "intensive" in ty) and "non" not in ty:
+        name = "intensive"
+    elif any(tok in ty for tok in ("non", "palliat", "hma", "ven", "ldac", "low", "aza", "decitab")):
+        name = "non_intensive"
+    else:
+        return None
     if name not in strata:
         return None
     st = strata[name]
-    return {"name": name, "model": st["model"], "arm": st.get("arm") or "deployed",
+    return {"name": name, "model": st["model"], "arm": st.get("arm") or "deployed_no_tx",
             "feature_space": st.get("feature_space"),
             "mut_columns": st.get("mut_columns"), "age_knots": st.get("age_knots"),
             "clin_medians": st.get("clin_medians"),
@@ -282,12 +299,13 @@ def run_for_expression(z_row, mutations=None, clinical=None, cohort="beataml",
 
     raw = float((m.risk(sub) if hasattr(m, "stack_blocks") else m.risk(sub[names[0]]))[0])
     ref = strat["risk_ref"] if strat is not None else b["risk_ref"].get(arm)
-    # Cohort-matched risk: for single-cell input, rank among single-cell samples and map onto
-    # BeatAML's risk scale, then ALWAYS evaluate survival curves/RMST/median from that calibrated `risk`.
-    if strat is not None:
-        ref_sc = strat.get("risk_ref_sc") if cohort == "sc" else None
-    else:
-        ref_sc = (b.get("risk_ref_sc") or {}).get(arm) if cohort == "sc" else None
+    # Cohort-matched risk: ONLY quantile-remap the pure expression-only `molecular` arm onto
+    # BeatAML's scale via `risk_ref_sc`. For clinical arms (`full`, `deployed_no_tx`, `deployed`,
+    # and treatment strata), `risk_ref_sc` has no real patient ages (would be constant-age), which
+    # violently clamps real young/old scRNA patients to the extremes! Under `rank_z` + `sc` reference,
+    # the RNA/state blocks are already cohort-aligned and clinical covariates are natively on BeatAML's scale.
+    ref_sc = ((b.get("risk_ref_sc") or {}).get(arm)
+              if (cohort == "sc" and strat is None and arm == "molecular") else None)
     if ref_sc is not None and len(ref_sc) and ref is not None and len(ref):
         pct = float(np.searchsorted(ref_sc, raw, side="right") / len(ref_sc))
         risk = float(np.quantile(ref, min(max(pct, 1e-3), 1 - 1e-3)))
@@ -362,18 +380,18 @@ def run_for_expression(z_row, mutations=None, clinical=None, cohort="beataml",
         "caveat": ("Trained on BeatAML2 (bulk RNA, initial-diagnosis specimens). This is a prognostic "
                    "estimate from data available at diagnosis, not a statement about what will happen "
                    "to this patient, and it does not account for the treatment they go on to receive."),
-        # A gate result only silences this warning if it actually SAYS something. `not_excluded` does
-        # not: the gate calls ~50% of genuinely healthy specimens positive, so treating its positive
-        # call as confirmation that this is a patient would launder a coin flip into a premise.
         "assumes_aml": (None if str(specimen_class).lower() == "control" else
-                        (("the control gate did not exclude disease, but at its operating point it "
-                          "calls about half of healthy specimens positive, so it has NOT established "
-                          "that this is an AML patient — this number still assumes it.")
-                         if specimen_class else
-                         ("no healthy-vs-diseased gate ran for this input (that needs single cells), so "
-                          "this number ASSUMES the sample is from an AML patient. Scored against a "
-                          "healthy donor it will still return a risk percentile, and that percentile "
-                          "will be meaningless."))),
+                        (("the control gate placed this specimen in the indeterminate zone (could be "
+                          "healthy marrow, remission, or low-blast AML) — verify AML diagnosis before "
+                          "acting on this survival estimate.")
+                         if str(specimen_class).lower() == "indeterminate" else
+                         (("the control gate did not exclude AML (single-cell composition is compatible "
+                           "with leukaemia), though clinical diagnosis should still be confirmed.")
+                          if specimen_class else
+                          ("no healthy-vs-diseased gate ran for this input (that needs single cells), so "
+                           "this number ASSUMES the sample is from an AML patient. Scored against a "
+                           "healthy donor it will still return a risk percentile, and that percentile "
+                           "will be meaningless.")))),
     }
 
 

@@ -89,36 +89,45 @@ def main():
     Y = fracs.loc[p_kept].values.astype(np.float64)
     X_full = cp10k[keep_rows]
 
-    # Select top-3000 most variable genes in shared symbol space + curated lineage/LSC17 genes
-    g_keep = [j for j, g in enumerate(genes_all) if (ship_syms is None or g in ship_syms)]
-    X_sub = X_full[:, g_keep]
-    g_sub = [genes_all[j] for j in g_keep]
-    R_sub = rank_probit_rows(X_sub)
-    rv = R_sub.var(0)
-    top_i = list(np.argsort(rv)[::-1][:3000])
     # Ensure LSC17 + BCL2 family + key lineage markers are retained
     must_syms = {"DNMT3B", "ZBTB46", "NYNRIN", "ARHGAP22", "LAPTM4B", "MMRN1", "DPYSL3",
                  "KIAA0125", "FAM30A", "CDK6", "CPXM1", "SOCS2", "SMIM24", "EMP1", "NGFRAP1",
                  "BEX3", "CD34", "AKR1C3", "GPR56", "ADGRG1", "BCL2", "MCL1", "BCL2L1", "BCL2A1",
                  "CD14", "LYZ", "MPO", "ELANE", "CD3D", "CD3E", "NKG7", "MS4A1", "CD79A", "HBB", "PF4"}
+    g_keep = [j for j, g in enumerate(genes_all) if (ship_syms is None or g in ship_syms)]
+    X_sub = X_full[:, g_keep]
+    g_sub = [genes_all[j] for j in g_keep]
     gpos_sub = {g: i for i, g in enumerate(g_sub)}
-    seen = set(top_i)
-    for s in sorted(must_syms):
-        if s in gpos_sub and gpos_sub[s] not in seen:
-            top_i.append(gpos_sub[s]); seen.add(gpos_sub[s])
-    sel_genes = [g_sub[i] for i in top_i]
-    R = R_sub[:, top_i]
 
-    # 5-fold honest out-of-fold CV
+    def _sel_top(X_mat, k=3000):
+        R_tmp = rank_probit_rows(X_mat)
+        rv = R_tmp.var(0)
+        ti = list(np.argsort(rv)[::-1][:min(k, X_mat.shape[1])])
+        seen = set(ti)
+        for s in sorted(must_syms):
+            if s in gpos_sub and gpos_sub[s] not in seen:
+                ti.append(gpos_sub[s]); seen.add(gpos_sub[s])
+        return np.array(ti, dtype=int)
+
+    # 5-fold honest out-of-fold CV: gene selection AND rank-probit universe happen strictly
+    # inside each training fold, matching n=1 inference where rank-probit is computed ONLY on sel_genes!
     oof = np.zeros_like(Y)
-    for tri, tei in KFold(5, shuffle=True, random_state=0).split(R):
-        mu = R[tri].mean(0); sd = np.maximum(R[tri].std(0), 0.15)
-        Ztr = np.clip((R[tri] - mu) / sd, -5.0, 5.0)
-        Zte = np.clip((R[tei] - mu) / sd, -5.0, 5.0)
+    for tri, tei in KFold(5, shuffle=True, random_state=0).split(X_sub):
+        fold_i = _sel_top(X_sub[tri], k=3000)
+        R_tr = rank_probit_rows(X_sub[tri][:, fold_i])
+        R_te = rank_probit_rows(X_sub[tei][:, fold_i])
+        mu = R_tr.mean(0); sd = np.maximum(R_tr.std(0), 0.15)
+        Ztr = np.clip((R_tr - mu) / sd, -5.0, 5.0)
+        Zte = np.clip((R_te - mu) / sd, -5.0, 5.0)
         reg = RidgeCV(alphas=(10.0, 50.0, 200.0, 1000.0, 5000.0)).fit(Ztr, Y[tri])
         pred = np.clip(reg.predict(Zte), 0.0, None)
         s = pred.sum(axis=1, keepdims=True); s[s == 0] = 1.0
         oof[tei] = pred / s
+
+    # Final deployed gene set: rank-probit strictly on `top_i` alone so train == n=1 inference!
+    top_i = _sel_top(X_sub, k=3000)
+    sel_genes = [g_sub[i] for i in top_i]
+    R = rank_probit_rows(X_sub[:, top_i])
 
     # Per-sample correlation, per-lineage correlation, and dominant-lineage accuracy
     sample_r = [float(pearsonr(Y[i], oof[i])[0]) for i in range(len(Y)) if np.std(Y[i]) > 0 and np.std(oof[i]) > 0]

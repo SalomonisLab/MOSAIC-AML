@@ -246,7 +246,7 @@ for mflag in MUTS:
         sel = diff_select(Xf, yf, 500)
         svm = LinearSVC(C=0.02, class_weight="balanced", max_iter=5000).fit(Xf[:, sel], yf)
         dtr = svm.decision_function(Ztr[:, sel]); ssorted = np.sort(dtr)
-        a = auc(ytr, _pct(ssorted, dtr)); sign = 1.0 if (a != a or a >= 0.5) else -1.0
+        sign = 1.0                                      # never flip sign in-sample (inflates noise)
         cv = cv_oof(B, tr, ytr, dg.loc[tr].values, extra=extra)
         P.models[(mshort, mod)] = ModalityModel(list(B.columns), sc, keep, sel, svm, ssorted, sign,
                                                 round(cv[1], 3) if cv else None)
@@ -301,7 +301,7 @@ for mflag in MUTS:
                 if f1 > bf1:
                     bf1, bt = f1, float(t)
             P.thresholds[mshort] = round(bt, 3)
-    P.prevalence[mshort] = round(float(np.mean([int(yall[s]) for s in allidx if pd.notna(ym.get(s)) and s not in hold])), 3)
+    P.prevalence[mshort] = round(float(np.mean([int(yall[s]) for s in allidx if pd.notna(ym.get(s)) and s not in hold and str(dg.get(s, "")) not in hold_donors])), 3)
     # held-out AUC of the deployed combiner
     te_all = sorted(set().union(*[set(te_p[m]) for m in te_p])) if te_p else []
     if te_all:
@@ -319,7 +319,7 @@ for mflag in MUTS:
 
 valid = [v for v in P.heldout_auc.values() if v is not None]
 P.meta = {"rna": "raw+prog (UDON markers + program fractions)", "base_model": "linSVM",
-          "n_train_samples": len([s for s in allidx if s not in hold]),
+          "n_train_samples": len([s for s in allidx if s not in hold and str(dg.get(s, "")) not in hold_donors]),
           "trained": time.strftime("%Y-%m-%d %H:%M")}
 P.save(os.path.join(HERE, "mutation_predictor%s.pkl" % SFX))
 log("\nsaved mutation_predictor%s.pkl | modalities=[%s] | %d mutations, mean held-out AUC %.3f over %d"
@@ -328,7 +328,7 @@ log("\nsaved mutation_predictor%s.pkl | modalities=[%s] | %d mutations, mean hel
 # ---- per-held-out-sample board reports (ALL sealed holdout, calibrated calls + abstention) ----
 # skipped for tagged experiment runs (AMLMM_TAG) so they don't clobber the deployed board reports.
 gate = CG.load_gate() if (CG and not TAG) else None
-NPOS = {m: int(sum(1 for s in allidx if s not in hold
+NPOS = {m: int(sum(1 for s in allidx if s not in hold and str(dg.get(s, "")) not in hold_donors
                    and D._labels_for_field_raw(ctx, NAME[m]).map(_m01).get(s) == 1)) for m in P.mutations}
 nrep = 0; no_data = []
 for s in (sorted(hold) if not TAG else []):

@@ -443,15 +443,16 @@ def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None, age
                            "categories (CV AUROC < 0.65) are marked abstain." % _inp}
     if adapter_summary is not None:
         caller_meta["cohort_adapter"] = adapter_summary
-        resp = BP.cohort_adapter.response(BP, expr_linear)
-        if resp:
-            caller_meta["treatment_response"] = resp
-        surv = BP.cohort_adapter.survival(BP, expr_linear, age=age)
-        if surv:
-            caller_meta["cohort_survival"] = surv
-        dcls = BP.cohort_adapter.drug_classes(BP, expr_linear)
-        if dcls:
-            caller_meta["drug_class_calls"] = dcls
+        if BP.cohort_adapter is not None and adapter_summary.get("applied") is not False:
+            resp = BP.cohort_adapter.response(BP, expr_linear)
+            if resp:
+                caller_meta["treatment_response"] = resp
+            surv = BP.cohort_adapter.survival(BP, expr_linear, age=age)
+            if surv:
+                caller_meta["cohort_survival"] = surv
+            dcls = BP.cohort_adapter.drug_classes(BP, expr_linear)
+            if dcls:
+                caller_meta["drug_class_calls"] = dcls
     # Universal platform-invariant clinical regimen response & multi-cohort survival fallback
     # (runs on ALL bulk, 10x, h5ad, and BD Rhapsody uploads when cohort adapter is absent or refused)
     try:
@@ -465,8 +466,10 @@ def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None, age
             if not (existing_cs and existing_cs.get("available")):
                 if crl_out.get("multicohort_survival"):
                     caller_meta["cohort_survival"] = crl_out["multicohort_survival"]
-    except Exception:
-        pass
+    except Exception as _e:
+        print("WARN clinical_response_layer skipped: %s" % _e, file=sys.stderr)
+        caller_meta.setdefault("treatment_response", [{"name": "intensive_cr", "available": False,
+                                                       "reason": "%s: %s" % (type(_e).__name__, _e)}])
     top = [p["mutation"] for p in preds if p["call"] == "present" and p["confidence"] == "ok"][:8]
     # Provide top predicted driver as a subtype signal for the arbiter when confident
     top_sub = None
@@ -569,8 +572,9 @@ def main_bulk(args, cfg, run_dir, sample_key):
         try:
             from amlmm import bulk as _bulk
             coarse_comp = _bulk.deconvolve_coarse(ser)
-        except Exception:
-            coarse_comp = None
+        except Exception as _e:
+            print("WARN coarse bulk deconvolution skipped: %s" % _e, file=sys.stderr)
+            coarse_comp = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
 
         # COMPASS-AML on bulk: Models A and C (with clinical + calibrated mutations wired).
         _status(run_dir, "running", "drug_layer", "predicting ex-vivo drug response (COMPASS-AML)")
@@ -621,9 +625,10 @@ def main_bulk(args, cfg, run_dir, sample_key):
                        "bulk_multi_sample_warning": multi_warn,
                        "n_genes": int(ser.shape[0]), "mutations_supplied": present,
                        "unrecognized_mutations": unknown,
-                       "note": "BULK RNA input — variant-level mutation panel only. Cell-state composition, "
-                               "subtype prediction, cytogenetics, and the healthy-vs-diseased control gate "
-                               "require single-cell input and are not produced for a bulk sample."},
+                       "note": "BULK RNA input — variant-level mutation panel, coarse 9-lineage deconvolution, "
+                               "COMPASS-AML drug sensitivity (Models A + C), universal clinical CR response, and "
+                               "survival prognosis are produced. Single-cell 89-state composition, cell-state subtype "
+                               "classification, and the healthy-vs-diseased control gate require single-cell input."},
         }
         os.makedirs(run_dir, exist_ok=True)
         json.dump(report, open(os.path.join(run_dir, "patient_report.json"), "w"), default=str, indent=1)
@@ -644,7 +649,7 @@ def main():
     ap = argparse.ArgumentParser(description="Ingest an scRNA or bulk-RNA sample as a MOSAIC-AML patient.")
     ap.add_argument("--sample", help="single-cell input: 10x filtered_feature_bc_matrix.h5, a 10x dir, or .h5ad")
     ap.add_argument("--bulk", help="BULK RNA input: a gene x value table (tsv/csv/txt). Mutually exclusive with --sample")
-    ap.add_argument("--bulk-ref", default="beataml", choices=["beataml", "leucegene", "sc"],
+    ap.add_argument("--bulk-ref", default="beataml", choices=["beataml", "tcga", "leucegene", "sc"],
                     help="z-score reference cohort for a bulk upload (default beataml = the training cohort)")
     ap.add_argument("--bulk-scale", default="auto", choices=["auto", "linear", "log2", "log1p"],
                     help="expression scale of the bulk file (default auto-detect)")
@@ -748,8 +753,9 @@ def main():
         try:
             from amlmm import bulk as _bulk
             coarse_comp = _bulk.deconvolve_coarse(bulk_equiv_from_adata(adata))
-        except Exception:
-            coarse_comp = None
+        except Exception as _e:
+            print("WARN coarse bulk deconvolution skipped: %s" % _e, file=sys.stderr)
+            coarse_comp = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
 
         gate_call = meta.get("control_gate")
         if gate_call and gate_call.get("call") == "control":     # healthy-vs-diseased gate fires before mutation calling

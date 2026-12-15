@@ -58,16 +58,16 @@ def _cp10k(x):
 
 def shipped_decisions(bp, sample, ref="sc", mu_sd=None):
     """The shipped model's oriented decision score for every category.
-
-    ref: one of the shipped model's own z-references. mu_sd: an explicit per-gene (mean, sd) in the model's
-    log2 space instead - a COHORT-MATCHED reference. On dataset 32266596 that label-free switch alone took
-    the shipped model's mean AUROC from 0.68 to 0.80 on held-out patients."""
-    clog = bp._clog(bp._align(sample))
-    z = bp._z(clog, ref) if mu_sd is None else (clog - mu_sd[0]) / mu_sd[1]
+    Respects `bp.norm_mode` (v2 rank_z vs legacy clog)."""
+    scale_fn = getattr(bp, "_scale", bp._clog)
+    scaled = scale_fn(bp._align(sample))
+    z = bp._z(scaled, ref) if mu_sd is None else (scaled - mu_sd[0]) / mu_sd[1]
+    if getattr(bp, "norm_mode", "clog") == "rank_z" and mu_sd is not None:
+        z = np.clip(z, -5.0, 5.0)
     out = np.empty(len(bp.categories))
     for j, c in enumerate(bp.categories):
         m = bp.models[c]
-        out[j] = float(m["est"].decision_function(z[m["sel"]].reshape(1, -1))[0]) * m["sign"]
+        out[j] = float(m["est"].decision_function(z[m["sel"]].reshape(1, -1))[0]) * m.get("sign", 1.0)
     return out
 
 
@@ -98,6 +98,7 @@ class CohortAdapter:
             self.dec_mu = np.asarray(d["features"]["dec_mu"], float)
             self.dec_sd = np.asarray(d["features"]["dec_sd"], float)
         self.units = d["units"]
+        self.norm_mode = d.get("norm_mode", "clog")
         cr = d.get("cohort_reference")
         self.cref = None if not cr else (np.asarray(cr["mu"], float), np.asarray(cr["sd"], float))
 
@@ -203,7 +204,11 @@ class CohortAdapter:
         mz = self.reference_fit(xf)
         pc = self.profile_corr(xf)
         refuse = None
-        if cov < lim["min_gene_coverage"]:
+        bp_norm = getattr(bp, "norm_mode", "clog")
+        if self.norm_mode != bp_norm:
+            refuse = ("adapter %r was fitted on %s predictor features, incompatible with %s predictor; "
+                      "leaving v2 predictor calls untouched" % (self.cohort, self.norm_mode, bp_norm))
+        elif cov < lim["min_gene_coverage"]:
             refuse = "only %.0f%% of the adapter's genes are present in this sample (need %.0f%%)" % (
                 100 * cov, 100 * lim["min_gene_coverage"])
         elif pc < lim.get("min_profile_corr", -1.0):
@@ -234,7 +239,8 @@ class CohortAdapter:
                     if c in out and c in sref:
                         q = _pct(sref[c], dec[j])
                         shipped = {k: out[c].get(k) for k in ("probability", "call", "threshold", "cv_auroc")}
-                        out[c] = dict(out[c], probability=round(q, 3),
+                        out[c] = dict(out[c], probability=round(q, 3), cohort_percentile=round(q, 3),
+                                      calibrated_probability=None, calibration_basis=None,
                                       call="present" if q >= float(out[c]["threshold"]) else "absent", shipped=shipped,
                                       source="bulk_rna (BeatAML-trained), re-referenced to cohort %s" % self.cohort,
                                       cohort_adapter=dict(prov, rereferenced=True))

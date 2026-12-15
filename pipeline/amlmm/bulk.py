@@ -123,6 +123,7 @@ COARSE_LINEAGES = [
 ]
 
 _COARSE_PKL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "coarse_deconv.pkl")
+_COARSE_CACHE = {}
 
 _LSC17_W = {
     "DNMT3B": 0.0874, "ZBTB46": -0.0347, "NYNRIN": 0.00865, "ARHGAP22": -0.0138,
@@ -147,7 +148,10 @@ def deconvolve_coarse(bulk, model_path=_COARSE_PKL):
     import pickle
     if not os.path.exists(model_path):
         return None
-    m = pickle.load(open(model_path, "rb"))
+    m = _COARSE_CACHE.get(model_path)
+    if m is None:
+        m = pickle.load(open(model_path, "rb"))
+        _COARSE_CACHE[model_path] = m
     genes = m["genes"]
     ens2sym = m.get("ens2sym") or {}
     gpos = {g: i for i, g in enumerate(genes)}

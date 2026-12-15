@@ -140,7 +140,8 @@ class StateResponse:
             return {"per_state": {}, "per_drug": {}, "note": "no cell state passed the cell-count floor"}
         expr = pd.DataFrame(cp10k(state_counts.values), index=state_counts.index,
                             columns=state_counts.columns)
-        Z, n_shared = self._z(expr)
+        expr_state_ref = state_ref if state_ref in self.mod.fs.ref else "sc"
+        Z, n_shared = self._z(expr, ref=expr_state_ref)
         states = list(state_counts.index)
         grp = {s: group_of(s) for s in states}
         n_cells = pd.Series(n_cells).reindex(states).fillna(0)
@@ -152,10 +153,19 @@ class StateResponse:
 
         # whole-sample bulk-equivalent: sum raw counts over ALL states, THEN normalise
         bulk_lin = cp10k(state_counts.values.sum(0, keepdims=True))
-        Zb, _ = self._z(pd.DataFrame(bulk_lin, index=["bulk"], columns=state_counts.columns))
+        Zb, _ = self._z(pd.DataFrame(bulk_lin, index=["bulk"], columns=state_counts.columns), ref="sc")
 
-        # the patient feature matrices do not depend on the drug -- build them once
-        Xp, _, _ = self.mod.fs.transform(Z, meta=None, mut=None, blocks=self.mod.blocks)
+        # Propagate patient clinical/mutation context to candidate blast states (normal lymphoid/stromal
+        # bystander states keep zero mutations so they are not treated as mutant malignant clones).
+        n_st = len(states)
+        meta_st = pd.concat([meta] * n_st, ignore_index=True) if (meta is not None and len(meta) == 1) else None
+        mut_st = None
+        if mut is not None and len(mut) == 1:
+            mut_st = pd.concat([mut] * n_st, ignore_index=True)
+            for idx_s, is_bl in enumerate(blast):
+                if not is_bl:
+                    mut_st.iloc[idx_s] = 0.0
+        Xp, _, _ = self.mod.fs.transform(Z, meta=meta_st, mut=mut_st, blocks=self.mod.blocks)
         Xb, _, _ = self.mod.fs.transform(Zb, meta=meta, mut=mut, blocks=self.mod.blocks)
         allrows = np.arange(len(states))
 

@@ -157,15 +157,72 @@ def test_control_gate_3zone_and_progenitor_warning():
     import control_gate as CG
     g = CG.load_gate()
     assert g is not None and g["n_control"] >= 40 and g["cv_spec_control"] >= 0.80
-    # Synthetic sorted CD34+ progenitor composition is caught as control or flagged with progenitor_enriched_warning
-    res = CG.score_gate(g, {"HSC-1": 0.55, "MPP-1": 0.30, "MultiLin-GMP-1": 0.15})
-    assert res["primitive_fraction"] == 1.0 and (res["call"] == "control" or res["progenitor_enriched_warning"] is not None)
-    # Find a primitive state with positive disease weight to verify progenitor_enriched_warning fires when not_excluded
-    pos_prim = [c.split("::", 1)[-1] for c, w in zip([c for c, k in zip(g["cols"], g["keep"]) if k], g["model"].coef_[0])
-                if w > 0 and c.split("::", 1)[-1].startswith(("HSC-", "MPP-", "Multilin-", "LMPP", "MultiLin-GMP"))]
-    if pos_prim:
-        res2 = CG.score_gate(g, {pos_prim[0]: 0.95, "Classical-Mono": 0.05})
-        assert res2["primitive_fraction"] >= 0.9 and (res2["call"] == "control" or res2["progenitor_enriched_warning"] is not None)
+    # Synthetic FACS-sorted CD34+ BM (multi-lineage HSPC: HSC/MPP + early erythroid/Pro-B, near-zero mature T/NK/B)
+    res = CG.score_gate(g, {"HSC-1": 0.40, "MPP-1": 0.25, "ERP-1": 0.15, "Pro-B-1": 0.15, "MultiLin-GMP-1": 0.05})
+    assert res["primitive_fraction"] >= 0.65 and (res["call"] == "control" or res["progenitor_enriched_warning"] is not None)
+    # Clonal high-blast AML without balanced multi-lineage ERP/Pro-B co-occurrence must NOT falsely trigger sorted-CD34 warning
+    res_aml = CG.score_gate(g, {"MultiLin-GMP-1": 0.85, "Classical-Mono": 0.10, "CD4 Naive": 0.05})
+    assert res_aml["progenitor_enriched_warning"] is None
+
+
+def test_red_team_regressions_fixed():
+    import numpy as np, pandas as pd
+    sys.path.insert(0, str(M.PIPELINE))
+    import survival_layer as SL, predict_drugs as PD
+    from amlmm.bulk_predictor import BulkMutationPredictor
+    from amlmm.drug import mechanism as MC
+
+    bp = BulkMutationPredictor.load(str(M.PIPELINE / "bulk_mutation_predictor.pkl"))
+    assert bp.norm_mode == "rank_z"
+    assert "leucegene" not in bp.refs and "tcga" in bp.refs
+
+    # 1. Legacy v1 clog cohort adapter is refused on v2 rank_z predictor, and ingest_cmd never auto-attaches it
+    v1_adapter = M.PIPELINE / "cohort_adapters" / "32266596_custom.json.gz"
+    if v1_adapter.exists():
+        res_ad = bp.use_cohort_adapter(str(v1_adapter))
+        assert res_ad is not None and res_ad.get("applied") is False and bp.cohort_adapter is None
+    import types
+    a = types.SimpleNamespace(kind="bulk", input="x.tsv", name="P1", out_root="out", run_id="run",
+                              mutations="", eln=None, age=None)
+    assert "--cohort-adapter" not in M.ingest_cmd(a, "python")
+
+    # 2. Weak categories (cv_auroc < 0.65) never emit call="present", and calibrate_report never overwrites abstained rows
+    rng = np.random.RandomState(7)
+    ser = pd.Series(rng.lognormal(mean=1.5, sigma=1.5, size=len(bp.genes)), index=bp.genes)
+    preds = bp.predict(ser, ref="beataml")
+    for cat, v in preds.items():
+        if str(v.get("confidence", "")).startswith("abstain"):
+            assert v["call"] == "absent" and v["calibrated_probability"] is None, (cat, v)
+    cal = {"meta": {"method": "ext"}, "categories": {"CBL": {"gene": "CBL", "a": 1.0, "b": 0.0, "n": 100, "carriers": 5}}}
+    rep = {"mutation_predictions": [
+        {"mutation": "CBL", "probability": 0.99, "confidence": "abstain: weak (CV AUROC 0.33)",
+         "source": "bulk_rna (BeatAML-trained, variant-level)"},
+    ]}
+    out = M.calibrate_report(rep, cal)["mutation_predictions"][0]
+    assert out["calibrated_probability"] is None
+
+    # 3. scRNA survival with age=25 vs 55 vs 80 is strictly monotonic and NOT clamped to pct=0/1
+    s25 = SL.run_for_sample(ser, cohort="sc", clinical={"age": 25})
+    s55 = SL.run_for_sample(ser, cohort="sc", clinical={"age": 55})
+    s80 = SL.run_for_sample(ser, cohort="sc", clinical={"age": 80})
+    assert s25["risk_score"] < s55["risk_score"] < s80["risk_score"]
+    assert 0.01 < s25["risk_percentile"] < 0.99 and 0.01 < s80["risk_percentile"] < 0.99
+
+    # 4. TP53 is NOT in GENETIC_ACTIVATION for apoptosis/cell_cycle; monocytic resistance is measurable=True
+    assert "TP53" not in MC.GENETIC_ACTIVATION.get("apoptosis", [])
+    assert "TP53" not in MC.GENETIC_ACTIVATION.get("cell_cycle", [])
+    drep = PD.run(bulk=ser, mutations={"TP53": 1.0, "__observed__": ["TP53"]}, clinical={"age": 60}, coverage=1.0)
+    ven_mech = (drep["per_drug"].get("Venetoclax") or {}).get("mechanism")
+    if ven_mech:
+        assert not ven_mech["genetic_activation"], "TP53 must never positively activate Venetoclax"
+        mono_r = [r for r in ven_mech["resistance"] if r["mechanism"] == "monocytic differentiation"]
+        assert mono_r and mono_r[0]["measurable"] is True
+
+    # 5. drug_model_card.json has zero invalid JSON NaN/Infinity tokens
+    def _reject_nan(tok):
+        raise ValueError("Invalid JSON constant: " + tok)
+    card_p = M.PIPELINE.parent / "deliverables" / "drug_model_card.json"
+    json.loads(card_p.read_text(encoding="utf-8"), parse_constant=_reject_nan)
 
 
 def test_models_universal_fixes_smoke():

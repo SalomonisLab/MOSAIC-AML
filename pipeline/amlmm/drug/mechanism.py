@@ -78,7 +78,9 @@ RESISTANCE_PROXY = {
     "antioxidant capacity (GPX4/NRF2)": ("expr", ["GPX4", "NFE2L2"], "high"),
 }
 
-# variant-level driver categories in the bundle that activate each pathway
+# variant-level driver categories in the bundle that activate each pathway.
+# NOTE: TP53 is a tumour suppressor whose mutation confers RESISTANCE to apoptosis/MDM2 agents
+# (Venetoclax, Nutlin 3a) — never an activating target lesion!
 GENETIC_ACTIVATION = {
     "FLT3": ["FLT3_ITD", "FLT3_TKD", "FLT3_N676", "FLT3_other"],
     "MAPK": ["NRAS", "KRAS", "PTPN11", "NF1", "BRAF", "CBL"],
@@ -86,9 +88,9 @@ GENETIC_ACTIVATION = {
     "JAK_STAT": ["JAK2", "MPL", "CALR", "SH2B3"],
     "metabolic": ["IDH1", "IDH2"],
     "epigenetic": ["DNMT3A", "TET2", "ASXL1", "EZH2", "KMT2A"],
-    "apoptosis": ["TP53"],
+    "apoptosis": [],
     "immune_signalling": [],
-    "cell_cycle": ["TP53"],
+    "cell_cycle": [],
 }
 
 
@@ -143,10 +145,15 @@ class MechanismModel:
         ev["target_expression_pct"] = self._pct(x_lin, self._cols(ann["targets"]))
         ev["pathway_readout_pct"] = self._pct(x_lin, self._cols(PATHWAY_READOUT.get(fam, [])))
 
-        # anti-apoptotic balance -- reported for every drug, decisive only for BH3 mimetics
+        # anti-apoptotic balance -- scale-normalised to CP10k so bulk (CPM) and scRNA (CP10k)
+        # yield comparable log2(x + 1) ratios regardless of library-size scale.
         bcl2 = self._cols(["BCL2"]); comp = self._cols(["MCL1", "BCL2L1", "BCL2A1"])
         if bcl2 and comp:
-            L = np.log2(np.clip(np.asarray(x_lin, float), 0, None) + 1.0)
+            xv = np.clip(np.asarray(x_lin, float), 0, None)
+            tot = float(np.sum(xv))
+            if tot > 0:
+                xv = xv / tot * 1e4
+            L = np.log2(xv + 1.0)
             num = float(L[bcl2[0]]); den = num + float(np.sum(L[comp]))
             ev["bcl2_dependency"] = round(num / den, 4) if den > 0 else None
         else:
@@ -180,8 +187,11 @@ class MechanismModel:
                             "percentile": round(p, 3), "direction": direction, "flagged": bool(hit)})
             elif kind == "state":
                 v = None if state_scores is None else state_scores.get(keys[0])
-                p = None if (v is None or self.state_ref is None or keys[0] not in self.state_ref)\
-                    else float((self.state_ref[keys[0]].values <= v).mean())
+                ref_arr = None
+                if self.state_ref is not None and keys[0] in self.state_ref:
+                    raw_r = self.state_ref[keys[0]]
+                    ref_arr = np.asarray(raw_r.values if hasattr(raw_r, "values") else raw_r, dtype=float)
+                p = None if (v is None or ref_arr is None or not len(ref_arr)) else float((ref_arr <= v).mean())
                 res.append({"mechanism": r, "measurable": p is not None, "proxy": "state:" + keys[0],
                             "percentile": None if p is None else round(p, 3),
                             "flagged": bool(p is not None and p >= 0.75)})
@@ -214,4 +224,9 @@ class MechanismModel:
         if not parts:
             return None
         base = float(np.average(parts, weights=wts))
-        return round(max(0.0, base - 0.10 * ev.get("resistance_flags", 0)), 4)
+        penalty = 0.0
+        for r in (ev.get("resistance") or []):
+            if r.get("flagged"):
+                mech_s = str(r.get("mechanism") or "").lower()
+                penalty += 0.25 if "absolute" in mech_s else 0.10
+        return round(max(0.0, base - penalty), 4)

@@ -74,12 +74,21 @@ def calibrate_report(report, cal, units=None):
     Anything else gets None with the reason."""
     cats = (cal or {}).get("categories", {})
     by_name, by_cat = units if units is not None else _adapter_units()
+    used_oof_platt = False
+    used_external_cal = False
     for r in report.get("mutation_predictions") or []:
         src, p = str(r.get("source", "")), r.get("probability")
+        conf = str(r.get("confidence", ""))
         ca = r.get("cohort_adapter") or {}
         shipped = src.startswith("bulk_rna (BeatAML-trained") and "re-referenced" not in src
+        # Never overwrite abstained low-accuracy categories with an external calibration curve
+        if conf.startswith("abstain"):
+            r["calibrated_probability"] = None
+            r["calibration_basis"] = r.get("calibration_basis") or "abstained: model CV accuracy below reliability floor"
+            continue
         # Preserve valid monotone OOF-Platt calibrated_probability computed directly by the v2 predictor
         if shipped and isinstance(r.get("calibrated_probability"), (int, float)):
+            used_oof_platt = True
             continue
         c = cats.get(r.get("mutation"))
         r["calibrated_probability"] = None
@@ -90,6 +99,7 @@ def calibrate_report(report, cal, units=None):
             q = min(max(float(p), 0.001), 0.999)
             r["calibrated_probability"] = round(1.0 / (1.0 + math.exp(-(c["a"] * math.log(q / (1 - q)) + c["b"]))), 4)
             r["calibration_basis"] = "chance %s is mutated; fitted on %d external patients (%d carriers)" % (c["gene"], c["n"], c["carriers"])
+            used_external_cal = True
             continue
         if src.startswith("cohort adapter") or "re-referenced" in src:
             u = by_name.get(ca.get("unit")) or by_cat.get(r.get("mutation"))
@@ -102,7 +112,14 @@ def calibrate_report(report, cal, units=None):
                 r["calibration_basis"] = "cohort-adapter call without a stored held-out accuracy"
             continue
         r["calibration_basis"] = "too few carriers in the external cohorts to calibrate"
-    report["calibration"] = (cal or {}).get("meta")
+    if used_oof_platt and not used_external_cal:
+        report["calibration"] = {
+            "method": "oof_platt",
+            "basis": "BeatAML2 internal out-of-fold Platt (monotone a > 0, cohort-standardized score)",
+            "external_validation": (cal or {}).get("meta"),
+        }
+    else:
+        report["calibration"] = (cal or {}).get("meta")
     return report
 
 
@@ -128,8 +145,8 @@ def ingest_cmd(a, python):
         cmd += ["--blasts-pb", str(a.blasts_pb)]
     if getattr(a, "induction", None):
         cmd += ["--induction", a.induction]
-    if ADAPTER.exists():
-        cmd += ["--cohort-adapter", str(ADAPTER)]
+    if getattr(a, "cohort_adapter", None):
+        cmd += ["--cohort-adapter", a.cohort_adapter]
     return cmd
 
 

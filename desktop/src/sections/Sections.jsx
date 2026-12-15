@@ -42,7 +42,9 @@ export function Mutations({ report, showAll = false }) {
     <section className="card">
       <h2>Mutations predicted from expression</h2>
       <p className="muted small">{cal
-        ? "Likelihood = chance the gene is mutated, calibrated on patients from two external cohorts the model never trained on. Every call needs sequencing before it guides treatment."
+        ? (cal.method === "oof_platt"
+          ? "Likelihood = chance the gene is mutated, calibrated from BeatAML2 out-of-fold Platt scaling (monotone, cohort-standardized) and validated on external cohorts. Every call needs sequencing before it guides treatment."
+          : "Likelihood = chance the gene is mutated, calibrated on patients from external cohorts the model never trained on. Every call needs sequencing before it guides treatment.")
         : "This report has no calibrated likelihoods (it was made before calibration was added); the score shown is the model's rank against its reference cohort, not a chance. Run the patient again to get likelihoods."}</p>
       {mismatch && (
         <div className="warn-box" role="alert">
@@ -94,7 +96,7 @@ export function Treatment({ report, printMode = false }) {
       <h3>Chance of remission after intensive induction</h3>
       {rem.available ? (
         <div className="bigstat"><span className="big">{pct(rem.probability)}</span>
-          <span className="muted small">{rem.held_out && rem.held_out.auroc ? `Model AUROC ${rem.held_out.auroc} on held-out patients` : ""}{rem.applies_to ? ` · for ${rem.applies_to}` : ""}</span></div>
+          <span className="muted small">{rem.held_out && (rem.held_out.auroc ?? rem.held_out.mean_loco_auroc) ? `Model AUROC ${(rem.held_out.auroc ?? rem.held_out.mean_loco_auroc)} on held-out patients` : ""}{rem.applies_to ? ` · for ${rem.applies_to}` : ""}</span></div>
       ) : <Unavailable>{rem.reason}</Unavailable>}
 
       <h3>Drugs linked to the predicted mutations</h3>
@@ -181,6 +183,14 @@ export function Survival({ report }) {
         {strat ? ` Treatment stratum: ${strat.stratum} (CV C-index ${strat.cv_c_index}).` : ""}
       </p>
       {s.assumes_aml && <p className="muted small">{s.assumes_aml}</p>}
+      {report.cohort_survival && report.cohort_survival.available && (
+        <p className="muted small">
+          Multi-cohort universal OS ({report.cohort_survival.cohort || "3-cohort"}): risk group <b>{report.cohort_survival.risk_group}</b>
+          {report.cohort_survival.survival_probability && num(report.cohort_survival.survival_probability["2y"]) !== null
+            ? ` (2y survival ${pct(report.cohort_survival.survival_probability["2y"])})` : ""}
+          {num(report.cohort_survival.held_out_c_index) !== null ? ` · LOCO C-index ${report.cohort_survival.held_out_c_index.toFixed(3)}` : ""}.
+        </p>
+      )}
       {s.caveat && <p className="muted small">{s.caveat}</p>}
     </section>
   );
@@ -188,8 +198,13 @@ export function Survival({ report }) {
 
 export function Evidence({ report }) {
   const comp = compositionOf(report);
+  const coarse = report.coarse_composition && report.coarse_composition.available ? report.coarse_composition : null;
   const gate = report.control_gate;
   const ing = report.ingest || {};
+  const gateLabel = gate
+    ? (gate.call === "control" ? "looks like healthy marrow"
+      : gate.call === "indeterminate" ? "indeterminate (borderline)" : "AML not ruled out")
+    : "";
   return (
     <section className="card">
       <h2>Evidence</h2>
@@ -197,13 +212,22 @@ export function Evidence({ report }) {
         <div className="warn-box"><AlertTriangle size={15} /><span>{ing.bulk_multi_sample_warning}</span></div>
       )}
       <h3>Sample check</h3>
-      {gate ? <p>Healthy-vs-AML check: <b>{gate.call === "control" ? "looks like healthy marrow" : "AML not ruled out"}</b> (score {pct(gate.p_diseased)}, AUROC {num(gate.cv_auc) !== null ? gate.cv_auc.toFixed(2) : "–"}). {gate.interpretation || ""}</p>
-        : <Unavailable>The healthy-vs-AML check needs single cells; it did not run for this sample.</Unavailable>}
+      {gate ? (<>
+        <p>Healthy-vs-AML check: <b>{gateLabel}</b> (score {pct(gate.p_diseased)}, AUROC {num(gate.cv_auc) !== null ? gate.cv_auc.toFixed(2) : "–"}). {gate.interpretation || ""}</p>
+        {gate.progenitor_enriched_warning && (
+          <div className="warn-box" role="alert"><AlertTriangle size={15} /><span>{gate.progenitor_enriched_warning}</span></div>
+        )}
+      </>) : <Unavailable>The healthy-vs-AML check needs single cells; it did not run for this sample.</Unavailable>}
       <h3>Cell makeup</h3>
       {comp ? (<>
         <p>Closest subtype by cell makeup: <b>{comp.subtype}</b> ({pct(comp.probability)}), from {comp.nCells ?? "–"} cells. The classifier knows {comp.classes.join(", ")}.</p>
         <FractionBars items={comp.states.map((s) => ({ label: s.state, value: s.fraction }))} />
-      </>) : <Unavailable>Cell makeup needs a single-cell sample.</Unavailable>}
+      </>) : coarse ? (<>
+        <p>Estimated 9-lineage composition from bulk expression (dominant lineage: <b>{String(coarse.dominant_lineage || "").replace(/_/g, " ")}</b>
+          {coarse.stemness && num(coarse.stemness.lsc17_rank_score) !== null ? ` · LSC17 index ${coarse.stemness.lsc17_rank_score.toFixed(2)}` : ""}
+          {coarse.stemness && num(coarse.stemness.bcl2_vs_mcl1_index) !== null ? ` · BCL2/MCL1 ${coarse.stemness.bcl2_vs_mcl1_index.toFixed(2)}` : ""}).</p>
+        <FractionBars items={Object.entries(coarse.lineages || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: k.replace(/_/g, " "), value: v }))} />
+      </>) : <Unavailable>Cell makeup needs a single-cell sample (or a bulk sample with enough matched genes for 9-lineage deconvolution).</Unavailable>}
       <h3>Input</h3>
       <dl className="kv">
         <dt>Source</dt><dd><code>{ing.source || (report.provenance || {}).source || "–"}</code></dd>

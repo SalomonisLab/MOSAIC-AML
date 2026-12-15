@@ -141,6 +141,8 @@ DEFAULT_COVERAGE = 0.50
 # Panobinostat, and Idelalisib under an inaccurate "replicate reliability" label).
 MIN_OOF_AUROC = 0.62
 MIN_OOF_SPEARMAN = 0.08
+MIN_OOF_INTERACTION_AUROC = 0.60
+MIN_OOF_INTERACTION_SPEARMAN = 0.08
 EXVIVO_CLINICAL_DISCORDANT = {"Cytarabine", "Azacytidine"}
 
 
@@ -166,10 +168,23 @@ def _clinical_frame(clinical):
 
 
 def _mut_frame(mutations, mut_cols):
-    """Map calibrated mutation probability dict onto Model A's mut_cols DataFrame."""
+    """Map calibrated mutation probability dict onto Model A's mut_cols DataFrame,
+    supporting both exact variant names (FLT3_ITD) and gene-level sequenced symbols (FLT3)."""
     if not mutations or not mut_cols:
         return None
-    row = {c: float(mutations.get(c, 0.0)) for c in mut_cols}
+    mut_upper = {str(k).upper(): float(v) for k, v in mutations.items()
+                 if k != "__observed__" and isinstance(v, (int, float))}
+    row = {}
+    for c in mut_cols:
+        v = mutations.get(c)
+        if not isinstance(v, (int, float)):
+            cu = str(c).upper()
+            v = mut_upper.get(cu)
+            if v is None and "_" in cu:
+                gp = cu.split("_", 1)[0]
+                if gp in mut_upper and mut_upper[gp] >= 0.99:
+                    v = mut_upper[gp]
+        row[c] = float(v) if isinstance(v, (int, float)) else 0.0
     return pd.DataFrame([row])
 
 
@@ -208,16 +223,18 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
     if is_sc:
         state_result = sr.predict(state_counts, n_cells, mut=mut_df, meta=meta_df, drugs=drugs, prob_cut=prob_cut)
 
-    # ---- Model C (works offline via compact embedded mech_refs when bundle_data.npz is absent) ----
+    # ---- Model C (works offline via compact embedded mech_refs + state_refs when bundle_data.npz is absent) ----
     mech_refs = getattr(mod, "mech_refs", None) or {}
+    state_refs = getattr(mod, "state_refs", None) or {}
     compact_ref = mech_refs.get(expr_ref) or mech_refs.get("beataml")
+    sref = state_refs.get(expr_ref) or state_refs.get("beataml")
     mech_ref = None
     if compact_ref is not None:
-        mech_model = MC.MechanismModel.from_compact(compact_ref, sym2ens=mod.sym2ens)
+        mech_model = MC.MechanismModel.from_compact(compact_ref, sym2ens=mod.sym2ens, state_scores_ref=sref)
         ref_source = "embedded"
     elif bundle is not None:
         mech_ref = bundle["sc_X"].astype(float) if is_sc else bundle["ba_X"].astype(float)
-        mech_model = MC.MechanismModel(fs.genes, mech_ref, sym2ens=mod.sym2ens)
+        mech_model = MC.MechanismModel(fs.genes, mech_ref, sym2ens=mod.sym2ens, state_scores_ref=sref)
         ref_source = "bundle"
     else:
         mech_model = None
@@ -232,13 +249,13 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
                 x_lin[gidx[k]] = v
     else:
         x_lin = None
-    state_scores = None
-    if state_result:
-        tot = sum(s["fraction"] for s in state_result["states"]) or 1.0
-        state_scores = {}
-        for s in state_result["states"]:
-            state_scores[s["group"]] = state_scores.get(s["group"], 0.0) + s["fraction"] / tot
-    mech = {} if mech_model is None else {dr: mech_model.evaluate(dr, x_lin, mutations, state_scores) for dr in drugs}
+    Sb, snames = fs._state_block(Zb)
+    # Use the same expression-derived state_monocytic signature as state_refs so bulk AND scRNA
+    # evaluate monocytic differentiation resistance on an identical reference distribution.
+    state_scores = {}
+    if "state_monocytic" in snames:
+        state_scores["monocytic"] = float(Sb[0, snames.index("state_monocytic")])
+    mech = {} if mech_model is None else {dr: mech_model.evaluate(dr, x_lin, mutations, state_scores or None) for dr in drugs}
 
     # ---- OOD + differentiation-state percentile, both against the MATCHED cohort ----
     nb = mod.neighbours(Zb, k=20, cohort=("sc" if is_sc else "beataml"))
@@ -246,7 +263,6 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
     ood_ref = nnb.get("ood_ref_sc") if (is_sc and "ood_ref_sc" in nnb) else nnb.get("ood_ref")
     ood_dist = None if nb is None else nb["self_distance"]
     ood_q = None if (ood_ref is None or ood_dist is None) else float((ood_ref <= ood_dist).mean())
-    Sb, snames = fs._state_block(Zb)
     axis = float(Sb[0, snames.index("axis_prim_minus_mature")])
     axis_q = None
     axis_refs = getattr(mod, "axis_refs", None) or {}
@@ -273,6 +289,7 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
         auc_oof = om.get("auroc")
         sp_oof = om.get("spearman")
         auc_int = im.get("auroc")
+        sp_int = im.get("spearman")
         if not rank_unreliable:
             if dr in EXVIVO_CLINICAL_DISCORDANT:
                 abstained.append({
@@ -283,10 +300,12 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
                     "kind": "exvivo_clinical_discordant",
                 })
                 continue
-            if (auc_oof is not None and auc_oof < MIN_OOF_AUROC) or (sp_oof is not None and sp_oof < MIN_OOF_SPEARMAN):
+            weak_total = (auc_oof is not None and auc_oof < MIN_OOF_AUROC) or (sp_oof is not None and sp_oof < MIN_OOF_SPEARMAN)
+            weak_inter = (auc_int is not None and auc_int < MIN_OOF_INTERACTION_AUROC) or (sp_int is not None and sp_int < MIN_OOF_INTERACTION_SPEARMAN)
+            if weak_total or weak_inter:
                 abstained.append({
                     "inhibitor": dr,
-                    "reason": ("insufficient out-of-fold predictive skill for this inhibitor "
+                    "reason": ("insufficient out-of-fold drug-specific predictive skill for this inhibitor "
                                "(OOF AUROC %s, Spearman %s%s): declined rather than ranked"
                                % ("n/a" if auc_oof is None else "%.2f" % auc_oof,
                                   "n/a" if sp_oof is None else "%.2f" % sp_oof,

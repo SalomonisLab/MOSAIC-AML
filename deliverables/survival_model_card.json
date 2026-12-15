@@ -63,11 +63,11 @@
    "events": 194,
    "n_scored": 355,
    "coverage": 1.0,
-   "auc_1y": 0.8065,
+   "auc_1y": 0.8064,
    "auc_1y_n": 299,
-   "auc_2y": 0.8163,
+   "auc_2y": 0.8162,
    "auc_2y_n": 275,
-   "auc_5y": 0.8217,
+   "auc_5y": 0.8218,
    "auc_5y_n": 231
   },
   "rna": {
@@ -110,55 +110,55 @@
    "auc_5y_n": 231
   },
   "molecular": {
-   "c_index": 0.6869,
+   "c_index": 0.6781,
    "n": 355,
    "events": 194,
    "n_scored": 355,
    "coverage": 1.0,
-   "auc_1y": 0.79,
+   "auc_1y": 0.7792,
    "auc_1y_n": 299,
-   "auc_2y": 0.7894,
+   "auc_2y": 0.7687,
    "auc_2y_n": 275,
-   "auc_5y": 0.8162,
+   "auc_5y": 0.7954,
    "auc_5y_n": 231
   },
   "full": {
-   "c_index": 0.7281,
+   "c_index": 0.7275,
    "n": 355,
    "events": 194,
    "n_scored": 355,
    "coverage": 1.0,
-   "auc_1y": 0.8457,
+   "auc_1y": 0.8449,
    "auc_1y_n": 299,
-   "auc_2y": 0.8536,
+   "auc_2y": 0.8535,
    "auc_2y_n": 275,
-   "auc_5y": 0.8687,
+   "auc_5y": 0.8694,
    "auc_5y_n": 231
   },
   "deployed_no_tx": {
-   "c_index": 0.7353,
+   "c_index": 0.7348,
    "n": 355,
    "events": 194,
    "n_scored": 355,
    "coverage": 1.0,
-   "auc_1y": 0.8392,
+   "auc_1y": 0.8388,
    "auc_1y_n": 299,
-   "auc_2y": 0.8555,
+   "auc_2y": 0.8552,
    "auc_2y_n": 275,
-   "auc_5y": 0.8703,
+   "auc_5y": 0.8695,
    "auc_5y_n": 231
   },
   "deployed": {
-   "c_index": 0.7547,
+   "c_index": 0.7545,
    "n": 355,
    "events": 194,
    "n_scored": 355,
    "coverage": 1.0,
-   "auc_1y": 0.852,
+   "auc_1y": 0.851,
    "auc_1y_n": 299,
-   "auc_2y": 0.8615,
+   "auc_2y": 0.8607,
    "auc_2y_n": 275,
-   "auc_5y": 0.8821,
+   "auc_5y": 0.8807,
    "auc_5y_n": 231
   }
  },
@@ -276,149 +276,149 @@
    "brier_5y": 0.2146
   },
   "molecular": {
-   "c_index": 0.715,
+   "c_index": 0.7146,
    "n": 89,
    "events": 51,
    "n_scored": 89,
    "coverage": 1.0,
-   "auc_1y": 0.7943,
+   "auc_1y": 0.7912,
    "auc_1y_n": 81,
-   "brier_1y": 0.2024,
-   "auc_2y": 0.8338,
+   "brier_1y": 0.2053,
+   "auc_2y": 0.8315,
    "auc_2y_n": 76,
-   "brier_2y": 0.1831,
+   "brier_2y": 0.1861,
    "auc_5y": 0.851,
    "auc_5y_n": 61,
-   "brier_5y": 0.1682
+   "brier_5y": 0.1712
   },
   "full": {
-   "c_index": 0.7589,
+   "c_index": 0.7576,
    "n": 89,
    "events": 51,
    "n_scored": 89,
    "coverage": 1.0,
-   "auc_1y": 0.8339,
+   "auc_1y": 0.8327,
    "auc_1y_n": 81,
-   "brier_1y": 0.1864,
-   "auc_2y": 0.8646,
+   "brier_1y": 0.1895,
+   "auc_2y": 0.8631,
    "auc_2y_n": 76,
-   "brier_2y": 0.1636,
-   "auc_5y": 0.8882,
+   "brier_2y": 0.1657,
+   "auc_5y": 0.8843,
    "auc_5y_n": 61,
-   "brier_5y": 0.1477
+   "brier_5y": 0.1497
   },
   "deployed_no_tx": {
-   "c_index": 0.7722,
+   "c_index": 0.7705,
    "n": 89,
    "events": 51,
    "n_scored": 89,
    "coverage": 1.0,
-   "auc_1y": 0.8504,
+   "auc_1y": 0.8486,
    "auc_1y_n": 81,
-   "brier_1y": 0.1778,
-   "auc_2y": 0.88,
-   "auc_2y_n": 76,
-   "brier_2y": 0.1564,
-   "auc_5y": 0.9118,
-   "auc_5y_n": 61,
-   "brier_5y": 0.1364
-  },
-  "deployed": {
-   "c_index": 0.7975,
-   "n": 89,
-   "events": 51,
-   "n_scored": 89,
-   "coverage": 1.0,
-   "auc_1y": 0.8675,
-   "auc_1y_n": 81,
-   "brier_1y": 0.1683,
+   "brier_1y": 0.1804,
    "auc_2y": 0.8769,
    "auc_2y_n": 76,
-   "brier_2y": 0.1557,
-   "auc_5y": 0.9157,
+   "brier_2y": 0.1584,
+   "auc_5y": 0.9059,
    "auc_5y_n": 61,
-   "brier_5y": 0.1347
+   "brier_5y": 0.1388
+  },
+  "deployed": {
+   "c_index": 0.7978,
+   "n": 89,
+   "events": 51,
+   "n_scored": 89,
+   "coverage": 1.0,
+   "auc_1y": 0.8663,
+   "auc_1y_n": 81,
+   "brier_1y": 0.172,
+   "auc_2y": 0.8754,
+   "auc_2y_n": 76,
+   "brier_2y": 0.1584,
+   "auc_5y": 0.9176,
+   "auc_5y_n": 61,
+   "brier_5y": 0.1382
   }
  },
  "incremental": {
   "clin": {
-   "delta_c": 0.0175,
+   "delta_c": 0.0174,
    "ci95": [
-    -0.0063,
-    0.0431
+    -0.0064,
+    0.0428
    ],
-   "p_gt0": 0.07,
-   "B": 400
+   "p_gt0": 0.089,
+   "B": 1000
   },
   "rna": {
    "delta_c": -0.0003,
    "ci95": [
-    -0.0377,
-    0.048
+    -0.0434,
+    0.0428
    ],
-   "p_gt0": 0.4925,
-   "B": 400
+   "p_gt0": 0.511,
+   "B": 1000
   },
   "state": {
    "delta_c": -0.1177,
    "ci95": [
-    -0.167,
-    -0.0709
+    -0.1669,
+    -0.0677
    ],
    "p_gt0": 1.0,
-   "B": 400
+   "B": 1000
   },
   "mut": {
    "delta_c": -0.0792,
    "ci95": [
-    -0.1315,
+    -0.1308,
     -0.025
    ],
    "p_gt0": 1.0,
-   "B": 400
+   "B": 1000
   },
   "molecular": {
-   "delta_c": -0.005,
+   "delta_c": -0.0138,
    "ci95": [
-    -0.0436,
-    0.0393
+    -0.0578,
+    0.0302
    ],
-   "p_gt0": 0.5875,
-   "B": 400
+   "p_gt0": 0.729,
+   "B": 1000
   },
   "full": {
-   "delta_c": 0.0362,
+   "delta_c": 0.0357,
    "ci95": [
-    0.0112,
-    0.0646
+    0.0083,
+    0.0636
    ],
-   "p_gt0": 0.0075,
-   "B": 400
+   "p_gt0": 0.011,
+   "B": 1000
   },
   "deployed_no_tx": {
-   "delta_c": 0.0435,
+   "delta_c": 0.043,
    "ci95": [
-    0.0184,
-    0.0693
+    0.016,
+    0.0689
    ],
-   "p_gt0": 0.0,
-   "B": 400
+   "p_gt0": 0.001,
+   "B": 1000
   },
   "deployed": {
-   "delta_c": 0.0628,
+   "delta_c": 0.0626,
    "ci95": [
-    0.0339,
-    0.0952
+    0.0333,
+    0.0918
    ],
    "p_gt0": 0.0,
-   "B": 400
+   "B": 1000
   }
  },
  "risk_groups": {
   "arm": "deployed",
   "cutpoints_oof": [
-   -0.4637,
-   0.2984
+   -0.4445,
+   0.3016
   ],
   "km": {
    "low": {
@@ -551,16 +551,16 @@
  },
  "strata": {
   "intensive": {
-   "cv_c_index": 0.7136,
-   "holdout_c_index": 0.7733,
+   "cv_c_index": 0.7144,
+   "holdout_c_index": 0.7771,
    "n_train": 284,
    "events_train": 139,
    "n_holdout": 73,
    "events_holdout": 38
   },
   "non_intensive": {
-   "cv_c_index": 0.6345,
-   "holdout_c_index": 0.8544,
+   "cv_c_index": 0.6183,
+   "holdout_c_index": 0.7573,
    "n_train": 71,
    "events_train": 55,
    "n_holdout": 16,

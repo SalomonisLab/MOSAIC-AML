@@ -107,7 +107,10 @@ class FeatureSpace:
         if not hasattr(self, "raw_var"):
             self.raw_var = {}
         self.raw_var[name] = raw_v
-        return (cl - mu) / sd_eff
+        Z = (cl - mu) / sd_eff
+        if getattr(self, "norm_mode", "clog") == "rank_z":
+            Z = np.clip(Z, -5.0, 5.0)
+        return Z
 
     def z(self, X_lin, ref):
         mu, sd = self.ref[ref]

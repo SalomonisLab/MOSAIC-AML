@@ -1,6 +1,6 @@
 {
  "version": "1.0",
- "trained": "2026-12-15 14:11",
+ "trained": "2026-12-15 14:55",
  "norm_mode": "rank_z",
  "blocks": [
   "rna",
@@ -6801,17 +6801,17 @@
   },
   {
    "inhibitor": "Artemisinin",
-   "reliability": NaN,
+   "reliability": null,
    "reliability_source": "unmeasurable",
-   "family_mean_r": NaN,
+   "family_mean_r": null,
    "ceiling_spearman": 0.0,
    "reliability_tier": "unmeasurable"
   },
   {
    "inhibitor": "Cytarabine",
-   "reliability": NaN,
+   "reliability": null,
    "reliability_source": "unmeasurable",
-   "family_mean_r": NaN,
+   "family_mean_r": null,
    "ceiling_spearman": 0.0,
    "reliability_tier": "unmeasurable"
   }
