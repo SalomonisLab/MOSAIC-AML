@@ -136,15 +136,22 @@ def atlas_sample(name):
 # Coverage the report is scored at. 0.50 is the measured knee: error 0.283 -> 0.167, AUROC
 # 0.794 -> 0.880 on 18,919 held-out calls. Set to 1.0 to score every modelled agent.
 DEFAULT_COVERAGE = 0.50
+# Inhibitors whose replicate wells disagree too much for any model to be trusted (38 'unreliable' + 2 'unmeasurable' of 118;
+# the unreliable tier's replicate reliability has median 0.03, max 0.15). They are listed as declined, not ranked. rank_unreliable=True
+# restores the old behaviour.
+NOT_RANKED_TIERS = ("unreliable", "unmeasurable")
 
 
 def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=None,
-        model_path=MODEL, top=10, prob_cut=0.5, coverage=DEFAULT_COVERAGE):
+        model_path=MODEL, top=10, prob_cut=0.5, coverage=DEFAULT_COVERAGE, rank_unreliable=False):
     with open(model_path, "rb") as f:
         mod = pickle.load(f)
     fs = mod.fs
     drugs = list(mod.drug_models)
-    d = np.load(BUNDLE, allow_pickle=True)
+    # The shared bundle holds the cohort expression matrices that Model C (mechanism) and the differentiation-axis
+    # percentile are measured against. Without it (e.g. the desktop app, away from the cluster) both are skipped and
+    # the report says so; Models A and B and the utility ranking do not need it.
+    bundle = np.load(BUNDLE, allow_pickle=True) if os.path.exists(BUNDLE) else None
 
     # ---- the whole-sample expression vector, however it arrived ----
     if state_counts is not None:
@@ -172,8 +179,8 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
         state_result = sr.predict(state_counts, n_cells, drugs=drugs, prob_cut=prob_cut)
 
     # ---- Model C ----
-    mech_ref = d["sc_X"].astype(float) if is_sc else d["ba_X"].astype(float)
-    mech_model = MC.MechanismModel(fs.genes, mech_ref, sym2ens=mod.sym2ens)
+    mech_ref = None if bundle is None else (bundle["sc_X"].astype(float) if is_sc else bundle["ba_X"].astype(float))
+    mech_model = None if mech_ref is None else MC.MechanismModel(fs.genes, mech_ref, sym2ens=mod.sym2ens)
     x_lin = np.zeros(len(fs.genes))
     gidx = {g: i for i, g in enumerate(fs.genes)}
     for g, v in zip(vec.columns, vec.values[0]):
@@ -186,7 +193,7 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
         state_scores = {}
         for s in state_result["states"]:
             state_scores[s["group"]] = state_scores.get(s["group"], 0.0) + s["fraction"] / tot
-    mech = {dr: mech_model.evaluate(dr, x_lin, mutations, state_scores) for dr in drugs}
+    mech = {} if mech_model is None else {dr: mech_model.evaluate(dr, x_lin, mutations, state_scores) for dr in drugs}
 
     # ---- OOD + differentiation-state percentile, both against the MATCHED cohort ----
     nb = mod.neighbours(Zb, k=20, cohort=("sc" if is_sc else "beataml"))
@@ -196,9 +203,10 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
     ood_q = None if (ood_ref is None or ood_dist is None) else float((ood_ref <= ood_dist).mean())
     Sb, snames = fs._state_block(Zb)
     axis = float(Sb[0, snames.index("axis_prim_minus_mature")])
-    Zref = fs.z(mech_ref, expr_ref)
-    Sref, _ = fs._state_block(Zref)
-    axis_q = float((Sref[:, snames.index("axis_prim_minus_mature")] <= axis).mean())
+    axis_q = None
+    if mech_ref is not None:
+        Sref, _ = fs._state_block(fs.z(mech_ref, expr_ref))
+        axis_q = float((Sref[:, snames.index("axis_prim_minus_mature")] <= axis).mean())
 
     # ---- utility + agents ----
     oofm = getattr(mod, "oof_metrics", {}) or {}
@@ -206,8 +214,16 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
     scored, abstained, per_ev = {}, [], {}
     resp_agent = AG.drug_response_agent(mod, preds, nb)
     resp_by_drug = {r["inhibitor"]: r for r in resp_agent["evidence"]["all"]}
+    rel, rel_tier = getattr(mod, "reliability", {}) or {}, getattr(mod, "reliability_tier", {}) or {}
     for dr in drugs:
         p = preds[dr]
+        if not rank_unreliable and rel_tier.get(dr) in NOT_RANKED_TIERS:
+            # the ex-vivo measurement itself does not reproduce for this drug, so no prediction of it can be trusted
+            r = rel.get(dr)
+            abstained.append({"inhibitor": dr, "reason": "ex-vivo assay does not reproduce for this drug (replicate "
+                              "reliability %s, tier %s): not ranked" % ("n/a" if r is None else "%.2f" % r, rel_tier[dr]),
+                              "kind": "assay_not_reproducible"})
+            continue
         sm_ = (state_result or {}).get("per_drug", {}).get(dr)
         s = U.score(dr, p.get("prob_sensitive"), (oofm.get(dr) or {}).get("auroc"), p.get("n_train"),
                     mech_evidence=mech.get(dr), state_metrics=sm_, clinical=clinical,
@@ -248,7 +264,7 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
               AG.reporting_agent(ranked, per_ev, abstained,
                                  {"genes_shared_with_model": int(n_shared),
                                   "ood_percentile": None if ood_q is None else round(ood_q, 3),
-                                  "differentiation_axis_percentile": round(axis_q, 3),
+                                  "differentiation_axis_percentile": None if axis_q is None else round(axis_q, 3),
                                   "nearest_beataml_specimens": None if nb is None else nb["specimens"][:10]},
                                  top_per_tier=top)]
     return {"generated": time.strftime("%Y-%m-%d %H:%M"),
@@ -267,8 +283,10 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
             "accuracy_by_tier": _tier_accuracy(mod, drugs),
             "patient": {"genes_shared_with_model": int(n_shared),
                         "ood_distance": ood_dist, "ood_percentile": ood_q,
-                        "differentiation_axis_percentile": round(axis_q, 3),
+                        "differentiation_axis_percentile": None if axis_q is None else round(axis_q, 3),
                         "single_cell_states": None if state_result is None else len(state_result["states"])},
+            "reference_bundle": ("present" if bundle is not None else
+                                 "missing: mechanism evidence and the differentiation-axis percentile were not computed"),
             "ranked": ranked, "abstained": abstained, "agents": agents,
             "per_drug": per_ev}
 
@@ -284,8 +302,9 @@ def markdown(rep, title="COMPASS-AML drug prioritisation"):
           "- genes shared with the model: %d" % p["genes_shared_with_model"],
           "- distance from the BeatAML training distribution: %s percentile"
           % ("%.0fth" % (100 * p["ood_percentile"]) if p["ood_percentile"] is not None else "n/a"),
-          "- differentiation axis (primitive - mature): %.0fth percentile of BeatAML"
-          % (100 * p["differentiation_axis_percentile"]),
+          "- differentiation axis (primitive - mature): %s percentile of BeatAML"
+          % ("%.0fth" % (100 * p["differentiation_axis_percentile"]) if p["differentiation_axis_percentile"] is not None
+             else "n/a (reference bundle not present)"),
           "- cell states scored: %s" % (p["single_cell_states"] or "bulk input, none"), ""]
     for tier, blk in rep["ranked"].items():
         if not blk["ranked"]:
@@ -325,6 +344,8 @@ def main():
     ap.add_argument("--bulk", help="two-column TSV: gene <tab> value")
     ap.add_argument("--mutations", help="JSON {category: probability}")
     ap.add_argument("--clinical", help="JSON {age:.., prior_lines:..}")
+    ap.add_argument("--rank-unreliable", action="store_true",
+                    help="also rank the 40 inhibitors whose ex-vivo assay does not reproduce (declined by default)")
     ap.add_argument("-o", "--out", default=os.path.join(ROOT, "deliverables", "drug_report_example.json"))
     a = ap.parse_args()
 
@@ -340,7 +361,7 @@ def main():
     mut = json.load(open(a.mutations)) if a.mutations else None
     clin = json.load(open(a.clinical)) if a.clinical else None
 
-    rep = run(sc, nc, bulk, mut, clin)
+    rep = run(sc, nc, bulk, mut, clin, rank_unreliable=a.rank_unreliable)
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     json.dump(rep, open(a.out, "w"), indent=1, default=str)
     md = a.out.replace(".json", ".md")
