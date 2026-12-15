@@ -335,6 +335,16 @@ class DrugResponseModel:
             tot = tot + wt * gm["ests"][b].predict(Z)
         return tot
 
+    def _predict_drug_vec(self, gm, dm, Xp, rows, T, drug):
+        """Unified prediction for one drug (base hierarchical ridge + MF blend) used across
+        predict_rows, predict_patient, predict_matrix (score_refs), and Model B (StateResponse)."""
+        base = self._shared_pred(gm, Xp, rows, T) + dm["w"] * dm["est"].predict(Xp[rows])
+        mfp = self._mf_pred(Xp, rows, drug)
+        if mfp is not None:
+            w = (getattr(self, "mf", None) or {}).get("weight", 0.0)
+            base = (1.0 - w) * base + w * mfp
+        return base
+
     def predict_rows(self, long, Xp, row_of):
         """Predicted `sens` for every row of `long` we can score."""
         out = pd.Series(np.nan, index=long.index, dtype=float)
@@ -350,12 +360,7 @@ class DrugResponseModel:
             ii = ri[ok].astype(int).values
             T = self._tgt.get(drug)
             T = T[ii] if T is not None else np.zeros((len(ii), 3))
-            base = self._shared_pred(gm, Xp, ii, T) + dm["w"] * dm["est"].predict(Xp[ii])
-            mfp = self._mf_pred(Xp, ii, drug)
-            if mfp is not None:
-                w = getattr(self, "mf", {}).get("weight", 0.0)
-                base = (1.0 - w) * base + w * mfp
-            out.loc[sub.index[ok]] = base
+            out.loc[sub.index[ok]] = self._predict_drug_vec(gm, dm, Xp, ii, T, drug)
         return out
 
     def predict_patient(self, Zp, mut=None, meta=None, drugs=None, sym2ens=None, ref="beataml"):
@@ -366,19 +371,14 @@ class DrugResponseModel:
         back at probability 0.99."""
         Xp, _, _ = self.fs.transform(Zp, meta=meta, mut=mut, blocks=self.blocks)
         res = {}
+        row0 = np.array([0])
         for drug in (drugs or self.drug_models):
             dm = self.drug_models.get(drug)
             gm = self.group_models.get(self.drug_group.get(drug))
             if dm is None or gm is None:
                 continue
             T, _ = self.fs.target_features(Zp, TG.get(drug)["targets"], sym2ens or self.sym2ens)
-            s = float(self._shared_pred(gm, Xp, np.array([0]), T)[0] + dm["w"] * dm["est"].predict(Xp)[0])
-            # the same blend the training-time scoring uses; without it an upload would be served a
-            # different model from the one the reported AUROC was measured on
-            mfp = self._mf_pred(Xp, np.array([0]), drug)
-            if mfp is not None:
-                w = getattr(self, "mf", {}).get("weight", 0.0)
-                s = float((1.0 - w) * s + w * float(mfp[0]))
+            s = float(self._predict_drug_vec(gm, dm, Xp, row0, T, drug)[0])
             res[drug] = {"sens": s, "prob_sensitive": self.calibrated(drug, s, ref),
                          "percentile": self.score_percentile(drug, s, ref),
                          "n_train": dm["n"], "group": dm["group"], "score_reference": ref}
@@ -454,7 +454,8 @@ class DrugResponseModel:
         return self
 
     def predict_matrix(self, Z, drugs=None):
-        """Raw scores for many samples at once: (n_samples x n_drugs) -- used to build score references."""
+        """Raw scores for many samples at once: (n_samples x n_drugs) -- used to build score references.
+        Uses the exact same base + MF blend as predict_patient so score references match inference."""
         Xp, _, _ = self.fs.transform(Z, meta=None, mut=None, blocks=self.blocks)
         rows = np.arange(Z.shape[0])
         out = {}
@@ -464,8 +465,44 @@ class DrugResponseModel:
             if dm is None or gm is None:
                 continue
             T, _ = self.fs.target_features(Z, TG.get(drug)["targets"], self.sym2ens)
-            out[drug] = self._shared_pred(gm, Xp, rows, T) + dm["w"] * dm["est"].predict(Xp)
+            out[drug] = self._predict_drug_vec(gm, dm, Xp, rows, T, drug)
         return pd.DataFrame(out, index=range(Z.shape[0]))
+
+    def attach_mechanism_refs(self, X_lin_by_ref, curves=None):
+        """Embed compact Model C gene-expression references, differentiation-axis references,
+        and curve-QC summaries inside the model pickle so Model C, pharmacology_agent, and
+        skeptic_agent work offline (e.g. in the desktop app) without bundle_data.npz."""
+        from . import mechanism as MC
+        # Collect every gene symbol Model C ever touches (targets + pathway readouts + resistance + BCL2 family)
+        syms = {"BCL2", "MCL1", "BCL2L1", "BCL2A1"}
+        for dr in self.drug_models:
+            syms.update(TG.get(dr).get("targets") or [])
+        for gs in MC.PATHWAY_READOUT.values():
+            syms.update(gs)
+        for kind, keys, _ in MC.RESISTANCE_PROXY.values():
+            if kind == "expr":
+                syms.update(keys)
+        gidx = {g: i for i, g in enumerate(self.fs.genes)}
+        ens_list = sorted({(s if s in gidx else self.sym2ens.get(s)) for s in syms} & set(gidx))
+        cols = np.array([gidx[e] for e in ens_list], dtype=int)
+        mech_refs, axis_refs = {}, {}
+        for ref_name, X_lin in X_lin_by_ref.items():
+            if X_lin is None or len(X_lin) < 10:
+                continue
+            L = np.log2(np.clip(np.asarray(X_lin, float), 0, None) + 1.0)
+            mech_refs[ref_name] = {
+                "genes": ens_list,
+                "sorted_log2": np.sort(L[:, cols], axis=0).astype(np.float32),
+            }
+            if ref_name in self.fs.ref:
+                Z = self.fs.z(X_lin, ref_name)
+                S, snames = self.fs._state_block(Z)
+                axis_refs[ref_name] = np.sort(S[:, snames.index("axis_prim_minus_mature")]).astype(np.float32)
+        self.mech_refs = mech_refs
+        self.axis_refs = axis_refs
+        if curves is not None:
+            self.curve_reliance = {dr: (TG.assay_reliance(curves, dr) or {}) for dr in self.drug_models}
+        return self
 
     def attach_neighbours(self, Z_train, specimens, long_train):
         """Store the training specimens in RNA-PC space plus their MEASURED AUCs.

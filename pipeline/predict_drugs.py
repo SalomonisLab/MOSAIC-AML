@@ -136,10 +136,41 @@ def atlas_sample(name):
 # Coverage the report is scored at. 0.50 is the measured knee: error 0.283 -> 0.167, AUROC
 # 0.794 -> 0.880 on 18,919 held-out calls. Set to 1.0 to score every modelled agent.
 DEFAULT_COVERAGE = 0.50
-# Inhibitors whose replicate wells disagree too much for any model to be trusted (38 'unreliable' + 2 'unmeasurable' of 118;
-# the unreliable tier's replicate reliability has median 0.03, max 0.15). They are listed as declined, not ranked. rank_unreliable=True
-# restores the old behaviour.
-NOT_RANKED_TIERS = ("unreliable", "unmeasurable")
+# Ex-vivo predictive-skill floor: decline inhibitors whose OOF predictive skill is near chance
+# (replacing the legacy family-correlation heuristic that falsely banned Dasatinib, 17-AAG,
+# Panobinostat, and Idelalisib under an inaccurate "replicate reliability" label).
+MIN_OOF_AUROC = 0.62
+MIN_OOF_SPEARMAN = 0.08
+EXVIVO_CLINICAL_DISCORDANT = {"Cytarabine", "Azacytidine"}
+
+
+def _clinical_frame(clinical):
+    """Map patient clinical dict onto BeatAML clinical schema for Model A's clin block."""
+    if not clinical:
+        return None
+    row = {
+        "ageAtSpecimenAcquisition": clinical.get("age"),
+        "%.Blasts.in.BM": clinical.get("blasts_bm"),
+        "%.Blasts.in.PB": clinical.get("blasts_pb"),
+        "wbcCount": clinical.get("wbc"),
+        "consensus_sex": clinical.get("sex"),
+        "ELN2017": clinical.get("eln"),
+        "isRelapse": "TRUE" if clinical.get("is_relapse") else None,
+        "isDenovo": "TRUE" if clinical.get("is_denovo") else None,
+        "isTransformed": "TRUE" if clinical.get("is_transformed") else None,
+        "priorMDS": "y" if clinical.get("prior_mds") else None,
+    }
+    if all(v is None for v in row.values()):
+        return None
+    return pd.DataFrame([row])
+
+
+def _mut_frame(mutations, mut_cols):
+    """Map calibrated mutation probability dict onto Model A's mut_cols DataFrame."""
+    if not mutations or not mut_cols:
+        return None
+    row = {c: float(mutations.get(c, 0.0)) for c in mut_cols}
+    return pd.DataFrame([row])
 
 
 def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=None,
@@ -148,9 +179,6 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
         mod = pickle.load(f)
     fs = mod.fs
     drugs = list(mod.drug_models)
-    # The shared bundle holds the cohort expression matrices that Model C (mechanism) and the differentiation-axis
-    # percentile are measured against. Without it (e.g. the desktop app, away from the cluster) both are skipped and
-    # the report says so; Models A and B and the utility ranking do not need it.
     bundle = np.load(BUNDLE, allow_pickle=True) if os.path.exists(BUNDLE) else None
 
     # ---- the whole-sample expression vector, however it arrived ----
@@ -161,8 +189,6 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
         vec = pd.DataFrame([bulk.values], index=["bulk"], columns=bulk.index)
     else:
         raise SystemExit("need --pseudobulk / --atlas-sample or --bulk")
-    # Which cohort is this sample? Everything downstream -- the expression z-reference, the score
-    # percentile reference, the mechanistic percentiles, the OOD distance -- must be matched to it.
     is_sc = state_counts is not None
     expr_ref = "sc" if (is_sc and "sc" in fs.ref) else "beataml"
     score_ref = "sc_sample" if (is_sc and "sc_sample" in (getattr(mod, "score_refs", {}) or {})) else "beataml"
@@ -170,23 +196,42 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
     sr = SM.StateResponse(mod)
     Zb, n_shared = sr._z(vec, ref=expr_ref)
 
+    # Wire clinical metadata & calibrated mutation posteriors into Model A (previously hardcoded None).
+    meta_df = _clinical_frame(clinical)
+    mut_df = _mut_frame(mutations, getattr(fs, "mut_cols", None))
+
     # ---- Model A ----
-    preds = mod.predict_patient(Zb, mut=None, meta=None, drugs=drugs, ref=score_ref)
+    preds = mod.predict_patient(Zb, mut=mut_df, meta=meta_df, drugs=drugs, ref=score_ref)
 
     # ---- Model B ----
     state_result = None
     if is_sc:
-        state_result = sr.predict(state_counts, n_cells, drugs=drugs, prob_cut=prob_cut)
+        state_result = sr.predict(state_counts, n_cells, mut=mut_df, meta=meta_df, drugs=drugs, prob_cut=prob_cut)
 
-    # ---- Model C ----
-    mech_ref = None if bundle is None else (bundle["sc_X"].astype(float) if is_sc else bundle["ba_X"].astype(float))
-    mech_model = None if mech_ref is None else MC.MechanismModel(fs.genes, mech_ref, sym2ens=mod.sym2ens)
-    x_lin = np.zeros(len(fs.genes))
-    gidx = {g: i for i, g in enumerate(fs.genes)}
-    for g, v in zip(vec.columns, vec.values[0]):
-        g = str(g); k = g if g in gidx else mod.sym2ens.get(g)
-        if k in gidx:
-            x_lin[gidx[k]] = v
+    # ---- Model C (works offline via compact embedded mech_refs when bundle_data.npz is absent) ----
+    mech_refs = getattr(mod, "mech_refs", None) or {}
+    compact_ref = mech_refs.get(expr_ref) or mech_refs.get("beataml")
+    mech_ref = None
+    if compact_ref is not None:
+        mech_model = MC.MechanismModel.from_compact(compact_ref, sym2ens=mod.sym2ens)
+        ref_source = "embedded"
+    elif bundle is not None:
+        mech_ref = bundle["sc_X"].astype(float) if is_sc else bundle["ba_X"].astype(float)
+        mech_model = MC.MechanismModel(fs.genes, mech_ref, sym2ens=mod.sym2ens)
+        ref_source = "bundle"
+    else:
+        mech_model = None
+        ref_source = "missing"
+
+    if mech_model is not None:
+        x_lin = np.zeros(len(mech_model.genes))
+        gidx = mech_model.gidx
+        for g, v in zip(vec.columns, vec.values[0]):
+            g = str(g); k = g if g in gidx else mod.sym2ens.get(g)
+            if k in gidx:
+                x_lin[gidx[k]] = v
+    else:
+        x_lin = None
     state_scores = None
     if state_result:
         tot = sum(s["fraction"] for s in state_result["states"]) or 1.0
@@ -204,41 +249,67 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
     Sb, snames = fs._state_block(Zb)
     axis = float(Sb[0, snames.index("axis_prim_minus_mature")])
     axis_q = None
-    if mech_ref is not None:
+    axis_refs = getattr(mod, "axis_refs", None) or {}
+    aref = axis_refs.get(expr_ref) if expr_ref in axis_refs else axis_refs.get("beataml")
+    if aref is not None and len(aref):
+        axis_q = float((aref <= axis).mean())
+    elif mech_ref is not None:
         Sref, _ = fs._state_block(fs.z(mech_ref, expr_ref))
         axis_q = float((Sref[:, snames.index("axis_prim_minus_mature")] <= axis).mean())
 
     # ---- utility + agents ----
     oofm = getattr(mod, "oof_metrics", {}) or {}
+    oof_inter = getattr(mod, "oof_interaction_metrics", {}) or {}
     tiers = getattr(mod, "drug_tier", {}) or {}
+    curve_rel = getattr(mod, "curve_reliance", None)
     scored, abstained, per_ev = {}, [], {}
     resp_agent = AG.drug_response_agent(mod, preds, nb)
     resp_by_drug = {r["inhibitor"]: r for r in resp_agent["evidence"]["all"]}
     rel, rel_tier = getattr(mod, "reliability", {}) or {}, getattr(mod, "reliability_tier", {}) or {}
     for dr in drugs:
         p = preds[dr]
-        if not rank_unreliable and rel_tier.get(dr) in NOT_RANKED_TIERS:
-            # the ex-vivo measurement itself does not reproduce for this drug, so no prediction of it can be trusted
-            r = rel.get(dr)
-            abstained.append({"inhibitor": dr, "reason": "ex-vivo assay does not reproduce for this drug (replicate "
-                              "reliability %s, tier %s): not ranked" % ("n/a" if r is None else "%.2f" % r, rel_tier[dr]),
-                              "kind": "assay_not_reproducible"})
-            continue
+        om = oofm.get(dr) or {}
+        im = oof_inter.get(dr) or {}
+        auc_oof = om.get("auroc")
+        sp_oof = om.get("spearman")
+        auc_int = im.get("auroc")
+        if not rank_unreliable:
+            if dr in EXVIVO_CLINICAL_DISCORDANT:
+                abstained.append({
+                    "inhibitor": dr,
+                    "reason": ("72-hour ex-vivo cell viability assay does not predict in-vivo clinical "
+                               "remission for %s (measured BeatAML clinical CR AUROC <= 0.55); use the "
+                               "Clinical Regimen Response layer instead of ex-vivo IC50." % dr),
+                    "kind": "exvivo_clinical_discordant",
+                })
+                continue
+            if (auc_oof is not None and auc_oof < MIN_OOF_AUROC) or (sp_oof is not None and sp_oof < MIN_OOF_SPEARMAN):
+                abstained.append({
+                    "inhibitor": dr,
+                    "reason": ("insufficient out-of-fold predictive skill for this inhibitor "
+                               "(OOF AUROC %s, Spearman %s%s): declined rather than ranked"
+                               % ("n/a" if auc_oof is None else "%.2f" % auc_oof,
+                                  "n/a" if sp_oof is None else "%.2f" % sp_oof,
+                                  "" if auc_int is None else ", interaction AUROC %.2f" % auc_int)),
+                    "kind": "weak_predictive_skill",
+                })
+                continue
         sm_ = (state_result or {}).get("per_drug", {}).get(dr)
-        s = U.score(dr, p.get("prob_sensitive"), (oofm.get(dr) or {}).get("auroc"), p.get("n_train"),
+        # Do not penalize high-performing unique-mechanism drugs (e.g. Dasatinib) for low family correlation
+        s = U.score(dr, p.get("prob_sensitive"), auc_oof, p.get("n_train"),
                     mech_evidence=mech.get(dr), state_metrics=sm_, clinical=clinical,
                     ood_distance=ood_dist, ood_reference=ood_ref,
-                    assay_reliability=(getattr(mod, "reliability", {}) or {}).get(dr))
-        s["assay_reliability"] = (getattr(mod, "reliability", {}) or {}).get(dr)
-        s["assay_reliability_tier"] = (getattr(mod, "reliability_tier", {}) or {}).get(dr)
+                    assay_reliability=None)
+        s["same_mechanism_corr"] = rel.get(dr)
+        s["same_mechanism_tier"] = rel_tier.get(dr)
+        s["interaction_oof_auroc"] = auc_int
         ch = AG.skeptic_agent(mod, dr, p, mech.get(dr), sm_, state_result, ood_q,
-                              tiers.get(dr), axis_q, curves=None)
+                              tiers.get(dr), axis_q, curves=None, curve_reliance=curve_rel)
         s["challenges"] = ch
         if s["components"]["uncertainty"] >= 0.75:
             abstained.append({"inhibitor": dr, "reason": "uncertainty %.2f above the abstention "
                                                          "threshold" % s["components"]["uncertainty"]})
             continue
-        # confidence exactly as the published abstention curve defines it: |P(sensitive) - 0.5|
         pr = p.get("prob_sensitive")
         s["_confidence"] = None if pr is None else abs(float(pr) - 0.5)
         scored[dr] = s
@@ -246,10 +317,6 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
                       "challenges": ch}
 
     # ---- coverage-targeted abstention -------------------------------------------------------------
-    # Measured on 18,919 held-out calls: withholding the least-confident half takes the error rate from
-    # 0.283 to 0.167 and AUROC from 0.794 to 0.880. Before this, the uncertainty>=0.75 rule fired on a
-    # median of ZERO drugs, so every report ranked all 118 agents including the ones the model cannot
-    # separate. Declining to score a drug is more useful than scoring it badly.
     scored, low_conf = _apply_coverage(scored, coverage)
     for d in low_conf:
         per_ev.pop(d["inhibitor"], None)
@@ -259,6 +326,7 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
     agents = [resp_agent,
               AG.cell_state_agent(state_result),
               AG.mechanism_agent(mech),
+              AG.pharmacology_agent(None, drugs, preds=preds, curve_reliance=curve_rel),
               AG.clinical_evidence_agent(drugs, clinical),
               AG.combination_agent(state_result, scored),
               AG.reporting_agent(ranked, per_ev, abstained,
@@ -271,22 +339,19 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
             "model_version": M.DrugResponseModel.VERSION,
             "n_drugs_modelled": len(drugs), "n_drugs_reported": len(scored),
             "n_abstained": len(abstained),
-            # What this report's own abstention buys, from the measured curve rather than an estimate.
             "coverage": {"target": coverage, "n_scored": len(scored), "n_declined": len(abstained),
                          "expected": _expected_error_at(coverage),
                          "note": ("the least-confident agents are declined rather than ranked badly; "
                                   "confidence is |P(sensitive) - 0.5|, the same measure the published "
                                   "abstention curve uses")},
-            # Accuracy for the tier this report recommends FROM, not the all-118 average. The product
-            # ranks within clinical tier, and the approved agents are both the ones a clinician can act
-            # on and the ones the model predicts best.
             "accuracy_by_tier": _tier_accuracy(mod, drugs),
             "patient": {"genes_shared_with_model": int(n_shared),
                         "ood_distance": ood_dist, "ood_percentile": ood_q,
                         "differentiation_axis_percentile": None if axis_q is None else round(axis_q, 3),
                         "single_cell_states": None if state_result is None else len(state_result["states"])},
-            "reference_bundle": ("present" if bundle is not None else
+            "reference_bundle": ("present" if mech_model is not None else
                                  "missing: mechanism evidence and the differentiation-axis percentile were not computed"),
+            "reference_source": ref_source,
             "ranked": ranked, "abstained": abstained, "agents": agents,
             "per_drug": per_ev}
 

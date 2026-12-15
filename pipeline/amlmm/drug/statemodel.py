@@ -167,10 +167,10 @@ class StateResponse:
             if dm is None or gm is None:
                 continue
             T, _ = self.mod.fs.target_features(Z, _targets(drug), self.sym2ens)
-            s = self.mod._shared_pred(gm, Xp, allrows, T) + dm["w"] * dm["est"].predict(Xp)
+            s = self.mod._predict_drug_vec(gm, dm, Xp, allrows, T, drug)
 
             Tb, _ = self.mod.fs.target_features(Zb, _targets(drug), self.sym2ens)
-            sb = float(self.mod._shared_pred(gm, Xb, np.array([0]), Tb)[0] + dm["w"] * dm["est"].predict(Xb)[0])
+            sb = float(self.mod._predict_drug_vec(gm, dm, Xb, np.array([0]), Tb, drug)[0])
 
             p = np.array([self.mod.calibrated(drug, x, state_ref) or np.nan for x in s])
             sens_state = {st: round(float(x), 4) for st, x in zip(states, s)}

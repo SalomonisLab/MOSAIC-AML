@@ -7,13 +7,15 @@ Same repeated-stratified folds are reused across all models (paired comparison).
 Metric: project WeightedObjective (0.45 p-LSC F1 + 0.45 m-LSC F1 + 0.10 p+m-LSC F1),
 plus BalancedAccuracy and MacroF1.
 """
-import sys, warnings
+import os, sys, warnings
 import numpy as np
 import pandas as pd
 
 warnings.filterwarnings("ignore")
 
-sys.path.insert(0, "/Users/saljh8/Dropbox/Collaborations/Grimes/UDON")
+HERE = os.path.dirname(os.path.abspath(__file__))
+UDON_DIR = os.environ.get("UDON_DIR", HERE)
+sys.path.insert(0, UDON_DIR)
 import LSC_classifier3 as v3  # reuse exact aggregate-model functions
 
 from sklearn.linear_model import LogisticRegression
@@ -23,7 +25,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.model_selection import StratifiedKFold
 from sklearn.metrics import balanced_accuracy_score, f1_score
 
-TRAIN = "/Users/saljh8/Dropbox/Collaborations/Grimes/UDON/iterative_logistic_results/sample_cell_frequencies.tsv"
+TRAIN = os.environ.get("LSC_TRAIN_TSV", os.path.join(HERE, "sample_cell_frequencies.tsv"))
 MIN_NONZERO = 2
 N_REPEATS = 30
 N_SPLITS = 3
@@ -160,7 +162,7 @@ res = pd.DataFrame(rows).sort_values("WeightedObjective_mean", ascending=False).
 pd.set_option("display.width", 160, "display.max_columns", 20)
 print("\n================ HONEST NESTED-CV BAKE-OFF ({}x{}-fold, paired) ================".format(N_REPEATS, N_SPLITS))
 print(res.to_string(index=False, float_format=lambda x: f"{x:.3f}"))
-out = "/Users/saljh8/Dropbox/Collaborations/Grimes/UDON/deployed_results_combined_annotations_sample_level/honest_model_bakeoff_results.tsv"
+out = os.environ.get("LSC_BAKEOFF_OUT", os.path.join(HERE, "honest_model_bakeoff_results.tsv"))
 res.to_csv(out, sep="\t", index=False)
 print("\nWrote:", out)
 print("\nWINNER (honest WeightedObjective):", res.iloc[0]["Model"])

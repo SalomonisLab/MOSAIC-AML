@@ -87,8 +87,9 @@ def reconcile_patient(client, ctx, ledger) -> dict:
                 signals.append((e["witness"], anchor, w))
         elif dom == "predictive":
             pred = ev.get("patient_prediction")
-            w *= (1.0 if _above_chance(ev) else 0.3)
-            if pred:
+            if not _above_chance(ev):
+                w = 0.0
+            if pred and w > 0.0:
                 signals.append((e["witness"], pred, w))
         elif dom == "cell_state":
             marks = [a.get("marks") for a in (ev.get("active_programs") or []) if a.get("marks")]
@@ -112,7 +113,11 @@ def reconcile_patient(client, ctx, ledger) -> dict:
         leading = (max(cand, key=cand.get) if cand
                    else (max(support, key=support.get) if support else None))
     total = sum(support.values()) or 1.0
-    concordance = round((support.get(leading, 0.0) / total) if leading else 0.0, 3)
+    n_voters = len(signals)
+    if not anchor and n_voters < 2:
+        concordance = None
+    else:
+        concordance = round((support.get(leading, 0.0) / total) if leading else 0.0, 3)
 
     consistency, conflicts = {}, []
     for wn, st, _w in signals:
@@ -146,16 +151,18 @@ def reconcile_patient(client, ctx, ledger) -> dict:
     validations = kb.validations_for(sorted(set(claim_types))) if kb else []
     descriptive.sort(key=lambda d: (str(d.get("witness")), str(d.get("note"))))   # stable
 
-    if anchor and concordance >= 0.6:
+    if anchor and (concordance or 0.0) >= 0.6:
         confidence = "high"
-    elif anchor or concordance >= 0.5:
+    elif anchor or (n_voters >= 2 and (concordance or 0.0) >= 0.5):
         confidence = "medium"
     else:
         confidence = "low"
 
     anchor_note = (" (genetic-anchored: direct mutation observation)" if anchor
-                   else " (witness consensus)")
-    rationale = (f"Leading hypothesis: {leading}{anchor_note}. Concordance {concordance:.2f}. "
+                   else (" (single-witness prediction; unconfirmed)" if n_voters < 2
+                         else " (witness consensus)"))
+    conc_str = f"{concordance:.2f}" if concordance is not None else "n/a (<2 voting witnesses)"
+    rationale = (f"Leading hypothesis: {leading}{anchor_note}. Concordance {conc_str}. "
                  + (f"Conflicts: {', '.join(conflicts)}. " if conflicts else "")
                  + ("Therapies follow observed drivers; a predicted subtype must be confirmed by "
                     "sequencing before subtype-directed therapy." if not leading_confirmed and leading else ""))

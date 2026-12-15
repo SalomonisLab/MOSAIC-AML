@@ -49,10 +49,11 @@ def load_signatures(path=SIG_PATH):
 class FeatureSpace:
     """Fit on training specimens; transform anything in the same gene space."""
 
-    def __init__(self, genes, n_pc=100, var_genes=4000, sig_path=SIG_PATH):
+    def __init__(self, genes, n_pc=100, var_genes=4000, sig_path=SIG_PATH, norm_mode="clog"):
         self.genes = list(genes)
         self.n_pc = n_pc
         self.var_genes = var_genes
+        self.norm_mode = norm_mode   # "clog" (log2+1) or "rank_z" (within-sample rank-probit + floored z)
         self.sig = load_signatures(sig_path)
         self.sig_idx = {}
         gidx = {g: i for i, g in enumerate(self.genes)}
@@ -61,10 +62,13 @@ class FeatureSpace:
             if ii:
                 self.sig_idx[name] = np.array(ii)
         self.state_names = sorted(self.sig_idx)
-        self.ref = {}            # cohort -> (mu, sd) on the common log2 scale
+        self.ref = {}            # cohort -> (mu, sd) on the common scale
+        self.raw_var = {}        # cohort -> pre-z-score gene variance (for variance selection)
         self.pca = None
         self.sel = None
         self.clin_med = {}
+        self.clin_mean = {}
+        self.clin_sd = {}
         self.mut_cols = []
 
     # ---------------------------------------------------------- scaling ----
@@ -72,18 +76,45 @@ class FeatureSpace:
     def clog(x_lin):
         return np.log2(np.clip(np.asarray(x_lin, float), 0, None) + 1.0)
 
+    @staticmethod
+    def _rank_probit(x_lin):
+        """Within-sample rank-normal (van der Waerden) transform: invariant to monotone
+        platform/library-size shifts and bounded in [-3, 3] even at n=1."""
+        from scipy.stats import rankdata, norm
+        A = np.atleast_2d(np.asarray(x_lin, float))
+        G = A.shape[1]
+        out = np.empty_like(A, dtype=float)
+        for i in range(A.shape[0]):
+            r = rankdata(A[i], method="average") / (G + 1.0)
+            out[i] = np.clip(norm.ppf(np.clip(r, 1e-4, 1.0 - 1e-4)), -3.0, 3.0)
+        return out
+
+    def _transform_scale(self, X_lin):
+        if getattr(self, "norm_mode", "clog") == "rank_z":
+            return self._rank_probit(X_lin)
+        return self.clog(X_lin)
+
     def add_reference(self, name, X_lin):
-        """Store a cohort's own mean/sd. Cross-assay batch is handled the same way the mutation caller
-        handles it: put every cohort on a common log2 scale, then z-score WITHIN cohort."""
-        cl = self.clog(X_lin)
+        """Store a cohort's own mean/sd and pre-z-score variance."""
+        cl = self._transform_scale(X_lin)
         mu, sd = cl.mean(0), cl.std(0)
-        sd[sd == 0] = 1.0
-        self.ref[name] = (mu, sd)
-        return (cl - mu) / sd
+        raw_v = cl.var(0)
+        if getattr(self, "norm_mode", "clog") == "rank_z":
+            sd_eff = np.maximum(sd, 0.15)
+        else:
+            sd_eff = np.where(sd == 0, 1.0, sd)
+        self.ref[name] = (mu, sd_eff)
+        if not hasattr(self, "raw_var"):
+            self.raw_var = {}
+        self.raw_var[name] = raw_v
+        return (cl - mu) / sd_eff
 
     def z(self, X_lin, ref):
         mu, sd = self.ref[ref]
-        return (self.clog(X_lin) - mu) / sd
+        Z = (self._transform_scale(X_lin) - mu) / sd
+        if getattr(self, "norm_mode", "clog") == "rank_z":
+            Z = np.clip(Z, -5.0, 5.0)
+        return Z
 
     # ------------------------------------------------------------ blocks ----
     def _state_block(self, Z):
@@ -97,16 +128,43 @@ class FeatureSpace:
         extra = np.vstack([prim, mat, prim - mat]).T          # the differentiation axis, made explicit
         return np.hstack([S, extra]), names + ["axis_primitive", "axis_mature", "axis_prim_minus_mature"]
 
-    def fit(self, Z_train, meta_train=None, mut_train=None):
+    def fit(self, Z_train, meta_train=None, mut_train=None, raw_var=None):
         from sklearn.decomposition import PCA
-        v = Z_train.var(0)
-        self.sel = np.argsort(v)[::-1][:min(self.var_genes, Z_train.shape[1])]
+        # Select top-variance genes on PRE-z-scored log-expression variance (NEVER on unit-variance Z!).
+        rv = raw_var
+        if rv is None:
+            rv_map = getattr(self, "raw_var", {}) or {}
+            rv = rv_map.get("beataml") if "beataml" in rv_map else (next(iter(rv_map.values())) if rv_map else None)
+        if rv is None:
+            rv = Z_train.var(0)
+        rv = np.asarray(rv, float)
+        top_idx = np.argsort(rv)[::-1][:min(self.var_genes, Z_train.shape[1])]
+        # Always retain curated cell-state signature genes so core AML lineage biology is never dropped.
+        must_keep = set()
+        for ii in self.sig_idx.values():
+            must_keep.update(int(x) for x in ii)
+        if must_keep:
+            sel_list = list(top_idx)
+            seen = set(int(x) for x in sel_list)
+            for idx in sorted(must_keep):
+                if idx not in seen and idx < Z_train.shape[1]:
+                    sel_list.append(idx); seen.add(idx)
+            self.sel = np.array(sel_list, dtype=int)
+        else:
+            self.sel = top_idx
         npc = int(min(self.n_pc, Z_train.shape[0] - 1, len(self.sel)))
         self.pca = PCA(n_components=npc, random_state=0).fit(Z_train[:, self.sel])
+        self.clin_mean = {}
+        self.clin_sd = {}
         if meta_train is not None:
             for c in _CLIN_NUM:
                 v = pd.to_numeric(meta_train.get(c), errors="coerce") if c in meta_train else None
-                self.clin_med[c] = float(np.nanmedian(v)) if v is not None and v.notna().any() else 0.0
+                med = float(np.nanmedian(v)) if v is not None and v.notna().any() else 0.0
+                self.clin_med[c] = med
+                filled = v.fillna(med).values.astype(float) if v is not None else np.zeros(len(meta_train))
+                self.clin_mean[c] = float(np.mean(filled))
+                sd = float(np.std(filled))
+                self.clin_sd[c] = sd if sd > 1e-9 else 1.0
         if mut_train is not None:
             self.mut_cols = list(mut_train.columns)
         return self
@@ -125,11 +183,15 @@ class FeatureSpace:
                 cols.append(s.str.lower().eq(str(lv).lower()).astype(float).values)
                 names.append("%s=%s" % (c, lv))
         C = np.vstack(cols).T
-        # standardise the numeric columns so ridge treats age and %blasts comparably
+        # Standardise numeric columns using STORED TRAINING mean/sd so n=1 inference is never zeroed
+        # and CV test folds never leak test statistics.
+        c_mean = getattr(self, "clin_mean", None) or {}
+        c_sd = getattr(self, "clin_sd", None) or {}
         for i, nm in enumerate(names):
             if nm in _CLIN_NUM:
-                sd = C[:, i].std() or 1.0
-                C[:, i] = (C[:, i] - C[:, i].mean()) / sd
+                mu = c_mean.get(nm, float(C[:, i].mean()) if n > 1 else self.clin_med.get(nm, 0.0))
+                sd = c_sd.get(nm, (float(C[:, i].std()) if n > 1 else 1.0) or 1.0)
+                C[:, i] = (C[:, i] - mu) / (sd if sd > 1e-9 else 1.0)
         return C, names
 
     def transform(self, Z, meta=None, mut=None, blocks=BLOCKS):

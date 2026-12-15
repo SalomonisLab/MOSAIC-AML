@@ -1,0 +1,103 @@
+{
+  "generated": "2026-12-15 14:13",
+  "n_genes": 3019,
+  "lsc17_coverage": 13,
+  "training_cohorts": [
+    "BeatAML2",
+    "32266596",
+    "GSE106291"
+  ],
+  "intensive_cr": {
+    "n_train": 572,
+    "n_cr": 383,
+    "base_rate": 0.6696,
+    "loco_expr": {
+      "32266596": {
+        "n": 134,
+        "n_cr": 82,
+        "auroc": 0.7777,
+        "auprc": 0.8231,
+        "brier": 0.2101
+      },
+      "BeatAML2": {
+        "n": 203,
+        "n_cr": 137,
+        "auroc": 0.7241,
+        "auprc": 0.8157,
+        "brier": 0.1925
+      },
+      "GSE106291": {
+        "n": 235,
+        "n_cr": 164,
+        "auroc": 0.6443,
+        "auprc": 0.7879,
+        "brier": 0.2095
+      }
+    },
+    "loco_expr_age": {
+      "32266596": {
+        "n": 134,
+        "n_cr": 82,
+        "auroc": 0.7455,
+        "auprc": 0.7946,
+        "brier": 0.211
+      },
+      "BeatAML2": {
+        "n": 203,
+        "n_cr": 137,
+        "auroc": 0.7344,
+        "auprc": 0.8178,
+        "brier": 0.1916
+      },
+      "GSE106291": {
+        "n": 235,
+        "n_cr": 164,
+        "auroc": 0.6548,
+        "auprc": 0.7942,
+        "brier": 0.2061
+      }
+    },
+    "mean_loco_auroc_expr": 0.7154,
+    "mean_loco_auroc_expr_age": 0.7116
+  },
+  "multicohort_os": {
+    "n_train": 878,
+    "events_train": 491,
+    "loco_expr": {
+      "32266596": {
+        "n": 184,
+        "events": 96,
+        "c_index": 0.6389
+      },
+      "BeatAML2": {
+        "n": 444,
+        "events": 245,
+        "c_index": 0.6205
+      },
+      "GSE106291": {
+        "n": 250,
+        "events": 150,
+        "c_index": 0.6164
+      }
+    },
+    "loco_expr_age": {
+      "32266596": {
+        "n": 184,
+        "events": 96,
+        "c_index": 0.7002
+      },
+      "BeatAML2": {
+        "n": 444,
+        "events": 245,
+        "c_index": 0.6792
+      },
+      "GSE106291": {
+        "n": 250,
+        "events": 150,
+        "c_index": 0.6368
+      }
+    },
+    "mean_loco_c_expr": 0.6253,
+    "mean_loco_c_expr_age": 0.6721
+  }
+}

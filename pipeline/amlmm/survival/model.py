@@ -92,14 +92,33 @@ class SurvivalModel:
                      "stacked_inner_cindex": None if stacked_c != stacked_c else round(stacked_c, 4),
                      "floored_to": self.floored_to, "dead_blocks": self.dead_blocks,
                      "n": int(n), "events": int(e.sum())}
-        self._set_reference(blocks, t, e)
+        # Compute out-of-fold combined risk so the final calibration CoxPH (`_final`) does NOT
+        # overfit its calibration slope/baseline hazard to in-sample risk scores (especially on small strata).
+        oof_comb = None
+        if ok.sum() >= 25:
+            if self.stack is None:
+                oof_comb = oof[best_b]
+            else:
+                oof_comb = np.full(n, np.nan)
+                oof_comb[ok] = self.stack.risk(A)
+        self._set_reference(blocks, t, e, oof_risk=oof_comb)
         return self
 
-    def _set_reference(self, blocks, t, e):
+    def _set_reference(self, blocks, t, e, oof_risk=None):
         r = self.risk(blocks)
         self.risk_ref = np.sort(r)
-        # a baseline hazard on the DEPLOYED risk scale, so survival curves match the reported risk
-        self._final = CoxPH(alpha=1e-6).fit(r.reshape(-1, 1), t, e)
+        # Fit the baseline hazard & calibration slope on OOF risks mapped to the deployed risk scale,
+        # preventing small-n strata (e.g. non_intensive n=71) from exploding beta to 3.7+ and collapsing S(1y)->0.
+        if oof_risk is not None and np.isfinite(oof_risk).sum() >= 25:
+            om = np.isfinite(oof_risk)
+            ro = oof_risk[om]
+            # Match mean/std of OOF risks to deployed risk scale so _final accepts deployed risk directly
+            r_mu, r_sd = float(np.mean(r)), float(np.std(r) or 1.0)
+            o_mu, o_sd = float(np.mean(ro)), float(np.std(ro) or 1.0)
+            ro_aligned = (ro - o_mu) / o_sd * r_sd + r_mu
+            self._final = CoxPH(alpha=0.10).fit(ro_aligned.reshape(-1, 1), t[om], e[om])
+        else:
+            self._final = CoxPH(alpha=0.10).fit(r.reshape(-1, 1), t, e)
 
     # -------------------------------------------------------- predict ----
     def risk(self, blocks):

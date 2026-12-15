@@ -113,6 +113,99 @@ def test_pipeline_inputs_mtx_v2h5_ensembl_and_multisample(tmp_path):
     assert col == "S2" and cols == ["S1", "S2"] and float(ser["NPM1"]) == 50.0
 
 
+def test_calibrate_report_preserves_monotone_and_blocks_negative_slope():
+    cal = {"categories": {
+        "STAG2": {"gene": "STAG2", "a": -0.15, "b": -2.0, "n": 300, "carriers": 11},
+        "NPM1_exon12_frameshift": {"gene": "NPM1", "a": 1.2, "b": -1.0, "n": 300, "carriers": 80},
+    }}
+    rep = {"mutation_predictions": [
+        {"mutation": "STAG2", "probability": 0.9, "source": "bulk_rna (BeatAML-trained, variant-level)"},
+        {"mutation": "NPM1_exon12_frameshift", "probability": 0.9, "calibrated_probability": 0.77,
+         "calibration_basis": "OOF Platt", "source": "bulk_rna (BeatAML-trained, variant-level)"},
+    ]}
+    out = M.calibrate_report(rep, cal)["mutation_predictions"]
+    assert out[0]["calibrated_probability"] is None, "negative-slope external Platt must never be applied"
+    assert out[1]["calibrated_probability"] == 0.77, "valid model-internal calibrated_probability must be preserved"
+
+
+def test_arbiter_zeroes_failed_cv_and_caps_single_voter():
+    sys.path.insert(0, str(M.PIPELINE))
+    from amlmm import arbiter, ledger as _led
+    from amlmm.agent import AgentResult
+    from types import SimpleNamespace
+    ctx = SimpleNamespace(knowledge=None)
+    # 1. Single unanchored predictive witness must NOT claim concordance=1.0 or medium confidence
+    led = _led.Ledger("test::S1", "subtype")
+    led.append(AgentResult("composition", "predictive", "honest_cv", "independent",
+                           status="ok",
+                           evidence={"patient_prediction": "NPM1", "cohort_permutation_p": 0.01},
+                           opinion={"reliability_weight": 0.85}), round=0)
+    c = arbiter.reconcile_patient(None, ctx, led)
+    assert c["concordance"] is None and c["overall_confidence"] == "low"
+    # 2. Failed permutation CV (p >= 0.05) must receive weight 0 (never cast a vote)
+    led2 = _led.Ledger("test::S2", "subtype")
+    led2.append(AgentResult("bad_witness", "predictive", "honest_cv", "independent",
+                            status="ok",
+                            evidence={"patient_prediction": "TP53", "cohort_permutation_p": 0.45},
+                            opinion={"reliability_weight": 0.9}), round=0)
+    c2 = arbiter.reconcile_patient(None, ctx, led2)
+    assert c2["leading_hypothesis"] is None
+
+
+def test_control_gate_3zone_and_progenitor_warning():
+    sys.path.insert(0, str(M.PIPELINE))
+    import control_gate as CG
+    g = CG.load_gate()
+    assert g is not None and g["n_control"] >= 40 and g["cv_spec_control"] >= 0.80
+    # Synthetic sorted CD34+ progenitor composition is caught as control or flagged with progenitor_enriched_warning
+    res = CG.score_gate(g, {"HSC-1": 0.55, "MPP-1": 0.30, "MultiLin-GMP-1": 0.15})
+    assert res["primitive_fraction"] == 1.0 and (res["call"] == "control" or res["progenitor_enriched_warning"] is not None)
+    # Find a primitive state with positive disease weight to verify progenitor_enriched_warning fires when not_excluded
+    pos_prim = [c.split("::", 1)[-1] for c, w in zip([c for c, k in zip(g["cols"], g["keep"]) if k], g["model"].coef_[0])
+                if w > 0 and c.split("::", 1)[-1].startswith(("HSC-", "MPP-", "Multilin-", "LMPP", "MultiLin-GMP"))]
+    if pos_prim:
+        res2 = CG.score_gate(g, {pos_prim[0]: 0.95, "Classical-Mono": 0.05})
+        assert res2["primitive_fraction"] >= 0.9 and (res2["call"] == "control" or res2["progenitor_enriched_warning"] is not None)
+
+
+def test_models_universal_fixes_smoke():
+    import numpy as np, pandas as pd
+    sys.path.insert(0, str(M.PIPELINE))
+    import survival_layer as SL, predict_drugs as PD, clinical_response_layer as CRL
+    from amlmm import bulk as _bulk
+    from amlmm.bulk_predictor import BulkMutationPredictor
+
+    bp = BulkMutationPredictor.load(str(M.PIPELINE / "bulk_mutation_predictor.pkl"))
+    rng = np.random.RandomState(42)
+    ser = pd.Series(rng.lognormal(mean=1.5, sigma=1.5, size=len(bp.genes)), index=bp.genes)
+
+    # 1. Mutation caller emits monotone calibrated_probability and cohort_percentile
+    preds = bp.predict(ser, ref="beataml")
+    assert all((v.get("calibrated_probability") is None or 0.0 <= v["calibrated_probability"] <= 1.0)
+               for v in preds.values())
+
+    # 2. Survival: age without induction selects deployed_no_tx (never early-death txbase=[0,0,1])
+    s_no_ind = SL.run_for_sample(ser, cohort="beataml", clinical={"age": 55})
+    s_int = SL.run_for_sample(ser, cohort="beataml", clinical={"age": 55, "induction": "intensive"})
+    s_nonint = SL.run_for_sample(ser, cohort="beataml", clinical={"age": 55, "induction": "non_intensive"})
+    assert s_no_ind["available"] and s_no_ind["arm"] == "deployed_no_tx"
+    assert s_int["available"] and s_int["model_accuracy"]["treatment_stratum"]["stratum"] == "intensive"
+    assert s_nonint["available"] and s_nonint["survival_probability"]["1y"] > 0.05
+
+    # 3. COMPASS: Model C works offline via embedded refs, Dasatinib is not blocked, pharmacology agent runs
+    drep = PD.run(bulk=ser, clinical={"age": 55}, coverage=1.0)
+    assert drep["reference_bundle"] == "present"
+    ranked_names = {r["inhibitor"] for blk in drep["ranked"].values() for r in blk["ranked"]}
+    assert "Dasatinib" in ranked_names
+    assert "pharmacology" in {a["name"] for a in drep["agents"]}
+
+    # 4. Universal clinical regimen response + coarse 9-lineage deconvolution
+    crl = CRL.predict(ser, age=55)
+    assert crl["treatment_response"] and crl["treatment_response"][0]["available"]
+    cc = _bulk.deconvolve_coarse(ser)
+    assert cc and cc["available"] and abs(sum(cc["lineages"].values()) - 1.0) < 0.02
+
+
 if __name__ == "__main__":       # no pytest on this machine: a minimal runner with the same test functions
     import inspect, tempfile, traceback
     failed = 0

@@ -93,15 +93,24 @@ GENETIC_ACTIVATION = {
 
 
 class MechanismModel:
-    """Percentile-references are built once from the BeatAML training matrix."""
+    """Percentile-references are built once from the training matrix or compact embedded refs."""
 
-    def __init__(self, genes, X_ref_lin, sym2ens=None, state_scores_ref=None):
+    def __init__(self, genes, X_ref_lin, sym2ens=None, state_scores_ref=None, pre_sorted_log2=None):
         self.genes = list(genes)
         self.gidx = {g: i for i, g in enumerate(self.genes)}
         self.sym2ens = sym2ens or {}
-        L = np.log2(np.clip(np.asarray(X_ref_lin, float), 0, None) + 1.0)
-        self.ref_sorted = np.sort(L, axis=0)              # per-gene training distribution
-        self.state_ref = state_scores_ref                 # DataFrame (samples x state score) or None
+        if pre_sorted_log2 is not None:
+            self.ref_sorted = np.asarray(pre_sorted_log2, dtype=float)
+        else:
+            L = np.log2(np.clip(np.asarray(X_ref_lin, float), 0, None) + 1.0)
+            self.ref_sorted = np.sort(L, axis=0)              # per-gene training distribution
+        self.state_ref = state_scores_ref                     # DataFrame (samples x state score) or None
+
+    @classmethod
+    def from_compact(cls, compact_ref, sym2ens=None, state_scores_ref=None):
+        """Construct from the compact dict embedded in drug_response_model.pkl (no bundle_data.npz needed)."""
+        return cls(compact_ref["genes"], None, sym2ens=sym2ens,
+                   state_scores_ref=state_scores_ref, pre_sorted_log2=compact_ref["sorted_log2"])
 
     # -------------------------------------------------------------- utils ----
     def _cols(self, symbols):

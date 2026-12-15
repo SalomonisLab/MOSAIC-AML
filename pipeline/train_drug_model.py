@@ -44,13 +44,40 @@ def sym2ens_map(genes):
     return s
 
 
-def build_space(X_lin_all, train_rows, meta_all, mut_all, n_pc, var_genes, genes):
+def build_space(X_lin_all, train_rows, meta_all, mut_all, n_pc, var_genes, genes, norm_mode="rank_z"):
     """Fit a FeatureSpace on `train_rows` only, then transform every specimen with it."""
-    fs = F.FeatureSpace(genes, n_pc=n_pc, var_genes=var_genes)
+    fs = F.FeatureSpace(genes, n_pc=n_pc, var_genes=var_genes, norm_mode=norm_mode)
     fs.add_reference("beataml", X_lin_all[train_rows])          # reference = TRAIN specimens only
     Z = fs.z(X_lin_all, "beataml")
     fs.fit(Z[train_rows], meta_all.iloc[train_rows], mut_all.iloc[train_rows])
     return fs, Z
+
+
+def interaction_metrics(long_df, pred):
+    """Evaluate on the patient-demeaned (interaction-only) target: removes the non-specific
+    patient main effect so we measure genuine drug-specific selectivity."""
+    df = long_df[["specimen", "inhibitor", "sens"]].copy()
+    df["pred"] = pred.values
+    df = df.dropna(subset=["sens", "pred"])
+    if len(df) < 100:
+        return {}
+    pm_y = df.groupby("specimen")["sens"].transform("mean")
+    pm_p = df.groupby("specimen")["pred"].transform("mean")
+    df["sens_int"] = df["sens"] - pm_y
+    df["pred_int"] = df["pred"] - pm_p
+    out = {}
+    for drug, g in df.groupby("inhibitor"):
+        if len(g) < 20 or g["sens_int"].std() == 0:
+            continue
+        r = spearmanr(g["sens_int"], g["pred_int"])
+        rec = {"n": int(len(g)), "spearman": round(float(r.statistic), 4)}
+        lo, hi = g["sens_int"].quantile(0.20), g["sens_int"].quantile(0.80)
+        tail = g[(g["sens_int"] <= lo) | (g["sens_int"] >= hi)]
+        yy = (tail["sens_int"] >= hi).astype(int).values
+        if len(tail) >= 10 and len(set(yy)) == 2:
+            rec["auroc"] = round(float(roc_auc_score(yy, tail["pred_int"].values)), 4)
+        out[drug] = rec
+    return out
 
 
 def fit_predict(long_tr, long_te, Z, row_of, drugs, fs, sym2ens, blocks, meta_all, mut_all, tail):
@@ -98,6 +125,7 @@ def main():
     ap.add_argument("--var-genes", type=int, default=4000)
     ap.add_argument("--blocks", default="rna,state,mut,clin")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--norm-mode", default="rank_z", choices=["clog", "rank_z"])
     ap.add_argument("--tag", default="")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args()
@@ -146,7 +174,7 @@ def main():
     for k, (tri, tei) in enumerate(gkf.split(tr_long, groups=tr_long["subject"].values)):
         f_tr, f_te = tr_long.iloc[tri], tr_long.iloc[tei]
         rows_tr = sorted({row_of[s] for s in f_tr["specimen"]})
-        fs, Z = build_space(X_lin, rows_tr, meta_all, mut_all, a.n_pc, a.var_genes, genes)
+        fs, Z = build_space(X_lin, rows_tr, meta_all, mut_all, a.n_pc, a.var_genes, genes, norm_mode=a.norm_mode)
         mod, ltr, lte, pred, _ = fit_predict(f_tr, f_te, Z, row_of, drugs, fs, sym2ens,
                                              blocks, meta_all, mut_all, a.tail)
         oof.iloc[tei] = pred.values
@@ -159,25 +187,43 @@ def main():
 
     # ---------------- deployed model: all training subjects ----------------
     rows_tr = sorted({row_of[s] for s in tr_long["specimen"]})
-    fs, Z = build_space(X_lin, rows_tr, meta_all, mut_all, a.n_pc, a.var_genes, genes)
+    fs, Z = build_space(X_lin, rows_tr, meta_all, mut_all, a.n_pc, a.var_genes, genes, norm_mode=a.norm_mode)
     ho_long = long[is_hold].reset_index(drop=True)
     mod, ltr_full, lho, pred_ho, Xp = fit_predict(tr_long, ho_long, Z, row_of, drugs, fs, sym2ens,
                                                   blocks, meta_all, mut_all, a.tail)
     mod.fit_calibration(tr_long, oof)                      # calibrate on OOF, never on the hold-out
-    mod.set_score_reference(ltr_full, mod.predict_rows(ltr_full, Xp, row_of))
+    # Use OOF scores for beataml score_ref so percentiles match OOF Platt calibration (zero in-sample shift).
+    mod.set_score_reference(tr_long, oof, name="beataml")
     mod.attach_neighbours(Z[rows_tr], [ba_samples[i] for i in rows_tr], ltr_full)
+    # Build single-cell expression & score references (including the 50% MF blend via predict_matrix)
+    sc_X = d["sc_X"].astype(np.float64) if "sc_X" in d.files else None
+    if sc_X is not None and len(sc_X) >= 20:
+        Zsc = fs.add_reference("sc", sc_X)
+        sc_mat = mod.predict_matrix(Zsc, drugs=drugs)
+        mod.add_score_reference("sc_sample", {dr: sc_mat[dr].values for dr in sc_mat.columns})
+        mod.add_score_reference("sc_state", {dr: sc_mat[dr].values for dr in sc_mat.columns})
+        Psc = fs.pca.transform(Zsc[:, fs.sel])
+        mod.nn["sc_mu"] = Psc.mean(0)
+        mod.nn["sc_sd"] = np.where(Psc.std(0) == 0, 1.0, Psc.std(0))
+        mod.nn["ood_ref_sc"] = np.sqrt((((Psc - mod.nn["sc_mu"]) / mod.nn["sc_sd"]) ** 2).mean(1))
+    # Embed compact Model C refs & curve QC summaries so desktop/offline runs have Model C + 8/8 agents.
     mod.blocks = blocks
     mod.sym2ens = sym2ens
     mod.holdout_subjects = sorted(hold_subs)
     mod.drugs = drugs
+    mod.attach_mechanism_refs({"beataml": X_lin[rows_tr], "sc": sc_X}, curves=long)
 
-    # ---------------- metrics ----------------
+    # ---------------- metrics (both total and interaction-only) ----------------
+    oof_inter = interaction_metrics(tr_long, oof)
+    ho_inter = interaction_metrics(lho, pred_ho)
     per = {}
     for drug in drugs:
         s_oof = tr_long[tr_long["inhibitor"] == drug]
         s_ho = lho[lho["inhibitor"] == drug]
         per[drug] = {"oof": metrics(s_oof, oof.loc[s_oof.index]),
                      "holdout": metrics(s_ho, pred_ho.loc[s_ho.index]),
+                     "oof_interaction": oof_inter.get(drug, {}),
+                     "holdout_interaction": ho_inter.get(drug, {}),
                      "annotation": {k: v for k, v in TG.get(drug).items()
                                     if k in ("family", "family_group", "clinical_tier", "exposure",
                                              "targets", "mechanism", "analogue")},
@@ -190,6 +236,7 @@ def main():
     card = {
         "version": M.DrugResponseModel.VERSION,
         "trained": time.strftime("%Y-%m-%d %H:%M"),
+        "norm_mode": a.norm_mode,
         "blocks": blocks, "folds": a.folds, "tail": a.tail, "seed": a.seed,
         "n_drugs": len(drugs), "n_specimens": int(long["specimen"].nunique()),
         "n_subjects": int(len(subs)), "n_measurements": int(len(long)),
@@ -200,23 +247,24 @@ def main():
         "summary": {
             "oof_mean_spearman": agg("oof", "spearman"), "oof_mean_auroc": agg("oof", "auroc"),
             "oof_mean_auprc": agg("oof", "auprc"),
+            "oof_interaction_spearman": agg("oof_interaction", "spearman"),
+            "oof_interaction_auroc": agg("oof_interaction", "auroc"),
             "holdout_mean_spearman": agg("holdout", "spearman"),
             "holdout_mean_auroc": agg("holdout", "auroc"),
             "holdout_mean_auprc": agg("holdout", "auprc"),
+            "holdout_interaction_spearman": agg("holdout_interaction", "spearman"),
+            "holdout_interaction_auroc": agg("holdout_interaction", "auroc"),
         },
         "per_drug": per,
         "model": mod.meta,
     }
-    # the deployed model carries its own honest performance, so downstream scoring can down-weight a
-    # drug it cannot predict instead of trusting every point estimate equally
-    # assay reliability travels WITH the model: a recommendation for an inhibitor whose own
-    # measurement does not reproduce must carry that fact to the point of use, not sit in a side file
     rel = D.drug_reliability(long)
     mod.reliability = dict(zip(rel["inhibitor"], rel["reliability"]))
     mod.reliability_tier = dict(zip(rel["inhibitor"], rel["reliability_tier"]))
     card["assay_reliability"] = rel.round(4).to_dict("records")
     card["assay_reliability_summary"] = rel["reliability_tier"].value_counts().to_dict()
     mod.oof_metrics = {d: per[d]["oof"] for d in drugs}
+    mod.oof_interaction_metrics = oof_inter
     mod.holdout_metrics = {d: per[d]["holdout"] for d in drugs}
     mod.drug_tier = {d: per[d]["tier"] for d in drugs}
 

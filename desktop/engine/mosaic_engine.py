@@ -78,12 +78,15 @@ def calibrate_report(report, cal, units=None):
         src, p = str(r.get("source", "")), r.get("probability")
         ca = r.get("cohort_adapter") or {}
         shipped = src.startswith("bulk_rna (BeatAML-trained") and "re-referenced" not in src
+        # Preserve valid monotone OOF-Platt calibrated_probability computed directly by the v2 predictor
+        if shipped and isinstance(r.get("calibrated_probability"), (int, float)):
+            continue
         c = cats.get(r.get("mutation"))
         r["calibrated_probability"] = None
         if not isinstance(p, (int, float)):
             r["calibration_basis"] = "no score"
             continue
-        if shipped and c:
+        if shipped and c and float(c.get("a", 0.0)) > 0:
             q = min(max(float(p), 0.001), 0.999)
             r["calibrated_probability"] = round(1.0 / (1.0 + math.exp(-(c["a"] * math.log(q / (1 - q)) + c["b"]))), 4)
             r["calibration_basis"] = "chance %s is mutated; fitted on %d external patients (%d carriers)" % (c["gene"], c["n"], c["carriers"])

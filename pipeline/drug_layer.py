@@ -53,17 +53,26 @@ def _state_pseudobulks(adata):
 
 
 def _mutations_for_drug_layer(mut_preds, observed):
-    """Feed the mutation layer's own calls into Model C as EVIDENCE, tagged by provenance.
+    """Feed the mutation layer's CALIBRATED posterior probabilities into Model A & Model C,
+    tagged by provenance.
 
-    Observed genotypes and classifier predictions are both accepted but never conflated: the mechanism
-    model records which is which, so a report can say 'pathway-activating lesion (predicted)' rather
-    than implying a sequencing result."""
+    Never passes raw uniform [0,1] cohort percentiles (mean 0.50), which would trigger genetic
+    activation and resistance flags on ~50-98% of wild-type patients. Uses `calibrated_probability`
+    when available and suppresses weak/abstained categories; observed genotypes are pinned to 1.0."""
     out = {}
     for p in (mut_preds or []):
         cat = p.get("category") or p.get("mutation")
         if not cat:
             continue
-        out[str(cat)] = float(p.get("probability") or 0.0)
+        conf = str(p.get("confidence") or "ok")
+        cal_p = p.get("calibrated_probability")
+        if cal_p is not None and not conf.startswith("abstain"):
+            out[str(cat)] = float(cal_p)
+        elif p.get("call") == "present" and not conf.startswith("abstain"):
+            # Fallback only for legacy models without calibrated_probability
+            out[str(cat)] = 0.5
+        else:
+            out[str(cat)] = 0.0
     for m in (observed or []):
         out[str(m)] = 1.0
     out["__observed__"] = [str(m) for m in (observed or [])]

@@ -213,6 +213,7 @@ class CohortAdapter:
             refuse = ("mean|z| %.2f against cohort %s (limit %.2f): this sample does not look like the cohort "
                       "the adapter was fitted on" % (mz, self.cohort, lim["max_mean_abs_z"]))
         prov = {"applied": True, "cohort": self.cohort, "mean_abs_z": round(mz, 3), "profile_corr": round(pc, 3)}
+        self._last_xf = xf
         return refuse, prov, get
 
     def apply(self, bp, sample, calls):
@@ -248,6 +249,7 @@ class CohortAdapter:
                     dec += float(np.dot(zb[name], coef))
                 self._write(out, u, dec, "custom: " + "+".join(sorted(u["coef"])), prov)
             return out
+        xf = self._last_xf
         xz = np.nan_to_num((xf - self.g_mu) / self.g_sd)
         dz = None
         if any(u["routed"] and u["arm"] == "reweight" for u in self.units):

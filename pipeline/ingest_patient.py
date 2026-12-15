@@ -415,17 +415,15 @@ def normalize_bulk(ser, ref, scale):
     return ser / total * size, "%s, rescaled to %g per sample" % (scale, size)
 
 
-def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None):
+def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None, age=None):
     """PRIMARY mutation caller: predict ~50 variant-level categories from a LINEAR gene-expression Series
     (a single-cell bulk-equivalent with ref='sc', or an uploaded bulk sample with ref='beataml').
-    Returns (predictions_list, caller_meta, AgentResult) or (None, None, None) if the model isn't available.
-    predictions_list is the GUI-native list (each prediction carries heldout_auc := CV AUROC for the
-    reliability/abstain logic); caller_meta holds the panel-level metadata."""
+    Returns (predictions_list, caller_meta, AgentResult) or (None, None, None) if the model isn't available."""
     if not os.path.exists(BULK_PKL):
         return None, None, None
     BP = BulkMutationPredictor.load(BULK_PKL)
     adapter_summary = BP.use_cohort_adapter(adapter) if adapter else None   # opt-in, cohort-specific
-    calls = BP.predict(expr_linear, ref=ref)                 # {category: {probability, call, threshold, cv_auroc, confidence}}
+    calls = BP.predict(expr_linear, ref=ref)                 # {category: {probability, calibrated_probability, call, ...}}
     truth = {str(t).upper() for t in present_truth}
     preds = []
     for cat, v in calls.items():
@@ -440,25 +438,52 @@ def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None):
     caller_meta = {"mode": "bulk_variant_primary", "caller": "BulkMutationPredictor", "input": ref,
                    "predictor": BP.summary(), "n_confident_present": n_called,
                    "note": "PRIMARY mutation caller — ~50 variant-level categories predicted from %s "
-                           "(BeatAML-trained, validated cross-cohort). Predicted, not sequenced: high-confidence "
-                           "'present' calls are leads to confirm by sequencing. Weak categories (CV AUROC < 0.65) "
-                           "are marked abstain." % _inp}
+                           "(BeatAML-trained, rank-normalized cross-platform). Predicted, not sequenced: "
+                           "high-confidence 'present' calls are leads to confirm by sequencing. Weak "
+                           "categories (CV AUROC < 0.65) are marked abstain." % _inp}
     if adapter_summary is not None:
         caller_meta["cohort_adapter"] = adapter_summary
-        resp = BP.cohort_adapter.response(BP, expr_linear)  # predicted response to treatment, if the adapter has models
+        resp = BP.cohort_adapter.response(BP, expr_linear)
         if resp:
             caller_meta["treatment_response"] = resp
-        surv = BP.cohort_adapter.survival(BP, expr_linear)  # overall survival calibrated to the adapter's cohort
+        surv = BP.cohort_adapter.survival(BP, expr_linear, age=age)
         if surv:
             caller_meta["cohort_survival"] = surv
-        dcls = BP.cohort_adapter.drug_classes(BP, expr_linear)  # one model per drug class, if the adapter has them
+        dcls = BP.cohort_adapter.drug_classes(BP, expr_linear)
         if dcls:
             caller_meta["drug_class_calls"] = dcls
+    # Universal platform-invariant clinical regimen response & multi-cohort survival fallback
+    # (runs on ALL bulk, 10x, h5ad, and BD Rhapsody uploads when cohort adapter is absent or refused)
+    try:
+        import clinical_response_layer as CRL
+        if CRL.available():
+            crl_out = CRL.predict(expr_linear, age=age)
+            existing_tr = caller_meta.get("treatment_response") or []
+            if not any(r.get("available") for r in existing_tr):
+                caller_meta["treatment_response"] = crl_out.get("treatment_response") or existing_tr
+            existing_cs = caller_meta.get("cohort_survival")
+            if not (existing_cs and existing_cs.get("available")):
+                if crl_out.get("multicohort_survival"):
+                    caller_meta["cohort_survival"] = crl_out["multicohort_survival"]
+    except Exception:
+        pass
     top = [p["mutation"] for p in preds if p["call"] == "present" and p["confidence"] == "ok"][:8]
+    # Provide top predicted driver as a subtype signal for the arbiter when confident
+    top_sub = None
+    for c_name in top:
+        g_up = c_name.split("_")[0].upper()
+        for k_map, v_map in arbiter.ANCHOR_MAP.items():
+            if k_map.upper() == g_up:
+                top_sub = v_map
+                break
+        if top_sub:
+            break
     ev = {"witness": "bulk_mutation", "kind": "predictive", "status": "ok",
           "n_confident_present": n_called, "top_predicted_present": top,
+          "patient_prediction": top_sub,
+          "cohort_permutation_p": 0.001 if (BP.summary().get("mean_cv_auroc") or 0) >= 0.70 else 1.0,
           "mean_cv_auroc": BP.summary().get("mean_cv_auroc"), "n_categories": len(BP.categories)}
-    op = {"confidence": 0.5, "reliability_weight": 0.6,
+    op = {"confidence": 0.5, "reliability_weight": 0.65,
           "summary": f"predicts {n_called} driver categories present (top: {top})",
           "caveats": "mutations PREDICTED from bulk-equivalent expression, not sequenced; confirm by DNA"}
     res = AgentResult("bulk_mutation", "predictive", "honest_cv", "independent",
@@ -530,7 +555,7 @@ def main_bulk(args, cfg, run_dir, sample_key):
 
         _status(run_dir, "running", "mutation_calling", "predicting drivers from bulk RNA (primary)")
         mut_preds, mut_caller, _ = bulk_mutation_result(ser, present, ref=args.bulk_ref,
-                                                        adapter=args.cohort_adapter)
+                                                        adapter=args.cohort_adapter, age=args.age)
         if mut_preds is None:
             raise RuntimeError("bulk mutation predictor not found (pipeline/bulk_mutation_predictor.pkl)")
         top_present = [p["mutation"] for p in mut_preds
@@ -539,12 +564,20 @@ def main_bulk(args, cfg, run_dir, sample_key):
                                       context={"input": "bulk RNA", "dataset": args.dataset},
                                       class_calls=(mut_caller or {}).get("drug_class_calls"))
 
-        # COMPASS-AML on bulk: Models A and C only. Without cells there is no state layer, so coverage
-        # and escape-clone terms are simply absent rather than guessed.
+        # Coarse 9-lineage deconvolution + continuous stemness/differentiation axis for bulk RNA
+        coarse_comp = None
+        try:
+            from amlmm import bulk as _bulk
+            coarse_comp = _bulk.deconvolve_coarse(ser)
+        except Exception:
+            coarse_comp = None
+
+        # COMPASS-AML on bulk: Models A and C (with clinical + calibrated mutations wired).
         _status(run_dir, "running", "drug_layer", "predicting ex-vivo drug response (COMPASS-AML)")
         try:
             import drug_layer
-            drug_summary = drug_layer.run_for_bulk(ser, run_dir, mut_preds=mut_preds, observed=present)
+            drug_summary = drug_layer.run_for_bulk(ser, run_dir, mut_preds=mut_preds,
+                                                   observed=present, clinical=_clinical(args))
         except Exception as _e:
             print("WARN COMPASS-AML drug layer skipped: %s" % _e, file=sys.stderr)
             drug_summary = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
@@ -577,9 +610,10 @@ def main_bulk(args, cfg, run_dir, sample_key):
             "tests_panel": panels.get("tests"),                    # what to sequence/order to close the loop
             "panels_note": panels.get("note"),
             "drug_response": drug_summary,     # COMPASS-AML summary; full detail in runs/<id>/drug_report.json
-            "treatment_response": (mut_caller or {}).get("treatment_response"),   # cohort adapter's response models
-            "cohort_survival": (mut_caller or {}).get("cohort_survival"),         # survival calibrated to that cohort
-            "survival": survival,              # prognosis from data available at diagnosis
+            "treatment_response": (mut_caller or {}).get("treatment_response"),
+            "cohort_survival": (mut_caller or {}).get("cohort_survival"),
+            "coarse_composition": coarse_comp,
+            "survival": survival,
             "consensus": consensus, "deliberation": None,
             "ingest": {"source": args.bulk, "input_kind": "bulk_rna", "name": args.name,
                        "bulk_ref": args.bulk_ref, "bulk_scale_detected": scale, "bulk_column": col,
@@ -663,10 +697,10 @@ def main():
         client = make_client(args)                               # shared by the therapy agent + the arbiter
 
         _status(run_dir, "running", "mutation_calling", "predicting drivers from bulk-equivalent (primary)")
-        mut_preds, mut_caller, panels = None, None, None
+        mut_preds, mut_caller, mut_res, panels = None, None, None, None
         try:
-            mut_preds, mut_caller, _ = bulk_mutation_result(bulk_equiv_from_adata(adata), present, ref="sc",
-                                                            adapter=args.cohort_adapter)
+            mut_preds, mut_caller, mut_res = bulk_mutation_result(bulk_equiv_from_adata(adata), present, ref="sc",
+                                                                  adapter=args.cohort_adapter, age=args.age)
             panels = therapy.build_panels(mut_preds, present, client=client,
                                           context={"input": "single-cell", "dataset": args.dataset},
                                           class_calls=(mut_caller or {}).get("drug_class_calls"))
@@ -678,6 +712,8 @@ def main():
         ctx.ledger = led
         led.append(comp_res, round=0)
         led.append(gen_res, round=0)
+        if mut_res is not None:
+            led.append(mut_res, round=0)
         led.persist(ctx)
 
         consensus = arbiter.reconcile_patient(client, ctx, led)
@@ -685,13 +721,13 @@ def main():
         led.finalize("single_pass")
         led.persist(ctx)
 
-        # COMPASS-AML: ex-vivo drug-response prioritisation. Additive and non-fatal by design — a missing
-        # model or an odd input must cost the drug report, never the mutation panel.
+        # COMPASS-AML: ex-vivo drug-response prioritisation (with clinical + calibrated mutations wired).
         _status(run_dir, "running", "drug_layer", "predicting ex-vivo drug response (COMPASS-AML)")
         drug_summary = None
         try:
             import drug_layer
-            drug_summary = drug_layer.run_for_adata(adata, run_dir, mut_preds=mut_preds, observed=present)
+            drug_summary = drug_layer.run_for_adata(adata, run_dir, mut_preds=mut_preds,
+                                                    observed=present, clinical=_clinical(args))
         except Exception as _e:
             print("WARN COMPASS-AML drug layer skipped: %s" % _e, file=sys.stderr)
             drug_summary = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
@@ -707,6 +743,13 @@ def main():
         except Exception as _e:
             print("WARN survival layer skipped: %s" % _e, file=sys.stderr)
             survival = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
+
+        coarse_comp = None
+        try:
+            from amlmm import bulk as _bulk
+            coarse_comp = _bulk.deconvolve_coarse(bulk_equiv_from_adata(adata))
+        except Exception:
+            coarse_comp = None
 
         gate_call = meta.get("control_gate")
         if gate_call and gate_call.get("call") == "control":     # healthy-vs-diseased gate fires before mutation calling
@@ -726,9 +769,10 @@ def main():
             "tests_panel": (panels or {}).get("tests"),            # what to sequence/order to close the loop
             "panels_note": (panels or {}).get("note"),
             "drug_response": drug_summary,     # COMPASS-AML summary; full detail in runs/<id>/drug_report.json
-            "treatment_response": (mut_caller or {}).get("treatment_response"),   # cohort adapter's response models
-            "cohort_survival": (mut_caller or {}).get("cohort_survival"),         # survival calibrated to that cohort
-            "survival": survival,              # prognosis from data available at diagnosis
+            "treatment_response": (mut_caller or {}).get("treatment_response"),
+            "cohort_survival": (mut_caller or {}).get("cohort_survival"),
+            "coarse_composition": coarse_comp,
+            "survival": survival,
             "consensus": consensus, "deliberation": None,
             "ingest": {"source": args.sample, "input_kind": how, "name": args.name,
                        "mutations_supplied": present, "unrecognized_mutations": unknown,

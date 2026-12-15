@@ -100,13 +100,18 @@ def mechanism_agent(mech_by_drug, top=15):
 
 
 # --------------------------------------------------------- 4. pharmacology ----
-def pharmacology_agent(curves, drugs, preds=None):
+def pharmacology_agent(curves, drugs, preds=None, curve_reliance=None):
     """Does the measured sensitivity live at concentrations a patient could plausibly reach, and is it
     on-target? The curation answers the first half; the curve fits answer the second."""
     rows = []
     for d in drugs:
         ann = TG.get(d)
-        rel = TG.assay_reliance(curves, d) or {}
+        if curve_reliance and d in curve_reliance:
+            rel = curve_reliance[d] or {}
+        elif curves is not None:
+            rel = TG.assay_reliance(curves, d) or {}
+        else:
+            rel = {}
         concern = []
         if ann["exposure"] == "not_established":
             concern.append("no established human exposure for this compound")
@@ -170,7 +175,11 @@ def combination_agent(state_result, scored, max_pairs=8, min_gain=0.15):
     cov = {}
     for d in cand:
         ps = state_result["per_state"].get(d) or {}
-        cov[d] = np.array([1.0 if (ps.get(s) is not None and ps[s] > 0) else 0.0 for s in blast])
+        probs = (state_result.get("per_drug", {}).get(d) or {}).get("state_probabilities") or {}
+        if probs:
+            cov[d] = np.array([1.0 if (probs.get(s) is not None and probs[s] >= 0.5) else 0.0 for s in blast])
+        else:
+            cov[d] = np.array([1.0 if (ps.get(s) is not None and ps[s] > 0) else 0.0 for s in blast])
     pairs = []
     for i, a in enumerate(cand):
         for b in cand[i + 1:]:
@@ -196,7 +205,7 @@ def combination_agent(state_result, scored, max_pairs=8, min_gain=0.15):
 
 # ------------------------------------------------------------- 7. skeptic ----
 def skeptic_agent(mod, drug, pred, mech, state_metrics, state_result, ood_q, drug_tier,
-                  patient_state_axis_q=None, curves=None):
+                  patient_state_axis_q=None, curves=None, curve_reliance=None):
     """Nine specific challenges. Each returns a concrete objection or nothing."""
     ch = []
     oof = (getattr(mod, "oof_metrics", {}) or {}).get(drug, {})
@@ -222,9 +231,13 @@ def skeptic_agent(mod, drug, pred, mech, state_metrics, state_result, ood_q, dru
         ch.append({"challenge": "modality_conflict", "severity": "medium",
                    "detail": "empirical P(sensitive)=%.2f but mechanistic score=%.2f; the two lines of "
                              "evidence disagree" % (ps, ms)})
-    if curves is not None:
-        rel = TG.assay_reliance(curves, drug) or {}
-        f = rel.get("frac_sensitive_ic50_top_decade")
+    rel_info = None
+    if curve_reliance and drug in curve_reliance:
+        rel_info = curve_reliance[drug] or {}
+    elif curves is not None:
+        rel_info = TG.assay_reliance(curves, drug) or {}
+    if rel_info:
+        f = rel_info.get("frac_sensitive_ic50_top_decade")
         if f is not None and f >= 0.5:
             ch.append({"challenge": "curve_quality", "severity": "medium",
                        "detail": "%.0f%% of sensitive specimens only reach IC50 in the top decade of "

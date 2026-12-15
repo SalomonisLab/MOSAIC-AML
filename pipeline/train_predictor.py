@@ -160,14 +160,21 @@ def auc(y, s):
     return roc_auc_score(y[ok], s[ok]) if (ok.sum() >= 4 and len(set(y[ok])) == 2) else np.nan
 
 allidx = set(BLK["RNA"].index) if "RNA" in BLK else set().union(*[set(BLK[m].index) for m in MODS])
+hold_donors = set(dg.loc[[s for s in hold if s in dg.index]].astype(str))
+_DEDUP_CANON = {"inv16": "inv(16)_CBFB-MYH11", "kmt2a": "KMT2A-rearrangement"}
 MUTS = []
+seen_canon = set()
 for f in sorted(c for c in M.columns if str(c).startswith(("mut_", "cyto_"))):
+    sh_name = f.replace("mut_", "").replace("cyto_", "")
+    canon = _DEDUP_CANON.get(sh_name, sh_name)
+    if canon in seen_canon:
+        continue
     ym = D.labels_for_field(ctx, f).map(_m01)
-    tr = [s for s in allidx if pd.notna(ym.get(s)) and s not in hold]
+    tr = [s for s in allidx if pd.notna(ym.get(s)) and s not in hold and str(dg.get(s, "")) not in hold_donors]
     yv = np.array([int(ym[s]) for s in tr])
     if (yv == 1).sum() >= 8 and (yv == 0).sum() >= 8:        # well-powered only
-        MUTS.append(f)
-log("trainable mutations: %d" % len(MUTS))
+        MUTS.append(f); seen_canon.add(canon)
+log("trainable mutations (deduplicated, donor-disjoint holdout): %d" % len(MUTS))
 
 P = MutationPredictor(); P.modalities = MODS
 P.mutations = [m.replace("mut_", "").replace("cyto_", "") for m in MUTS]
@@ -207,9 +214,8 @@ def cv_oof(B, ids, y, grp, extra=None):
         return None
     p = np.full(len(ids), np.nan); p[ok] = _pct(np.sort(oof[ok]), oof[ok])
     a = auc(y[ok], p[ok])
-    if a == a and a < 0.5:
-        p = 1 - p
-    return p, (max(a, 1 - a) if a == a else 0.5)
+    # Never sign-flip below-chance OOF predictions (max(a, 1-a) inflates noise).
+    return p, (float(a) if a == a else 0.5)
 
 
 for mflag in MUTS:
@@ -219,7 +225,7 @@ for mflag in MUTS:
     yba = BA_LABELS(mshort) if AUGMENT else None                 # BeatAML gene-level labels, or None
     for mod in MODS:
         B = BLK[mod]
-        tr = [s for s in B.index if pd.notna(ym.get(s)) and s not in hold]
+        tr = [s for s in B.index if pd.notna(ym.get(s)) and s not in hold and str(dg.get(s, "")) not in hold_donors]
         te = [s for s in B.index if s in hold and pd.notna(yall.get(s))]
         ytr = np.array([int(yall[s]) for s in tr])
         if (ytr == 1).sum() < 5 or (ytr == 0).sum() < 5:
