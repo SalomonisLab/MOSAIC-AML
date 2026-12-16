@@ -1,0 +1,170 @@
+{
+  "experiment": "MOSAIC-AML Improvement #4 \u2014 Multi-Platform Paired 10x + Seq-Well Gated Attention-MIL",
+  "hardware": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "runtime_sec": 248.9,
+  "n_genes": 512,
+  "n_anchor_genes": 237,
+  "cohorts": {
+    "GSE185381_10x": {
+      "n_bags": 52,
+      "n_aml": 42,
+      "n_ctrl": 10
+    },
+    "GSE235857_10x": {
+      "n_bags": 12,
+      "n_aml": 6,
+      "n_ctrl": 6
+    },
+    "GSE120221_10x": {
+      "n_bags": 25,
+      "n_aml": 0,
+      "n_ctrl": 25
+    },
+    "GSE116256_seqwell": {
+      "n_bags": 39,
+      "n_aml": 35,
+      "n_ctrl": 4
+    }
+  },
+  "eval1_zero_shot_cross_cohort": {
+    "train_cohorts": [
+      "GSE185381 (10x)",
+      "GSE116256 (Seq-Well)"
+    ],
+    "test_cohorts": [
+      "GSE235857 (unseen 10x AML + Healthy)",
+      "GSE120221 (25 unseen 10x Healthy BM)",
+      "10% & 20% MRD spike-ins"
+    ],
+    "pseudobulk_l2": {
+      "gse235857_auroc": 0.6667,
+      "gse235857_aml_sens_at_0.5": 0.6667,
+      "gse235857_healthy_spec_at_0.5": 0.0,
+      "gse235857_healthy_mean_p": 0.7343,
+      "gse235857_aml_mean_p": 0.8175,
+      "gse120221_unseen_10x_healthy_spec_at_0.5": 0.44,
+      "gse120221_unseen_10x_healthy_spec_at_0.35": 0.36,
+      "gse120221_unseen_10x_healthy_mean_p": 0.5294,
+      "unseen_10x_combined_auroc": 0.7796,
+      "unseen_10x_combined_brier": 0.3827,
+      "mrd_10pct_vs_unseen_10x_healthy_auroc": 0.616,
+      "mrd_10pct_sens_at_0.5": 0.7,
+      "mrd_10pct_mean_p": 0.6388,
+      "mrd_20pct_vs_unseen_10x_healthy_auroc": 0.672,
+      "mrd_20pct_sens_at_0.5": 0.7
+    },
+    "gated_attention_mil_3seed": {
+      "gse235857_auroc": 0.7778,
+      "gse235857_aml_sens_at_0.5": 0.6667,
+      "gse235857_healthy_spec_at_0.5": 0.8333,
+      "gse235857_healthy_mean_p": 0.2065,
+      "gse235857_aml_mean_p": 0.6692,
+      "gse120221_unseen_10x_healthy_spec_at_0.5": 0.72,
+      "gse120221_unseen_10x_healthy_spec_at_0.35": 0.56,
+      "gse120221_unseen_10x_healthy_mean_p": 0.3182,
+      "unseen_10x_combined_auroc": 0.7634,
+      "unseen_10x_combined_brier": 0.1827,
+      "mrd_10pct_vs_unseen_10x_healthy_auroc": 0.698,
+      "mrd_10pct_sens_at_0.5": 0.55,
+      "mrd_10pct_mean_p": 0.5707,
+      "mrd_20pct_vs_unseen_10x_healthy_auroc": 0.776,
+      "mrd_20pct_sens_at_0.5": 0.65
+    },
+    "previous_seqwell_only_10x_healthy_spec": 0.04
+  },
+  "eval2_all4_cohort_donor_grouped_5fold_cv": {
+    "pseudobulk_l2": {
+      "overall_auroc": 0.9914,
+      "overall_auprc": 0.9955,
+      "overall_brier": 0.0409,
+      "10x_healthy_spec_at_0.5": 1.0,
+      "10x_aml_sens_at_0.5": 0.8958,
+      "seqwell_healthy_spec_at_0.5": 0.75,
+      "seqwell_aml_sens_at_0.5": 0.9429,
+      "per_cohort": {
+        "GSE116256": {
+          "n": 39,
+          "n_aml": 35,
+          "n_ctrl": 4,
+          "auroc": 0.9786,
+          "aml_sens_0.5": 0.9429,
+          "ctrl_spec_0.5": 0.75
+        },
+        "GSE120221": {
+          "n": 25,
+          "n_aml": 0,
+          "n_ctrl": 25,
+          "ctrl_spec_0.5": 1.0,
+          "ctrl_mean_p": 0.0006
+        },
+        "GSE185381": {
+          "n": 52,
+          "n_aml": 42,
+          "n_ctrl": 10,
+          "auroc": 0.9762,
+          "aml_sens_0.5": 0.9286,
+          "ctrl_spec_0.5": 1.0
+        },
+        "GSE235857": {
+          "n": 12,
+          "n_aml": 6,
+          "n_ctrl": 6,
+          "auroc": 0.9722,
+          "aml_sens_0.5": 0.6667,
+          "ctrl_spec_0.5": 1.0
+        }
+      }
+    },
+    "gated_attention_mil_3seed": {
+      "overall_auroc": 0.9866,
+      "overall_auprc": 0.9938,
+      "overall_brier": 0.0372,
+      "10x_healthy_spec_at_0.5": 0.9512,
+      "10x_aml_sens_at_0.5": 0.9583,
+      "seqwell_healthy_spec_at_0.5": 0.25,
+      "seqwell_aml_sens_at_0.5": 1.0,
+      "per_cohort": {
+        "GSE116256": {
+          "n": 39,
+          "n_aml": 35,
+          "n_ctrl": 4,
+          "auroc": 0.9714,
+          "aml_sens_0.5": 1.0,
+          "ctrl_spec_0.5": 0.25
+        },
+        "GSE120221": {
+          "n": 25,
+          "n_aml": 0,
+          "n_ctrl": 25,
+          "ctrl_spec_0.5": 1.0,
+          "ctrl_mean_p": 0.013
+        },
+        "GSE185381": {
+          "n": 52,
+          "n_aml": 42,
+          "n_ctrl": 10,
+          "auroc": 1.0,
+          "aml_sens_0.5": 1.0,
+          "ctrl_spec_0.5": 1.0
+        },
+        "GSE235857": {
+          "n": 12,
+          "n_aml": 6,
+          "n_ctrl": 6,
+          "auroc": 0.75,
+          "aml_sens_0.5": 0.6667,
+          "ctrl_spec_0.5": 0.6667
+        }
+      },
+      "malignant_cell_attention_auroc_gse185381_mean": 0.7234,
+      "malignant_cell_attention_auroc_gse185381_n_donors": 42,
+      "malignant_cell_attention_auroc_gse116256_mean": null,
+      "malignant_cell_attention_auroc_gse116256_n_donors": 0
+    },
+    "platt_a": 0.7796,
+    "platt_b": -0.1889
+  },
+  "promotion_gate3_pass": false,
+  "exported_weights_npz": "/scratch/krog5w/mosaic_b6000/b6000_multiplatform_mil_weights.npz",
+  "exported_weights_kb": 418.3
+}

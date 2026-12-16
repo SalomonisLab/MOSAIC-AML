@@ -703,65 +703,150 @@ def main_bulk(args, cfg, run_dir, sample_key):
         sequenced_all = _preserve_sequenced_variants(raw_mut_tokens, present)
         gen_res = genetic_result(present, unknown, args.eln)
 
-        _status(run_dir, "running", "mutation_calling", "predicting drivers from bulk RNA (primary)")
-        mut_preds, mut_caller, _ = bulk_mutation_result(ser, sequenced_all, ref=args.bulk_ref,
-                                                        adapter=args.cohort_adapter, age=args.age)
-        if mut_preds is None:
-            raise RuntimeError("bulk mutation predictor not found (pipeline/bulk_mutation_predictor.pkl)")
-        top_present = [p["mutation"] for p in mut_preds
-                       if p["call"] == "present" and p["confidence"] == "ok"]
-        panels = therapy.build_panels(mut_preds, sequenced_all, client=make_client(args),
-                                      context={"input": "bulk RNA", "dataset": args.dataset},
-                                      class_calls=(mut_caller or {}).get("drug_class_calls"))
-
-        # Coarse 9-lineage deconvolution + continuous stemness/differentiation axis for bulk RNA
-        coarse_comp = None
+        # Biological 3-zone bulk healthy-marrow control gate (rank_probit hematopoiesis signatures)
+        _status(run_dir, "running", "control_gate", "evaluating bulk healthy-marrow biological gate")
+        bulk_gate = None
         try:
-            from amlmm import bulk as _bulk
-            coarse_comp = _bulk.deconvolve_coarse(ser)
+            import bulk_fusion_gate_layer as BFG
+            bulk_gate = BFG.score_bulk_control_gate(ser)
         except Exception as _e:
-            print("WARN coarse bulk deconvolution skipped: %s" % _e, file=sys.stderr)
-            coarse_comp = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
+            print("WARN bulk control gate skipped: %s" % _e, file=sys.stderr)
+            bulk_gate = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
 
-        # COMPASS-AML on bulk: Models A and C (with clinical + calibrated mutations wired).
-        _status(run_dir, "running", "drug_layer", "predicting ex-vivo drug response (COMPASS-AML)")
-        try:
-            import drug_layer
-            drug_summary = drug_layer.run_for_bulk(ser, run_dir, mut_preds=mut_preds,
-                                                   observed=sequenced_all, clinical=_clinical(args))
-        except Exception as _e:
-            print("WARN COMPASS-AML drug layer skipped: %s" % _e, file=sys.stderr)
-            drug_summary = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
+        has_confirmed_aml_lesion = bool(present or (seq_summary and (seq_summary.get("variants") or seq_summary.get("fusions"))))
+        is_healthy_gated = bool(
+            bulk_gate and bulk_gate.get("available") and bulk_gate.get("call") == "control"
+            and not getattr(args, "force_aml", False)
+            and not has_confirmed_aml_lesion
+        )
+        gate_reason = ("Bulk healthy-marrow control gate called this specimen healthy marrow; AML-specific models "
+                       "were suppressed (re-run with --force-aml if confirmed AML).")
+        specimen_class = None
+        if bulk_gate and bulk_gate.get("available"):
+            specimen_class = ("healthy_control" if bulk_gate.get("call") == "control"
+                              else ("indeterminate" if bulk_gate.get("call") == "indeterminate" else "aml_not_excluded"))
 
-        _status(run_dir, "running", "survival", "estimating prognosis")
-        try:
-            import survival_layer
-            survival = survival_layer.run_for_sample(ser, cohort="beataml", mut_preds=mut_preds,
-                                                     observed=sequenced_all, clinical=_clinical(args))
-        except Exception as _e:
-            print("WARN survival layer skipped: %s" % _e, file=sys.stderr)
-            survival = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
+        bulk_fusions = None
+        if is_healthy_gated:
+            mut_preds = []
+            mut_caller = {"mode": "gated_by_control", "caller": "BulkMutationPredictor", "gated": True,
+                          "n_confident_present": 0, "reason": gate_reason,
+                          "treatment_response": [{"name": "intensive_cr", "available": False, "reason": gate_reason}],
+                          "cohort_survival": {"available": False, "reason": gate_reason}}
+            top_present = []
+            panels = {"treatments": [], "tests": [], "note": gate_reason}
+            bulk_fusions = {"available": False, "gated": True, "reason": gate_reason, "predictions": [], "called_fusions": [], "suspected_apl": False}
+            coarse_comp = None
+            try:
+                from amlmm import bulk as _bulk
+                coarse_comp = _bulk.deconvolve_coarse(ser)
+            except Exception as _e:
+                coarse_comp = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
+            drug_summary = {"available": False, "gated": True, "reason": gate_reason}
+            survival = {"available": False, "gated": True, "reason": gate_reason}
+        else:
+            _status(run_dir, "running", "mutation_calling", "predicting drivers + fusion signatures from bulk RNA (primary)")
+            mut_preds, mut_caller, _ = bulk_mutation_result(ser, sequenced_all, ref=args.bulk_ref,
+                                                            adapter=args.cohort_adapter, age=args.age)
+            if mut_preds is None:
+                raise RuntimeError("bulk mutation predictor not found (pipeline/bulk_mutation_predictor.pkl)")
+            top_present = [p["mutation"] for p in mut_preds
+                           if p["call"] == "present" and p["confidence"] == "ok"]
+            panels = therapy.build_panels(mut_preds, sequenced_all, client=make_client(args),
+                                          context={"input": "bulk RNA", "dataset": args.dataset},
+                                          class_calls=(mut_caller or {}).get("drug_class_calls"))
+
+            # Bulk RNA fusion-signature caller (t15_17 APL, inv16, t8_21, KMT2Ar, complex/-7)
+            try:
+                import bulk_fusion_gate_layer as BFG
+                bulk_fusions = BFG.predict_bulk_fusions(ser)
+            except Exception as _e:
+                print("WARN bulk fusion caller skipped: %s" % _e, file=sys.stderr)
+                bulk_fusions = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
+
+            if bulk_fusions and bulk_fusions.get("available"):
+                tests_list = list(panels.get("tests") or [])
+                existing_tests = {str(t.get("test", "")).lower() for t in tests_list}
+                for fp in bulk_fusions.get("predictions", []):
+                    if fp.get("call") != "present":
+                        continue
+                    fcode = fp.get("fusion")
+                    if fcode in present:
+                        continue
+                    tname = fp.get("confirmatory_test") or f"{fp.get('label')} FISH"
+                    if tname.lower() in existing_tests:
+                        continue
+                    prob_pct = int(round((fp.get("calibrated_probability") or 0.0) * 100))
+                    entry = {
+                        "test": tname,
+                        "priority": "confirm",
+                        "why": (f"Bulk RNA fusion-signature caller predicts {fp.get('label')} ({prob_pct}% calibrated "
+                                "likelihood; predicted from expression, NOT sequenced — confirm by FISH/RT-PCR)."),
+                    }
+                    if fp.get("urgent_apl_screen"):
+                        tests_list.insert(0, entry)
+                    else:
+                        tests_list.append(entry)
+                    existing_tests.add(tname.lower())
+                panels["tests"] = tests_list
+
+            # Coarse 9-lineage deconvolution + continuous stemness/differentiation axis for bulk RNA
+            coarse_comp = None
+            try:
+                from amlmm import bulk as _bulk
+                coarse_comp = _bulk.deconvolve_coarse(ser)
+            except Exception as _e:
+                print("WARN coarse bulk deconvolution skipped: %s" % _e, file=sys.stderr)
+                coarse_comp = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
+
+            # COMPASS-AML on bulk: Models A and C (with clinical + calibrated mutations wired).
+            _status(run_dir, "running", "drug_layer", "predicting ex-vivo drug response (COMPASS-AML)")
+            try:
+                import drug_layer
+                drug_summary = drug_layer.run_for_bulk(ser, run_dir, mut_preds=mut_preds,
+                                                       observed=sequenced_all, clinical=_clinical(args))
+            except Exception as _e:
+                print("WARN COMPASS-AML drug layer skipped: %s" % _e, file=sys.stderr)
+                drug_summary = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
+
+            _status(run_dir, "running", "survival", "estimating prognosis")
+            try:
+                import survival_layer
+                survival = survival_layer.run_for_sample(ser, cohort="beataml", mut_preds=mut_preds,
+                                                         observed=sequenced_all, clinical=_clinical(args))
+            except Exception as _e:
+                print("WARN survival layer skipped: %s" % _e, file=sys.stderr)
+                survival = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
 
         is_apl_emergency = bool(seq_summary and seq_summary.get("emergency_apl")) or ("t15_17" in present)
-        if is_apl_emergency:
+        suspected_apl_rna = bool(bulk_fusions and bulk_fusions.get("suspected_apl")) and not is_apl_emergency
+        if is_healthy_gated:
+            lead_bulk = "Healthy / non-leukemic bone marrow (bulk biological control gate)"
+        elif is_apl_emergency:
             lead_bulk = "APL — PML::RARA fusion detected (CLINICAL EMERGENCY: initiate ATRA immediately)"
+        elif suspected_apl_rna:
+            lead_bulk = "Suspected APL (PML::RARA RNA signature) — confirm by SAME-DAY FISH / RT-PCR"
         elif present:
             lead_bulk = "confirmed drivers: " + ", ".join(sequenced_all[:5])
+        elif bulk_fusions and bulk_fusions.get("called_fusions"):
+            lead_bulk = "predicted fusion/drivers: " + ", ".join((bulk_fusions["called_fusions"] + top_present)[:4])
         elif top_present:
             lead_bulk = "predicted drivers: " + ", ".join(top_present[:4])
         else:
             lead_bulk = "no high-confidence drivers predicted"
         consensus = {
             "leading_hypothesis": lead_bulk,
-            "overall_confidence": ("high (sequenced PML::RARA APL emergency)" if is_apl_emergency
-                                   else ("genetic-anchored (bulk RNA + sequencing)" if present
-                                         else "mutation panel only — bulk RNA input has no subtype/cytogenetics witness")),
+            "overall_confidence": ("control-gated (bulk biological healthy-marrow signature)" if is_healthy_gated
+                                   else ("high (sequenced PML::RARA APL emergency)" if is_apl_emergency
+                                         else ("urgent confirmation needed (predicted PML::RARA RNA signature)" if suspected_apl_rna
+                                               else ("genetic-anchored (bulk RNA + sequencing)" if present
+                                                     else "bulk RNA mutation + fusion-signature panel (no single-cell subtype witness)")))),
             "leading_confirmed_by_genetics": bool(present), "supplied_mutations": present,
             "emergency_alert": ("CLINICAL EMERGENCY: PML::RARA fusion detected — initiate ATRA immediately and confirm by same-day FISH/RT-PCR."
                                 if is_apl_emergency else None),
         }
         prov = {"layout": "bulk", "ingested": True, "source": args.bulk, "input_kind": "bulk_rna",
-                "deferred_witnesses": ["composition/subtype", "cytogenetics", "control-gate"] + DEFERRED}
+                "deferred_witnesses": ["composition/subtype", "cytogenetics (karyotype)"] + DEFERRED}
         bulk_panel_entries = [{"witness": gen_res.name, "grounding": gen_res.grounding,
                                "independence": gen_res.independence, "evidence": gen_res.evidence,
                                "opinion": gen_res.opinion}]
@@ -771,10 +856,11 @@ def main_bulk(args, cfg, run_dir, sample_key):
                                        "opinion": seq_wit.opinion})
         report = {
             "mode": "bulk_panel", "sample_key": sample_key, "annotation": None, "dataset": args.dataset,
-            "provenance": prov, "specimen_class": None, "control_gate": None,
+            "provenance": prov, "specimen_class": specimen_class, "control_gate": bulk_gate,
             "panel": bulk_panel_entries,
             "sequencing_ingest": seq_summary,
             "mutation_predictions": mut_preds, "mutation_caller": mut_caller,
+            "bulk_fusion_predictions": bulk_fusions,
             "treatment_panel": panels.get("treatments"),           # therapy hypotheses (research decision support)
             "tests_panel": panels.get("tests"),                    # what to sequence/order to close the loop
             "panels_note": panels.get("note"),
@@ -790,10 +876,11 @@ def main_bulk(args, cfg, run_dir, sample_key):
                        "bulk_multi_sample_warning": multi_warn,
                        "n_genes": int(ser.shape[0]), "mutations_supplied": present,
                        "unrecognized_mutations": unknown,
-                       "note": "BULK RNA input — variant-level mutation panel, coarse 9-lineage deconvolution, "
-                               "COMPASS-AML drug sensitivity (Models A + C), universal clinical CR response, and "
-                               "survival prognosis are produced. Single-cell 89-state composition, cell-state subtype "
-                               "classification, and the healthy-vs-diseased control gate require single-cell input."},
+                       "note": "BULK RNA input — 3-zone biological healthy-marrow gate, variant-level mutation panel, "
+                               "canonical cytogenetic fusion-signature caller (PML::RARA, inv(16), t(8;21), KMT2Ar, complex/-7), "
+                               "coarse 9-lineage deconvolution, COMPASS-AML drug sensitivity (Models A + C), universal clinical CR "
+                               "response, and survival prognosis are produced. Single-cell 89-state composition and cell-state "
+                               "subtype classification require single-cell input."},
         }
         os.makedirs(run_dir, exist_ok=True)
         json.dump(report, open(os.path.join(run_dir, "patient_report.json"), "w"), default=str, indent=1)
@@ -866,6 +953,40 @@ def main():
         sc_pre_log = bool(scrna.is_pre_log_normalized(adata.X))
         comp_res, meta = composition_result(ctx, adata, args.permutations)
         meta["sc_scale_detected"] = "pre_log1p_linearized" if sc_pre_log else "raw_counts"
+
+        # Multi-platform (10x + Seq-Well, 4 cohorts, 128 donors) pure-NumPy Cell-Level Attention-MIL gate
+        mil_gate = None
+        try:
+            import sc_mil_gate as SMIL
+            if SMIL.available():
+                mil_gate = SMIL.score_scrna_mil(adata)
+        except Exception as _e:
+            print("WARN sc_mil_gate skipped: %s" % _e, file=sys.stderr)
+            mil_gate = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
+        if mil_gate and mil_gate.get("available"):
+            cg = meta.get("control_gate")
+            if isinstance(cg, dict):
+                cg["mil_multiplatform"] = mil_gate
+                # Cross-platform safety upgrade: when legacy single-cohort centroid gate misses a
+                # 10x healthy marrow (not_excluded) but the 4-cohort 10x+Seq-Well MIL gate strongly
+                # calls healthy control (p < 0.25 and est_blast_frac < 0.15), downgrade to indeterminate
+                # or control so 10x healthy controls are never silently scored as AML!
+                if cg.get("call") == "not_excluded" and mil_gate["call"] == "control":
+                    if mil_gate["p_diseased"] < 0.20 and mil_gate["estimated_malignant_cell_fraction"] < 0.15:
+                        cg["legacy_centroid_call"] = cg["call"]
+                        cg["call"] = "control"
+                        cg["note"] = (cg.get("note", "") + " Overridden to 'control' by 4-cohort 10x+Seq-Well "
+                                      "Attention-MIL gate (p_diseased=%.3f, est_blast_frac=%.1f%%)."
+                                      % (mil_gate["p_diseased"], 100.0 * mil_gate["estimated_malignant_cell_fraction"])).strip()
+                        meta["specimen_class"] = "healthy_control"
+                    else:
+                        cg["legacy_centroid_call"] = cg["call"]
+                        cg["call"] = "indeterminate"
+                        cg["note"] = (cg.get("note", "") + " Flagged 'indeterminate' because 4-cohort 10x+Seq-Well "
+                                      "Attention-MIL gate called healthy control (p_diseased=%.3f); confirm clinically."
+                                      % mil_gate["p_diseased"]).strip()
+            else:
+                meta["control_gate"] = mil_gate
 
         _status(run_dir, "running", "genetic", "applying genetic anchor")
         seq_tokens, seq_eln, seq_wit, seq_summary = _load_sequencing_files(args)

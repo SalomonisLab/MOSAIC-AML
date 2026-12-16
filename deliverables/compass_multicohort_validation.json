@@ -1,0 +1,472 @@
+{
+  "experiment": "MOSAIC-AML Improvement #2 \u2014 BeatAML2 + FIMM Co-Training & Lee 2018 Unseen 3rd-Cohort Validation",
+  "runtime_sec": 300.4,
+  "lee2018_auc_vs_log10_ic50_r": 0.6029,
+  "beataml_only_2_0": {
+    "beataml_sealed_holdout": {
+      "n_samples": 74,
+      "n_drugs_scored": 118,
+      "n_pairs": 6648,
+      "mean_spearman": 0.3883,
+      "median_spearman": 0.3916,
+      "mean_auroc": 0.7897,
+      "interaction_mean_spearman": 0.3333,
+      "patient_mean_spearman": 0.3156,
+      "key_drugs": {
+        "Venetoclax": {
+          "n": 50,
+          "spearman": 0.7437,
+          "auroc": 0.96
+        },
+        "Quizartinib (AC220)": {
+          "n": 63,
+          "spearman": 0.4879,
+          "auroc": 0.8343
+        },
+        "Gilteritinib": {
+          "n": 37,
+          "spearman": 0.4348,
+          "auroc": 0.7656
+        },
+        "Midostaurin": {
+          "n": 63,
+          "spearman": 0.4501,
+          "auroc": 0.8107
+        },
+        "Dasatinib": {
+          "n": 67,
+          "spearman": 0.6168,
+          "auroc": 0.9643
+        },
+        "Sorafenib": {
+          "n": 70,
+          "spearman": 0.5815,
+          "auroc": 0.8265
+        },
+        "Trametinib (GSK1120212)": {
+          "n": 65,
+          "spearman": 0.5488,
+          "auroc": 0.8757
+        },
+        "Panobinostat": {
+          "n": 38,
+          "spearman": 0.721,
+          "auroc": 1.0
+        },
+        "Ponatinib (AP24534)": {
+          "n": 35,
+          "spearman": 0.1938,
+          "auroc": 0.5714
+        },
+        "Selumetinib (AZD6244)": {
+          "n": 62,
+          "spearman": 0.6036,
+          "auroc": 0.929
+        }
+      }
+    },
+    "fimm_sealed_holdout": {
+      "n_samples": 26,
+      "n_drugs_scored": 77,
+      "n_pairs": 1775,
+      "mean_spearman": 0.2637,
+      "median_spearman": 0.2943,
+      "mean_auroc": 0.6912,
+      "interaction_mean_spearman": 0.1766,
+      "patient_mean_spearman": 0.1737,
+      "key_drugs": {
+        "Venetoclax": {
+          "n": 13,
+          "spearman": 0.6648,
+          "auroc": 1.0
+        },
+        "Quizartinib (AC220)": {
+          "n": 26,
+          "spearman": 0.2518,
+          "auroc": 0.7679
+        },
+        "Midostaurin": {
+          "n": 24,
+          "spearman": 0.2035,
+          "auroc": 0.6111
+        },
+        "Dasatinib": {
+          "n": 26,
+          "spearman": 0.432,
+          "auroc": 0.7959
+        },
+        "Sorafenib": {
+          "n": 26,
+          "spearman": 0.2413,
+          "auroc": 0.5694
+        },
+        "Trametinib (GSK1120212)": {
+          "n": 26,
+          "spearman": 0.5768,
+          "auroc": 0.9592
+        },
+        "Panobinostat": {
+          "n": 26,
+          "spearman": -0.0701,
+          "auroc": 0.5714
+        },
+        "Ponatinib (AP24534)": {
+          "n": 26,
+          "spearman": 0.2462,
+          "auroc": 0.7755
+        },
+        "Selumetinib (AZD6244)": {
+          "n": 26,
+          "spearman": 0.4632,
+          "auroc": 0.898
+        }
+      }
+    },
+    "lee2018_discovery_microarray_n30": {
+      "n_samples": 29,
+      "n_drugs_scored": 46,
+      "n_pairs": 1363,
+      "mean_spearman": 0.1722,
+      "median_spearman": 0.1975,
+      "mean_auroc": 0.626,
+      "interaction_mean_spearman": 0.2838,
+      "patient_mean_spearman": 0.2517,
+      "key_drugs": {
+        "Quizartinib (AC220)": {
+          "n": 29,
+          "spearman": 0.3799,
+          "auroc": 0.8125
+        },
+        "Midostaurin": {
+          "n": 29,
+          "spearman": 0.171,
+          "auroc": 0.5
+        },
+        "Dasatinib": {
+          "n": 29,
+          "spearman": 0.4688,
+          "auroc": 0.8125
+        },
+        "Sorafenib": {
+          "n": 29,
+          "spearman": 0.4533,
+          "auroc": 0.8906
+        },
+        "Trametinib (GSK1120212)": {
+          "n": 29,
+          "spearman": 0.3883,
+          "auroc": 0.9062
+        },
+        "Panobinostat": {
+          "n": 29,
+          "spearman": -0.4972,
+          "auroc": 0.0469
+        },
+        "Ponatinib (AP24534)": {
+          "n": 29,
+          "spearman": -0.0296,
+          "auroc": 0.4844
+        },
+        "Selumetinib (AZD6244)": {
+          "n": 29,
+          "spearman": 0.4053,
+          "auroc": 0.8438
+        }
+      }
+    },
+    "lee2018_validation_rnaseq_n12": {
+      "n_samples": 12,
+      "n_drugs_scored": 48,
+      "n_pairs": 588,
+      "mean_spearman": 0.0813,
+      "median_spearman": 0.042,
+      "mean_auroc": 0.5602,
+      "interaction_mean_spearman": -0.0541,
+      "patient_mean_spearman": 0.1586,
+      "key_drugs": {
+        "Venetoclax": {
+          "n": 12,
+          "spearman": 0.7343,
+          "auroc": 1.0
+        },
+        "Quizartinib (AC220)": {
+          "n": 12,
+          "spearman": 0.1678,
+          "auroc": 0.5556
+        },
+        "Gilteritinib": {
+          "n": 12,
+          "spearman": 0.3007,
+          "auroc": 0.7778
+        },
+        "Midostaurin": {
+          "n": 12,
+          "spearman": 0.1189,
+          "auroc": 0.6667
+        },
+        "Dasatinib": {
+          "n": 12,
+          "spearman": -0.021,
+          "auroc": 0.5556
+        },
+        "Sorafenib": {
+          "n": 12,
+          "spearman": 0.3636,
+          "auroc": 0.7778
+        },
+        "Trametinib (GSK1120212)": {
+          "n": 12,
+          "spearman": 0.5594,
+          "auroc": 0.8889
+        },
+        "Panobinostat": {
+          "n": 12,
+          "spearman": -0.2657,
+          "auroc": 0.3333
+        },
+        "Ponatinib (AP24534)": {
+          "n": 12,
+          "spearman": 0.014,
+          "auroc": 0.4444
+        }
+      }
+    }
+  },
+  "beataml_plus_fimm_2_5": {
+    "beataml_sealed_holdout": {
+      "n_samples": 74,
+      "n_drugs_scored": 118,
+      "n_pairs": 6648,
+      "mean_spearman": 0.4065,
+      "median_spearman": 0.4073,
+      "mean_auroc": 0.8038,
+      "interaction_mean_spearman": 0.3371,
+      "patient_mean_spearman": 0.3202,
+      "key_drugs": {
+        "Venetoclax": {
+          "n": 50,
+          "spearman": 0.739,
+          "auroc": 0.95
+        },
+        "Quizartinib (AC220)": {
+          "n": 63,
+          "spearman": 0.4938,
+          "auroc": 0.8462
+        },
+        "Gilteritinib": {
+          "n": 37,
+          "spearman": 0.473,
+          "auroc": 0.7969
+        },
+        "Midostaurin": {
+          "n": 63,
+          "spearman": 0.4849,
+          "auroc": 0.8225
+        },
+        "Dasatinib": {
+          "n": 67,
+          "spearman": 0.6296,
+          "auroc": 0.9592
+        },
+        "Sorafenib": {
+          "n": 70,
+          "spearman": 0.5697,
+          "auroc": 0.8265
+        },
+        "Trametinib (GSK1120212)": {
+          "n": 65,
+          "spearman": 0.6586,
+          "auroc": 0.9527
+        },
+        "Panobinostat": {
+          "n": 38,
+          "spearman": 0.7685,
+          "auroc": 1.0
+        },
+        "Ponatinib (AP24534)": {
+          "n": 35,
+          "spearman": 0.3059,
+          "auroc": 0.6735
+        },
+        "Selumetinib (AZD6244)": {
+          "n": 62,
+          "spearman": 0.587,
+          "auroc": 0.9053
+        }
+      }
+    },
+    "fimm_sealed_holdout": {
+      "n_samples": 26,
+      "n_drugs_scored": 77,
+      "n_pairs": 1775,
+      "mean_spearman": 0.3971,
+      "median_spearman": 0.4137,
+      "mean_auroc": 0.7896,
+      "interaction_mean_spearman": 0.3123,
+      "patient_mean_spearman": 0.2819,
+      "key_drugs": {
+        "Venetoclax": {
+          "n": 13,
+          "spearman": 0.6923,
+          "auroc": 0.9375
+        },
+        "Quizartinib (AC220)": {
+          "n": 26,
+          "spearman": 0.2518,
+          "auroc": 0.7143
+        },
+        "Midostaurin": {
+          "n": 24,
+          "spearman": 0.4443,
+          "auroc": 0.8333
+        },
+        "Dasatinib": {
+          "n": 26,
+          "spearman": 0.6687,
+          "auroc": 0.9388
+        },
+        "Sorafenib": {
+          "n": 26,
+          "spearman": 0.3611,
+          "auroc": 0.6736
+        },
+        "Trametinib (GSK1120212)": {
+          "n": 26,
+          "spearman": 0.5863,
+          "auroc": 1.0
+        },
+        "Panobinostat": {
+          "n": 26,
+          "spearman": 0.2998,
+          "auroc": 0.7143
+        },
+        "Ponatinib (AP24534)": {
+          "n": 26,
+          "spearman": 0.4278,
+          "auroc": 0.898
+        },
+        "Selumetinib (AZD6244)": {
+          "n": 26,
+          "spearman": 0.4687,
+          "auroc": 0.8776
+        }
+      }
+    },
+    "lee2018_discovery_microarray_n30": {
+      "n_samples": 29,
+      "n_drugs_scored": 46,
+      "n_pairs": 1363,
+      "mean_spearman": 0.1407,
+      "median_spearman": 0.1682,
+      "mean_auroc": 0.6075,
+      "interaction_mean_spearman": 0.2939,
+      "patient_mean_spearman": 0.2488,
+      "key_drugs": {
+        "Quizartinib (AC220)": {
+          "n": 29,
+          "spearman": 0.3245,
+          "auroc": 0.7656
+        },
+        "Midostaurin": {
+          "n": 29,
+          "spearman": 0.102,
+          "auroc": 0.4688
+        },
+        "Dasatinib": {
+          "n": 29,
+          "spearman": 0.5678,
+          "auroc": 0.8594
+        },
+        "Sorafenib": {
+          "n": 29,
+          "spearman": 0.3033,
+          "auroc": 0.8438
+        },
+        "Trametinib (GSK1120212)": {
+          "n": 29,
+          "spearman": 0.4237,
+          "auroc": 0.9219
+        },
+        "Panobinostat": {
+          "n": 29,
+          "spearman": -0.5664,
+          "auroc": 0.125
+        },
+        "Ponatinib (AP24534)": {
+          "n": 29,
+          "spearman": 0.0845,
+          "auroc": 0.6094
+        },
+        "Selumetinib (AZD6244)": {
+          "n": 29,
+          "spearman": 0.4112,
+          "auroc": 0.8594
+        }
+      }
+    },
+    "lee2018_validation_rnaseq_n12": {
+      "n_samples": 12,
+      "n_drugs_scored": 48,
+      "n_pairs": 588,
+      "mean_spearman": 0.1359,
+      "median_spearman": 0.1748,
+      "mean_auroc": 0.5984,
+      "interaction_mean_spearman": 0.2214,
+      "patient_mean_spearman": 0.1948,
+      "key_drugs": {
+        "Venetoclax": {
+          "n": 12,
+          "spearman": 0.6643,
+          "auroc": 1.0
+        },
+        "Quizartinib (AC220)": {
+          "n": 12,
+          "spearman": 0.2378,
+          "auroc": 0.6667
+        },
+        "Gilteritinib": {
+          "n": 12,
+          "spearman": 0.1469,
+          "auroc": 0.6667
+        },
+        "Midostaurin": {
+          "n": 12,
+          "spearman": 0.1888,
+          "auroc": 0.6667
+        },
+        "Dasatinib": {
+          "n": 12,
+          "spearman": 0.3007,
+          "auroc": 0.7778
+        },
+        "Sorafenib": {
+          "n": 12,
+          "spearman": 0.5944,
+          "auroc": 0.8889
+        },
+        "Trametinib (GSK1120212)": {
+          "n": 12,
+          "spearman": 0.2797,
+          "auroc": 0.6667
+        },
+        "Panobinostat": {
+          "n": 12,
+          "spearman": -0.1189,
+          "auroc": 0.3333
+        },
+        "Ponatinib (AP24534)": {
+          "n": 12,
+          "spearman": 0.2448,
+          "auroc": 0.5556
+        }
+      }
+    }
+  },
+  "deltas_2_5_minus_2_0": {
+    "beataml_holdout_r": 0.0182,
+    "fimm_holdout_r": 0.1334,
+    "lee2018_disc_r": -0.0315,
+    "lee2018_val_r": 0.0546
+  },
+  "promotion_recommended": true
+}

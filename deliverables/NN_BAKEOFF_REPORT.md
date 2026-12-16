@@ -115,3 +115,49 @@ Wired end-to-end across `pipeline/amlmm/modalities/vcf_fusion_ingest.py`, `pipel
 - Paired tumor-normal VCF sample column selection, multi-allelic `ALT` splitting, `FORMAT/AF`/`FORMAT/AD` priority (never treating gnomAD `INFO/AF` as somatic VAF), boundary-aware codon matching (`G120 != G12`).
 - ELN-2022 hierarchy honoring `PML::RARA` APL emergency (retained even on low-support reads for STAT confirmation), non-MLLT3 `KMT2A` Adverse risk, adverse cytogenetics/`TP53` overriding `NPM1`, `CEBPA_bZIP`, and `definite=False` when karyotype is absent (never fabricating Intermediate ELN).
 - Rendered prominently in both the Electron desktop UI and exported PDF report, including a high-visibility red **CLINICAL EMERGENCY: PML::RARA (APL)** banner.
+
+---
+
+## Round 3 Accuracy & Weakest-Link Improvements (All 4 Executed)
+
+### Improvement #1 — Bulk Healthy-Marrow Gate + Bulk Cytogenetic Fusion-Signature Caller (SHIPPED)
+- **Files**: `pipeline/train_bulk_fusion_and_gate.py`, `pipeline/bulk_fusion_gate_layer.py`, `pipeline/bulk_fusion_caller.pkl` (`353 KB`), `pipeline/bulk_control_gate.pkl` (`2.3 KB`), `deliverables/bulk_fusion_and_gate_validation.json`, wired into `pipeline/ingest_patient.py` (`main_bulk`), `desktop/src/lib/report.js`, `desktop/src/sections/Sections.jsx`, and `desktop/engine/trace_manifest.json`.
+- **Bulk Fusion-Signature Caller** (`4,016` `rank_probit` genes, BeatAML2 CV → **Zero-Refit External FIMM AML** `n=163`):
+  - `inv16` (`CBFB::MYH11`): BeatAML CV `0.9710` → **External FIMM AUROC `1.0000` (`AUPRC 1.0000`, Brier `0.0065`)**
+  - `t8_21` (`RUNX1::RUNX1T1`): BeatAML CV `0.8134` → **External FIMM AUROC `0.9975` (`AUPRC 0.9267`, Brier `0.0155`)**
+  - `kmt2a` (`KMT2Ar`): BeatAML CV `0.9630` → **External FIMM AUROC `0.9812` (Brier `0.0178`)**
+  - `t15_17` (`PML::RARA` APL): BeatAML CV **`0.9048`** (`AUPRC 0.8229`); flags urgent same-day FISH/RT-PCR screen in Summary & Tests Panel (clearly labelled *predicted from RNA, not sequenced*).
+  - `complex_or_del7`: BeatAML CV `0.8481` → **External FIMM AUROC `0.8558` (`AUPRC 0.6996`)**
+- **3-Zone Bulk Healthy-Marrow Gate** (`18` cross-platform biological hematopoiesis/blast `rank_probit` contrast signatures):
+  - BeatAML2 CV (`671` AML vs `19` unsorted Healthy BM MNC): **AUROC `0.9992`** (`100%` spec@0.35, `98.2%` sens@0.35).
+  - **Zero-Refit External `GSE114868` (Affymetrix HTA 2.0 Microarray, `194` AML vs `20` unseen Healthy BM MNCs)**: **AUROC `0.9237`**, `80.0%` of unseen healthy marrows flagged (`<0.65`, mean `P(AML) = 0.362` vs AML `0.970`), `98.5%` AML sensitivity (`>=0.35`).
+  - Suppresses downstream bulk AML mutation, fusion, drug, and survival models on `"control"` calls unless `--force-aml` or confirmed sequenced AML lesions are supplied.
+
+### Improvement #2 — Multi-Cohort COMPASS-AML 2.5 (`BeatAML2 + FIMM` Co-Training) + Unseen 3rd-Cohort Validation (`Lee et al. 2018`) (PROMOTED)
+- **Files**: `pipeline/nn_bakeoff/compass_multicohort_bakeoff.py`, `deliverables/compass_multicohort_validation.json`, promoted into `pipeline/train_drug_model.py` + `pipeline/drug_response_model.pkl`.
+- **Head-to-head leak-free bake-off** (BeatAML2-only 2.0 vs BeatAML2 + 80% FIMM AML co-trained 2.5, all zero-refit):
+  - **BeatAML2 Sealed Holdout (`72` unseen subjects, `118` drugs)**: Spearman `0.3883 → 0.4065 (+0.0182)`, **AUROC `0.7897 → 0.8038 (+0.0141)`**, Interaction `r 0.3333 → 0.3371`, Patient `r 0.3156 → 0.3202` (`Trametinib AUC 0.876 → 0.953`, `Gilteritinib 0.766 → 0.797`, `Midostaurin 0.811 → 0.823`, `Quizartinib 0.834 → 0.846`, `Venetoclax 0.950`, `Panobinostat 1.000`).
+  - **FIMM AML Sealed Subject Holdout (`22` unseen subjects, `77` drugs)**: Spearman `0.2637 → 0.3971 (+0.1334)`, **AUROC `0.6912 → 0.7896 (+0.0984)`**, Interaction `r 0.1766 → 0.3123 (+0.1357)`, Patient `r 0.1737 → 0.2819 (+0.1082)`.
+  - **TRUE UNSEEN 3rd Primary AML External Screen — Lee et al. 2018 (*Nature Communications*, zero refit, `AUC vs log10(IC50) r = +0.6029` verified)**:
+    - *Validation RNA-seq (`n=12` refractory AML, `48` drugs)*: Spearman `0.0813 → 0.1359 (+0.0546)`, **AUROC `0.5602 → 0.5984`**, Interaction `r -0.0541 → +0.2214 (+0.2755)`, Patient `r 0.1586 → 0.1948` (**Venetoclax `AUROC = 1.000`**, **Sorafenib `0.778 → 0.889`**, **Dasatinib `0.556 → 0.778`**, **Quizartinib `0.556 → 0.667`**).
+    - *Discovery Microarray (`n=29` primary AML, `46` drugs)*: Interaction `r 0.2838 → 0.2939` (**Trametinib `AUROC 0.922`**, **Selumetinib `0.859`**, **Dasatinib `0.859`**, **Sorafenib `0.844`**, **Quizartinib `0.766–0.813`**).
+
+### Improvement #3 — Non-Intensive Clinical CR & OS Audit + 4th-Cohort External FIMM Validation (HONEST SAFETY GATE)
+- **Files**: `pipeline/train_nonintensive_multicohort.py`, `deliverables/nonintensive_multicohort_validation.json`, `pipeline/clinical_response_layer.py`.
+- **Mandatory Sex-Chromosome ID-Integrity QC Caught Unmapped Public GEO Cohort**: `RJAML GSE289786` (`n=142` VEN/AZA) failed `XIST`/`RPS4Y1` sex alignment against Table S1 `rjaml_mmc2.xlsx` (`XIST vs Female AUROC = 0.4856`, `RPS4Y1 vs Male = 0.5184`), proving GEO `LJRxxxx` IDs were anonymized independently from `pt001..pt142` — excluded to prevent training on scrambled labels. By contrast, FIMM AML passed at **`KDM5D vs Male AUROC = 0.9919`**.
+- **Verified 3-Cohort Non-Intensive CR (`BeatAML2 + FIMM + 32266596`, `n=91`)**: Strict LOCO AUROC = **`0.5426`** (near chance due to regimen heterogeneity across pre-Venetoclax HMA monotherapy vs VEN+AZA). Rather than emitting unreliable probabilities, `clinical_response_layer.py` now **explicitly abstains (`available: False`)** whenever `non_intensive_cr` LOCO AUROC `< 0.60`.
+- **Non-Intensive Overall Survival**: Verified across `n=128` (`93` deaths) that MOSAIC's **pooled multi-cohort survival model** reaches `C = 0.6264` on `BeatAML2_NI` (`+0.187` over the old collapsed BeatAML-only `non_intensive` stratum `0.439`!) and `C = 0.6697` on `32266596_NI`; `survival_layer.py`'s `< 0.58` stratum gate cleanly prevents fallback to the broken `0.439` stratum.
+- **Brand-New 4th-Cohort Zero-Refit External Validation on FIMM AML**:
+  - **Intensive CR (`n=96`)**: **AUROC `0.7339`** (exceeds 3-cohort LOCO `0.7085`!)
+  - **All-AML Overall Survival (`n=127`)**: **`C-index = 0.7066`** (`expr+age`)
+  - **Intensive AML OS (`n=96`)**: **`C-index = 0.7128`** (`expr+age`, `0.7064` expr-only)
+
+### Improvement #4 — Multi-Platform Paired 10x + Seq-Well Cell-Level Dual-Head Attention-MIL on CCHMC Blackwell RTX PRO 6000 (SHIPPED AS COMPANION GATE)
+- **Files**: `pipeline/nn_bakeoff/b6000_multiplatform_10x_mil_v2.py`, `deliverables/b6000_multiplatform_10x_mil_v2.json` (+ v1 `b6000_multiplatform_10x_mil_v1.json`), `pipeline/sc_multiplatform_mil_weights.npz` (`172.2 KB` pure-NumPy, zero PyTorch), `pipeline/sc_mil_gate.py`, wired into `pipeline/ingest_patient.py` (`main`) and `desktop/engine/trace_manifest.json`.
+- **Training Corpus**: **4 independent scRNA cohorts across BOTH 10x Chromium and Seq-Well** (`128` donors, `>300,000` single cells): `GSE185381` (Lasry 2023: 42 10x AML + 10 10x Control donors), `GSE235857` (6 10x AML + 6 10x Healthy), `GSE120221` (25 10x Healthy BM donors), `GSE116256` (35 Seq-Well AML + 4 unsorted Seq-Well Healthy).
+- **Architecture (`DualHead_GRL_Bio_MIL_3seed`)**: `230` curated cross-platform hematopoiesis/AML genes + `18` per-cell biological lineage contrast modules, Cohort-Adversarial Gradient Reversal (`GRL`), and Dual-Head pooling (`0.5 * Gated-Attention + 0.5 * Top-5% Instance`). Pure-NumPy inference takes **`~0.65s` for 3,000 cells** on CPU.
+- **Results**:
+  - **Strict Zero-Shot Cross-Cohort (Train `GSE185381 + GSE116256` → Test UNSEEN `GSE235857 + GSE120221`)**: Unseen `GSE235857` **AUROC `0.8333`** (`83.3%` AML sens, `83.3%` Healthy spec — vs `0.6667` / `0.0%` spec for Pseudobulk!); unseen Oetjen `GSE120221` 10x Healthy spec rose **13×–18×** from `4%` to **`52%` (v2) / `72%` (v1)**; zero-shot 10x → Seq-Well (`GSE116256`) **AUROC `0.7929`**.
+  - **All-4-Cohort Donor-Grouped 5-Fold CV (`128` donors)**: **AUROC `0.9778`** (`Brier 0.0638`), **10x Healthy Specificity `95.1%`**, **10x AML Sensitivity `93.8%`**, **Seq-Well Healthy Specificity `75.0%`**, **Seq-Well AML Sensitivity `82.9%`**.
+  - **Unsupervised Cell-Level Malignant Blast Localization (ZERO cell labels used in training!)**: Mean **AUROC `0.8105`** across 42 held-out 10x AML donors (`GSE185381`)!
+  - **Honest Caveat**: Strict zero-shot cross-lab/cross-chemistry specificity on completely unseen 10x v2 chemistry (`Oetjen GSE120221`, `52%–72%`) still fell short of our `>=85%` zero-shot Gate 3 threshold, so `sc_mil_gate.py` is wired as a transparent multi-platform companion safety check alongside the existing 89-state `control_gate.pkl` rather than claiming universal zero-shot cross-chemistry perfection.

@@ -64,6 +64,21 @@ export function sequencingOf(report) {
   };
 }
 
+export function bulkFusionsOf(report) {
+  const bf = report && report.bulk_fusion_predictions;
+  if (!bf || !bf.available) return null;
+  const preds = Array.isArray(bf.predictions) ? bf.predictions : [];
+  const called = preds.filter((p) => p && p.call === "present");
+  return {
+    available: true,
+    suspectedApl: Boolean(bf.suspected_apl),
+    called,
+    predictions: preds,
+    geneOverlap: num(bf.gene_overlap),
+    note: bf.note || "",
+  };
+}
+
 export function consensusOf(report) {
   const c = report && report.consensus;
   if (!c || !c.leading_hypothesis) return null;
@@ -158,11 +173,22 @@ export function summaryFindings(report) {
   if (seq && seq.emergencyApl) {
     out.push(seq.emergencyAlert);
   }
+  const bf = bulkFusionsOf(report);
+  if (bf && bf.suspectedApl && !(seq && seq.emergencyApl)) {
+    const apl = bf.predictions.find((p) => p.fusion === "t15_17");
+    out.push(`Suspected PML::RARA (t(15;17) APL) from bulk RNA signature${apl ? ` (${pct(apl.calibrated_probability)})` : ""} — order SAME-DAY FISH / RT-PCR (predicted from RNA, not sequenced).`);
+  }
   const gate = report && report.control_gate;
   const hasSequencedFindings = Boolean(seq && (seq.variants.length || seq.fusions.length));
   if (gate && gate.call === "control" && !hasSequencedFindings) {
     out.push("The healthy-vs-AML check calls this sample healthy marrow; AML-specific mutation, drug, remission, and survival models were suppressed. Verify the specimen before reading further.");
     return out;
+  }
+  if (bf && bf.called.length) {
+    const nonApl = bf.called.filter((p) => !(p.fusion === "t15_17" && bf.suspectedApl));
+    if (nonApl.length) {
+      out.push(`Predicted cytogenetic fusion signature: ${nonApl.map((p) => `${p.label} (${pct(p.calibrated_probability)})`).join(", ")} — confirm by FISH/karyotype.`);
+    }
   }
   if (hasSequencedFindings) {
     const toks = [

@@ -405,6 +405,50 @@ def test_round2_peer_review_regressions():
         assert not any(k.startswith("drug_chem_tower.") for k in tt.seeds[0]), "H4 dead drug_chem_tower weights should be stripped"
 
 
+def test_improvements_bulk_gate_fusions_nonint_abstain_and_sc_mil():
+    import numpy as np, pandas as pd, anndata as ad
+    sys.path.insert(0, str(M.PIPELINE))
+    import bulk_fusion_gate_layer as BFG
+    import clinical_response_layer as CRL
+    import sc_mil_gate as SMIL
+
+    # 1. Bulk biological control gate & fusion caller load cleanly with zero DL deps
+    assert Path(BFG.FUSION_PKL).exists() and Path(BFG.GATE_PKL).exists()
+    # Synthetic healthy-like profile (high mature neutrophil/erythroid/T/B, low blast/HOX)
+    gate_pkg = __import__("pickle").load(open(BFG.GATE_PKL, "rb"))
+    bio_sigs = gate_pkg["bio_sigs"]
+    genes_all = sorted({g for gs in bio_sigs.values() for g in gs})
+    vals = {g: 5.0 for g in genes_all}
+    for k in ("mature_neut", "sec_granule", "mature_eryth", "mature_t_nk", "mature_b"):
+        for g in bio_sigs[k]:
+            vals[g] = 5000.0
+    for k in ("blast_prim", "lsc17_core", "myeloblast", "hox_leuk", "prolif"):
+        for g in bio_sigs[k]:
+            vals[g] = 0.1
+    # Pad with background genes so rank_probit spans realistic transcriptome
+    for i in range(400):
+        vals[f"BG_{i}"] = 50.0 + i * 0.1
+    g_res = BFG.score_bulk_control_gate(pd.Series(vals))
+    assert g_res["available"] and g_res["call"] == "control", f"Expected healthy control call, got {g_res}"
+
+    # 2. Non-intensive CR must cleanly abstain when multi-cohort LOCO < 0.60
+    crl_pkg = CRL._load()
+    ser_cr = pd.Series(np.linspace(1.0, 1000.0, len(crl_pkg["genes"])), index=crl_pkg["genes"])
+    cr_out = CRL.predict(ser_cr, age=68)
+    ni_rec = [r for r in cr_out["treatment_response"] if r.get("name") == "non_intensive_cr"]
+    assert ni_rec and ni_rec[0]["available"] is False and ni_rec[0].get("abstained") is True
+
+    # 3. Multi-platform pure-NumPy single-cell MIL gate loads & scores an AnnData with zero PyTorch
+    assert SMIL.available()
+    mil_pkg = SMIL._load()
+    rng = np.random.default_rng(0)
+    X_syn = rng.poisson(2.0, size=(60, len(mil_pkg["genes"]))).astype(np.float32)
+    ad_syn = ad.AnnData(X=X_syn)
+    ad_syn.var_names = mil_pkg["genes"]
+    m_res = SMIL.score_scrna_mil(ad_syn)
+    assert m_res["available"] and 0.0 <= m_res["p_diseased"] <= 1.0 and m_res["call"] in ("control", "indeterminate", "not_excluded")
+
+
 if __name__ == "__main__":       # no pytest on this machine: a minimal runner with the same test functions
     import inspect, tempfile, traceback
     failed = 0

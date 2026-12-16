@@ -14,6 +14,8 @@
     "pipeline/amlmm/knowledge/biomarker_drug.tsv",
     "pipeline/amlmm/knowledge/drug_annotation.tsv",
     "pipeline/amlmm/knowledge/validation_rules.tsv",
+    "pipeline/bulk_control_gate.pkl",
+    "pipeline/bulk_fusion_caller.pkl",
     "pipeline/bulk_mutation_predictor.pkl",
     "pipeline/clinical_response_model.pkl",
     "pipeline/coarse_deconv.pkl",
@@ -21,6 +23,7 @@
     "pipeline/drug_response_model.pkl",
     "pipeline/holdout_samples.txt",
     "pipeline/ingest_patient.py",
+    "pipeline/sc_multiplatform_mil_weights.npz",
     "pipeline/survival_model.pkl",
     "pipeline/trace_manifest.json"
   ],

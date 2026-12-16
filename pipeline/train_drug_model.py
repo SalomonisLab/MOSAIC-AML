@@ -334,6 +334,8 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--norm-mode", default="rank_z", choices=["clog", "rank_z"])
     ap.add_argument("--no-hybrid-nn", action="store_true", help="Disable 50/50 Two-Tower NN hybrid")
+    ap.add_argument("--no-co-train-fimm", action="store_true",
+                    help="Disable BeatAML2 + FIMM AML multi-cohort co-training (COMPASS-AML 2.5)")
     ap.add_argument("--tt-weight", type=float, default=0.50)
     ap.add_argument("--tag", default="")
     ap.add_argument("--quiet", action="store_true")
@@ -375,6 +377,88 @@ def main():
           % (len(hold_subs), 100.0 * len(hold_subs) / len(subs),
              long.loc[is_hold, "specimen"].nunique(), int(is_hold.sum())))
 
+    # Optional multi-cohort co-training: load FIMM AML train partition (80% of FIMM subjects;
+    # 20% FIMM subjects stay strictly sealed for holdout evaluation alongside Lee et al. 2018!)
+    fimm_co = None
+    if not a.no_co_train_fimm:
+        try:
+            sys.path.insert(0, os.path.join(HERE, "nn_bakeoff"))
+            import compass_multicohort_bakeoff as CMB
+            if os.path.isdir(CMB.FIMM_DIR):
+                X_fi, meta_fi, mut_fi, long_fi = CMB.load_fimm_cohort(genes, list(mut_all.columns), drugs)
+                subjs_fi = sorted(meta_fi["subject"].unique())
+                rng_f = np.random.RandomState(123)
+                n_ho_fi = max(1, int(round(0.20 * len(subjs_fi))))
+                ho_subjs_fi = set(rng_f.choice(subjs_fi, size=n_ho_fi, replace=False))
+                tr_fi_rows = np.where(~meta_fi["subject"].isin(ho_subjs_fi).values)[0]
+                ho_fi_rows = np.where(meta_fi["subject"].isin(ho_subjs_fi).values)[0]
+                tr_specs_fi = set(meta_fi.iloc[tr_fi_rows]["specimen"])
+                ho_specs_fi = set(meta_fi.iloc[ho_fi_rows]["specimen"])
+                lfi_tr = long_fi[long_fi["specimen"].isin(tr_specs_fi)].copy()
+                lfi_tr["sens"] = np.nan; lfi_tr["y_sens"] = np.nan
+                for dr, idxs in lfi_tr.groupby("inhibitor").groups.items():
+                    vals = lfi_tr.loc[idxs, "sdss"].values
+                    if len(vals) >= 15 and np.nanstd(vals) > 1e-6:
+                        med = float(np.nanmedian(vals))
+                        iqr = float(np.nanpercentile(vals, 75) - np.nanpercentile(vals, 25))
+                        sc = iqr / 1.349 if iqr > 1e-4 else float(np.nanstd(vals))
+                        lfi_tr.loc[idxs, "sens"] = np.clip((vals - med) / max(sc, 1e-4), -4.0, 4.0)
+                        lo, hi = np.nanquantile(vals, a.tail), np.nanquantile(vals, 1.0 - a.tail)
+                        ys = np.full(len(vals), np.nan); ys[vals <= lo] = 0.0; ys[vals >= hi] = 1.0
+                        lfi_tr.loc[idxs, "y_sens"] = ys
+                lfi_tr = lfi_tr.dropna(subset=["sens"]).reset_index(drop=True)
+                lfi_ho = long_fi[long_fi["specimen"].isin(ho_specs_fi)].copy()
+                lfi_ho["raw_sens"] = lfi_ho["sdss"]
+                meta_fi_tr_al = pd.DataFrame(index=range(len(tr_fi_rows)), columns=meta_all.columns)
+                meta_fi_tr_al["specimen"] = meta_fi.iloc[tr_fi_rows]["specimen"].values
+                meta_fi_tr_al["subject"] = meta_fi.iloc[tr_fi_rows]["subject"].values
+                fimm_co = {
+                    "X_tr": X_fi[tr_fi_rows], "meta_tr": meta_fi_tr_al,
+                    "mut_tr": mut_fi.iloc[tr_fi_rows].reset_index(drop=True),
+                    "long_tr": lfi_tr[["specimen", "subject", "inhibitor", "sens", "y_sens"]],
+                    "X_ho": X_fi[ho_fi_rows], "meta_ho": meta_fi.iloc[ho_fi_rows].reset_index(drop=True),
+                    "mut_ho": mut_fi.iloc[ho_fi_rows].reset_index(drop=True), "long_ho": lfi_ho,
+                    "n_tr_subj": len(subjs_fi) - n_ho_fi, "n_ho_subj": n_ho_fi,
+                }
+                print("  multi-cohort co-training: +FIMM AML train %d specimens (%d subj, %d pairs); %d FIMM subj sealed"
+                      % (len(tr_fi_rows), fimm_co["n_tr_subj"], len(lfi_tr), fimm_co["n_ho_subj"]), flush=True)
+        except Exception as _e:
+            print("  WARN FIMM co-training unavailable (%s); continuing BeatAML2-only" % _e, flush=True)
+
+    def _fit_predict_co(f_tr, f_te, rows_tr):
+        norm = M.fit_norm(f_tr, np.ones(len(f_tr), bool), tail=a.tail)
+        ltr_ba = M.apply_norm(f_tr, norm)
+        lte_ba = M.apply_norm(f_te, norm)
+        if fimm_co is None:
+            fs, Z = build_space(X_lin, rows_tr, meta_all, mut_all, a.n_pc, a.var_genes, genes, norm_mode=a.norm_mode)
+            Xp, _, sl = fs.transform(Z, meta=meta_all, mut=mut_all, blocks=blocks)
+            mod = M.DrugResponseModel(fs).prepare_targets(Z, sym2ens)
+            mod.norm = norm; mod.sym2ens = sym2ens
+            mod.fit(ltr_ba, Xp, row_of, drugs, sl, drug_chem=drug_chem, tt_weight=a.tt_weight, tt_seeds=(0, 1, 2))
+            return mod, fs, Z, ltr_ba, lte_ba, mod.predict_rows(lte_ba, Xp, row_of)
+        fs = F.FeatureSpace(genes, n_pc=a.n_pc, var_genes=a.var_genes, norm_mode=a.norm_mode)
+        fs.add_reference("beataml", X_lin[rows_tr])
+        fs.add_reference("fimm", fimm_co["X_tr"])
+        Z_ba_all = fs.z(X_lin, "beataml")
+        Z_fi_tr = fs.z(fimm_co["X_tr"], "fimm")
+        Z_comb = np.vstack([Z_ba_all[rows_tr], Z_fi_tr])
+        meta_comb = pd.concat([meta_all.iloc[rows_tr].reset_index(drop=True), fimm_co["meta_tr"]], ignore_index=True)
+        mut_comb = pd.concat([mut_all.iloc[rows_tr].reset_index(drop=True), fimm_co["mut_tr"]], ignore_index=True)
+        fs.fit(Z_comb, meta_comb, mut_comb)
+        Xp_comb, _, sl = fs.transform(Z_comb, meta=meta_comb, mut=mut_comb, blocks=blocks)
+        row_comb = {s: i for i, s in enumerate(meta_comb["specimen"].values)}
+        ltr_comb = pd.concat([
+            ltr_ba[["specimen", "subject", "inhibitor", "sens", "y_sens"]],
+            fimm_co["long_tr"],
+        ], ignore_index=True)
+        mod = M.DrugResponseModel(fs).prepare_targets(Z_comb, sym2ens)
+        mod.norm = norm; mod.sym2ens = sym2ens
+        mod.fit(ltr_comb, Xp_comb, row_comb, drugs, sl, drug_chem=drug_chem, tt_weight=a.tt_weight, tt_seeds=(0, 1, 2))
+        Xp_ba_all, _, _ = fs.transform(Z_ba_all, meta=meta_all, mut=mut_all, blocks=blocks)
+        mod.prepare_targets(Z_ba_all, sym2ens)
+        pred_te = mod.predict_rows(lte_ba, Xp_ba_all, row_of)
+        return mod, fs, Z_ba_all, ltr_ba, lte_ba, pred_te
+
     # ---------------- donor-grouped CV inside the training partition ----------------
     tr_long = long[~is_hold].reset_index(drop=True)
     oof = pd.Series(np.nan, index=tr_long.index, dtype=float)
@@ -384,25 +468,19 @@ def main():
     for k, (tri, tei) in enumerate(gkf.split(tr_long, groups=tr_long["subject"].values)):
         f_tr, f_te = tr_long.iloc[tri], tr_long.iloc[tei]
         rows_tr = sorted({row_of[s] for s in f_tr["specimen"]})
-        fs, Z = build_space(X_lin, rows_tr, meta_all, mut_all, a.n_pc, a.var_genes, genes, norm_mode=a.norm_mode)
-        mod, ltr, lte, pred, _ = fit_predict(f_tr, f_te, Z, row_of, drugs, fs, sym2ens,
-                                             blocks, meta_all, mut_all, a.tail,
-                                             drug_chem=drug_chem, tt_weight=a.tt_weight, tt_seeds=(0, 1, 2))
+        mod, fs, Z, ltr, lte, pred = _fit_predict_co(f_tr, f_te, rows_tr)
         oof.iloc[tei] = pred.values
         oof_y.iloc[tei] = lte["y_sens"].values
         oof_sens.iloc[tei] = lte["sens"].values
         if not a.quiet:
-            print("   fold %d/%d  train %d specimens  test %d rows  (%.0fs)"
-                  % (k + 1, a.folds, len(rows_tr), len(f_te), time.time() - t0), flush=True)
+            print("   fold %d/%d  train %d BeatAML%s specimens  test %d rows  (%.0fs)"
+                  % (k + 1, a.folds, len(rows_tr), "+FIMM" if fimm_co else "", len(f_te), time.time() - t0), flush=True)
     tr_long["y_sens"], tr_long["sens"] = oof_y, oof_sens
 
     # ---------------- deployed model: all training subjects ----------------
     rows_tr = sorted({row_of[s] for s in tr_long["specimen"]})
-    fs, Z = build_space(X_lin, rows_tr, meta_all, mut_all, a.n_pc, a.var_genes, genes, norm_mode=a.norm_mode)
     ho_long = long[is_hold].reset_index(drop=True)
-    mod, ltr_full, lho, pred_ho, Xp = fit_predict(tr_long, ho_long, Z, row_of, drugs, fs, sym2ens,
-                                                  blocks, meta_all, mut_all, a.tail,
-                                                  drug_chem=drug_chem, tt_weight=a.tt_weight, tt_seeds=(0, 1, 2))
+    mod, fs, Z, ltr_full, lho, pred_ho = _fit_predict_co(tr_long, ho_long, rows_tr)
     mod.fit_calibration(tr_long, oof)                      # calibrate on OOF, never on the hold-out
     # Use OOF scores for beataml score_ref so percentiles match OOF Platt calibration (zero in-sample shift).
     mod.set_score_reference(tr_long, oof, name="beataml")
@@ -498,13 +576,53 @@ def main():
             return int(obj)
         return obj
 
-    # External zero-refit validation on FIMM AML (Malani et al. 2022) if available locally
-    fimm_ext = _eval_fimm_external(mod, drugs, genes, list(mut_all.columns), sym2ens)
-    if fimm_ext:
-        card["external_cohort_validation"] = fimm_ext
-        print("  external FIMM AML (zero-refit): n=%d samples, %d drugs, AUROC=%s, IntAUROC=%s, PatSp=%s"
-              % (fimm_ext["n_samples"], fimm_ext["n_drugs_scored"], fimm_ext["mean_auroc"],
-                 fimm_ext["interaction_mean_auroc"], fimm_ext["patient_mean_spearman"]), flush=True)
+    # External zero-refit validation:
+    # - When co-trained on FIMM (80% FIMM subjects), evaluate ONLY on the 20% SEALED FIMM subject
+    #   holdout + the 100% unseen 3rd primary AML cohort Lee et al. 2018 (NEVER evaluate on FIMM train!).
+    # - When BeatAML2-only, evaluate on full FIMM AML.
+    if fimm_co is not None:
+        card["co_training"] = {
+            "enabled": True,
+            "cohorts": ["BeatAML2 (OHSU)", "FIMM AML (80% train subjects)"],
+            "fimm_train_subjects": fimm_co["n_tr_subj"],
+            "fimm_sealed_holdout_subjects": fimm_co["n_ho_subj"],
+            "fimm_train_pairs": int(len(fimm_co["long_tr"])),
+        }
+        try:
+            sys.path.insert(0, os.path.join(HERE, "nn_bakeoff"))
+            import compass_multicohort_bakeoff as CMB
+            fimm_ho_res = CMB.eval_on_cohort(
+                mod, fimm_co["X_ho"], fimm_co["meta_ho"], fimm_co["mut_ho"], fimm_co["long_ho"],
+                sym2ens, ref_name="fimm_ho_eval", min_n=10, tail_q=0.25,
+            )
+            fimm_ho_res["cohort"] = "FIMM AML Sealed Subject Holdout (20% unseen subjects, zero-refit)"
+            card["fimm_sealed_holdout_validation"] = fimm_ho_res
+            print("  sealed FIMM holdout (20%% unseen subj): n=%d, %d drugs, r=%s, AUROC=%s, IntR=%s"
+                  % (fimm_ho_res["n_samples"], fimm_ho_res["n_drugs_scored"], fimm_ho_res["mean_spearman"],
+                     fimm_ho_res["mean_auroc"], fimm_ho_res["interaction_mean_spearman"]), flush=True)
+            if os.path.isdir(CMB.LEE_DIR):
+                lee = CMB.load_lee2018(genes, sym2ens, list(mut_all.columns), drugs)
+                lee_disc = CMB.eval_on_cohort(mod, lee["disc"]["X"], lee["disc"]["meta"], lee["disc"]["mut"],
+                                              lee["disc"]["long"], sym2ens, ref_name="lee_disc", min_n=15, tail_q=0.25)
+                lee_val = CMB.eval_on_cohort(mod, lee["val"]["X"], lee["val"]["meta"], lee["val"]["mut"],
+                                             lee["val"]["long"], sym2ens, ref_name="lee_val", min_n=8, tail_q=0.25)
+                card["external_cohort_validation"] = {
+                    "cohort": "Lee et al. 2018 (Nature Communications) — unseen 3rd primary AML cohort (zero-refit)",
+                    "discovery_microarray_n29": lee_disc,
+                    "validation_rnaseq_n12": lee_val,
+                }
+                print("  external Lee 2018 (zero-refit): Disc r=%s AUROC=%s IntR=%s | Val(RNA-seq) r=%s AUROC=%s IntR=%s"
+                      % (lee_disc["mean_spearman"], lee_disc["mean_auroc"], lee_disc["interaction_mean_spearman"],
+                         lee_val["mean_spearman"], lee_val["mean_auroc"], lee_val["interaction_mean_spearman"]), flush=True)
+        except Exception as _e:
+            print("  WARN sealed FIMM / Lee 2018 eval skipped: %s" % _e, flush=True)
+    else:
+        fimm_ext = _eval_fimm_external(mod, drugs, genes, list(mut_all.columns), sym2ens)
+        if fimm_ext:
+            card["external_cohort_validation"] = fimm_ext
+            print("  external FIMM AML (zero-refit): n=%d samples, %d drugs, AUROC=%s, IntAUROC=%s, PatSp=%s"
+                  % (fimm_ext["n_samples"], fimm_ext["n_drugs_scored"], fimm_ext["mean_auroc"],
+                     fimm_ext["interaction_mean_auroc"], fimm_ext["patient_mean_spearman"]), flush=True)
 
     tagged = CARD if not a.tag else CARD.replace(".json", "_%s.json" % a.tag)
     json.dump(_clean_json(card), open(tagged, "w"), indent=1, allow_nan=False)
@@ -613,12 +731,16 @@ def main():
                 "n_specimens_total": int(long["specimen"].nunique()),
                 "n_subjects_total": int(len(subs)),
                 "n_measurements_total": int(len(long)),
-                "external_cohort_validation": fimm_ext,
+                "external_cohort_validation": card.get("external_cohort_validation"),
+                "fimm_sealed_holdout_validation": card.get("fimm_sealed_holdout_validation"),
+                "co_training": card.get("co_training"),
                 "external_cohort_note": (
-                    "Externally validated zero-refit on FIMM AML (Malani et al., Cancer Discovery 2022, n=%d, %d overlapping drugs; AUROC=%s, PatSp=%s)."
-                    % (fimm_ext["n_samples"], fimm_ext["n_drugs_scored"], fimm_ext["mean_auroc"], fimm_ext["patient_mean_spearman"])
-                    if fimm_ext else
-                    "All metrics below are BeatAML2-internal (donor-grouped OOF and 15% sealed hold-out); no external primary-AML ex-vivo screen has been evaluated yet."
+                    "Co-trained on BeatAML2 + 80% FIMM AML; evaluated zero-refit on sealed 20% FIMM subject holdout and unseen 3rd primary AML cohort Lee et al. 2018 (Nature Communications)."
+                    if fimm_co is not None else (
+                        "Externally validated zero-refit on FIMM AML (Malani et al., Cancer Discovery 2022)."
+                        if card.get("external_cohort_validation") else
+                        "All metrics below are BeatAML2-internal (donor-grouped OOF and 15% sealed hold-out)."
+                    )
                 ),
                 "per_drug": {
                     "n_drugs_scored": len(per_drug_rows),

@@ -1,0 +1,107 @@
+{
+  "generated": "2026-12-15 21:43",
+  "seconds": 15.2,
+  "bulk_fusion_caller": {
+    "n_features": 4003,
+    "model_size_kb": 352.9,
+    "categories": {
+      "t15_17": {
+        "n_train": 671,
+        "n_pos": 21,
+        "cv_auroc": 0.9048,
+        "cv_auprc": 0.8229,
+        "cv_brier": 0.0069,
+        "external_fimm": {
+          "n": 163,
+          "n_pos": 0
+        }
+      },
+      "inv16": {
+        "n_train": 671,
+        "n_pos": 43,
+        "cv_auroc": 0.971,
+        "cv_auprc": 0.9575,
+        "cv_brier": 0.0051,
+        "external_fimm": {
+          "n": 163,
+          "n_pos": 8,
+          "auroc": 1.0,
+          "auprc": 1.0,
+          "brier": 0.0065
+        }
+      },
+      "t8_21": {
+        "n_train": 671,
+        "n_pos": 19,
+        "cv_auroc": 0.8134,
+        "cv_auprc": 0.6979,
+        "cv_brier": 0.0105,
+        "external_fimm": {
+          "n": 163,
+          "n_pos": 5,
+          "auroc": 0.9975,
+          "auprc": 0.9267,
+          "brier": 0.0155
+        }
+      },
+      "kmt2a": {
+        "n_train": 671,
+        "n_pos": 43,
+        "cv_auroc": 0.963,
+        "cv_auprc": 0.9038,
+        "cv_brier": 0.0113,
+        "external_fimm": {
+          "n": 163,
+          "n_pos": 3,
+          "auroc": 0.9812,
+          "auprc": 0.5694,
+          "brier": 0.0178
+        }
+      },
+      "complex_or_del7": {
+        "n_train": 591,
+        "n_pos": 204,
+        "cv_auroc": 0.8481,
+        "cv_auprc": 0.7679,
+        "cv_brier": 0.1457,
+        "external_fimm": {
+          "n": 149,
+          "n_pos": 22,
+          "auroc": 0.8558,
+          "auprc": 0.6996,
+          "brier": 0.2934
+        }
+      }
+    }
+  },
+  "bulk_control_gate": {
+    "n_features": 18,
+    "n_sig_genes": 120,
+    "model_size_kb": 2.3,
+    "cv_auroc": 0.9992,
+    "cv_brier": 0.0208,
+    "oof_spec_at_0.35": 1.0,
+    "oof_sens_at_0.35": 0.9821,
+    "beataml_sorted_cd34_mean_p_aml": 0.9993,
+    "external_gse114868": {
+      "cohort": "GSE114868 (Affymetrix HTA 2.0 microarray, zero refit)",
+      "n_aml": 194,
+      "n_healthy": 20,
+      "auroc": 0.9237,
+      "auprc": 0.9898,
+      "healthy_mean_p_aml": 0.362,
+      "aml_mean_p_aml": 0.9698,
+      "healthy_spec_at_0.5": 0.7,
+      "aml_sens_at_0.5": 0.9742,
+      "healthy_flagged_control_or_indet": 0.8,
+      "aml_not_excluded_at_t_control": 0.9845
+    },
+    "external_fimm": {
+      "cohort": "FIMM AML (163 AML vs 4 sorted Healthy CD34+, zero refit)",
+      "auroc": 0.3727,
+      "aml_mean_p_aml": 0.9839,
+      "healthy_cd34_mean_p_aml": 0.9999,
+      "aml_sens_at_t_control": 0.9877
+    }
+  }
+}

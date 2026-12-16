@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mutationRows, summaryFindings, survivalCurve, splitCategory, remission, drugsOf, likelihoodLabel, referenceMismatchOf, consensusOf, sequencingOf } from "../src/lib/report.js";
+import { mutationRows, summaryFindings, survivalCurve, splitCategory, remission, drugsOf, likelihoodLabel, referenceMismatchOf, consensusOf, sequencingOf, bulkFusionsOf } from "../src/lib/report.js";
 
 const bulk = {
   mutation_predictions: [
@@ -134,4 +134,26 @@ test("sequencingOf surfaces PML::RARA APL emergency and non-intensive CR is sele
   assert.equal(rem.name, "non_intensive_cr");
   assert.equal(rem.probability, 0.58);
   assert.equal(rem.others.length, 1);
+});
+
+test("bulkFusionsOf surfaces suspected APL warning and predicted fusion signatures without overriding sequenced truth", () => {
+  const rep = {
+    bulk_fusion_predictions: {
+      available: true,
+      suspected_apl: true,
+      gene_overlap: 0.99,
+      predictions: [
+        { fusion: "t15_17", label: "PML::RARA (t(15;17) APL)", call: "present", calibrated_probability: 0.91, urgent_apl_screen: true, confirmatory_test: "PML::RARA FISH / RT-PCR — SAME DAY" },
+        { fusion: "inv16", label: "CBFB::MYH11 (inv(16))", call: "absent", calibrated_probability: 0.01, urgent_apl_screen: false, confirmatory_test: "CBFB::MYH11 FISH / RT-PCR" },
+      ],
+    },
+    mutation_predictions: [],
+  };
+  const bf = bulkFusionsOf(rep);
+  assert.equal(bf.available, true);
+  assert.equal(bf.suspectedApl, true);
+  assert.equal(bf.called.length, 1);
+  const findings = summaryFindings(rep);
+  assert.match(findings[0], /Suspected PML::RARA/i);
+  assert.match(findings[0], /not sequenced/i);
 });

@@ -1,0 +1,409 @@
+{
+  "experiment": "MOSAIC-AML Improvement #3 \u2014 Multi-Cohort Non-Intensive / VEN+AZA CR & OS",
+  "runtime_sec": 5.2,
+  "cohorts": {
+    "FIMM_NI": {
+      "n_total": 31,
+      "n_cr_labeled": 29,
+      "n_cr_positive": 6,
+      "n_os_labeled": 31,
+      "gene_coverage": 0.988
+    },
+    "32266596_NI": {
+      "n_total": 27,
+      "n_cr_labeled": 23,
+      "n_cr_positive": 12,
+      "n_os_labeled": 27,
+      "gene_coverage": 1.0
+    },
+    "BeatAML2_NI": {
+      "n_total": 70,
+      "n_cr_labeled": 39,
+      "n_cr_positive": 21,
+      "n_os_labeled": 70,
+      "gene_coverage": 1.0
+    }
+  },
+  "non_intensive_cr": {
+    "old_2cohort_loco_auroc": 0.5295,
+    "old_n": 62,
+    "new_n": 91,
+    "best_candidate": {
+      "model": "bio_plus_age",
+      "C": 0.1,
+      "mean_loco_auroc": 0.5426,
+      "pooled_oof_auroc": 0.3841,
+      "pooled_oof_brier": 0.2803,
+      "per_cohort": {
+        "32266596_NI": {
+          "n": 23,
+          "n_cr": 12,
+          "cr_rate": 0.522,
+          "auroc": 0.6212,
+          "auprc": 0.5777,
+          "brier": 0.2457
+        },
+        "BeatAML2_NI": {
+          "n": 39,
+          "n_cr": 21,
+          "cr_rate": 0.538,
+          "auroc": 0.4921,
+          "auprc": 0.5774,
+          "brier": 0.2653
+        },
+        "FIMM_NI": {
+          "n": 29,
+          "n_cr": 6,
+          "cr_rate": 0.207,
+          "auroc": 0.5145,
+          "auprc": 0.4752,
+          "brier": 0.3281
+        }
+      }
+    },
+    "all_candidates": [
+      {
+        "model": "bio_only",
+        "C": 0.05,
+        "mean_loco_auroc": 0.4337,
+        "pooled_oof_auroc": 0.318,
+        "pooled_oof_brier": 0.2978,
+        "per_cohort": {
+          "32266596_NI": {
+            "n": 23,
+            "n_cr": 12,
+            "cr_rate": 0.522,
+            "auroc": 0.5682,
+            "auprc": 0.5514,
+            "brier": 0.2609
+          },
+          "BeatAML2_NI": {
+            "n": 39,
+            "n_cr": 21,
+            "cr_rate": 0.538,
+            "auroc": 0.3995,
+            "auprc": 0.4819,
+            "brier": 0.2802
+          },
+          "FIMM_NI": {
+            "n": 29,
+            "n_cr": 6,
+            "cr_rate": 0.207,
+            "auroc": 0.3333,
+            "auprc": 0.2041,
+            "brier": 0.3506
+          }
+        }
+      },
+      {
+        "model": "bio_only",
+        "C": 0.2,
+        "mean_loco_auroc": 0.4573,
+        "pooled_oof_auroc": 0.319,
+        "pooled_oof_brier": 0.2955,
+        "per_cohort": {
+          "32266596_NI": {
+            "n": 23,
+            "n_cr": 12,
+            "cr_rate": 0.522,
+            "auroc": 0.6061,
+            "auprc": 0.5693,
+            "brier": 0.2584
+          },
+          "BeatAML2_NI": {
+            "n": 39,
+            "n_cr": 21,
+            "cr_rate": 0.538,
+            "auroc": 0.3889,
+            "auprc": 0.471,
+            "brier": 0.286
+          },
+          "FIMM_NI": {
+            "n": 29,
+            "n_cr": 6,
+            "cr_rate": 0.207,
+            "auroc": 0.3768,
+            "auprc": 0.3264,
+            "brier": 0.3377
+          }
+        }
+      },
+      {
+        "model": "bio_plus_age",
+        "C": 0.1,
+        "mean_loco_auroc": 0.5426,
+        "pooled_oof_auroc": 0.3841,
+        "pooled_oof_brier": 0.2803,
+        "per_cohort": {
+          "32266596_NI": {
+            "n": 23,
+            "n_cr": 12,
+            "cr_rate": 0.522,
+            "auroc": 0.6212,
+            "auprc": 0.5777,
+            "brier": 0.2457
+          },
+          "BeatAML2_NI": {
+            "n": 39,
+            "n_cr": 21,
+            "cr_rate": 0.538,
+            "auroc": 0.4921,
+            "auprc": 0.5774,
+            "brier": 0.2653
+          },
+          "FIMM_NI": {
+            "n": 29,
+            "n_cr": 6,
+            "cr_rate": 0.207,
+            "auroc": 0.5145,
+            "auprc": 0.4752,
+            "brier": 0.3281
+          }
+        }
+      },
+      {
+        "model": "hybrid_top200_bio",
+        "C": 0.005,
+        "mean_loco_auroc": 0.4215,
+        "pooled_oof_auroc": 0.3116,
+        "pooled_oof_brier": 0.3786,
+        "per_cohort": {
+          "32266596_NI": {
+            "n": 23,
+            "n_cr": 12,
+            "cr_rate": 0.522,
+            "auroc": 0.4697,
+            "auprc": 0.4948,
+            "brier": 0.2842
+          },
+          "BeatAML2_NI": {
+            "n": 39,
+            "n_cr": 21,
+            "cr_rate": 0.538,
+            "auroc": 0.418,
+            "auprc": 0.4891,
+            "brier": 0.2867
+          },
+          "FIMM_NI": {
+            "n": 29,
+            "n_cr": 6,
+            "cr_rate": 0.207,
+            "auroc": 0.3768,
+            "auprc": 0.2418,
+            "brier": 0.577
+          }
+        }
+      },
+      {
+        "model": "hybrid_top200_bio",
+        "C": 0.02,
+        "mean_loco_auroc": 0.4688,
+        "pooled_oof_auroc": 0.3422,
+        "pooled_oof_brier": 0.3873,
+        "per_cohort": {
+          "32266596_NI": {
+            "n": 23,
+            "n_cr": 12,
+            "cr_rate": 0.522,
+            "auroc": 0.5152,
+            "auprc": 0.519,
+            "brier": 0.2821
+          },
+          "BeatAML2_NI": {
+            "n": 39,
+            "n_cr": 21,
+            "cr_rate": 0.538,
+            "auroc": 0.4418,
+            "auprc": 0.524,
+            "brier": 0.2971
+          },
+          "FIMM_NI": {
+            "n": 29,
+            "n_cr": 6,
+            "cr_rate": 0.207,
+            "auroc": 0.4493,
+            "auprc": 0.2328,
+            "brier": 0.5919
+          }
+        }
+      },
+      {
+        "model": "full_rankprobit",
+        "C": 0.002,
+        "mean_loco_auroc": 0.4372,
+        "pooled_oof_auroc": 0.3462,
+        "pooled_oof_brier": 0.2771,
+        "per_cohort": {
+          "32266596_NI": {
+            "n": 23,
+            "n_cr": 12,
+            "cr_rate": 0.522,
+            "auroc": 0.5076,
+            "auprc": 0.515,
+            "brier": 0.2568
+          },
+          "BeatAML2_NI": {
+            "n": 39,
+            "n_cr": 21,
+            "cr_rate": 0.538,
+            "auroc": 0.4127,
+            "auprc": 0.4727,
+            "brier": 0.2742
+          },
+          "FIMM_NI": {
+            "n": 29,
+            "n_cr": 6,
+            "cr_rate": 0.207,
+            "auroc": 0.3913,
+            "auprc": 0.3262,
+            "brier": 0.2971
+          }
+        }
+      },
+      {
+        "model": "full_rankprobit",
+        "C": 0.005,
+        "mean_loco_auroc": 0.4492,
+        "pooled_oof_auroc": 0.3452,
+        "pooled_oof_brier": 0.2813,
+        "per_cohort": {
+          "32266596_NI": {
+            "n": 23,
+            "n_cr": 12,
+            "cr_rate": 0.522,
+            "auroc": 0.5152,
+            "auprc": 0.5311,
+            "brier": 0.2564
+          },
+          "BeatAML2_NI": {
+            "n": 39,
+            "n_cr": 21,
+            "cr_rate": 0.538,
+            "auroc": 0.4339,
+            "auprc": 0.4811,
+            "brier": 0.275
+          },
+          "FIMM_NI": {
+            "n": 29,
+            "n_cr": 6,
+            "cr_rate": 0.207,
+            "auroc": 0.3986,
+            "auprc": 0.3296,
+            "brier": 0.3096
+          }
+        }
+      },
+      {
+        "model": "full_rankprobit",
+        "C": 0.01,
+        "mean_loco_auroc": 0.4564,
+        "pooled_oof_auroc": 0.3471,
+        "pooled_oof_brier": 0.2829,
+        "per_cohort": {
+          "32266596_NI": {
+            "n": 23,
+            "n_cr": 12,
+            "cr_rate": 0.522,
+            "auroc": 0.5379,
+            "auprc": 0.5394,
+            "brier": 0.2568
+          },
+          "BeatAML2_NI": {
+            "n": 39,
+            "n_cr": 21,
+            "cr_rate": 0.538,
+            "auroc": 0.4471,
+            "auprc": 0.4894,
+            "brier": 0.275
+          },
+          "FIMM_NI": {
+            "n": 29,
+            "n_cr": 6,
+            "cr_rate": 0.207,
+            "auroc": 0.3841,
+            "auprc": 0.3244,
+            "brier": 0.3142
+          }
+        }
+      }
+    ],
+    "excluded_cohort_qc": {
+      "cohort": "RJAML GSE289786 (n=142)",
+      "reason": "Failed mandatory sex-chromosome ID-integrity QC (XIST vs Female AUROC=0.4856, RPS4Y1 vs Male=0.5184), confirming GEO LJRxxxx sample IDs were anonymized independently from Table S1 pt001..pt142."
+    },
+    "promoted_to_clinical_response_model": false
+  },
+  "non_intensive_os": {
+    "old_beataml_only_cv_c_index": 0.439,
+    "old_n": 80,
+    "new_n": 128,
+    "new_events": 93,
+    "best_variant": "full_pca_bio_plus_age",
+    "all_variants": {
+      "bio_only": {
+        "mean_loco_c_index": 0.5315,
+        "pooled_5fold_cv_c_index": 0.5605,
+        "per_cohort_loco": {
+          "32266596_NI": {
+            "n": 27,
+            "events": 16,
+            "c_index": 0.5046
+          },
+          "BeatAML2_NI": {
+            "n": 70,
+            "events": 51,
+            "c_index": 0.5947
+          },
+          "FIMM_NI": {
+            "n": 31,
+            "events": 26,
+            "c_index": 0.4952
+          }
+        }
+      },
+      "bio_plus_age": {
+        "mean_loco_c_index": 0.5363,
+        "pooled_5fold_cv_c_index": 0.5599,
+        "per_cohort_loco": {
+          "32266596_NI": {
+            "n": 27,
+            "events": 16,
+            "c_index": 0.5046
+          },
+          "BeatAML2_NI": {
+            "n": 70,
+            "events": 51,
+            "c_index": 0.5995
+          },
+          "FIMM_NI": {
+            "n": 31,
+            "events": 26,
+            "c_index": 0.5048
+          }
+        }
+      },
+      "full_pca_bio_plus_age": {
+        "mean_loco_c_index": 0.5378,
+        "pooled_5fold_cv_c_index": 0.5701,
+        "per_cohort_loco": {
+          "32266596_NI": {
+            "n": 27,
+            "events": 16,
+            "c_index": 0.5138
+          },
+          "BeatAML2_NI": {
+            "n": 70,
+            "events": 51,
+            "c_index": 0.59
+          },
+          "FIMM_NI": {
+            "n": 31,
+            "events": 26,
+            "c_index": 0.5097
+          }
+        }
+      }
+    },
+    "promoted_to_clinical_response_model": false
+  }
+}

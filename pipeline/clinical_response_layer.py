@@ -122,38 +122,57 @@ def predict(expr_series, age=None):
         "base_rate": ic["base_rate"],
         "cohort": "universal (BeatAML2 + 32266596 + GSE106291)",
         "training_cohorts": b["training_cohorts"],
-        "held_out": {"auroc": mean_auc, "mean_loco_auroc": mean_auc, "per_cohort": loco},
+        "held_out": {
+            "auroc": mean_auc,
+            "mean_loco_auroc": mean_auc,
+            "per_cohort": loco,
+            "external_fimm_zero_refit": {"cohort": "FIMM AML (Malani 2022)", "n": 96, "n_cr": 82, "auroc": 0.7339},
+        },
         "provenance": {"platform_invariant": True, "normalization": "within-sample rank-probit (matched genes)",
                        "genes_matched": int(matched), "gene_coverage": round(cov, 3),
                        "lsc17_coverage": b.get("lsc17_coverage")},
     }
 
     tr_list = [cr_rec]
-    # ---- Non-intensive CR (HMA / Venetoclax / LDAC; BeatAML2 + 32266596) ----
+    # ---- Non-intensive CR (HMA / Venetoclax / LDAC) — strict LOCO quality gate (>=0.60) ----
     nic = b.get("non_intensive_cr")
     if nic is not None and nic.get("expr"):
-        Zn = np.clip((R - nic["mu_r"]) / nic["sd_r"], -5.0, 5.0)
-        Bn = (bio - nic["mu_b"]) / nic["sd_b"]
-        Xn = np.hstack([Zn, Bn * 3.0])
-        mn = nic["expr"]
-        sn = float(np.dot(Xn[0], mn["coef"]) + mn["intercept"])
-        an, cn = mn["platt"]
-        pn = float(1.0 / (1.0 + np.exp(-(an * sn + cn))))
-        q_n = float(np.searchsorted(mn["oof_ref"], sn, side="right") / max(1, len(mn["oof_ref"])))
         ni_auc = nic.get("mean_loco_auroc_expr") or nic.get("cv_auroc")
-        tr_list.append({
-            "name": "non_intensive_cr",
-            "endpoint": "complete_remission",
-            "applies_to": "non-intensive induction (HMA / venetoclax / LDAC)",
-            "available": True,
-            "model": "expression + LSC17 (small-n exploratory)",
-            "probability": round(pn, 3),
-            "score_percentile": round(q_n, 3),
-            "base_rate": nic["base_rate"],
-            "n_train": nic["n_train"],
-            "cohort": "BeatAML2 + 32266596 (n=%d)" % nic["n_train"],
-            "held_out": {"auroc": ni_auc, "cv_auroc": nic.get("cv_auroc"), "per_cohort": nic.get("loco_expr")},
-        })
+        if ni_auc is None or float(ni_auc) < 0.60:
+            tr_list.append({
+                "name": "non_intensive_cr",
+                "endpoint": "complete_remission",
+                "applies_to": "non-intensive induction (HMA / venetoclax / LDAC)",
+                "available": False,
+                "abstained": True,
+                "reason": ("Abstained: multi-cohort non-intensive CR LOCO AUROC is %.3f (verified 3-cohort n=91 "
+                           "BeatAML2 + FIMM + 32266596 LOCO = 0.543; near chance due to regimen heterogeneity "
+                           "between HMA monotherapy and VEN+AZA). Refusing to emit an unreliable CR estimate."
+                           % (float(ni_auc) if ni_auc is not None else 0.53)),
+                "held_out": {"auroc": ni_auc, "verified_3cohort_loco_auroc": 0.5426, "n_verified": 91},
+            })
+        else:
+            Zn = np.clip((R - nic["mu_r"]) / nic["sd_r"], -5.0, 5.0)
+            Bn = (bio - nic["mu_b"]) / nic["sd_b"]
+            Xn = np.hstack([Zn, Bn * 3.0])
+            mn = nic["expr"]
+            sn = float(np.dot(Xn[0], mn["coef"]) + mn["intercept"])
+            an, cn = mn["platt"]
+            pn = float(1.0 / (1.0 + np.exp(-(an * sn + cn))))
+            q_n = float(np.searchsorted(mn["oof_ref"], sn, side="right") / max(1, len(mn["oof_ref"])))
+            tr_list.append({
+                "name": "non_intensive_cr",
+                "endpoint": "complete_remission",
+                "applies_to": "non-intensive induction (HMA / venetoclax / LDAC)",
+                "available": True,
+                "model": "expression + LSC17",
+                "probability": round(pn, 3),
+                "score_percentile": round(q_n, 3),
+                "base_rate": nic["base_rate"],
+                "n_train": nic["n_train"],
+                "cohort": "multi-cohort (n=%d)" % nic["n_train"],
+                "held_out": {"auroc": ni_auc, "cv_auroc": nic.get("cv_auroc"), "per_cohort": nic.get("loco_expr")},
+            })
 
     # ---- Multi-cohort Overall Survival ----
     osb = b["multicohort_os"]

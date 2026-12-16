@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { CheckCircle2, CircleAlert, FlaskConical, Info, AlertTriangle } from "lucide-react";
-import { mutationRows, summaryFindings, remission, drugsOf, survivalCurve, compositionOf, referenceMismatchOf, consensusOf, sequencingOf, pct, num, splitCategory } from "../lib/report.js";
+import { mutationRows, summaryFindings, remission, drugsOf, survivalCurve, compositionOf, referenceMismatchOf, consensusOf, sequencingOf, bulkFusionsOf, pct, num, splitCategory } from "../lib/report.js";
 import { LikelihoodBar, SurvivalChart, FractionBars } from "../components/Charts.jsx";
 
 export function Unavailable({ children }) {
@@ -11,6 +11,7 @@ export function Summary({ report }) {
   const f = summaryFindings(report);
   const cons = consensusOf(report);
   const seq = sequencingOf(report);
+  const bf = bulkFusionsOf(report);
   const tests = (report.tests_panel || []).filter((t) => t.priority === "confirm").slice(0, 4);
   return (
     <section className="card">
@@ -19,6 +20,12 @@ export function Summary({ report }) {
         <div className="warn-box" role="alert" style={{ borderColor: "#dc2626", background: "rgba(220, 38, 38, 0.12)", marginBottom: 12 }}>
           <AlertTriangle size={16} color="#dc2626" />
           <span><b style={{ color: "#dc2626" }}>CLINICAL EMERGENCY (APL):</b> {seq.emergencyAlert}</span>
+        </div>
+      )}
+      {bf && bf.suspectedApl && !(seq && seq.emergencyApl) && (
+        <div className="warn-box" role="alert" style={{ borderColor: "#d97706", background: "rgba(217, 119, 6, 0.12)", marginBottom: 12 }}>
+          <AlertTriangle size={16} color="#d97706" />
+          <span><b style={{ color: "#b45309" }}>SUSPECTED APL (RNA signature):</b> Bulk RNA fusion caller flags PML::RARA (t(15;17)). Predicted from expression, NOT sequenced — order SAME-DAY PML::RARA FISH / RT-PCR.</span>
         </div>
       )}
       {cons && (
@@ -111,6 +118,7 @@ export function Mutations({ report, showAll = false }) {
   const shown = showAll || all ? rows : (notable.length ? notable : rows.slice(0, 14));
   const cal = report.calibration;
   const mismatch = referenceMismatchOf(report);
+  const bf = bulkFusionsOf(report);
   return (
     <section className="card">
       <h2>Mutations predicted from expression</h2>
@@ -153,6 +161,37 @@ export function Mutations({ report, showAll = false }) {
           </tbody>
         </table>)}
       {!showAll && rows.length > shown.length && <button className="btn ghost small" onClick={() => setAll(true)}>Show all {rows.length} categories</button>}
+      {bf && bf.predictions.length > 0 && (
+        <>
+          <h3 style={{ marginTop: 16 }}>Predicted cytogenetic fusions (bulk RNA signature · confirm by FISH/karyotype)</h3>
+          <table className="mut">
+            <thead><tr><th>Fusion / karyotype</th><th>Called</th><th>Likelihood</th><th>Model accuracy</th><th>Confirmatory test</th></tr></thead>
+            <tbody>
+              {bf.predictions.map((p) => (
+                <tr key={p.fusion} className={p.call === "present" ? "present" : ""}>
+                  <td>
+                    <b>{p.label}</b>
+                    {p.urgent_apl_screen && <span className="chip warn" style={{ marginLeft: 6 }}>URGENT FISH</span>}
+                  </td>
+                  <td>
+                    {p.call === "present" ? <span className="call yes"><CheckCircle2 size={14} /> present</span>
+                      : <span className="call no">absent</span>}
+                  </td>
+                  <td><LikelihoodBar value={num(p.calibrated_probability)} /></td>
+                  <td className="muted">
+                    {num(p.external_fimm_auroc) !== null
+                      ? <>FIMM {p.external_fimm_auroc.toFixed(2)}{num(p.cv_auroc) !== null ? ` (CV ${p.cv_auroc.toFixed(2)})` : ""}</>
+                      : num(p.cv_auroc) !== null
+                        ? <>CV {p.cv_auroc.toFixed(2)} <span className="chip">internal</span></>
+                        : "–"}
+                  </td>
+                  <td className="muted small">{p.confirmatory_test}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
     </section>
   );
 }
