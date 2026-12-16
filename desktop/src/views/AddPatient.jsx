@@ -6,7 +6,7 @@ const api = window.mosaic;
 export default function AddPatient({ onClose, onStarted }) {
   const [f, setF] = useState({
     name: "", kind: "sc", input: "", bulkColumn: "", mutations: "", age: "", eln: "",
-    sex: "", wbc: "", blasts_bm: "", blasts_pb: "", induction: "", vcf: "", fusions: "",
+    sex: "", wbc: "", blasts_bm: "", blasts_pb: "", induction: "", vcf: "", fusions: "", forceAml: false,
   });
   const [bulkCols, setBulkCols] = useState([]);
   const [moreClin, setMoreClin] = useState(false);
@@ -126,6 +126,10 @@ export default function AddPatient({ onClose, onStarted }) {
                 {f.fusions && <code className="path" title={f.fusions}>{f.fusions.split(/[\\/]/).pop()}</code>}
               </div>
             </div>
+            <label className="field" style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 }}>
+              <input type="checkbox" checked={Boolean(f.forceAml)} onChange={(e) => setF((x) => ({ ...x, forceAml: e.target.checked }))} />
+              <span>Confirmed AML — bypass healthy-marrow control gate (<code>--force-aml</code>)</span>
+            </label>
           </div>
         )}
 

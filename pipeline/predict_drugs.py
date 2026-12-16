@@ -83,17 +83,26 @@ def _apply_coverage(scored, coverage):
 
 
 def _tier_accuracy(mod, drugs):
-    """Held-out accuracy for the tier the report actually recommends from.
-
-    The all-118 average understates the deployed use case: the product ranks within clinical tier and
-    a clinician acts on the approved ones. Computed from the model's own metrics rather than hardcoded,
-    so it stays correct across retraining.
-    """
+    """Held-out accuracy for the rankable drugs in each clinical tier (excluding hard-abstained
+    ex-vivo/cross-assay discordant agents and below-floor drugs so reported accuracy matches the
+    drugs actually eligible for ranking)."""
     oofm = getattr(mod, "oof_metrics", {}) or {}
+    oof_inter = getattr(mod, "oof_interaction_metrics", {}) or {}
     buckets = {}
     for d in drugs:
-        a = (oofm.get(d) or {}).get("auroc")
+        if d in EXVIVO_CLINICAL_DISCORDANT or d in CROSS_ASSAY_DISCORDANT:
+            continue
+        om = oofm.get(d) or {}
+        im = oof_inter.get(d) or {}
+        a = om.get("auroc")
+        sp = om.get("spearman")
+        ai = im.get("auroc")
+        si = im.get("spearman")
         if a is None:
+            continue
+        if (a < MIN_OOF_AUROC) or (sp is not None and sp < MIN_OOF_SPEARMAN):
+            continue
+        if (ai is not None and ai < MIN_OOF_INTERACTION_AUROC) or (si is not None and si < MIN_OOF_INTERACTION_SPEARMAN):
             continue
         # the CLINICAL tier the report ranks within, not mod.drug_tier which records the data wave
         try:
@@ -107,9 +116,9 @@ def _tier_accuracy(mod, drugs):
     allv = [a for v in buckets.values() for a in v]
     if act:
         out["_actionable"] = {"n_drugs": len(act), "mean_auroc": round(float(np.mean(act)), 4),
-                              "definition": "clinical tier approved_AML or approved_other"}
+                              "definition": "rankable drugs in clinical tier approved_AML or approved_other"}
     if allv:
-        out["_all_modelled"] = {"n_drugs": len(allv), "mean_auroc": round(float(np.mean(allv)), 4)}
+        out["_all_rankable"] = {"n_drugs": len(allv), "mean_auroc": round(float(np.mean(allv)), 4)}
     return out
 
 
@@ -145,6 +154,9 @@ MIN_OOF_SPEARMAN = 0.08
 MIN_OOF_INTERACTION_AUROC = 0.60
 MIN_OOF_INTERACTION_SPEARMAN = 0.08
 EXVIVO_CLINICAL_DISCORDANT = {"Cytarabine", "Azacytidine"}
+# Cross-assay discordant inhibitors whose sign inverts across ex-vivo viability platforms
+# (Panobinostat: MTS-based BeatAML/FIMM vs CTG-based Lee 2018 r = -0.566, n=30).
+CROSS_ASSAY_DISCORDANT = {"Panobinostat"}
 
 
 def _clinical_frame(clinical):
@@ -254,15 +266,23 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
         ref_source = "missing"
 
     if mech_model is not None:
-        # Normalise to full-transcriptome CP10k BEFORE slicing to the ~180 Model C genes so the
-        # subset denominator does not inflate every gene percentile ~50-100x toward 1.00.
-        v_full_cp10k = MC._cp10k_1d(vec.values[0])
-        x_lin = np.zeros(len(mech_model.genes))
+        # Normalise to CP10k strictly over the 14,237 model genes (matching model.py:attach_mechanism_refs)
+        # so bulk tables (20k-60k genes) and scRNA pseudobulk share the exact same CP10k denominator.
+        fs_gidx = {str(g): i for i, g in enumerate(fs.genes)}
+        x_model_genes = np.zeros(len(fs.genes), dtype=np.float64)
+        for g, v in zip(vec.columns, vec.values[0]):
+            gs = str(g).strip()
+            k = gs if gs in fs_gidx else mod.sym2ens.get(gs)
+            if k is None and gs.startswith("ENSG") and "." in gs:
+                k = gs.split(".")[0] if gs.split(".")[0] in fs_gidx else None
+            if k in fs_gidx and np.isfinite(v) and v > 0:
+                x_model_genes[fs_gidx[k]] = float(v)
+        v_model_cp10k = MC._cp10k_1d(x_model_genes)
+        x_lin = np.zeros(len(mech_model.genes), dtype=np.float64)
         gidx = mech_model.gidx
-        for g, v in zip(vec.columns, v_full_cp10k):
-            g = str(g); k = g if g in gidx else mod.sym2ens.get(g)
-            if k in gidx:
-                x_lin[gidx[k]] = v
+        for ens_id, v_cp in zip(fs.genes, v_model_cp10k):
+            if ens_id in gidx:
+                x_lin[gidx[ens_id]] = v_cp
     else:
         x_lin = None
     Sb, snames = fs._state_block(Zb)
@@ -317,6 +337,15 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
                                "remission for %s (measured BeatAML clinical CR AUROC <= 0.55); use the "
                                "Clinical Regimen Response layer instead of ex-vivo IC50." % dr),
                     "kind": "exvivo_clinical_discordant",
+                })
+                continue
+            if dr in CROSS_ASSAY_DISCORDANT:
+                abstained.append({
+                    "inhibitor": dr,
+                    "reason": ("Cross-assay viability discordance: %s predictions inverted on unseen "
+                               "CellTiter-Glo validation (Lee et al. 2018 r = -0.566 vs MTS-trained BeatAML/FIMM); "
+                               "quarantined until assay-harmonized." % dr),
+                    "kind": "cross_assay_discordant",
                 })
                 continue
             weak_total = (auc_oof is not None and auc_oof < MIN_OOF_AUROC) or (sp_oof is not None and sp_oof < MIN_OOF_SPEARMAN)

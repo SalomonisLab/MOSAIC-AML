@@ -1,25 +1,29 @@
 #!/usr/bin/env python3
-"""Train and externally validate two high-ROI bulk-RNA safety & diagnostic models:
+"""Train and externally validate two high-ROI bulk-RNA safety & diagnostic models (v2):
 
-  1. Bulk Fusion-Signature Caller (`pipeline/bulk_fusion_caller.pkl`):
+  1. Bulk Fusion-Signature & eCNV Caller (`pipeline/bulk_fusion_caller.pkl`):
      Predicts canonical AML cytogenetic fusions & adverse karyotype from bulk RNA expression using
-     platform-invariant within-sample `rank_probit` normalization (donor-grouped 5-fold CV + monotone
-     OOF Platt calibration):
+     platform-invariant within-sample `rank_probit` normalization + positional chromosome-arm
+     expression copy-number dosage (`eCNV`, 39 autosomal arms + aneuploidy dispersion + min-arm
+     loss) + orthogonal fusion contrasts (`KMT2A` vs `HOXB`/`NPM1`, `t(15;17)` APL, `inv(16)`,
+     `t(8;21)`):
        - t15_17 (PML::RARA — urgent APL screen)
        - inv16  (CBFB::MYH11)
        - t8_21  (RUNX1::RUNX1T1)
        - kmt2a  (KMT2A rearrangements)
-       - complex_or_del7 (complex karyotype or -7/del(7q))
-     Externally validated ZERO-REFIT on FIMM AML (Malani et al. 2022, n=163).
+       - complex_or_del7 (complex karyotype >=3 clonal abnormalities or -7/del(7q))
+     Externally validated ZERO-REFIT on FIMM AML (Malani et al. 2022, n=163), including exact
+     FIMM t(15;17) false-positive rate audit (n=163 non-APL cases).
 
   2. Bulk Healthy-Marrow Control Gate (`pipeline/bulk_control_gate.pkl`):
      3-zone healthy-vs-AML gate for bulk RNA uploads (`control` / `indeterminate` / `not_excluded`),
      trained strictly on BeatAML2 primary AML vs unsorted Healthy Individual BM MNCs (`n=19`),
      and externally validated ZERO-REFIT on:
-       - GSE114868 (194 primary AML BM MNC vs 20 unseen healthy human BM MNCs, microarray!)
-       - FIMM AML (163 primary AML vs 4 healthy CD34+ BM RNA-seq controls)
+       - GSE114868 (194 primary AML BM MNC vs 20 unseen healthy human BM MNCs, Affymetrix microarray)
+         with exact specificity reported at BOTH `t_control=0.35` and `0.50`
+       - FIMM AML (163 primary AML vs 4 sorted healthy CD34+ BM RNA-seq controls)
 
-Both models use ONLY numpy/scipy/scikit-learn (zero DL runtime, <2 MB each).
+Both models use ONLY numpy/scipy/scikit-learn (zero DL runtime, <1 MB each).
 """
 from __future__ import annotations
 
@@ -28,7 +32,6 @@ import json
 import os
 import pickle
 import re
-import sys
 import time
 import warnings
 warnings.filterwarnings("ignore")
@@ -53,6 +56,18 @@ OUT_FUSION = os.path.join(HERE, "bulk_fusion_caller.pkl")
 OUT_GATE = os.path.join(HERE, "bulk_control_gate.pkl")
 OUT_VAL = os.path.join(ROOT, "deliverables", "bulk_fusion_and_gate_validation.json")
 
+# Curated orthogonal fusion/driver transcriptional modules (Ideas #63, #64)
+FUSION_MODULES = {
+    "apl_core": ["PML", "RARA", "CTSG", "MPO", "ELANE", "PRTN3", "AZU1", "HGF", "CAV1", "STAB1", "ANXA8", "LGALS12", "MYB"],
+    "apl_neg": ["HLA-DRA", "HLA-DRB1", "HLA-DPA1", "HLA-DPB1", "CD34", "HOXA9", "HOXA10", "MEIS1"],
+    "inv16_core": ["MYH11", "CBFB", "MN1", "NT5E", "CLIP3", "TRH", "SLC4A4", "PRAME", "LPAR1", "SPARC"],
+    "t821_core": ["RUNX1T1", "POU4F1", "TRH", "CD19", "PAX5", "PRAME", "ROBO1", "CAV1", "SLC24A3", "IL5RA"],
+    "kmt2a_pos": ["HOXA9", "HOXA10", "HOXA7", "MEIS1", "PBX3", "LAMP5", "PROM1", "MEF2C", "CPNE8", "SOCS2", "CDK6", "JMJD1C", "ZEB2", "LILRB4"],
+    "hoxb_npm1": ["HOXB2", "HOXB3", "HOXB4", "HOXB5", "HOXB6", "HOXB7", "HOXB8", "HOXB9", "NKX2-3", "FOXC1", "SMC4"],
+    "evi1_mecom": ["MECOM", "EVI1", "GATA2", "ERG", "BAALC", "MN1", "CD34", "HLF", "CRHBP"],
+    "tp53_complex": ["CDKN1A", "MDM2", "BAX", "BBC3", "RPS27L", "DDB2", "FDXR", "GDF15", "ZMAT3", "EDA2R"],
+}
+
 
 def rank_probit_rows(X: np.ndarray) -> np.ndarray:
     """Within-sample rank-probit normalization (scale- and platform-invariant)."""
@@ -64,7 +79,6 @@ def rank_probit_rows(X: np.ndarray) -> np.ndarray:
         order = np.argsort(row, kind="mergesort")
         ranks = np.empty(g, dtype=np.float64)
         ranks[order] = (np.arange(g, dtype=np.float64) + 0.5) / float(g)
-        # Handle ties at zero cleanly by assigning midrank to zeros
         zmask = (row == row[order[0]])
         if zmask.sum() > 1:
             ranks[zmask] = (0.5 * zmask.sum()) / float(g)
@@ -72,13 +86,198 @@ def rank_probit_rows(X: np.ndarray) -> np.ndarray:
     return out
 
 
-def _fit_monotone_platt(scores: np.ndarray, y: np.ndarray) -> tuple[float, float]:
+def _fit_monotone_platt(scores: np.ndarray, y: np.ndarray, c_reg: float = 2.0, max_slope: float = 3.0) -> tuple[float, float]:
     sc = np.asarray(scores, dtype=float).reshape(-1, 1)
     y = np.asarray(y, dtype=int)
-    m = LogisticRegression(C=10.0, max_iter=1000).fit(sc, y)
-    a = max(0.05, float(m.coef_[0, 0]))
+    m = LogisticRegression(C=c_reg, max_iter=1000).fit(sc, y)
+    a = float(np.clip(m.coef_[0, 0], 0.05, max_slope))
     b = float(m.intercept_[0])
     return a, b
+
+
+def _parse_iscn_complex_or_del7(kar_raw: str) -> tuple[bool, bool, bool]:
+    """Rigorous ISCN karyotype parser (fixes H3 bug where [20], 45, 47, // chimerism inflated counts).
+
+    Returns (has_kar, is_del7, is_complex) where is_complex requires explicit 'COMPLEX' or >=3
+    genuine clonal abnormalities within a single ISCN stemline/sideline.
+    """
+    kar = str(kar_raw or "").upper().strip()
+    if kar in ("", "NAN", "NONE", "UNKNOWN", "NOT DONE", "FAILED", "NO METAPHASES", "INSUFFICIENT"):
+        return False, False, False
+    is_del7 = bool(re.search(r"(^|[,/;\s])-7\b|DEL\(7\)|DER\(7\)|ADD\(7Q|I\(7\)", kar))
+    if "COMPLEX" in kar:
+        return True, is_del7, True
+
+    # Split chimerism (//) and clones (/) and count structural/numerical abnormalities per clone
+    max_abn = 0
+    for clone in re.split(r"/+", kar):
+        clone = clone.strip()
+        if not clone:
+            continue
+        # Strip trailing cell count brackets like [20] or [cp15]
+        clone = re.sub(r"\[[^\]]*\]", "", clone).strip()
+        toks = [t.strip() for t in clone.split(",") if t.strip()]
+        if not toks:
+            continue
+        abn = 0
+        for idx, tok in enumerate(toks):
+            # Token 0 is typically modal chromosome number (e.g. 46, 45, 47, 44~48, 46~47)
+            if idx == 0 and re.match(r"^\d{2}(\s*[~-]\s*\d{2})?$", tok):
+                continue
+            # Token 1 is typically sex chromosome complement (XX, XY, X, Y, XXY, etc.)
+            if idx == 1 and re.match(r"^[XY]{1,3}[C?]?$", tok):
+                # Monosomy X or +Y as sole sex change is 1 abnormality if not XX/XY
+                if tok not in ("XX", "XY"):
+                    abn += 1
+                continue
+            # Skip non-abnormality markers (idem, sl, sdl, inc, cp, constitutional c, normal)
+            if re.match(r"^(IDEM|SL\d*|SDL\d*|INC|CP\d*|NORMAL|N|C|MAR\?)$", tok):
+                continue
+            # Skip bare cell count or pure number
+            if re.match(r"^\d+$", tok):
+                continue
+            # Ignore isolated constitutional/polymorphic notations like inv(9)(p11q13)c
+            if tok.endswith("C") and re.search(r"INV\(9\)|QH\+|PSTK", tok):
+                continue
+            # Count genuine abnormalities: numerical (+8, -7, +mar, +r, -Y) or structural (t(, inv(, del(, der(, add(, ins(, dup(, dic(, i(, idic(, trp(, r()
+            if re.match(r"^[+-](\d{1,2}|X|Y|MAR|R|DER|DM|MIN)\b", tok) or re.match(
+                r"^(T|INV|DEL|DER|ADD|INS|DUP|DIC|IDIC|I|TRP|QUAD|R|PSU|ROBT|HS|FR|TAS)\(", tok
+            ):
+                abn += 1
+        if abn > max_abn:
+            max_abn = abn
+    return True, is_del7, (max_abn >= 3)
+
+
+def _load_gene_cytoarms(genes_sym: list[str]) -> dict[str, list[int]]:
+    """Parse chromosome arm (1p..22q) for every gene symbol from GPL17586 annotation table."""
+    sym_to_j = {s: j for j, s in enumerate(genes_sym)}
+    arm_map: dict[str, set[int]] = {}
+    if not os.path.exists(GPL17586_TBL):
+        return {}
+    in_tbl = False
+    ga_i = None
+    band_re = re.compile(r"^(\d{1,2})([pq])", re.IGNORECASE)
+    with open(GPL17586_TBL, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if line.startswith("!platform_table_begin"):
+                in_tbl = True
+                hdr = f.readline().rstrip("\r\n").split("\t")
+                ga_i = hdr.index("gene_assignment") if "gene_assignment" in hdr else None
+                continue
+            if line.startswith("!platform_table_end"):
+                break
+            if not in_tbl or ga_i is None:
+                continue
+            parts = line.rstrip("\r\n").split("\t")
+            if len(parts) <= ga_i:
+                continue
+            ga = parts[ga_i].strip()
+            if not ga or ga == "---":
+                continue
+            first_entry = ga.split(" /// ")[0]
+            toks = first_entry.split(" // ")
+            if len(toks) >= 4:
+                sym = toks[1].strip()
+                band = toks[3].strip()
+                j = sym_to_j.get(sym)
+                if j is not None:
+                    m = band_re.match(band)
+                    if m:
+                        cnum = int(m.group(1))
+                        if 1 <= cnum <= 22:
+                            arm = f"chr{cnum}{m.group(2).lower()}"
+                            arm_map.setdefault(arm, set()).add(j)
+    # Keep autosomal arms with at least 20 expressed genes for high-SNR dosage estimation
+    return {arm: sorted(idxs) for arm, idxs in sorted(arm_map.items()) if len(idxs) >= 20}
+
+
+def compute_ecNV_and_fusion_extras(
+    RP_full: np.ndarray,
+    genes_sym: list[str],
+    arm_to_idx: dict[str, list[int]],
+    arm_names: list[str],
+    gene_ref_med: np.ndarray,
+    present_mask: np.ndarray | None = None,
+) -> np.ndarray:
+    """Compute platform-invariant chromosome-arm eCNV dosage + orthogonal fusion contrasts.
+
+    Key cross-platform invariance property:
+      1. Ignore unmatched/missing genes (`present_mask == False`) when computing per-arm means
+         so external cohorts with ~5% missing gene IDs never create a fake monosomy DC offset!
+      2. Subtract each sample's own median across autosomal arms (`A_rel = A - median(A)`),
+         making chromosomal losses/gains strictly relative to the patient's own diploid baseline!
+    """
+    dev = RP_full - gene_ref_med[None, :]
+    if present_mask is not None:
+        pm = np.asarray(present_mask, dtype=bool)
+        if pm.ndim == 1:
+            pm = np.broadcast_to(pm[None, :], dev.shape)
+        # Center dev using only present genes per sample
+        p_cnt = np.maximum(pm.sum(axis=1, keepdims=True), 1)
+        sample_shift = np.where(pm, dev, 0.0).sum(axis=1, keepdims=True) / p_cnt
+        dev_c = np.where(pm, dev - sample_shift, np.nan)
+    else:
+        sample_shift = dev.mean(axis=1, keepdims=True)
+        dev_c = dev - sample_shift
+
+    arm_cols = []
+    arm_lookup = {}
+    for arm in arm_names:
+        idxs = arm_to_idx[arm]
+        v = np.nanmean(dev_c[:, idxs], axis=1)
+        v = np.nan_to_num(v, nan=0.0)
+        arm_cols.append(v)
+        arm_lookup[arm] = v
+    A_raw = np.column_stack(arm_cols) if arm_cols else np.zeros((len(RP_full), 0), dtype=np.float32)
+
+    # Relative to each sample's own diploid median arm (cancels any platform-level shift!)
+    if A_raw.shape[1] > 0:
+        arm_med = np.median(A_raw, axis=1, keepdims=True)
+        A = A_raw - arm_med
+        for idx_a, arm in enumerate(arm_names):
+            arm_lookup[arm] = A[:, idx_a]
+        min_arm = A.min(axis=1)
+        second_min_arm = np.partition(A, 1, axis=1)[:, 1] if A.shape[1] >= 2 else min_arm
+        max_arm = A.max(axis=1)
+        aneuploidy_l2 = np.sqrt((A ** 2).mean(axis=1))
+        n_lost_arms = (A < -0.18).sum(axis=1).astype(np.float32)
+        n_gained_arms = (A > 0.18).sum(axis=1).astype(np.float32)
+        chr7q = arm_lookup.get("chr7q", np.zeros(len(RP_full)))
+        chr7p = arm_lookup.get("chr7p", np.zeros(len(RP_full)))
+        chr5q = arm_lookup.get("chr5q", np.zeros(len(RP_full)))
+        chr17p = arm_lookup.get("chr17p", np.zeros(len(RP_full)))
+        chr8q = arm_lookup.get("chr8q", np.zeros(len(RP_full)))
+        chr11q = arm_lookup.get("chr11q", np.zeros(len(RP_full)))
+        del7_score = -(0.7 * chr7q + 0.3 * chr7p)
+        del5_score = -chr5q
+        del17p_score = -chr17p
+        ecNV_summary = np.column_stack([
+            min_arm, second_min_arm, max_arm, aneuploidy_l2, n_lost_arms, n_gained_arms,
+            del7_score, del5_score, del17p_score, chr8q, chr11q,
+        ])
+    else:
+        A = A_raw
+        ecNV_summary = np.zeros((len(RP_full), 0), dtype=np.float32)
+
+    # Orthogonal curated fusion modules & contrasts (Ideas #63, #64)
+    sym_to_j = {s: j for j, s in enumerate(genes_sym)}
+    mod_vals = {}
+    mod_cols = []
+    for mn, gs in FUSION_MODULES.items():
+        idxs = [sym_to_j[g] for g in gs if g in sym_to_j]
+        v = RP_full[:, idxs].mean(axis=1) if idxs else np.zeros(len(RP_full), dtype=np.float32)
+        mod_vals[mn] = v
+        mod_cols.append(v)
+    contrasts = np.column_stack([
+        mod_vals["apl_core"] - mod_vals["apl_neg"],          # pure APL vs HLA-DR+/CD34+/HOXA+
+        mod_vals["kmt2a_pos"] - mod_vals["hoxb_npm1"],       # orthogonal KMT2A vs NPM1 contrast!
+        mod_vals["inv16_core"] - mod_vals["hoxb_npm1"],      # inv(16) vs NPM1
+        mod_vals["t821_core"] - mod_vals["hoxb_npm1"],       # t(8;21) vs NPM1
+        mod_vals["evi1_mecom"] - mod_vals["tp53_complex"],   # adverse stemness vs p53 pathway
+    ])
+    M = np.column_stack(mod_cols)
+    return np.hstack([A * 3.0, ecNV_summary * 4.0, M * 3.0, contrasts * 4.0]).astype(np.float32)
 
 
 def _load_beataml():
@@ -111,17 +310,13 @@ def _parse_beataml_fusion_labels(samples: list[str], controls: list[str], cl_by_
         fus = str(r.get("consensusAMLFusions") or "").upper()
         dx = str(r.get("specificDxAtAcquisition") or "").upper()
         kar = str(r.get("karyotype") or "").upper()
-        has_kar = (kar not in ("", "NAN", "NONE", "UNKNOWN"))
 
         is_apl = int(("PML-RARA" in fus) or ("T(15;17)" in dx) or ("T(15;17)" in kar))
         is_inv16 = int(("CBFB-MYH11" in fus) or ("INV(16)" in dx) or ("INV(16)" in kar) or ("T(16;16)" in kar))
         is_t821 = int(("RUNX1-RUNX1T1" in fus) or ("T(8;21)" in dx) or ("T(8;21)" in kar))
         is_kmt2a = int(("KMT2A" in fus) or ("MLL" in fus) or ("11Q23" in dx) or ("11Q23" in kar))
 
-        # Complex karyotype (>=3 abnormalities or "COMPLEX") or -7/del(7q)
-        is_del7 = bool(re.search(r"(^|[,/])-7\b|DEL\(7\)", kar))
-        n_abn = len([x for x in kar.split(",") if x.strip() and not re.match(r"^(46|XX|XY)", x.strip())]) if has_kar else 0
-        is_comp = ("COMPLEX" in kar) or (n_abn >= 3)
+        has_kar, is_del7, is_comp = _parse_iscn_complex_or_del7(kar)
         c_d7 = float(int(is_del7 or is_comp)) if has_kar else np.nan
         rows.append({
             "t15_17": float(is_apl),
@@ -157,13 +352,12 @@ def _load_fimm_external(genes_ens: list[str], genes_sym: list[str]):
             continue
         r = fc.loc[pid]
         kar = str(r.get("karyotype_qp") or "").upper()
-        has_kar = kar not in ("", "NAN", "NONE")
+        has_kar, is_del7, is_comp_kar = _parse_iscn_complex_or_del7(kar)
         is_apl = int((r.get("PML") == 1) or (r.get("apl") == 1) or ("T(15;17)" in kar))
         is_inv16 = int((r.get("CBFB") == 1) or ("INV(16)" in kar))
         is_t821 = int((r.get("AML1_ETO") == 1) or ("T(8;21)" in kar))
         is_kmt2a = int((r.get("MLL_AF9") == 1) or (r.get("MLL_MLLT1") == 1) or (r.get("MLL_ELL") == 1) or ("11Q23" in kar))
-        is_del7 = bool(re.search(r"(^|[,/])-7\b|DEL\(7\)", kar))
-        is_comp = (r.get("complex_karyotype_qp") == 1)
+        is_comp = (r.get("complex_karyotype_qp") == 1) or is_comp_kar
         c_d7 = float(int(is_comp or is_del7)) if (has_kar or pd.notna(r.get("complex_karyotype_qp"))) else np.nan
         f_labels.append({
             "t15_17": float(is_apl),
@@ -179,7 +373,6 @@ def _load_gse114868(genes_sym: list[str]):
     """Parse GSE114868 (194 primary AML BM MNC + 20 healthy BM MNC) using GPL17586 probe->symbol map."""
     if not (os.path.exists(GSE114_MAT) and os.path.exists(GPL17586_TBL)):
         return None
-    # Build probe -> symbol map from GPL17586_table.txt (gene_assignment column: "NM_... // SYMBOL // ...")
     p2sym = {}
     in_tbl = False
     id_i = ga_i = None
@@ -248,7 +441,7 @@ def _load_gse114868(genes_sym: list[str]):
 
 def main():
     t0 = time.time()
-    print("=== TRAINING BULK FUSION-SIGNATURE CALLER & BULK HEALTHY-MARROW GATE ===", flush=True)
+    print("=== TRAINING BULK FUSION-SIGNATURE + eCNV CALLER (v2) & BULK HEALTHY-MARROW GATE ===", flush=True)
     X_ba, genes_ens, genes_sym, ba_samples, ba_subjects, ba_controls, cl_by_s = _load_beataml()
     X_fimm, fimm_cols, fimm_healthy, fimm_fus_df, fimm_ov = _load_fimm_external(genes_ens, genes_sym)
     print(f"BeatAML2: {X_ba.shape}, FIMM: {X_fimm.shape} (gene overlap {fimm_ov:.1%}, healthy={int(fimm_healthy.sum())})", flush=True)
@@ -258,84 +451,124 @@ def main():
         X_114, s_114, y_114_aml, ov_114 = gse114
         print(f"GSE114868 external bulk: {X_114.shape}, AML={int(y_114_aml.sum())}, Healthy={int((y_114_aml == 0).sum())}, gene overlap={ov_114:.1%}", flush=True)
 
-    # Select top 4,000 most variable genes on BeatAML2 rank-probit (shared across symbols)
     RP_ba = rank_probit_rows(X_ba)
     RP_fimm = rank_probit_rows(X_fimm)
     RP_114 = rank_probit_rows(X_114) if gse114 is not None else None
 
     # =========================================================================
-    # PART 1: BULK FUSION-SIGNATURE CALLER
+    # PART 1: BULK FUSION-SIGNATURE + eCNV CALLER (v2)
     # =========================================================================
     fus_df = _parse_beataml_fusion_labels(ba_samples, ba_controls, cl_by_s)
     aml_mask = np.array([c == "No" for c in ba_controls], dtype=bool)
-    # Keep top 4000 variable genes strictly on BeatAML2 AML samples
+
+    # Top 4,000 variable genes + ALL curated fusion/HOXB/TP53 anchor genes
     var_idx = np.argsort(RP_ba[aml_mask].var(axis=0))[::-1][:4000]
-    sel_ens = [genes_ens[i] for i in var_idx]
-    sel_sym = [genes_sym[i] for i in var_idx]
-    # Include canonical fusion marker genes explicitly so PML/RARA/CBFB/MYH11/RUNX1T1/HOXA9/MEIS1 are ALWAYS included!
-    must_syms = {"PML", "RARA", "CBFB", "MYH11", "RUNX1", "RUNX1T1", "KMT2A", "MECOM", "HOXA9", "HOXA10",
-                 "MEIS1", "PBX3", "MN1", "MYH11", "CTSG", "MPO", "ELANE", "PRTN3", "AZU1", "CD34", "KIT",
-                 "LAMP5", "SOCS2", "CPNE8", "TRH", "POU4F1", "CAV1", "HGF", "EVI1"}
+    must_syms = {g for gs in FUSION_MODULES.values() for g in gs} | {
+        "PML", "RARA", "CBFB", "MYH11", "RUNX1", "RUNX1T1", "KMT2A", "MECOM", "CD34", "KIT", "FLT3"
+    }
     sym_to_j = {s: j for j, s in enumerate(genes_sym)}
     extra_idx = [sym_to_j[s] for s in sorted(must_syms) if s in sym_to_j and sym_to_j[s] not in set(var_idx)]
     feat_idx = np.array(list(var_idx) + extra_idx, dtype=int)
     feat_ens = [genes_ens[i] for i in feat_idx]
     feat_sym = [genes_sym[i] for i in feat_idx]
 
-    # Recompute rank_probit strictly over the selected gene set so single-patient inference matches 100%!
+    # Build chromosome-arm eCNV map strictly over the selected ~4,040 panel genes so single-patient
+    # inference computes the EXACT SAME rank_probit + eCNV arm dosage with zero extra files!
+    arm_to_idx = _load_gene_cytoarms(feat_sym)
+    arm_names = sorted(arm_to_idx.keys())
+    print(f"eCNV chromosome arms mapped on {len(feat_sym)} panel genes: {len(arm_names)} autosomal arms "
+          f"(chr7q={len(arm_to_idx.get('chr7q', []))} genes, chr5q={len(arm_to_idx.get('chr5q', []))} genes, "
+          f"chr17p={len(arm_to_idx.get('chr17p', []))} genes)", flush=True)
+
     RP_ba_f = rank_probit_rows(X_ba[:, feat_idx])
     RP_fimm_f = rank_probit_rows(X_fimm[:, feat_idx])
+    # Exact present-gene mask per cohort (FIMM lacks ~6% of BeatAML ENSG IDs -> never treat missing genes as -7/del7!)
+    pm_ba_f = (X_ba[:, feat_idx].max(axis=0) > 0)
+    pm_fimm_f = (X_fimm[:, feat_idx].max(axis=0) > 0)
 
     fusion_models = {}
     fusion_val = {}
-    print("\n--- 1. Bulk Fusion-Signature Caller (BeatAML2 5-fold donor CV -> FIMM zero-refit external) ---", flush=True)
+    print("\n--- 1. Bulk Fusion-Signature + eCNV Caller (BeatAML2 5-fold donor CV -> FIMM zero-refit external) ---", flush=True)
     for cat in ("t15_17", "inv16", "t8_21", "kmt2a", "complex_or_del7"):
         y_all = fus_df[cat].values
         valid = aml_mask & np.isfinite(y_all)
-        X_sub = RP_ba_f[valid]
+        RP_sub = RP_ba_f[valid]
         y_sub = y_all[valid].astype(int)
         g_sub = np.array([ba_subjects[i] for i in np.where(valid)[0]])
         n_pos = int(y_sub.sum())
 
+        # Category-specific regularization & feature mix:
+        # - For complex_or_del7: emphasize positional eCNV arm dosage + TP53/MECOM pathway (stronger L2 on raw genes)
+        # - For kmt2a: include orthogonal KMT2A-vs-HOXB contrast + genes
+        use_ecNV_only_weight = (cat == "complex_or_del7")
+        c_reg = 0.008 if use_ecNV_only_weight else 0.02
+
         gkf = GroupKFold(n_splits=5)
         oof_dec = np.zeros(len(y_sub), dtype=float)
-        for tri, tei in gkf.split(X_sub, y_sub, g_sub):
-            mu = X_sub[tri].mean(0)
-            sd = np.maximum(X_sub[tri].std(0), 0.15)
-            Ztr = np.clip((X_sub[tri] - mu) / sd, -5.0, 5.0)
-            Zte = np.clip((X_sub[tei] - mu) / sd, -5.0, 5.0)
-            clf = LogisticRegression(C=0.02, class_weight="balanced", max_iter=1500).fit(Ztr, y_sub[tri])
+        for tri, tei in gkf.split(RP_sub, y_sub, g_sub):
+            ref_med_tr = np.median(RP_sub[tri], axis=0).astype(np.float32)
+            E_tr = compute_ecNV_and_fusion_extras(RP_sub[tri], feat_sym, arm_to_idx, arm_names, ref_med_tr, present_mask=pm_ba_f)
+            E_te = compute_ecNV_and_fusion_extras(RP_sub[tei], feat_sym, arm_to_idx, arm_names, ref_med_tr, present_mask=pm_ba_f)
+            Xtr = np.hstack([RP_sub[tri], E_tr])
+            Xte = np.hstack([RP_sub[tei], E_te])
+            mu = Xtr.mean(0)
+            sd = np.maximum(Xtr.std(0), 0.15)
+            Ztr = np.clip((Xtr - mu) / sd, -5.0, 5.0)
+            Zte = np.clip((Xte - mu) / sd, -5.0, 5.0)
+            cw = None if cat == "complex_or_del7" else "balanced"
+            clf = LogisticRegression(C=c_reg, class_weight=cw, max_iter=1500).fit(Ztr, y_sub[tri])
             oof_dec[tei] = clf.decision_function(Zte)
 
         cv_auc = float(roc_auc_score(y_sub, oof_dec))
         cv_ap = float(average_precision_score(y_sub, oof_dec))
-        pl_a, pl_b = _fit_monotone_platt(oof_dec, y_sub)
+        pl_a, pl_b = _fit_monotone_platt(oof_dec, y_sub, c_reg=1.0, max_slope=2.5)
         oof_p = expit(pl_a * oof_dec + pl_b)
         cv_brier = float(brier_score_loss(y_sub, oof_p))
 
         # Fit final model on all valid BeatAML2 samples
-        mu_f = X_sub.mean(0).astype(np.float32)
-        sd_f = np.maximum(X_sub.std(0), 0.15).astype(np.float32)
-        Z_all = np.clip((X_sub - mu_f) / sd_f, -5.0, 5.0)
-        clf_f = LogisticRegression(C=0.02, class_weight="balanced", max_iter=1500).fit(Z_all, y_sub)
+        ref_med_f = np.median(RP_sub, axis=0).astype(np.float32)
+        E_all = compute_ecNV_and_fusion_extras(RP_sub, feat_sym, arm_to_idx, arm_names, ref_med_f, present_mask=pm_ba_f)
+        X_all = np.hstack([RP_sub, E_all])
+        mu_f = X_all.mean(0).astype(np.float32)
+        sd_f = np.maximum(X_all.std(0), 0.15).astype(np.float32)
+        Z_all = np.clip((X_all - mu_f) / sd_f, -5.0, 5.0)
+        cw_f = None if cat == "complex_or_del7" else "balanced"
+        clf_f = LogisticRegression(C=c_reg, class_weight=cw_f, max_iter=1500).fit(Z_all, y_sub)
 
-        # Zero-refit external evaluation on FIMM AML
+        # Zero-refit external evaluation on FIMM AML (including exact FPR audit for t15_17 n_pos=0!)
         f_y = fimm_fus_df[cat].values
         f_val = (~fimm_healthy) & np.isfinite(f_y)
         ext_res = {"n": int(f_val.sum()), "n_pos": int(f_y[f_val].sum()) if f_val.any() else 0}
-        if f_val.any() and len(np.unique(f_y[f_val])) == 2:
-            Zf = np.clip((RP_fimm_f[f_val] - mu_f) / sd_f, -5.0, 5.0)
+        if f_val.any():
+            # For missing genes in external cohort, zero out their z-score instead of feeding -1.88 rank-probit!
+            RP_fi_clean = RP_fimm_f[f_val].copy()
+            RP_fi_clean[:, ~pm_fimm_f] = ref_med_f[~pm_fimm_f]
+            E_fi = compute_ecNV_and_fusion_extras(RP_fi_clean, feat_sym, arm_to_idx, arm_names, ref_med_f, present_mask=pm_fimm_f)
+            X_fi_c = np.hstack([RP_fi_clean, E_fi])
+            Zf = np.clip((X_fi_c - mu_f) / sd_f, -5.0, 5.0)
+            Zf[:, :len(feat_sym)][:, ~pm_fimm_f] = 0.0
             dec_f = clf_f.decision_function(Zf)
             p_f = expit(pl_a * dec_f + pl_b)
-            ext_res["auroc"] = round(float(roc_auc_score(f_y[f_val], p_f)), 4)
-            ext_res["auprc"] = round(float(average_precision_score(f_y[f_val], p_f)), 4)
-            ext_res["brier"] = round(float(brier_score_loss(f_y[f_val], p_f)), 4)
+            if len(np.unique(f_y[f_val])) == 2:
+                ext_res["auroc"] = round(float(roc_auc_score(f_y[f_val], p_f)), 4)
+                ext_res["auprc"] = round(float(average_precision_score(f_y[f_val], p_f)), 4)
+                ext_res["brier"] = round(float(brier_score_loss(f_y[f_val], p_f)), 4)
+            else:
+                # Exact negative-cohort specificity / false-positive audit (e.g. t15_17 APL on FIMM n=163 non-APL!)
+                thr = 0.45 if cat == "t15_17" else 0.50
+                n_fp = int((p_f >= thr).sum())
+                ext_res["fpr_at_threshold"] = round(n_fp / max(len(p_f), 1), 4)
+                ext_res["n_false_positives"] = n_fp
+                ext_res["specificity_at_threshold"] = round(1.0 - n_fp / max(len(p_f), 1), 4)
+                ext_res["max_prob"] = round(float(p_f.max()), 4)
+                ext_res["mean_prob"] = round(float(p_f.mean()), 4)
 
         fusion_models[cat] = {
             "coef": clf_f.coef_[0].astype(np.float32),
             "intercept": float(clf_f.intercept_[0]),
             "mu": mu_f,
             "sd": sd_f,
+            "ref_med": ref_med_f,
             "platt_a": pl_a,
             "platt_b": pl_b,
             "oof_sorted": np.sort(oof_dec).astype(np.float32),
@@ -351,14 +584,18 @@ def main():
             "cv_auroc": round(cv_auc, 4), "cv_auprc": round(cv_ap, 4), "cv_brier": round(cv_brier, 4),
             "external_fimm": ext_res,
         }
-        print(f"  {cat:16s} | n={len(y_sub)} (pos={n_pos:3d}) | BeatAML CV AUROC={cv_auc:.4f} AUPRC={cv_ap:.4f} | FIMM Ext={ext_res}", flush=True)
+        print(f"  {cat:16s} | n={len(y_sub)} (pos={n_pos:3d}) | BeatAML CV AUROC={cv_auc:.4f} AUPRC={cv_ap:.4f} Brier={cv_brier:.4f} | FIMM Ext={ext_res}", flush=True)
 
     fusion_pkg = {
-        "version": "1.0-rank-probit",
+        "version": "2.0-rank-probit-ecNV",
         "genes_ens": feat_ens,
         "genes_sym": feat_sym,
+        "arm_names": arm_names,
+        "arm_to_idx": arm_to_idx,
+        "fusion_modules": FUSION_MODULES,
         "models": fusion_models,
-        "note": "Predicted from bulk RNA transcriptional signatures (rank_probit); ALWAYS confirm by FISH/RT-PCR/karyotype.",
+        "note": ("Predicted from bulk RNA transcriptional signatures + positional chromosome-arm eCNV dosage "
+                 "(rank_probit); ALWAYS confirm by FISH/RT-PCR/karyotype."),
     }
     with open(OUT_FUSION, "wb") as f:
         pickle.dump(fusion_pkg, f)
@@ -367,11 +604,6 @@ def main():
     # PART 2: BULK HEALTHY-MARROW CONTROL GATE (BIOLOGICAL CROSS-PLATFORM SIGNATURES)
     # =========================================================================
     print("\n--- 2. Bulk Healthy-Marrow Control Gate (Cross-Platform Biological Signatures -> External GSE114868 + FIMM) ---", flush=True)
-    # A raw 2,000-gene classifier overfits BeatAML's single-batch healthy controls (CV=1.000, exploding
-    # Platt slope so external microarray samples saturate at P=1.000). Instead, we compute 14 curated
-    # cross-platform `rank_probit` hematopoiesis / leukemic-blast biological signatures + contrast ratios
-    # (healthy unsorted BM is dominated by mature neutrophils + erythroid + lymphoid cells, whereas AML
-    # expands primitive blast/LSC/promyelocyte/monoblast programs).
     BIO_SIGS = {
         "mature_neut":   ["CXCR2", "FCGR3B", "MMP9", "MME", "AQP9", "PROK2", "PADI4", "CMTM2", "SELL", "CSF3R", "S100A8", "S100A9", "S100A12", "MNDA"],
         "sec_granule":   ["LTF", "CAMP", "LCN2", "CEACAM8", "DEFA3", "DEFA4", "BPI", "CRISP3", "ORM1", "SLPI"],
@@ -398,7 +630,6 @@ def main():
             v = RP_mat[:, idxs].mean(axis=1) if idxs else np.zeros(len(RP_mat), dtype=np.float32)
             means[k] = v
             cols_f.append(v)
-        # Explicit biological contrast axes (scale-invariant differences between blast & mature compartments)
         cols_f.append(means["blast_prim"] - means["mature_neut"])
         cols_f.append(means["lsc17_core"] - means["mature_neut"])
         cols_f.append(means["myeloblast"] - means["sec_granule"])
@@ -410,7 +641,7 @@ def main():
     is_unsorted_healthy = np.array([c == "Healthy Individual BM MNC" for c in ba_controls], dtype=bool)
     is_cd34_healthy = np.array(["CD34+" in c for c in ba_controls], dtype=bool)
     gate_train_mask = aml_mask | is_unsorted_healthy
-    y_gate = aml_mask[gate_train_mask].astype(int)   # 1 = AML, 0 = Healthy BM MNC
+    y_gate = aml_mask[gate_train_mask].astype(int)
     g_gate = np.array([ba_subjects[i] for i in np.where(gate_train_mask)[0]])
 
     F_ba = _bio_features(RP_ba)
@@ -427,11 +658,8 @@ def main():
         oof_g[tei] = clf.decision_function(Zte)
 
     gate_cv_auc = float(roc_auc_score(y_gate, oof_g))
-    # Regularized Platt on OOF margins (cap slope <= 1.5 so out-of-cohort shifts never saturate to 0.000/1.000)
     m_pl = LogisticRegression(C=0.5, max_iter=1000).fit(oof_g.reshape(-1, 1), y_gate)
     ga = float(np.clip(m_pl.coef_[0, 0], 0.15, 1.50))
-    # Center decision boundary at the balanced midpoint between healthy & AML OOF medians so external
-    # specificity & sensitivity are well-balanced (not dominated by BeatAML's 97% AML class prior!).
     med_h = float(np.median(oof_g[y_gate == 0]))
     med_a = float(np.median(oof_g[y_gate == 1]))
     mid = 0.5 * (med_h + med_a)
@@ -449,32 +677,38 @@ def main():
     Z_gt = np.clip((X_gt - mu_g) / sd_g, -5.0, 5.0)
     clf_g = LogisticRegression(C=0.10, class_weight="balanced", max_iter=1500).fit(Z_gt, y_gate)
 
-    # Zero-refit external validation on GSE114868 (194 AML vs 20 Healthy BM MNC, microarray!)
+    # Zero-refit external validation on GSE114868 (exact operating-point metrics at BOTH t_control=0.35 AND 0.50!)
     ext_114 = None
     if gse114 is not None:
         F_114 = _bio_features(RP_114)
         Z_114 = np.clip((F_114 - mu_g) / sd_g, -5.0, 5.0)
         dec_114 = clf_g.decision_function(Z_114)
         p_114 = expit(ga * dec_114 + gb)
+        h_p = p_114[y_114_aml == 0]
+        a_p = p_114[y_114_aml == 1]
         ext_114 = {
             "cohort": "GSE114868 (Affymetrix HTA 2.0 microarray, zero refit)",
             "n_aml": int((y_114_aml == 1).sum()),
             "n_healthy": int((y_114_aml == 0).sum()),
             "auroc": round(float(roc_auc_score(y_114_aml, p_114)), 4),
             "auprc": round(float(average_precision_score(y_114_aml, p_114)), 4),
-            "healthy_mean_p_aml": round(float(p_114[y_114_aml == 0].mean()), 4),
-            "aml_mean_p_aml": round(float(p_114[y_114_aml == 1].mean()), 4),
-            "healthy_spec_at_0.5": round(float((p_114[y_114_aml == 0] < 0.5).mean()), 4),
-            "aml_sens_at_0.5": round(float((p_114[y_114_aml == 1] >= 0.5).mean()), 4),
-            "healthy_flagged_control_or_indet": round(float((p_114[y_114_aml == 0] < t_aml).mean()), 4),
-            "aml_not_excluded_at_t_control": round(float((p_114[y_114_aml == 1] >= t_control).mean()), 4),
+            "healthy_mean_p_aml": round(float(h_p.mean()), 4),
+            "aml_mean_p_aml": round(float(a_p.mean()), 4),
+            "healthy_spec_at_0.35": round(float((h_p < t_control).mean()), 4),
+            "healthy_indeterminate_0.35_to_0.65": round(float(((h_p >= t_control) & (h_p < t_aml)).mean()), 4),
+            "healthy_false_aml_ge_0.65": round(float((h_p >= t_aml).mean()), 4),
+            "healthy_spec_at_0.5": round(float((h_p < 0.5).mean()), 4),
+            "aml_sens_at_0.5": round(float((a_p >= 0.5).mean()), 4),
+            "healthy_flagged_control_or_indet": round(float((h_p < t_aml).mean()), 4),
+            "aml_not_excluded_at_t_control": round(float((a_p >= t_control).mean()), 4),
         }
         print(f"  External GSE114868 (zero-refit microarray): AUROC={ext_114['auroc']:.4f} | "
               f"Healthy mean P(AML)={ext_114['healthy_mean_p_aml']:.3f} vs AML={ext_114['aml_mean_p_aml']:.3f} | "
-              f"Spec@0.5={ext_114['healthy_spec_at_0.5']:.1%}, Sens@0.5={ext_114['aml_sens_at_0.5']:.1%} | "
-              f"Healthy<0.65={ext_114['healthy_flagged_control_or_indet']:.1%}, AML>=0.35={ext_114['aml_not_excluded_at_t_control']:.1%}", flush=True)
+              f"Spec@0.35={ext_114['healthy_spec_at_0.35']:.1%}, Indet={ext_114['healthy_indeterminate_0.35_to_0.65']:.1%}, "
+              f"FalseAML>=0.65={ext_114['healthy_false_aml_ge_0.65']:.1%} | "
+              f"Spec@0.5={ext_114['healthy_spec_at_0.5']:.1%}, Sens@0.5={ext_114['aml_sens_at_0.5']:.1%}, "
+              f"AML>=0.35={ext_114['aml_not_excluded_at_t_control']:.1%}", flush=True)
 
-    # Zero-refit external check on BeatAML2 sorted Healthy CD34+ (n=17) & FIMM Healthy CD34+ (n=4)
     F_fimm = _bio_features(RP_fimm)
     Z_fg = np.clip((F_fimm - mu_g) / sd_g, -5.0, 5.0)
     p_fg = expit(ga * clf_g.decision_function(Z_fg) + gb)
@@ -484,8 +718,9 @@ def main():
         "aml_mean_p_aml": round(float(p_fg[~fimm_healthy].mean()), 4),
         "healthy_cd34_mean_p_aml": round(float(p_fg[fimm_healthy].mean()), 4),
         "aml_sens_at_t_control": round(float((p_fg[~fimm_healthy] >= t_control).mean()), 4),
+        "caveat": "Unsorted-BM gate CANNOT separate FACS-sorted healthy CD34+ HSPCs from AML blasts (sorted CD34+ lacks mature neutrophils).",
     }
-    print(f"  External FIMM AML (vs 4 CD34+ healthy): AUROC={ext_fimm_gate['auroc']:.4f} | "
+    print(f"  External FIMM AML (vs 4 sorted CD34+ healthy): AUROC={ext_fimm_gate['auroc']:.4f} | "
           f"AML mean P={ext_fimm_gate['aml_mean_p_aml']:.3f} vs Healthy CD34+={ext_fimm_gate['healthy_cd34_mean_p_aml']:.3f} | "
           f"AML sens@0.35={ext_fimm_gate['aml_sens_at_t_control']:.1%}", flush=True)
 
@@ -494,10 +729,9 @@ def main():
     print(f"  BeatAML2 CV (unsorted Healthy BM MNC n=19 vs AML n=671): AUROC={gate_cv_auc:.4f}, Brier={gate_cv_brier:.4f}, "
           f"Spec@0.35={spec_oof:.1%}, Sens@0.35={sens_oof:.1%} | BeatAML sorted CD34+ mean P={float(p_cd34.mean()):.3f}", flush=True)
 
-    # Save compact gene-signature gate (< 5 KB, requires only BIO_SIGS genes + full rank_probit!)
     all_sig_syms = sorted({g for gs in BIO_SIGS.values() for g in gs if g in sym_to_idx})
     gate_pkg = {
-        "version": "1.0-bio-rank-probit",
+        "version": "1.1-bio-rank-probit",
         "bio_sigs": BIO_SIGS,
         "sig_names": sig_names,
         "coef": clf_g.coef_[0].astype(np.float32),
@@ -522,11 +756,14 @@ def main():
         "generated": time.strftime("%Y-%m-%d %H:%M"),
         "seconds": round(time.time() - t0, 1),
         "bulk_fusion_caller": {
-            "n_features": len(feat_ens),
+            "version": fusion_pkg["version"],
+            "n_genes": len(feat_ens),
+            "n_ecNV_arms": len(arm_names),
             "model_size_kb": round(os.path.getsize(OUT_FUSION) / 1024.0, 1),
             "categories": fusion_val,
         },
         "bulk_control_gate": {
+            "version": gate_pkg["version"],
             "n_features": int(X_gt.shape[1]),
             "n_sig_genes": len(all_sig_syms),
             "model_size_kb": round(os.path.getsize(OUT_GATE) / 1024.0, 1),

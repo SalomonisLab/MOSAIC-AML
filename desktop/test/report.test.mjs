@@ -108,16 +108,17 @@ test("referenceMismatchOf, consensusOf, and drugsOf mechanism flag", () => {
   assert.equal(drugsOf(rep).trial.length, 1);
 });
 
-test("sequencingOf surfaces PML::RARA APL emergency and non-intensive CR is selected when induction=non_intensive", () => {
+test("sequencingOf surfaces PML::RARA APL emergency and non-intensive CR reads clinical_supplied.induction & never falls back to intensive_cr when abstained", () => {
   const rep = {
     control_gate: { call: "control", p_diseased: 0.1 },
+    clinical_supplied: { induction: "non_intensive" },
     sequencing_ingest: {
       vcf: "p.vcf", fusions_file: "f.tsv", emergency_apl: true,
       variants: [{ gene: "FLT3", token: "FLT3_ITD", vaf: 0.35, dp: 200, clonality: "dominant" }],
       fusions: [{ fusion: "PML::RARA", cyto_flag: "t15_17", emergency: true, support_reads: 30 }],
       eln_2022_hint: { eln_2022: "Favorable (APL — Urgent ATRA/ATO)", emergency: true, definite: true, reasons: ["PML::RARA"] },
     },
-    survival: { available: true, clinical_supplied: { induction: "non_intensive" } },
+    survival: { available: true },
     treatment_response: [
       { name: "intensive_cr", available: true, probability: 0.72 },
       { name: "non_intensive_cr", available: true, probability: 0.58 },
@@ -134,6 +135,20 @@ test("sequencingOf surfaces PML::RARA APL emergency and non-intensive CR is sele
   assert.equal(rem.name, "non_intensive_cr");
   assert.equal(rem.probability, 0.58);
   assert.equal(rem.others.length, 1);
+
+  // Critical C4 regression test: when non_intensive_cr abstains, NEVER fall back to intensive_cr!
+  const repAbstain = {
+    clinical_supplied: { induction: "non_intensive" },
+    treatment_response: [
+      { name: "intensive_cr", available: true, probability: 0.72 },
+      { name: "non_intensive_cr", available: false, abstained: true, reason: "Abstained: LOCO 0.543 < 0.60" },
+    ],
+  };
+  const remAb = remission(repAbstain);
+  assert.equal(remAb.available, false);
+  assert.equal(remAb.abstained, true);
+  assert.equal(remAb.name, "non_intensive_cr");
+  assert.match(remAb.reason, /0\.543/);
 });
 
 test("bulkFusionsOf surfaces suspected APL warning and predicted fusion signatures without overriding sequenced truth", () => {

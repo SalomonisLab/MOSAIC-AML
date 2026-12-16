@@ -91,7 +91,7 @@ def apply_norm(long, norm):
 
 # ------------------------------------------------------------------ model ----
 class DrugResponseModel:
-    VERSION = "2.0-hybrid-twotower"
+    VERSION = "2.5-multicohort-hybrid-twotower"
 
     def __init__(self, fs, kappa=KAPPA, alphas=ALPHAS):
         self.fs = fs                 # fitted FeatureSpace

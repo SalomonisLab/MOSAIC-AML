@@ -412,6 +412,19 @@ def main():
                 meta_fi_tr_al = pd.DataFrame(index=range(len(tr_fi_rows)), columns=meta_all.columns)
                 meta_fi_tr_al["specimen"] = meta_fi.iloc[tr_fi_rows]["specimen"].values
                 meta_fi_tr_al["subject"] = meta_fi.iloc[tr_fi_rows]["subject"].values
+                # Prevent FIMM clinical NaNs from acting as a cohort-ID proxy via *_missing == 1.0:
+                # populate numeric clinical columns with BeatAML training medians (so missingness
+                # indicators do NOT separate FIMM from BeatAML or shift clinical=None bulk uploads).
+                for col_c in meta_all.columns:
+                    if col_c in ("specimen", "subject"):
+                        continue
+                    s_num = pd.to_numeric(meta_all[col_c], errors="coerce")
+                    if s_num.notna().sum() >= 20:
+                        meta_fi_tr_al[col_c] = float(s_num.median())
+                    else:
+                        modes = meta_all[col_c].dropna().mode()
+                        if len(modes):
+                            meta_fi_tr_al[col_c] = modes.iloc[0]
                 fimm_co = {
                     "X_tr": X_fi[tr_fi_rows], "meta_tr": meta_fi_tr_al,
                     "mut_tr": mut_fi.iloc[tr_fi_rows].reset_index(drop=True),

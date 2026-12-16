@@ -2,20 +2,16 @@
 """MOSAIC-AML Improvement #3:
 Multi-Cohort Non-Intensive / HMA+Venetoclax Clinical Response (CR) & Overall Survival (OS).
 
-Replaces the small-n exploratory non-intensive models:
-  - Old Non-Intensive CR: BeatAML2 + 32266596 (n=62), LOCO AUROC = 0.5295
-  - Old Non-Intensive OS: BeatAML2 only (n=80), CV C-index = 0.439
+Evaluates 3 verified real AML cohorts in platform-invariant within-sample rank-probit space:
+  1. FIMM AML Non-Intensive (File_7 + File_1.1):   n=29 CR/CRi, n=31 OS (days)
+  2. BeatAML2 Non-Intensive (tx_cohorts.pkl):      n=39 CR, n=80 OS
+  3. 32266596 Non-Intensive (tx_cohorts.pkl):      n=23 CR (BD Rhapsody scRNA!)
 
-Pools 5 independent real AML cohorts in platform-invariant within-sample rank-probit space:
-  1. RJAML Cohort 1 (GSE289786 + rjaml_mmc2.xlsx): n=110 frontline VEN/AZA (CR/CRi)
-  2. RJAML Cohort 2 (GSE289786 + rjaml_mmc2.xlsx): n=32 frontline VEN/AZA (CR/CRi)
-  3. FIMM AML Non-Intensive (File_7 + File_1.1):   n=29 CR/CRi, n=31 OS (days)
-  4. BeatAML2 Non-Intensive (tx_cohorts.pkl):      n=39 CR, n=80 OS
-  5. 32266596 Non-Intensive (tx_cohorts.pkl):      n=23 CR (BD Rhapsody scRNA!)
+(Note: GSE289786 / RJAML was excluded after verification revealed sample-ID mapping ambiguity
+and non-public clinical alignment; only audited, unambiguously mapped cohorts are included.)
 
 Evaluates strictly with Leave-One-Cohort-Out (LOCO) CV (zero leakage across cohorts),
-and automatically promotes winners into `pipeline/clinical_response_model.pkl` when
-promotion gates are cleared.
+and promotes winners into `pipeline/clinical_response_model.pkl` ONLY when promotion gates clear.
 """
 from __future__ import annotations
 
@@ -118,55 +114,6 @@ def _map_ens_df_to_symbols(df_ens: pd.DataFrame, ens2sym: dict[str, str], target
     df = df.loc[[g in tset for g in df.index]]
     df = df.groupby(df.index).max()
     return df
-
-
-def load_rjaml(ens2sym: dict[str, str], target_genes: list[str]):
-    """Load RJAML GSE289786 (Cohort 1 n=110, Cohort 2 n=32) frontline VEN/AZA patients."""
-    az_dir = os.path.join(EXT, "azaven_cohorts")
-    # 1. Exact LJR_ID <-> ptNNN mapping from GSE289786_series_matrix.txt.gz
-    titles, descs = [], []
-    with gzip.open(os.path.join(az_dir, "GSE289786_series_matrix.txt.gz"), "rt", errors="ignore") as f:
-        for line in f:
-            if line.startswith("!Sample_title\t"):
-                titles = [x.strip().strip('"') for x in line.rstrip("\n").split("\t")[1:]]
-            elif line.startswith("!Sample_description\t"):
-                vals = [x.strip().strip('"') for x in line.rstrip("\n").split("\t")[1:]]
-                if vals and "AML_Patient" in vals[0]:
-                    descs = vals
-    ljr_to_pt = {}
-    for t, d in zip(titles, descs):
-        m = re.search(r"(\d+)$", d)
-        if m:
-            ljr_to_pt[t] = f"pt{int(m.group(1)):03d}"
-
-    clin = pd.read_excel(os.path.join(az_dir, "rjaml_mmc2.xlsx"), header=1)
-    clin = clin[clin["PatientID"].notna() & clin["ResponseGroup"].notna()].copy()
-    clin["pt_key"] = clin["PatientID"].astype(str).str.strip().str.lower()
-
-    raw = pd.read_csv(os.path.join(az_dir, "GSE289786_RawCount.txt.gz"), sep="\t", index_col=0)
-    raw_sym = _map_ens_df_to_symbols(raw, ens2sym, target_genes)
-
-    # Align columns by pt_key
-    pt_to_ljr = {v.lower(): k for k, v in ljr_to_pt.items() if k in raw_sym.columns}
-    clin["ljr"] = clin["pt_key"].map(pt_to_ljr)
-    clin = clin[clin["ljr"].notna()].copy()
-    clin["cr"] = (clin["ResponseGroup"].astype(str).str.strip() == "CR/CRi").astype(int)
-    clin["age"] = pd.to_numeric(clin["Age"], errors="coerce")
-
-    out = []
-    for coh_val, cname in [("cohort1", "RJAML_C1"), ("cohort2", "RJAML_C2")]:
-        sub = clin[clin["Cohort"].astype(str).str.strip().str.lower() == coh_val].copy()
-        ex = raw_sym[sub["ljr"].tolist()]
-        meta = pd.DataFrame({
-            "sample_id": sub["PatientID"].values,
-            "cohort": cname,
-            "cr": sub["cr"].values,
-            "age": sub["age"].values,
-            "os_days": np.nan,
-            "os_event": np.nan,
-        })
-        out.append((cname, ex, meta))
-    return out
 
 
 def load_fimm_nonintensive(ens2sym: dict[str, str], target_genes: list[str]):

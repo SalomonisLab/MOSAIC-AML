@@ -14,7 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PIPELINE = Path(os.environ.get("MOSAIC_PIPELINE", HERE.parent.parent / "pipeline"))
 ADAPTER = PIPELINE / "cohort_adapters" / "32266596_custom.json.gz"
-STAGES = {"starting": 3, "loading_bulk": 8, "loading_cohort": 10, "composition": 25, "genetic": 35, "mutation_calling": 45,
+STAGES = {"starting": 3, "loading_bulk": 8, "loading_cohort": 10, "control_gate": 18, "composition": 25, "genetic": 35, "mutation_calling": 45,
           "arbiter": 60, "drug_layer": 70, "survival": 85, "done": 100}
 
 
@@ -169,6 +169,8 @@ def ingest_cmd(a, python):
         cmd += ["--blasts-pb", str(a.blasts_pb)]
     if getattr(a, "induction", None):
         cmd += ["--induction", a.induction]
+    if getattr(a, "force_aml", False):
+        cmd += ["--force-aml"]
     if getattr(a, "cohort_adapter", None):
         cmd += ["--cohort-adapter", a.cohort_adapter]
     return cmd
@@ -212,7 +214,7 @@ def ingest(a):
     report.setdefault("clinical_supplied", {
         "age": a.age, "eln": a.eln, "sex": getattr(a, "sex", None), "wbc": getattr(a, "wbc", None),
         "blasts_bm": getattr(a, "blasts_bm", None), "blasts_pb": getattr(a, "blasts_pb", None),
-        "induction": getattr(a, "induction", None),
+        "induction": getattr(a, "induction", None), "force_aml": bool(getattr(a, "force_aml", False)),
     })
     rep.write_text(json.dumps(report, allow_nan=False, default=str), encoding="utf-8")
     emit(event="progress", stage="done", message="finished", pct=100)
@@ -230,6 +232,7 @@ def main(argv=None):
     g.add_argument("--sex", default=None); g.add_argument("--wbc", type=float, default=None)
     g.add_argument("--blasts-bm", type=float, default=None); g.add_argument("--blasts-pb", type=float, default=None)
     g.add_argument("--induction", default=None)
+    g.add_argument("--force-aml", action="store_true")
     a = ap.parse_args(argv)
     return ingest(a)
 

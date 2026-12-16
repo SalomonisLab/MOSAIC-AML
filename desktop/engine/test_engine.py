@@ -412,10 +412,10 @@ def test_improvements_bulk_gate_fusions_nonint_abstain_and_sc_mil():
     import clinical_response_layer as CRL
     import sc_mil_gate as SMIL
 
-    # 1. Bulk biological control gate & fusion caller load cleanly with zero DL deps
+    # 1. Bulk biological control gate & fusion caller (v2 eCNV) load cleanly with zero DL deps
     assert Path(BFG.FUSION_PKL).exists() and Path(BFG.GATE_PKL).exists()
-    # Synthetic healthy-like profile (high mature neutrophil/erythroid/T/B, low blast/HOX)
-    gate_pkg = __import__("pickle").load(open(BFG.GATE_PKL, "rb"))
+    with open(BFG.GATE_PKL, "rb") as _f:
+        gate_pkg = __import__("pickle").load(_f)
     bio_sigs = gate_pkg["bio_sigs"]
     genes_all = sorted({g for gs in bio_sigs.values() for g in gs})
     vals = {g: 5.0 for g in genes_all}
@@ -425,11 +425,13 @@ def test_improvements_bulk_gate_fusions_nonint_abstain_and_sc_mil():
     for k in ("blast_prim", "lsc17_core", "myeloblast", "hox_leuk", "prolif"):
         for g in bio_sigs[k]:
             vals[g] = 0.1
-    # Pad with background genes so rank_probit spans realistic transcriptome
     for i in range(400):
         vals[f"BG_{i}"] = 50.0 + i * 0.1
     g_res = BFG.score_bulk_control_gate(pd.Series(vals))
     assert g_res["available"] and g_res["call"] == "control", f"Expected healthy control call, got {g_res}"
+    # C3 schema consistency: cv_auc & interpretation must be present alongside cv_auroc & note
+    assert g_res.get("cv_auc") is not None and g_res.get("interpretation"), f"C3 schema keys missing: {g_res}"
+    assert g_res.get("progenitor_enriched_warning") is None or isinstance(g_res["progenitor_enriched_warning"], str)
 
     # 2. Non-intensive CR must cleanly abstain when multi-cohort LOCO < 0.60
     crl_pkg = CRL._load()
@@ -438,15 +440,63 @@ def test_improvements_bulk_gate_fusions_nonint_abstain_and_sc_mil():
     ni_rec = [r for r in cr_out["treatment_response"] if r.get("name") == "non_intensive_cr"]
     assert ni_rec and ni_rec[0]["available"] is False and ni_rec[0].get("abstained") is True
 
-    # 3. Multi-platform pure-NumPy single-cell MIL gate loads & scores an AnnData with zero PyTorch
+    # 3. H5 survival non-intensive stratum fallback must NEVER lie 'no induction type supplied'
+    import survival_layer as SL
+    sb = SL._load()
+    ser_surv = pd.Series(np.linspace(1.0, 500.0, len(sb["feature_space"].genes)), index=sb["feature_space"].genes)
+    s_ni = SL.run_for_sample(ser_surv, cohort="beataml", clinical={"age": 74, "induction": "non_intensive"}, specimen_class="not_excluded")
+    assert s_ni["available"]
+    assert "no induction type supplied" not in str(s_ni["model_accuracy"].get("stratum_note", "")).lower()
+    assert "quality gate" in str(s_ni["model_accuracy"].get("stratum_note", "")).lower()
+
+    # 4. C1/H1/H2 COMPASS provenance, Panobinostat cross-assay quarantine & _tier_accuracy exclusion
+    import predict_drugs as PD
+    from amlmm.drug import model as DM
+    assert DM.DrugResponseModel.VERSION.startswith("2.5")
+    assert "Panobinostat" in PD.CROSS_ASSAY_DISCORDANT
+
+    # 5. C5/C6 Multi-platform pure-NumPy single-cell MIL gate: real healthy vs AML separation + pre-log1p/log2!
     assert SMIL.available()
     mil_pkg = SMIL._load()
-    rng = np.random.default_rng(0)
-    X_syn = rng.poisson(2.0, size=(60, len(mil_pkg["genes"]))).astype(np.float32)
-    ad_syn = ad.AnnData(X=X_syn)
-    ad_syn.var_names = mil_pkg["genes"]
-    m_res = SMIL.score_scrna_mil(ad_syn)
-    assert m_res["available"] and 0.0 <= m_res["p_diseased"] <= 1.0 and m_res["call"] in ("control", "indeterminate", "not_excluded")
+    panel = mil_pkg["genes"]
+    g2i = {g: i for i, g in enumerate(panel)}
+    mods = mil_pkg["mod_dict"]
+    rng = np.random.default_rng(7)
+    # Build synthetic healthy marrow (mature neutrophils + T/NK/B + erythroid, rare HSPCs)
+    X_h = rng.poisson(0.1, size=(120, len(panel))).astype(np.float32)
+    for row_i in range(120):
+        bucket = ("mature_neut" if row_i < 40 else ("t_cell" if row_i < 75 else ("b_cell" if row_i < 95 else "erythroid")))
+        for g in mods.get(bucket, []):
+            if g in g2i:
+                X_h[row_i, g2i[g]] = rng.poisson(18.0)
+    # Build synthetic overt AML marrow (80% LSC/myeloblast/prolif + 20% T cells)
+    X_a = rng.poisson(0.1, size=(120, len(panel))).astype(np.float32)
+    for row_i in range(120):
+        if row_i < 96:
+            for mkey in ("lsc_leuk", "myeloblast", "prolif"):
+                for g in mods.get(mkey, []):
+                    if g in g2i:
+                        X_a[row_i, g2i[g]] = rng.poisson(18.0)
+        else:
+            for g in mods.get("t_cell", []):
+                if g in g2i:
+                    X_a[row_i, g2i[g]] = rng.poisson(18.0)
+    ad_h = ad.AnnData(X=X_h); ad_h.var_names = panel
+    ad_a = ad.AnnData(X=X_a); ad_a.var_names = panel
+    mh = SMIL.score_scrna_mil(ad_h)
+    ma = SMIL.score_scrna_mil(ad_a)
+    assert mh["available"] and ma["available"]
+    assert ma["p_diseased"] > mh["p_diseased"] + 0.15, f"MIL failed healthy-vs-AML separation: healthy={mh['p_diseased']}, aml={ma['p_diseased']}"
+    # Verify pre-log2(CP10k+1) matrix (max > 12.5!) linearizes cleanly and preserves separation
+    X_a_log2 = np.log2(X_a / np.maximum(X_a.sum(1, keepdims=True), 1.0) * 1e4 + 1.0).astype(np.float32)
+    ad_a2 = ad.AnnData(X=X_a_log2); ad_a2.var_names = panel
+    ma2 = SMIL.score_scrna_mil(ad_a2)
+    assert ma2["available"] and abs(ma2["p_diseased"] - ma["p_diseased"]) < 0.15, f"log2 linearization drift: {ma2['p_diseased']} vs {ma['p_diseased']}"
+    # Verify mosaic_engine STAGES includes control_gate and --force-aml flag parses
+    assert "control_gate" in M.STAGES
+    cmd_fa = M.ingest_cmd(type("A", (), {"kind": "bulk", "input": "x.tsv", "name": "P", "out_root": ".", "run_id": "r",
+                                         "mutations": "", "age": None, "eln": None, "force_aml": True})(), "python")
+    assert "--force-aml" in cmd_fa
 
 
 if __name__ == "__main__":       # no pytest on this machine: a minimal runner with the same test functions

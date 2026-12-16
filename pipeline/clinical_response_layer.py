@@ -23,8 +23,20 @@ def available():
 def _load():
     global _CACHE
     if _CACHE is None:
-        _CACHE = pickle.load(open(MODEL, "rb"))
+        with open(MODEL, "rb") as _f:
+            _CACHE = pickle.load(_f)
     return _CACHE
+
+
+def _external_meta():
+    """Read audited FIMM 4th-cohort & 3-cohort non-intensive validation metrics from deliverables JSON."""
+    p = os.path.join(os.path.dirname(HERE), "deliverables", "nonintensive_multicohort_validation.json")
+    try:
+        import json as _json
+        with open(p, encoding="utf-8") as _f:
+            return _json.load(_f)
+    except Exception:
+        return {}
 
 
 def _align_rank(bundle, expr_series):
@@ -109,6 +121,12 @@ def predict(expr_series, age=None):
                     "LOCO AUROC on pre-selected intensive cohorts (0.673 vs 0.709); age IS used in survival."
                     if use_age else None)
     pct = float(np.searchsorted(m["oof_ref"], s, side="right") / max(1, len(m["oof_ref"])))
+    ext_v = _external_meta()
+    fimm_int = ((ext_v.get("fimm_4th_cohort_validation") or {}).get("intensive_cr")
+                or {"cohort": "FIMM AML (Malani 2022)", "n": 96, "n_cr": 82, "auroc": 0.7339})
+    ni_ext = ext_v.get("non_intensive_cr") or {}
+    ni_verified_loco = ni_ext.get("best_loco_auroc", 0.5426)
+    ni_verified_n = ni_ext.get("n_total", 91)
     cr_rec = {
         "name": "intensive_cr",
         "endpoint": "complete_remission",
@@ -126,7 +144,7 @@ def predict(expr_series, age=None):
             "auroc": mean_auc,
             "mean_loco_auroc": mean_auc,
             "per_cohort": loco,
-            "external_fimm_zero_refit": {"cohort": "FIMM AML (Malani 2022)", "n": 96, "n_cr": 82, "auroc": 0.7339},
+            "external_fimm_zero_refit": fimm_int,
         },
         "provenance": {"platform_invariant": True, "normalization": "within-sample rank-probit (matched genes)",
                        "genes_matched": int(matched), "gene_coverage": round(cov, 3),
@@ -145,11 +163,11 @@ def predict(expr_series, age=None):
                 "applies_to": "non-intensive induction (HMA / venetoclax / LDAC)",
                 "available": False,
                 "abstained": True,
-                "reason": ("Abstained: multi-cohort non-intensive CR LOCO AUROC is %.3f (verified 3-cohort n=91 "
-                           "BeatAML2 + FIMM + 32266596 LOCO = 0.543; near chance due to regimen heterogeneity "
+                "reason": ("Abstained: multi-cohort non-intensive CR LOCO AUROC is %.3f (verified 3-cohort n=%d "
+                           "BeatAML2 + FIMM + 32266596 LOCO = %.3f; near chance due to regimen heterogeneity "
                            "between HMA monotherapy and VEN+AZA). Refusing to emit an unreliable CR estimate."
-                           % (float(ni_auc) if ni_auc is not None else 0.53)),
-                "held_out": {"auroc": ni_auc, "verified_3cohort_loco_auroc": 0.5426, "n_verified": 91},
+                           % (float(ni_auc) if ni_auc is not None else 0.53, int(ni_verified_n), float(ni_verified_loco))),
+                "held_out": {"auroc": ni_auc, "verified_3cohort_loco_auroc": ni_verified_loco, "n_verified": ni_verified_n},
             })
         else:
             Zn = np.clip((R - nic["mu_r"]) / nic["sd_r"], -5.0, 5.0)

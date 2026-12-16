@@ -75,6 +75,7 @@ def predict_bulk_fusions(ser: pd.Series, model_path: str = FUSION_PKL) -> dict:
     genes_ens = pkg["genes_ens"]
     genes_sym = pkg["genes_sym"]
     vals = np.zeros(len(genes_ens), dtype=np.float64)
+    present_mask = np.zeros(len(genes_ens), dtype=bool)
     matched = 0
     for i, (ge, gs) in enumerate(zip(genes_ens, genes_sym)):
         v = smap.get(gs)
@@ -84,15 +85,81 @@ def predict_bulk_fusions(ser: pd.Series, model_path: str = FUSION_PKL) -> dict:
             v = smap.get(str(gs).upper())
         if v is not None:
             vals[i] = v
+            present_mask[i] = True
             matched += 1
     cov = matched / max(len(genes_ens), 1)
     if cov < 0.40:
         return {"available": False, "reason": f"low gene overlap for fusion caller ({cov:.0%}, need >=40%)"}
-    rp = _rank_probit_1d(vals)
+    # Rank strictly over matched genes so missing IDs never shift rank-probit or create fake eCNV deletions
+    rp = np.zeros(len(genes_ens), dtype=np.float32)
+    rp[present_mask] = _rank_probit_1d(vals[present_mask])
+
+    # Support v2.0 positional chromosome-arm eCNV + orthogonal fusion contrasts (and stay backward-compatible with v1.0)
+    arm_names = pkg.get("arm_names") or []
+    arm_to_idx = pkg.get("arm_to_idx") or {}
+    fusion_modules = pkg.get("fusion_modules") or {}
+    sym_to_j = {str(s): j for j, s in enumerate(genes_sym)}
+
+    def _extras_1d(rp_vec: np.ndarray, ref_med: np.ndarray) -> np.ndarray:
+        dev = rp_vec - ref_med
+        shift = float(np.mean(dev[present_mask])) if present_mask.any() else 0.0
+        dev_c = np.where(present_mask, dev - shift, np.nan)
+        arm_vals = []
+        for arm in arm_names:
+            v = float(np.nanmean(dev_c[arm_to_idx[arm]]))
+            arm_vals.append(0.0 if not np.isfinite(v) else v)
+        A_raw = np.asarray(arm_vals, dtype=np.float32)
+        if len(A_raw) > 0:
+            A = A_raw - float(np.median(A_raw))
+            arm_lu = {arm: float(A[idx_a]) for idx_a, arm in enumerate(arm_names)}
+            sA = np.sort(A)
+            min_arm = float(sA[0])
+            second_min = float(sA[1]) if len(sA) >= 2 else min_arm
+            max_arm = float(sA[-1])
+            aneu_l2 = float(np.sqrt(np.mean(A ** 2)))
+            n_lost = float(np.sum(A < -0.18))
+            n_gained = float(np.sum(A > 0.18))
+            del7_sc = -(0.7 * arm_lu.get("chr7q", 0.0) + 0.3 * arm_lu.get("chr7p", 0.0))
+            del5_sc = -arm_lu.get("chr5q", 0.0)
+            del17p_sc = -arm_lu.get("chr17p", 0.0)
+            ec_sum = np.asarray([
+                min_arm, second_min, max_arm, aneu_l2, n_lost, n_gained,
+                del7_sc, del5_sc, del17p_sc, arm_lu.get("chr8q", 0.0), arm_lu.get("chr11q", 0.0),
+            ], dtype=np.float32)
+        else:
+            A = A_raw
+            ec_sum = np.zeros(0, dtype=np.float32)
+        mvals = {}
+        mcols = []
+        for mn, gs in fusion_modules.items():
+            idxs = [sym_to_j[g] for g in gs if g in sym_to_j]
+            v = float(np.mean(rp_vec[idxs])) if idxs else 0.0
+            mvals[mn] = v
+            mcols.append(v)
+        M = np.asarray(mcols, dtype=np.float32)
+        if mvals:
+            C = np.asarray([
+                mvals.get("apl_core", 0.0) - mvals.get("apl_neg", 0.0),
+                mvals.get("kmt2a_pos", 0.0) - mvals.get("hoxb_npm1", 0.0),
+                mvals.get("inv16_core", 0.0) - mvals.get("hoxb_npm1", 0.0),
+                mvals.get("t821_core", 0.0) - mvals.get("hoxb_npm1", 0.0),
+                mvals.get("evi1_mecom", 0.0) - mvals.get("tp53_complex", 0.0),
+            ], dtype=np.float32)
+        else:
+            C = np.zeros(0, dtype=np.float32)
+        return np.concatenate([A * 3.0, ec_sum * 4.0, M * 3.0, C * 4.0]).astype(np.float32)
 
     preds = []
     for cat, m in pkg["models"].items():
-        z = np.clip((rp - m["mu"]) / m["sd"], -5.0, 5.0)
+        if "ref_med" in m and (arm_names or fusion_modules):
+            rp_c = rp.copy()
+            rp_c[~present_mask] = m["ref_med"][~present_mask]
+            x_full = np.concatenate([rp_c, _extras_1d(rp_c, m["ref_med"])])
+            z = np.clip((x_full - m["mu"]) / m["sd"], -5.0, 5.0)
+            z[:len(genes_ens)][~present_mask] = 0.0
+        else:
+            z = np.clip((rp - m["mu"]) / m["sd"], -5.0, 5.0)
+            z[~present_mask] = 0.0
         dec = float(np.dot(z, m["coef"]) + m["intercept"])
         prob = float(expit(m["platt_a"] * dec + m["platt_b"]))
         pct = float(np.searchsorted(m["oof_sorted"], dec, side="right") / max(len(m["oof_sorted"]), 1))
@@ -129,12 +196,13 @@ def score_bulk_control_gate(ser: pd.Series, model_path: str = GATE_PKL) -> dict:
     with open(model_path, "rb") as f:
         pkg = pickle.load(f)
     # Compute rank_probit over ALL genes supplied in the bulk profile (exact match to training!)
-    # Also map ENSG IDs -> HGNC symbols via bulk_fusion_caller / clinical_response_model if needed.
+    # Also map ENSG IDs -> HGNC symbols via bulk_fusion_caller / clinical_response_model / bulk_mutation_predictor if needed.
     ens2sym = {}
-    if any(str(g).startswith("ENSG") for g in list(ser.index)[:50]):
+    if any(str(g).startswith("ENSG") for g in ser.index):
         try:
             if os.path.exists(FUSION_PKL):
-                fp = pickle.load(open(FUSION_PKL, "rb"))
+                with open(FUSION_PKL, "rb") as _f:
+                    fp = pickle.load(_f)
                 for ge, gs in zip(fp.get("genes_ens") or [], fp.get("genes_sym") or []):
                     if ge and gs:
                         ens2sym[str(ge).split(".")[0]] = str(gs)
@@ -143,8 +211,15 @@ def score_bulk_control_gate(ser: pd.Series, model_path: str = GATE_PKL) -> dict:
                 import sys as _sys
                 if HERE not in _sys.path:
                     _sys.path.insert(0, HERE)
-                cp = pickle.load(open(crm, "rb"))
+                with open(crm, "rb") as _f:
+                    cp = pickle.load(_f)
                 for ge, gs in (cp.get("ens2sym") or {}).items():
+                    ens2sym.setdefault(str(ge).split(".")[0], str(gs))
+            bmp = os.path.join(HERE, "bulk_mutation_predictor.pkl")
+            if os.path.exists(bmp):
+                with open(bmp, "rb") as _f:
+                    bp = pickle.load(_f)
+                for ge, gs in (bp.get("ens2sym") or {}).items():
                     ens2sym.setdefault(str(ge).split(".")[0], str(gs))
         except Exception:
             pass
@@ -204,15 +279,24 @@ def score_bulk_control_gate(ser: pd.Series, model_path: str = GATE_PKL) -> dict:
 
     # Progenitor-sorted warning (high normal HSC/CD34 + low mature neutrophil + low myeloblast/HOX)
     hsc_hi = means.get("blast_prim", 0.0) > 1.2 and means.get("mature_neut", 0.0) < -0.2 and means.get("hox_leuk", 0.0) < 0.2
+    prog_warn = (
+        "This profile resembles CD34+/progenitor-enriched marrow (high primitive stemness, low mature neutrophils, "
+        "low HOX/leukemic signature). Sorted healthy CD34+ cells cannot be reliably separated from AML blasts by "
+        "this unsorted-marrow bulk gate — verify specimen sorting/diagnosis before interpreting AML models."
+        if hsc_hi else None
+    )
+    cv_auc = pkg.get("cv_auroc")
     return {
         "available": True,
         "modality": "bulk_rna_bio_signatures",
         "call": call,
         "p_diseased": round(p_aml, 4),
         "thresholds": {"control_below": t_ctrl, "aml_above": t_aml},
-        "cv_auroc": pkg.get("cv_auroc"),
+        "cv_auc": cv_auc,
+        "cv_auroc": cv_auc,
         "external_gse114868_auroc": (pkg.get("external_gse114868") or {}).get("auroc"),
-        "progenitor_enriched_warning": bool(hsc_hi),
+        "progenitor_enriched_warning": prog_warn,
         "signatures": {k: round(v, 3) for k, v in means.items()},
+        "interpretation": note,
         "note": note,
     }

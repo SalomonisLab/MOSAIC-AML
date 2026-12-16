@@ -131,11 +131,28 @@ export function compositionOf(report) {
 export function remission(report) {
   const tr = report && report.treatment_response;
   const list = Array.isArray(tr) ? tr : tr ? [tr] : [];
-  const induction = (report && report.survival && report.survival.clinical_supplied && report.survival.clinical_supplied.induction) || null;
+  const induction =
+    (report && report.clinical_supplied && report.clinical_supplied.induction) ||
+    (report && report.survival && report.survival.clinical_supplied && report.survival.clinical_supplied.induction) ||
+    null;
   const avail = list.filter((x) => x && x.available !== false && num(x.probability) !== null);
-  const preferred = (induction === "non_intensive"
-    ? avail.find((x) => /non[_-]?intensive|venetoclax|hma/i.test(String(x.name || "")))
-    : avail.find((x) => /intensive_cr|^intensive$/i.test(String(x.name || "")))) || avail[0];
+  const isNonInt = typeof induction === "string" && /non[_-]?intensive|palliat|hma|ven|ldac/i.test(induction);
+  if (isNonInt) {
+    const niEntry = list.find((x) => x && /non[_-]?intensive|venetoclax|hma/i.test(String(x.name || "")));
+    if (niEntry && niEntry.available !== false && num(niEntry.probability) !== null) {
+      const others = avail.filter((x) => x !== niEntry);
+      return { available: true, ...niEntry, others };
+    }
+    // NEVER silently substitute intensive (7+3 chemo) CR when a non-intensive patient's CR model abstains!
+    return {
+      available: false,
+      abstained: true,
+      name: "non_intensive_cr",
+      reason: (niEntry && niEntry.reason) ||
+        "Non-intensive CR model abstained (insufficient multi-cohort reliability); refusing to substitute intensive 7+3 chemotherapy CR.",
+    };
+  }
+  const preferred = avail.find((x) => /intensive_cr|^intensive$/i.test(String(x.name || ""))) || avail[0];
   if (preferred) {
     const others = avail.filter((x) => x !== preferred);
     return { available: true, ...preferred, others };

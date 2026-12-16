@@ -159,13 +159,16 @@ function registerIpc() {
       mutations: String(f.mutations || "").trim(), age, eln: f.eln || null,
       sex: f.sex || null, wbc, blasts_bm, blasts_pb, induction: f.induction || null,
       vcf: isMaf ? null : vcfPath, maf: mafPath || (isMaf ? vcfPath : null), fusions: fusPath,
+      forceAml: Boolean(f.forceAml),
     });
     startJob(meta);
     return { id: meta.id };
   });
-  ipcMain.handle("patients:retry", (_e, id) => {
+  ipcMain.handle("patients:retry", (_e, id, opts) => {
     const m = store.meta(id); if (!m || jobs.has(id)) return false;
-    startJob(store.update(id, { state: "running", stage: "queued", pct: 0, message: "" })); return true;
+    const patch = { state: "running", stage: "queued", pct: 0, message: "" };
+    if (opts && typeof opts.forceAml === "boolean") patch.forceAml = opts.forceAml;
+    startJob(store.update(id, patch)); return true;
   });
   ipcMain.handle("dialog:pick", async (_e, kind) => {
     const k = KINDS[kind] || KINDS.bulk;

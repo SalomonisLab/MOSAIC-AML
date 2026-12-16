@@ -75,15 +75,21 @@ for (const t of tops) {
   if (fs.existsSync(src)) copy(src, path.join(siteOut, t), (p) => noCache(p) && !/[\\/]tests?[\\/]/.test(path.relative(site, p)));
 }
 
-// MOSAIC code and the data files a real run opened
+// MOSAIC code and the data files a real run opened (exclude offline training/bakeoff scripts)
 const mo = path.join(OUT, "mosaic");
-copy(path.join(REPO, "pipeline"), path.join(mo, "pipeline"), (p) => noCache(p) && !/[\\/](runs|scratchpad)[\\/]/.test(p)
+copy(path.join(REPO, "pipeline"), path.join(mo, "pipeline"), (p) => noCache(p)
+  && !/[\\/](runs|scratchpad|nn_bakeoff)[\\/]/.test(p)
+  && !/(^|[\\/])(train_|bench_|eval_|debug_)/i.test(path.basename(p))
   && !/\.(pkl|npz|gz|joblib|json|tsv|txt|csv)$/i.test(p));          // code only; data files come from the manifest
 copy(path.join(DESKTOP, "engine"), path.join(mo, "desktop", "engine"), (p) => noCache(p) && !/test_|trace_|fit_/.test(path.basename(p)));
 for (const rel of manifest.files) {
   if (/(^|[\\/])(runs|inbox)[\\/]/.test(rel) || /desktop[\\/]/.test(rel) && !/engine[\\/]calibration\.json$/.test(rel)) continue;
   const src = path.join(REPO, rel);
-  if (!noCache(src) || !fs.existsSync(src) || fs.statSync(src).isDirectory()) continue;
+  if (!noCache(src)) continue;
+  if (!fs.existsSync(src)) {
+    throw new Error(`Required manifest file missing from repository: ${rel} (${src})`);
+  }
+  if (fs.statSync(src).isDirectory()) continue;
   const dst = path.join(mo, rel); fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.copyFileSync(src, dst);
 }
 fs.copyFileSync(path.join(DESKTOP, "engine", "calibration.json"), path.join(mo, "desktop", "engine", "calibration.json"));

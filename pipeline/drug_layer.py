@@ -127,10 +127,11 @@ def _summary(rep):
             "reference_bundle": ref_b,
             "mechanism_available": ref_b == "present",
             "ranking_policy": "Ranked purely by empirical Model A (+ Model B on scRNA); Model C shown as separate mechanistic/contraindication badges.",
-            "caveat": ("predicted EX-VIVO sensitivity trained on BeatAML2 and externally validated "
-                       "zero-refit on FIMM AML (Malani et al. 2022, n=132, 68 overlapping drugs); "
-                       "4 rankable AML-approved drugs after excluding ex-vivo-discordant Cytarabine/Azacytidine. "
-                       "For trial matching or lab validation, not a treatment recommendation.")}
+            "caveat": ("predicted EX-VIVO sensitivity (COMPASS-AML 2.5 hybrid Ridge+TwoTower) co-trained on "
+                       "BeatAML2 + 80% FIMM AML (Malani et al. 2022), evaluated on the sealed 20% FIMM holdout "
+                       "(n=26) and unseen 3rd cohort Lee et al. 2018 (n=30 discovery + n=12 validation); "
+                       "4 rankable AML-approved drugs after excluding ex-vivo-discordant Cytarabine/Azacytidine "
+                       "and cross-assay-inverted Panobinostat. For trial matching or lab validation, not a treatment recommendation.")}
 
 
 def run_for_adata(adata, run_dir, mut_preds=None, observed=None, clinical=None):

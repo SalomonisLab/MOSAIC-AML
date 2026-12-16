@@ -24,6 +24,7 @@ function runIngest({ python, engine, pipeline, outRoot, runId = "run", job }, on
   if (job.blasts_bm !== undefined && job.blasts_bm !== null && job.blasts_bm !== "") args.push("--blasts-bm", String(job.blasts_bm));
   if (job.blasts_pb !== undefined && job.blasts_pb !== null && job.blasts_pb !== "") args.push("--blasts-pb", String(job.blasts_pb));
   if (job.induction) args.push("--induction", String(job.induction));
+  if (job.forceAml) args.push("--force-aml");
   const env = { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONNOUSERSITE: "1" };
   delete env.PYTHONPATH; delete env.PYTHONHOME;
   if (pipeline) env.MOSAIC_PIPELINE = pipeline;

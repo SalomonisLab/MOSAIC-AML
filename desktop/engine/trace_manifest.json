@@ -24,8 +24,7 @@
     "pipeline/holdout_samples.txt",
     "pipeline/ingest_patient.py",
     "pipeline/sc_multiplatform_mil_weights.npz",
-    "pipeline/survival_model.pkl",
-    "pipeline/trace_manifest.json"
+    "pipeline/survival_model.pkl"
   ],
   "modules": [
     "_csparsetools",

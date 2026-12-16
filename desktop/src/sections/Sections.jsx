@@ -214,7 +214,7 @@ export function Treatment({ report, printMode = false }) {
   return (
     <section className="card">
       <h2>Treatment</h2>
-      <h3>Chance of complete remission ({rem.available && /non[_-]?intensive/i.test(String(rem.name || "")) ? "non-intensive induction" : "intensive induction"})</h3>
+      <h3>Chance of complete remission ({/non[_-]?intensive/i.test(String(rem.name || "")) ? "non-intensive induction" : "intensive induction"})</h3>
       {rem.available ? (
         <>
           <div className="bigstat"><span className="big">{pct(rem.probability)}</span>
@@ -360,12 +360,21 @@ export function Survival({ report }) {
 export function Evidence({ report }) {
   const comp = compositionOf(report);
   const coarse = report.coarse_composition && report.coarse_composition.available ? report.coarse_composition : null;
-  const gate = report.control_gate;
+  const gateRaw = report.control_gate;
+  const gate = gateRaw && gateRaw.available !== false ? gateRaw : null;
   const ing = report.ingest || {};
   const gateLabel = gate
     ? (gate.call === "control" ? "looks like healthy marrow"
       : gate.call === "indeterminate" ? "indeterminate (borderline)" : "AML not ruled out")
     : "";
+  const gateAuc = gate ? num(gate.cv_auc ?? gate.cv_auroc) : null;
+  const gateText = gate ? (gate.interpretation || gate.note || "") : "";
+  const gateProgWarn = gate && gate.progenitor_enriched_warning
+    ? (typeof gate.progenitor_enriched_warning === "string"
+      ? gate.progenitor_enriched_warning
+      : "Profile resembles CD34+/progenitor-enriched marrow; sorted healthy CD34+ cannot be separated from AML blasts by this gate.")
+    : null;
+  const mil = gate && gate.mil_multiplatform && gate.mil_multiplatform.available ? gate.mil_multiplatform : null;
   return (
     <section className="card">
       <h2>Evidence</h2>
@@ -374,12 +383,20 @@ export function Evidence({ report }) {
       )}
       <h3>Sample check</h3>
       {gate ? (<>
-        <p>Healthy-vs-AML check: <b>{gateLabel}</b> (score {pct(gate.p_diseased)}, AUROC {num(gate.cv_auc) !== null ? gate.cv_auc.toFixed(2) : "–"}). {gate.interpretation || ""}</p>
-        {gate.progenitor_enriched_warning && (
-          <div className="warn-box" role="alert"><AlertTriangle size={15} /><span>{gate.progenitor_enriched_warning}</span></div>
+        <p>Healthy-vs-AML check: <b>{gateLabel}</b> (score {pct(gate.p_diseased)}{gateAuc !== null ? `, AUROC ${gateAuc.toFixed(2)}` : ""}). {gateText}</p>
+        {mil && (
+          <p className="muted small">
+            Multi-platform Attention-MIL check (10x + Seq-Well): <b>{mil.call}</b> · P(AML) {pct(mil.p_diseased)}
+            {num(mil.estimated_malignant_cell_fraction) !== null ? ` · est. malignant cell fraction ${pct(mil.estimated_malignant_cell_fraction)}` : ""}
+            {num(mil.top5pct_cell_malignancy_score) !== null ? ` · top-5% cell score ${pct(mil.top5pct_cell_malignancy_score)}` : ""}
+            {mil.gate3_pass === false ? " · advisory only (cross-chemistry zero-shot gate below promotion floor)" : ""}.
+          </p>
+        )}
+        {gateProgWarn && (
+          <div className="warn-box" role="alert"><AlertTriangle size={15} /><span>{gateProgWarn}</span></div>
         )}
       </>) : (
-        <div className="warn-box"><AlertTriangle size={15} /><span>No healthy-vs-diseased control gate runs on bulk RNA; results assume a clinically confirmed AML sample.</span></div>
+        <div className="warn-box"><AlertTriangle size={15} /><span>{(gateRaw && gateRaw.reason) || "Healthy-vs-diseased control gate was not available for this sample; results assume a clinically confirmed AML sample."}</span></div>
       )}
       <h3>Cell makeup</h3>
       {comp ? (<>

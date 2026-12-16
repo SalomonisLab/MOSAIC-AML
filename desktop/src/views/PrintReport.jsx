@@ -16,7 +16,18 @@ export default function PrintReport({ id }) {
     <div className="print" data-theme="light">
       <header className="print-head">
         <div><div className="brand-name">MOSAIC-AML report</div><h1>{meta.name}</h1>
-          <div className="muted small">{meta.kind === "sc" ? "Single-cell sample" : "Bulk RNA"} · analyzed {new Date(meta.finished || meta.created).toLocaleString()}</div></div>
+          <div className="muted small">
+            {meta.kind === "sc" ? "Single-cell sample" : "Bulk RNA"} · analyzed {new Date(meta.finished || meta.created).toLocaleString()}
+            {meta.bulkColumn ? ` · col ${meta.bulkColumn}` : ""}
+            {meta.mutations ? ` · sequenced: ${meta.mutations}` : ""}
+            {meta.age != null ? ` · age ${meta.age}` : ""}{meta.sex ? ` · ${meta.sex}` : ""}
+            {meta.eln ? ` · ELN ${meta.eln}` : ""}
+            {meta.induction ? ` · ${String(meta.induction).replace(/_/g, "-")} induction` : ""}
+            {meta.wbc != null ? ` · WBC ${meta.wbc}` : ""}
+            {meta.blasts_bm != null ? ` · BM blasts ${meta.blasts_bm}%` : ""}
+            {meta.blasts_pb != null ? ` · PB blasts ${meta.blasts_pb}%` : ""}
+            {meta.forceAml ? " · control gate overridden (--force-aml)" : ""}
+          </div></div>
       </header>
       <div className="disclaimer">Research decision support, not medical advice. Predicted mutations are hypotheses until sequenced.</div>
       <Summary report={report} /><Sequencing report={report} /><Mutations report={report} showAll /><Treatment report={report} printMode /><Survival report={report} /><Evidence report={report} />

@@ -48,6 +48,11 @@ export default function PatientPage({ id, live, onChanged }) {
             {meta.blasts_pb != null ? ` · PB blasts ${meta.blasts_pb}%` : ""}</div>
         </div>
         <div className="actions">
+          {state === "done" && report && report.control_gate && report.control_gate.call === "control" && !meta.forceAml && (
+            <button className="btn" onClick={async () => { await api.retryPatient(id, { forceAml: true }); onChanged(); load(); }} title="Re-run with --force-aml if this is a clinically confirmed AML sample">
+              <RotateCcw size={15} /> Re-run as confirmed AML
+            </button>
+          )}
           {state === "done" && <button className="btn" onClick={pdf}><FileDown size={15} /> Export PDF</button>}
           {state === "failed" && <button className="btn" onClick={async () => { await api.retryPatient(id); onChanged(); load(); }}><RotateCcw size={15} /> Run again</button>}
           <button className="btn ghost danger" onClick={del} aria-label="Delete patient"><Trash2 size={15} /></button>

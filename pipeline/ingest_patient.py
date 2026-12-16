@@ -723,8 +723,8 @@ def main_bulk(args, cfg, run_dir, sample_key):
                        "were suppressed (re-run with --force-aml if confirmed AML).")
         specimen_class = None
         if bulk_gate and bulk_gate.get("available"):
-            specimen_class = ("healthy_control" if bulk_gate.get("call") == "control"
-                              else ("indeterminate" if bulk_gate.get("call") == "indeterminate" else "aml_not_excluded"))
+            specimen_class = ("control" if bulk_gate.get("call") == "control"
+                              else ("indeterminate" if bulk_gate.get("call") == "indeterminate" else "not_excluded"))
 
         bulk_fusions = None
         if is_healthy_gated:
@@ -813,7 +813,8 @@ def main_bulk(args, cfg, run_dir, sample_key):
             try:
                 import survival_layer
                 survival = survival_layer.run_for_sample(ser, cohort="beataml", mut_preds=mut_preds,
-                                                         observed=sequenced_all, clinical=_clinical(args))
+                                                         observed=sequenced_all, clinical=_clinical(args),
+                                                         specimen_class=specimen_class)
             except Exception as _e:
                 print("WARN survival layer skipped: %s" % _e, file=sys.stderr)
                 survival = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
@@ -967,24 +968,39 @@ def main():
             cg = meta.get("control_gate")
             if isinstance(cg, dict):
                 cg["mil_multiplatform"] = mil_gate
-                # Cross-platform safety upgrade: when legacy single-cohort centroid gate misses a
-                # 10x healthy marrow (not_excluded) but the 4-cohort 10x+Seq-Well MIL gate strongly
-                # calls healthy control (p < 0.25 and est_blast_frac < 0.15), downgrade to indeterminate
-                # or control so 10x healthy controls are never silently scored as AML!
+                # Cross-platform safety gate:
+                # ONLY allow hard "control" override (suppressing AML models) if the loaded MIL
+                # weights explicitly cleared Gate 3 zero-shot promotion criteria (`gate3_pass == True`).
+                # Otherwise, downgrade discordant "not_excluded" calls ONLY to "indeterminate" (advisory),
+                # and ALWAYS keep p_diseased, interpretation, note, and specimen_class consistent!
+                mil_promoted = bool(mil_gate.get("gate3_pass"))
                 if cg.get("call") == "not_excluded" and mil_gate["call"] == "control":
-                    if mil_gate["p_diseased"] < 0.20 and mil_gate["estimated_malignant_cell_fraction"] < 0.15:
-                        cg["legacy_centroid_call"] = cg["call"]
+                    cg["legacy_centroid_call"] = cg["call"]
+                    cg["legacy_centroid_p_diseased"] = cg.get("p_diseased")
+                    if mil_promoted and mil_gate["p_diseased"] < 0.25 and mil_gate["estimated_malignant_cell_fraction"] < 0.15:
                         cg["call"] = "control"
-                        cg["note"] = (cg.get("note", "") + " Overridden to 'control' by 4-cohort 10x+Seq-Well "
-                                      "Attention-MIL gate (p_diseased=%.3f, est_blast_frac=%.1f%%)."
-                                      % (mil_gate["p_diseased"], 100.0 * mil_gate["estimated_malignant_cell_fraction"])).strip()
-                        meta["specimen_class"] = "healthy_control"
+                        cg["p_diseased"] = mil_gate["p_diseased"]
+                        msg = (
+                            "Overridden to 'control' by Gate-3-verified 4-cohort 10x+Seq-Well "
+                            "Attention-MIL gate (MIL p_diseased=%.3f, est_blast_frac=%.1f%%; legacy centroid p=%.3f)."
+                            % (mil_gate["p_diseased"], 100.0 * mil_gate["estimated_malignant_cell_fraction"],
+                               float(cg["legacy_centroid_p_diseased"] or 0.0))
+                        )
+                        cg["interpretation"] = msg
+                        cg["note"] = msg
+                        meta["specimen_class"] = "control"
                     else:
-                        cg["legacy_centroid_call"] = cg["call"]
                         cg["call"] = "indeterminate"
-                        cg["note"] = (cg.get("note", "") + " Flagged 'indeterminate' because 4-cohort 10x+Seq-Well "
-                                      "Attention-MIL gate called healthy control (p_diseased=%.3f); confirm clinically."
-                                      % mil_gate["p_diseased"]).strip()
+                        msg = (
+                            "Flagged 'indeterminate' because 4-cohort 10x+Seq-Well Attention-MIL gate called "
+                            "healthy control (MIL p_diseased=%.3f, est_blast_frac=%.1f%%; legacy centroid p=%.3f) — "
+                            "confirm AML diagnosis clinically before acting on downstream models."
+                            % (mil_gate["p_diseased"], 100.0 * mil_gate["estimated_malignant_cell_fraction"],
+                               float(cg["legacy_centroid_p_diseased"] or 0.0))
+                        )
+                        cg["interpretation"] = msg
+                        cg["note"] = msg
+                        meta["specimen_class"] = "indeterminate"
             else:
                 meta["control_gate"] = mil_gate
 

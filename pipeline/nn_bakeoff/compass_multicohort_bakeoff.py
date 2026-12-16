@@ -213,12 +213,14 @@ def load_lee2018(genes: list[str], sym2ens: dict[str, str], mut_cols: list[str],
 
     X_val = np.zeros((len(pts_v), len(genes)), dtype=np.float64)
     matched_v = 0
-    for gname, vals in zip(ve.iloc[:, 0].astype(str), ve[pts_v].apply(pd.to_numeric, errors="coerce").values):
+    ve_num = ve[pts_v].apply(pd.to_numeric, errors="coerce").values
+    # Matrix-wide scale detection (never per-gene, which previously inverted relative ranks of genes!)
+    ve_is_log = bool(np.nanmax(ve_num) < 35.0)
+    for gname, vals in zip(ve.iloc[:, 0].astype(str), ve_num):
         j = s2i.get(gname.strip().upper())
         if j is not None:
             v_num = np.nan_to_num(vals, nan=0.0)
-            # Check if log-scale or linear; exp/2^x preserves ranks cleanly if negative values exist
-            X_val[:, j] = np.power(2.0, np.clip(v_num, -5.0, 25.0)) if np.nanmax(v_num) < 35 else np.clip(v_num, 0.0, None)
+            X_val[:, j] = np.power(2.0, np.clip(v_num, -5.0, 25.0)) if ve_is_log else np.clip(v_num, 0.0, None)
             matched_v += 1
 
     rows_v = []
@@ -476,7 +478,7 @@ def main():
     lee_d_delta_r = (res_b["lee2018_discovery_microarray_n30"]["mean_spearman"] or 0) - (res_a["lee2018_discovery_microarray_n30"]["mean_spearman"] or 0)
     lee_v_delta_r = (res_b["lee2018_validation_rnaseq_n12"]["mean_spearman"] or 0) - (res_a["lee2018_validation_rnaseq_n12"]["mean_spearman"] or 0)
     fimm_delta_r = (res_b["fimm_sealed_holdout"]["mean_spearman"] or 0) - (res_a["fimm_sealed_holdout"]["mean_spearman"] or 0)
-    promote_25 = bool(ba_delta_r >= -0.005 and (lee_d_delta_r > 0 or lee_v_delta_r > 0) and fimm_delta_r > 0)
+    promote_25 = bool(ba_delta_r >= -0.005 and lee_d_delta_r >= 0.0 and lee_v_delta_r >= 0.0 and fimm_delta_r > 0)
 
     out = {
         "experiment": "MOSAIC-AML Improvement #2 — BeatAML2 + FIMM Co-Training & Lee 2018 Unseen 3rd-Cohort Validation",

@@ -68,7 +68,7 @@ WARN_GENE_FRACTION = 0.95
 CLIN_MEDIANS = {"ageAtDiagnosis": 61.0, "%.Blasts.in.BM": 74.0, "%.Blasts.in.PB": 56.0, "wbcCount": 25.4}
 
 
-def _arm_note(arm, card, clinical, strat):
+def _arm_note(arm, card, clinical, strat, stratum_fallback_reason=None):
     """Which model was used, and why, in words that match the arm/stratum actually chosen."""
     ho = card.get("holdout", {})
     c = lambda a: ho.get(a, {}).get("c_index", float("nan"))
@@ -85,6 +85,9 @@ def _arm_note(arm, card, clinical, strat):
             ", hold-out %.3f" % s_ho if s_ho is not None else "")
         note = ("the %s-induction stratum model was used (n=%s train, %s); supplied: %s"
                 % (strat["name"], strat.get("n_train", "?"), acc_txt, ", ".join(given) or "none"))
+    elif stratum_fallback_reason:
+        note = ("the pooled %s model was used as fallback (pooled hold-out C-index %.3f; %s); supplied: %s"
+                % (arm, c(arm), stratum_fallback_reason, ", ".join(given) or "none"))
     else:
         note = "the %s model was used (expression + clinical, hold-out C-index %.3f); supplied: %s" % (
             arm, c(arm), ", ".join(given) or "none")
@@ -245,33 +248,39 @@ def _pick_arm(bundle, blocks, clinical):
 
 
 def _pick_stratum(bundle, clinical):
-    """Which treatment stratum this patient belongs to, or None to use the pooled model."""
+    """Which treatment stratum this patient belongs to, plus an explicit fallback reason if a
+    requested stratum failed the quality gate (never silently pretend no induction was supplied)."""
     strata = bundle.get("strata") or {}
     if not strata or not clinical:
-        return None
+        return None, None
     ty = str(clinical.get("induction") or "").strip().lower()
     if not ty:
-        return None
+        return None, None
     if ("chemo" in ty or "intensive" in ty) and "non" not in ty:
         name = "intensive"
     elif any(tok in ty for tok in ("non", "palliat", "hma", "ven", "ldac", "low", "aza", "decitab")):
         name = "non_intensive"
     else:
-        return None
+        return None, None
     if name not in strata:
-        return None
+        return None, f"no dedicated '{name}' stratum in bundle; using pooled model"
     st = strata[name]
     # Quality gate: never deploy a small-n treatment stratum whose honest within-stratum CV C-index
     # is below 0.58 (e.g. BeatAML documented non-intensive n=80 has CV C=0.44 -> fall back to pooled model).
     if st.get("cv_c_index") is not None and float(st["cv_c_index"]) < 0.58:
-        return None
+        reason = (
+            f"dedicated {name} stratum declined by quality gate (BeatAML CV C-index {float(st['cv_c_index']):.3f} < 0.58; "
+            f"verified external non-intensive OS C-index is only ~0.48 on FIMM and ~0.63 on BeatAML hold-out — "
+            f"treat pooled prognostic risk with caution for non-intensive patients)"
+        )
+        return None, reason
     return {"name": name, "model": st["model"], "arm": st.get("arm") or "deployed_no_tx",
             "feature_space": st.get("feature_space"),
             "mut_columns": st.get("mut_columns"), "age_knots": st.get("age_knots"),
             "clin_medians": st.get("clin_medians"),
             "risk_ref": st["risk_ref"], "risk_ref_sc": st.get("risk_ref_sc"),
             "cv_c_index": st.get("cv_c_index"), "holdout_c_index": st.get("holdout_c_index"),
-            "n_train": st.get("n_train"), "events_train": st.get("events_train")}
+            "n_train": st.get("n_train"), "events_train": st.get("events_train")}, None
 
 
 def run_for_expression(z_row, mutations=None, clinical=None, cohort="beataml",
@@ -303,7 +312,7 @@ def run_for_expression(z_row, mutations=None, clinical=None, cohort="beataml",
 
     # Treatment stratum: when induction is supplied, use the stratum's OWN FeatureSpace, mut_columns,
     # age_knots, and clin_medians (previously discarded, causing mismatched PCA axes).
-    strat = _pick_stratum(b, clinical) if arm in ("deployed", "deployed_no_tx") else None
+    strat, strat_fallback = (_pick_stratum(b, clinical) if arm in ("deployed", "deployed_no_tx") else (None, None))
     if strat is not None:
         s_fs = strat.get("feature_space")
         if s_fs is not None and expr_series is not None:
@@ -378,7 +387,7 @@ def run_for_expression(z_row, mutations=None, clinical=None, cohort="beataml",
     active_ev_tr = strat.get("events_train") if strat is not None else (card["cohort"]["events"] - card.get("holdout_events", 0))
     return {
         "available": True, "arm": (f"stratum_{strat['name']}" if strat is not None else arm),
-        "arm_note": _arm_note(arm, card, clinical, strat),
+        "arm_note": _arm_note(arm, card, clinical, strat, stratum_fallback_reason=strat_fallback),
         "risk_score": round(risk, 4), "risk_score_raw": round(raw, 4), "cohort_reference": cohort,
         "genes_matched": n_genes_matched,
         "gene_coverage_warning": (None if (n_genes_matched is None
@@ -413,9 +422,10 @@ def run_for_expression(z_row, mutations=None, clinical=None, cohort="beataml",
                                "holdout_c_index": strat.get("holdout_c_index"),
                                "why": ("fitted strictly within documented frontline %s patients (excluding "
                                        "untreated/early-death rows) with its own FeatureSpace." % strat["name"])}),
-                           "stratum_note": (None if strat is not None else
+                           "stratum_note": (None if strat is not None else (
+                                            strat_fallback if strat_fallback else
                                             "no induction type supplied, so the pooled leak-free model was used; "
-                                            "supplying it selects a documented frontline treatment stratum")},
+                                            "supplying it selects a documented frontline treatment stratum"))},
         "caveat": ("Trained on BeatAML2 (bulk RNA, initial-diagnosis specimens). This is a prognostic "
                    "estimate from data available at diagnosis, not a statement about what will happen "
                    "to this patient, and it does not account for the treatment they go on to receive."),
