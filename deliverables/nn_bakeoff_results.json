@@ -1,0 +1,1069 @@
+{
+  "track2a_scrna_attention_mil": {
+    "device": "cuda",
+    "seconds": 582.3,
+    "cohort": "Van Galen et al. (Cell 2019, GSE116256) Primary AML + Healthy BM scRNA-seq",
+    "n_aspirates": 41,
+    "n_single_cells": 28604,
+    "n_donors": 21,
+    "donor_grouped_cv_aml_vs_healthy": {
+      "pseudobulk_linear_baseline": {
+        "auroc": 0.7095,
+        "auprc": 0.9166,
+        "brier": 0.1454
+      },
+      "cell_level_gated_attention_mil": {
+        "auroc": 0.7762,
+        "auprc": 0.956,
+        "brier": 0.1573
+      },
+      "scvae_32d_gated_attention_mil": {
+        "auroc": 0.7048,
+        "auprc": 0.9184,
+        "brier": 0.1544
+      }
+    },
+    "biological_attention_validation": {
+      "n_heldout_aml_aspirates_evaluated": 21,
+      "mean_malignant_vs_normal_cell_auroc": 0.6246,
+      "median_malignant_vs_normal_cell_auroc": 0.62,
+      "mean_blast_vs_lymphoid_bystander_attention_ratio": 3.54,
+      "median_blast_vs_lymphoid_bystander_attention_ratio": 2.51
+    },
+    "low_blast_dilution_stress_test": {
+      "blast_fraction_5pct": {
+        "n_test_bags": 52,
+        "pseudobulk_linear_auroc": 0.6007,
+        "cell_level_attention_mil_auroc": 0.8299,
+        "delta_mil_minus_pseudobulk": 0.2292
+      },
+      "blast_fraction_10pct": {
+        "n_test_bags": 52,
+        "pseudobulk_linear_auroc": 0.6424,
+        "cell_level_attention_mil_auroc": 0.9045,
+        "delta_mil_minus_pseudobulk": 0.2621
+      },
+      "blast_fraction_20pct": {
+        "n_test_bags": 52,
+        "pseudobulk_linear_auroc": 0.7812,
+        "cell_level_attention_mil_auroc": 0.9531,
+        "delta_mil_minus_pseudobulk": 0.1719
+      }
+    }
+  },
+  "track2b_compass_two_tower_nn": {
+    "device": "cuda",
+    "seconds": 361.7,
+    "smiles_resolved": "117/118",
+    "beataml_sealed_holdout": {
+      "phase1_linear_ridge_svd": {
+        "n_rows": 6648,
+        "n_drugs_scored": 118,
+        "mean_spearman": 0.359,
+        "mean_auroc": 0.7768,
+        "mean_rmse_z": 1.143,
+        "interaction_mean_spearman": 0.2917,
+        "interaction_mean_auroc": 0.7241,
+        "patient_mean_spearman": 0.3047,
+        "n_patients_ranked": 68,
+        "approved_aml_drugs": {
+          "Venetoclax": {
+            "auroc": 0.963,
+            "spearman": 0.7169,
+            "inter_auroc": 0.95,
+            "inter_spearman": 0.6362
+          },
+          "Gilteritinib": {
+            "auroc": 0.6857,
+            "spearman": 0.4066,
+            "inter_auroc": 0.7031,
+            "inter_spearman": 0.2461
+          },
+          "Midostaurin": {
+            "auroc": 0.7333,
+            "spearman": 0.4567,
+            "inter_auroc": 0.5089,
+            "inter_spearman": 0.1566
+          },
+          "Quizartinib (AC220)": {
+            "auroc": 0.8158,
+            "spearman": 0.3906,
+            "inter_auroc": 0.6331,
+            "inter_spearman": 0.2634
+          },
+          "Sorafenib": {
+            "auroc": 0.8103,
+            "spearman": 0.5512,
+            "inter_auroc": 0.8469,
+            "inter_spearman": 0.5198
+          },
+          "Dasatinib": {
+            "auroc": 0.9882,
+            "spearman": 0.6507,
+            "inter_auroc": 0.8929,
+            "inter_spearman": 0.5613
+          },
+          "Cytarabine": {
+            "auroc": 0.9048,
+            "spearman": 0.4648,
+            "inter_auroc": 0.6049,
+            "inter_spearman": 0.1177
+          }
+        }
+      },
+      "two_tower_nn": {
+        "n_rows": 6648,
+        "n_drugs_scored": 118,
+        "mean_spearman": 0.3712,
+        "mean_auroc": 0.7879,
+        "mean_rmse_z": 1.1367,
+        "interaction_mean_spearman": 0.2998,
+        "interaction_mean_auroc": 0.7327,
+        "patient_mean_spearman": 0.326,
+        "n_patients_ranked": 68,
+        "approved_aml_drugs": {
+          "Venetoclax": {
+            "auroc": 0.9074,
+            "spearman": 0.6777,
+            "inter_auroc": 0.89,
+            "inter_spearman": 0.6043
+          },
+          "Gilteritinib": {
+            "auroc": 0.7714,
+            "spearman": 0.3966,
+            "inter_auroc": 0.5938,
+            "inter_spearman": 0.042
+          },
+          "Midostaurin": {
+            "auroc": 0.7667,
+            "spearman": 0.4312,
+            "inter_auroc": 0.5858,
+            "inter_spearman": 0.1872
+          },
+          "Quizartinib (AC220)": {
+            "auroc": 0.8895,
+            "spearman": 0.4779,
+            "inter_auroc": 0.6331,
+            "inter_spearman": 0.201
+          },
+          "Sorafenib": {
+            "auroc": 0.7795,
+            "spearman": 0.5634,
+            "inter_auroc": 0.7959,
+            "inter_spearman": 0.4502
+          },
+          "Dasatinib": {
+            "auroc": 0.9349,
+            "spearman": 0.5834,
+            "inter_auroc": 0.8418,
+            "inter_spearman": 0.5228
+          },
+          "Cytarabine": {
+            "auroc": 0.7262,
+            "spearman": 0.4393,
+            "inter_auroc": 0.5185,
+            "inter_spearman": 0.1113
+          }
+        }
+      },
+      "hybrid_50_50": {
+        "n_rows": 6648,
+        "n_drugs_scored": 118,
+        "mean_spearman": 0.3928,
+        "mean_auroc": 0.8024,
+        "mean_rmse_z": 1.1257,
+        "interaction_mean_spearman": 0.3191,
+        "interaction_mean_auroc": 0.7466,
+        "patient_mean_spearman": 0.3406,
+        "n_patients_ranked": 68,
+        "approved_aml_drugs": {
+          "Venetoclax": {
+            "auroc": 0.9537,
+            "spearman": 0.7329,
+            "inter_auroc": 0.95,
+            "inter_spearman": 0.6365
+          },
+          "Gilteritinib": {
+            "auroc": 0.8286,
+            "spearman": 0.4341,
+            "inter_auroc": 0.7031,
+            "inter_spearman": 0.1496
+          },
+          "Midostaurin": {
+            "auroc": 0.7667,
+            "spearman": 0.4685,
+            "inter_auroc": 0.5444,
+            "inter_spearman": 0.1891
+          },
+          "Quizartinib (AC220)": {
+            "auroc": 0.8737,
+            "spearman": 0.4767,
+            "inter_auroc": 0.6686,
+            "inter_spearman": 0.2774
+          },
+          "Sorafenib": {
+            "auroc": 0.7897,
+            "spearman": 0.5772,
+            "inter_auroc": 0.8265,
+            "inter_spearman": 0.4961
+          },
+          "Dasatinib": {
+            "auroc": 0.9645,
+            "spearman": 0.6113,
+            "inter_auroc": 0.8827,
+            "inter_spearman": 0.5605
+          },
+          "Cytarabine": {
+            "auroc": 0.8333,
+            "spearman": 0.5112,
+            "inter_auroc": 0.5309,
+            "inter_spearman": 0.1353
+          }
+        }
+      },
+      "bootstrap_patient_spearman_nn_minus_lin": {
+        "mean": 0.0208,
+        "ci95": [
+          -0.0119,
+          0.0528
+        ],
+        "p_one_sided": 0.104
+      },
+      "bootstrap_patient_spearman_hybrid_minus_lin": {
+        "mean": 0.0363,
+        "ci95": [
+          0.018,
+          0.0539
+        ],
+        "p_one_sided": 0.0
+      }
+    },
+    "leave_drug_out_zero_shot": {
+      "Venetoclax": {
+        "n_holdout_patients": 50,
+        "zero_shot_auroc": 0.5741,
+        "zero_shot_spearman": 0.1832,
+        "phase1_linear_unseen_drug_auroc": 0.5
+      },
+      "Gilteritinib": {
+        "n_holdout_patients": 37,
+        "zero_shot_auroc": 0.4571,
+        "zero_shot_spearman": 0.1954,
+        "phase1_linear_unseen_drug_auroc": 0.5
+      },
+      "Midostaurin": {
+        "n_holdout_patients": 63,
+        "zero_shot_auroc": 0.55,
+        "zero_shot_spearman": 0.3162,
+        "phase1_linear_unseen_drug_auroc": 0.5
+      },
+      "Quizartinib (AC220)": {
+        "n_holdout_patients": 63,
+        "zero_shot_auroc": 0.8789,
+        "zero_shot_spearman": 0.4503,
+        "phase1_linear_unseen_drug_auroc": 0.5
+      },
+      "Dasatinib": {
+        "n_holdout_patients": 67,
+        "zero_shot_auroc": 0.7633,
+        "zero_shot_spearman": 0.4237,
+        "phase1_linear_unseen_drug_auroc": 0.5
+      }
+    },
+    "external_fimm_aml": {
+      "available": true,
+      "cohort": "FIMM AML (Malani et al., Cancer Discovery 2022, Zenodo 7370747)",
+      "n_samples": 132,
+      "n_overlapping_drugs": 68,
+      "n_pairs": 8043,
+      "phase1_linear_ridge_svd": {
+        "n_rows": 8043,
+        "n_drugs_scored": 68,
+        "mean_spearman": 0.2684,
+        "mean_auroc": 0.6996,
+        "mean_rmse_z": 0.9736,
+        "interaction_mean_spearman": 0.177,
+        "interaction_mean_auroc": 0.6376,
+        "patient_mean_spearman": 0.1615,
+        "n_patients_ranked": 132,
+        "approved_aml_drugs": {
+          "Venetoclax": {
+            "auroc": 0.785,
+            "spearman": 0.4986,
+            "inter_auroc": 0.7325,
+            "inter_spearman": 0.3772
+          },
+          "Midostaurin": {
+            "auroc": 0.8384,
+            "spearman": 0.4967,
+            "inter_auroc": 0.6976,
+            "inter_spearman": 0.3081
+          },
+          "Quizartinib (AC220)": {
+            "auroc": 0.9407,
+            "spearman": 0.59,
+            "inter_auroc": 0.7558,
+            "inter_spearman": 0.2442
+          },
+          "Sorafenib": {
+            "auroc": 0.7821,
+            "spearman": 0.4532,
+            "inter_auroc": 0.5254,
+            "inter_spearman": -0.0222
+          },
+          "Dasatinib": {
+            "auroc": 0.8464,
+            "spearman": 0.4478,
+            "inter_auroc": 0.9479,
+            "inter_spearman": 0.4718
+          },
+          "Cytarabine": {
+            "auroc": 0.7937,
+            "spearman": 0.3578,
+            "inter_auroc": 0.6831,
+            "inter_spearman": 0.2137
+          }
+        }
+      },
+      "two_tower_nn": {
+        "n_rows": 8043,
+        "n_drugs_scored": 68,
+        "mean_spearman": 0.2645,
+        "mean_auroc": 0.6988,
+        "mean_rmse_z": 1.0081,
+        "interaction_mean_spearman": 0.1597,
+        "interaction_mean_auroc": 0.628,
+        "patient_mean_spearman": 0.1635,
+        "n_patients_ranked": 132,
+        "approved_aml_drugs": {
+          "Venetoclax": {
+            "auroc": 0.87,
+            "spearman": 0.6121,
+            "inter_auroc": 0.8925,
+            "inter_spearman": 0.5073
+          },
+          "Midostaurin": {
+            "auroc": 0.8624,
+            "spearman": 0.4749,
+            "inter_auroc": 0.792,
+            "inter_spearman": 0.3822
+          },
+          "Quizartinib (AC220)": {
+            "auroc": 0.8864,
+            "spearman": 0.4956,
+            "inter_auroc": 0.7394,
+            "inter_spearman": 0.1919
+          },
+          "Sorafenib": {
+            "auroc": 0.7534,
+            "spearman": 0.445,
+            "inter_auroc": 0.5789,
+            "inter_spearman": 0.0008
+          },
+          "Dasatinib": {
+            "auroc": 0.8889,
+            "spearman": 0.4979,
+            "inter_auroc": 0.9246,
+            "inter_spearman": 0.4521
+          },
+          "Cytarabine": {
+            "auroc": 0.6521,
+            "spearman": 0.257,
+            "inter_auroc": 0.5981,
+            "inter_spearman": 0.1188
+          }
+        }
+      },
+      "hybrid_50_50": {
+        "n_rows": 8043,
+        "n_drugs_scored": 68,
+        "mean_spearman": 0.2813,
+        "mean_auroc": 0.7078,
+        "mean_rmse_z": 0.9738,
+        "interaction_mean_spearman": 0.1831,
+        "interaction_mean_auroc": 0.6439,
+        "patient_mean_spearman": 0.1793,
+        "n_patients_ranked": 132,
+        "approved_aml_drugs": {
+          "Venetoclax": {
+            "auroc": 0.835,
+            "spearman": 0.5735,
+            "inter_auroc": 0.8375,
+            "inter_spearman": 0.4621
+          },
+          "Midostaurin": {
+            "auroc": 0.8608,
+            "spearman": 0.5038,
+            "inter_auroc": 0.7696,
+            "inter_spearman": 0.3801
+          },
+          "Quizartinib (AC220)": {
+            "auroc": 0.921,
+            "spearman": 0.5637,
+            "inter_auroc": 0.7805,
+            "inter_spearman": 0.244
+          },
+          "Sorafenib": {
+            "auroc": 0.7691,
+            "spearman": 0.4567,
+            "inter_auroc": 0.5542,
+            "inter_spearman": -0.0147
+          },
+          "Dasatinib": {
+            "auroc": 0.8916,
+            "spearman": 0.5021,
+            "inter_auroc": 0.9479,
+            "inter_spearman": 0.4899
+          },
+          "Cytarabine": {
+            "auroc": 0.7381,
+            "spearman": 0.3385,
+            "inter_auroc": 0.6612,
+            "inter_spearman": 0.1919
+          }
+        }
+      },
+      "bootstrap_patient_spearman_nn_minus_lin": {
+        "mean": 0.0019,
+        "ci95": [
+          -0.0246,
+          0.0294
+        ],
+        "p_one_sided": 0.44
+      },
+      "bootstrap_patient_spearman_hybrid_minus_lin": {
+        "mean": 0.0177,
+        "ci95": [
+          0.0016,
+          0.0344
+        ],
+        "p_one_sided": 0.013
+      }
+    }
+  },
+  "track2c_survival_cr_foundation": {
+    "device": "cuda",
+    "torch_version": "2.6.0+cu124",
+    "survival": {
+      "seconds": 225.1,
+      "arms": {
+        "age_eln_baseline": {
+          "beataml_holdout": {
+            "c_index": 0.7247,
+            "n": 89,
+            "events": 51,
+            "auc_1y": 0.7955,
+            "brier_1y": 0.1886,
+            "cal_mae_1y": 0.0639,
+            "auc_2y": 0.8321,
+            "brier_2y": 0.1605,
+            "cal_mae_2y": 0.0737,
+            "auc_5y": 0.8933,
+            "brier_5y": 0.1249,
+            "cal_mae_5y": 0.1013
+          },
+          "tcga_laml_external": {
+            "c_index": 0.7032,
+            "n": 142,
+            "events": 89,
+            "auc_1y": 0.7364,
+            "brier_1y": 0.2076,
+            "cal_mae_1y": 0.0391,
+            "auc_2y": 0.7636,
+            "brier_2y": 0.1943,
+            "cal_mae_2y": 0.0425,
+            "auc_5y": 0.8901,
+            "brier_5y": 0.1282,
+            "cal_mae_5y": 0.1004
+          },
+          "delta_vs_phase1_holdout": {
+            "mean": -0.0521,
+            "ci95": [
+              -0.1067,
+              -0.0015
+            ],
+            "p_one_sided": 0.978
+          },
+          "delta_vs_phase1_tcga": {
+            "mean": -0.0201,
+            "ci95": [
+              -0.0508,
+              0.0124
+            ],
+            "p_one_sided": 0.913
+          },
+          "delta_vs_age_eln_tcga": {
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "p_one_sided": 1.0
+          }
+        },
+        "phase1_linear_coxph": {
+          "beataml_holdout": {
+            "c_index": 0.7763,
+            "n": 89,
+            "events": 51,
+            "auc_1y": 0.8478,
+            "brier_1y": 0.1621,
+            "cal_mae_1y": 0.0299,
+            "auc_2y": 0.8766,
+            "brier_2y": 0.1484,
+            "cal_mae_2y": 0.0203,
+            "auc_5y": 0.9076,
+            "brier_5y": 0.1282,
+            "cal_mae_5y": 0.092
+          },
+          "tcga_laml_external": {
+            "c_index": 0.7236,
+            "n": 142,
+            "events": 89,
+            "auc_1y": 0.7527,
+            "brier_1y": 0.2061,
+            "cal_mae_1y": 0.0701,
+            "auc_2y": 0.7879,
+            "brier_2y": 0.1916,
+            "cal_mae_2y": 0.0886,
+            "auc_5y": 0.8489,
+            "brier_5y": 0.1253,
+            "cal_mae_5y": 0.1054
+          },
+          "delta_vs_phase1_holdout": {
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "p_one_sided": 1.0
+          },
+          "delta_vs_phase1_tcga": {
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "p_one_sided": 1.0
+          },
+          "delta_vs_age_eln_tcga": {
+            "mean": 0.0201,
+            "ci95": [
+              -0.0124,
+              0.0508
+            ],
+            "p_one_sided": 0.087
+          }
+        },
+        "lightgbm_ipcw_gbdt": {
+          "beataml_holdout": {
+            "c_index": 0.7429,
+            "n": 89,
+            "events": 51,
+            "auc_1y": 0.8391,
+            "brier_1y": 0.1683,
+            "cal_mae_1y": 0.0873,
+            "auc_2y": 0.8422,
+            "brier_2y": 0.1582,
+            "cal_mae_2y": 0.0427,
+            "auc_5y": 0.8759,
+            "brier_5y": 0.1302,
+            "cal_mae_5y": 0.0636
+          },
+          "tcga_laml_external": {
+            "c_index": 0.7094,
+            "n": 142,
+            "events": 89,
+            "auc_1y": 0.7201,
+            "brier_1y": 0.2169,
+            "cal_mae_1y": 0.0842,
+            "auc_2y": 0.7849,
+            "brier_2y": 0.1888,
+            "cal_mae_2y": 0.064,
+            "auc_5y": 0.8895,
+            "brier_5y": 0.117,
+            "cal_mae_5y": 0.1006
+          },
+          "delta_vs_phase1_holdout": {
+            "mean": -0.034,
+            "ci95": [
+              -0.0807,
+              0.0107
+            ],
+            "p_one_sided": 0.936
+          },
+          "delta_vs_phase1_tcga": {
+            "mean": -0.0146,
+            "ci95": [
+              -0.0417,
+              0.0102
+            ],
+            "p_one_sided": 0.878
+          },
+          "delta_vs_age_eln_tcga": {
+            "mean": 0.0056,
+            "ci95": [
+              -0.0305,
+              0.0386
+            ],
+            "p_one_sided": 0.352
+          }
+        },
+        "deepsurv_cox_mlp": {
+          "beataml_holdout": {
+            "c_index": 0.7593,
+            "n": 89,
+            "events": 51,
+            "auc_1y": 0.7993,
+            "brier_1y": 0.1986,
+            "cal_mae_1y": 0.1216,
+            "auc_2y": 0.8199,
+            "brier_2y": 0.1939,
+            "cal_mae_2y": 0.142,
+            "auc_5y": 0.832,
+            "brier_5y": 0.1812,
+            "cal_mae_5y": 0.1208
+          },
+          "tcga_laml_external": {
+            "c_index": 0.7268,
+            "n": 142,
+            "events": 89,
+            "auc_1y": 0.7459,
+            "brier_1y": 0.2221,
+            "cal_mae_1y": 0.1253,
+            "auc_2y": 0.7945,
+            "brier_2y": 0.1966,
+            "cal_mae_2y": 0.1026,
+            "auc_5y": 0.8824,
+            "brier_5y": 0.1185,
+            "cal_mae_5y": 0.0776
+          },
+          "delta_vs_phase1_holdout": {
+            "mean": -0.0172,
+            "ci95": [
+              -0.0583,
+              0.0209
+            ],
+            "p_one_sided": 0.8
+          },
+          "delta_vs_phase1_tcga": {
+            "mean": 0.0039,
+            "ci95": [
+              -0.0325,
+              0.0371
+            ],
+            "p_one_sided": 0.411
+          },
+          "delta_vs_age_eln_tcga": {
+            "mean": 0.024,
+            "ci95": [
+              -0.0156,
+              0.0621
+            ],
+            "p_one_sided": 0.106
+          }
+        },
+        "pan_cohort_dae_coxph": {
+          "beataml_holdout": {
+            "c_index": 0.7702,
+            "n": 89,
+            "events": 51,
+            "auc_1y": 0.8356,
+            "brier_1y": 0.1727,
+            "cal_mae_1y": 0.0519,
+            "auc_2y": 0.865,
+            "brier_2y": 0.1497,
+            "cal_mae_2y": 0.0248,
+            "auc_5y": 0.8731,
+            "brier_5y": 0.1298,
+            "cal_mae_5y": 0.0755
+          },
+          "tcga_laml_external": {
+            "c_index": 0.7142,
+            "n": 142,
+            "events": 89,
+            "auc_1y": 0.7389,
+            "brier_1y": 0.2127,
+            "cal_mae_1y": 0.0565,
+            "auc_2y": 0.7518,
+            "brier_2y": 0.2026,
+            "cal_mae_2y": 0.0754,
+            "auc_5y": 0.8583,
+            "brier_5y": 0.1363,
+            "cal_mae_5y": 0.1317
+          },
+          "delta_vs_phase1_holdout": {
+            "mean": -0.0067,
+            "ci95": [
+              -0.038,
+              0.0225
+            ],
+            "p_one_sided": 0.662
+          },
+          "delta_vs_phase1_tcga": {
+            "mean": -0.0092,
+            "ci95": [
+              -0.028,
+              0.0115
+            ],
+            "p_one_sided": 0.821
+          },
+          "delta_vs_age_eln_tcga": {
+            "mean": 0.0109,
+            "ci95": [
+              -0.0248,
+              0.0457
+            ],
+            "p_one_sided": 0.273
+          }
+        },
+        "tabular_mlp_plr_ipcw": {
+          "beataml_holdout": {
+            "c_index": 0.7054,
+            "n": 89,
+            "events": 51,
+            "auc_1y": 0.7751,
+            "brier_1y": 0.2486,
+            "cal_mae_1y": 0.2332,
+            "auc_2y": 0.7753,
+            "brier_2y": 0.2562,
+            "cal_mae_2y": 0.2089,
+            "auc_5y": 0.8384,
+            "brier_5y": 0.203,
+            "cal_mae_5y": 0.1989
+          },
+          "tcga_laml_external": {
+            "c_index": 0.6463,
+            "n": 142,
+            "events": 89,
+            "auc_1y": 0.6404,
+            "brier_1y": 0.3253,
+            "cal_mae_1y": 0.2416,
+            "auc_2y": 0.7067,
+            "brier_2y": 0.3123,
+            "cal_mae_2y": 0.2526,
+            "auc_5y": 0.7742,
+            "brier_5y": 0.1701,
+            "cal_mae_5y": 0.1411
+          },
+          "delta_vs_phase1_holdout": {
+            "mean": -0.0717,
+            "ci95": [
+              -0.1303,
+              -0.0163
+            ],
+            "p_one_sided": 0.996
+          },
+          "delta_vs_phase1_tcga": {
+            "mean": -0.0787,
+            "ci95": [
+              -0.1286,
+              -0.0277
+            ],
+            "p_one_sided": 1.0
+          },
+          "delta_vs_age_eln_tcga": {
+            "mean": -0.0586,
+            "ci95": [
+              -0.1137,
+              -0.0026
+            ],
+            "p_one_sided": 0.982
+          }
+        },
+        "rna_pca_only_linear": {
+          "beataml_holdout": {
+            "c_index": 0.7532,
+            "n": 89,
+            "events": 51,
+            "auc_1y": 0.818,
+            "brier_1y": 0.1787,
+            "cal_mae_1y": 0.0541,
+            "auc_2y": 0.8357,
+            "brier_2y": 0.1642,
+            "cal_mae_2y": 0.0334,
+            "auc_5y": 0.8687,
+            "brier_5y": 0.145,
+            "cal_mae_5y": 0.0817
+          },
+          "tcga_laml_external": {
+            "c_index": 0.6676,
+            "n": 142,
+            "events": 89,
+            "auc_1y": 0.6914,
+            "brier_1y": 0.2267,
+            "cal_mae_1y": 0.0881,
+            "auc_2y": 0.7287,
+            "brier_2y": 0.2089,
+            "cal_mae_2y": 0.0632,
+            "auc_5y": 0.7186,
+            "brier_5y": 0.1621,
+            "cal_mae_5y": 0.1108
+          },
+          "delta_vs_phase1_holdout": {
+            "mean": -0.0238,
+            "ci95": [
+              -0.0771,
+              0.0278
+            ],
+            "p_one_sided": 0.81
+          },
+          "delta_vs_phase1_tcga": {
+            "mean": -0.0557,
+            "ci95": [
+              -0.0957,
+              -0.0146
+            ],
+            "p_one_sided": 0.994
+          },
+          "delta_vs_age_eln_tcga": {
+            "mean": -0.0355,
+            "ci95": [
+              -0.0941,
+              0.024
+            ],
+            "p_one_sided": 0.883
+          }
+        },
+        "pan_cohort_dae_only": {
+          "beataml_holdout": {
+            "c_index": 0.7368,
+            "n": 89,
+            "events": 51,
+            "auc_1y": 0.7919,
+            "brier_1y": 0.2007,
+            "cal_mae_1y": 0.094,
+            "auc_2y": 0.8111,
+            "brier_2y": 0.1806,
+            "cal_mae_2y": 0.1054,
+            "auc_5y": 0.7816,
+            "brier_5y": 0.1715,
+            "cal_mae_5y": 0.0966
+          },
+          "tcga_laml_external": {
+            "c_index": 0.6584,
+            "n": 142,
+            "events": 89,
+            "auc_1y": 0.6632,
+            "brier_1y": 0.2444,
+            "cal_mae_1y": 0.1245,
+            "auc_2y": 0.6699,
+            "brier_2y": 0.2434,
+            "cal_mae_2y": 0.1144,
+            "auc_5y": 0.7748,
+            "brier_5y": 0.1925,
+            "cal_mae_5y": 0.1997
+          },
+          "delta_vs_phase1_holdout": {
+            "mean": -0.0407,
+            "ci95": [
+              -0.1071,
+              0.0249
+            ],
+            "p_one_sided": 0.885
+          },
+          "delta_vs_phase1_tcga": {
+            "mean": -0.0651,
+            "ci95": [
+              -0.112,
+              -0.0142
+            ],
+            "p_one_sided": 0.994
+          },
+          "delta_vs_age_eln_tcga": {
+            "mean": -0.045,
+            "ci95": [
+              -0.1092,
+              0.021
+            ],
+            "p_one_sided": 0.915
+          }
+        },
+        "tabicl_foundation_ipcw": {
+          "beataml_holdout": {
+            "c_index": 0.7702,
+            "n": 89,
+            "events": 51,
+            "auc_1y": 0.856,
+            "brier_1y": 0.1664,
+            "cal_mae_1y": 0.0716,
+            "auc_2y": 0.8742,
+            "brier_2y": 0.1529,
+            "cal_mae_2y": 0.0826,
+            "auc_5y": 0.8939,
+            "brier_5y": 0.1112,
+            "cal_mae_5y": 0.1091
+          },
+          "tcga_laml_external": {
+            "c_index": 0.706,
+            "n": 142,
+            "events": 89,
+            "auc_1y": 0.7124,
+            "brier_1y": 0.2415,
+            "cal_mae_1y": 0.1614,
+            "auc_2y": 0.7594,
+            "brier_2y": 0.2191,
+            "cal_mae_2y": 0.1435,
+            "auc_5y": 0.8486,
+            "brier_5y": 0.1336,
+            "cal_mae_5y": 0.0942
+          },
+          "delta_vs_phase1_holdout": {
+            "mean": -0.0067,
+            "ci95": [
+              -0.0462,
+              0.0303
+            ],
+            "p_one_sided": 0.648
+          },
+          "delta_vs_phase1_tcga": {
+            "mean": -0.0184,
+            "ci95": [
+              -0.0437,
+              0.0074
+            ],
+            "p_one_sided": 0.929
+          },
+          "delta_vs_age_eln_tcga": {
+            "mean": 0.0018,
+            "ci95": [
+              -0.0295,
+              0.033
+            ],
+            "p_one_sided": 0.447
+          }
+        }
+      }
+    },
+    "clinical_cr": {
+      "seconds": 106.0,
+      "intensive_cr_loco": {
+        "phase1_linear_logreg": {
+          "mean_loco_auroc": 0.6734,
+          "pooled_loco_auroc": 0.6699,
+          "pooled_brier": 0.2061,
+          "per_cohort": {
+            "32266596": {
+              "auroc": 0.6377,
+              "brier": 0.2274,
+              "n": 134
+            },
+            "BeatAML2": {
+              "auroc": 0.7224,
+              "brier": 0.1924,
+              "n": 203
+            },
+            "GSE106291": {
+              "auroc": 0.66,
+              "brier": 0.2058,
+              "n": 235
+            }
+          }
+        },
+        "lightgbm_compact_gbdt": {
+          "mean_loco_auroc": 0.6549,
+          "pooled_loco_auroc": 0.6575,
+          "pooled_brier": 0.2252,
+          "per_cohort": {
+            "32266596": {
+              "auroc": 0.6053,
+              "brier": 0.2432,
+              "n": 134
+            },
+            "BeatAML2": {
+              "auroc": 0.6589,
+              "brier": 0.2194,
+              "n": 203
+            },
+            "GSE106291": {
+              "auroc": 0.7004,
+              "brier": 0.22,
+              "n": 235
+            }
+          }
+        },
+        "pan_cohort_dae_logreg": {
+          "mean_loco_auroc": 0.6713,
+          "pooled_loco_auroc": 0.6775,
+          "pooled_brier": 0.2041,
+          "per_cohort": {
+            "32266596": {
+              "auroc": 0.6095,
+              "brier": 0.2329,
+              "n": 134
+            },
+            "BeatAML2": {
+              "auroc": 0.6977,
+              "brier": 0.1992,
+              "n": 203
+            },
+            "GSE106291": {
+              "auroc": 0.7067,
+              "brier": 0.1918,
+              "n": 235
+            }
+          }
+        },
+        "tabular_mlp_plr": {
+          "mean_loco_auroc": 0.6398,
+          "pooled_loco_auroc": 0.6414,
+          "pooled_brier": 0.2728,
+          "per_cohort": {
+            "32266596": {
+              "auroc": 0.6168,
+              "brier": 0.3004,
+              "n": 134
+            },
+            "BeatAML2": {
+              "auroc": 0.6506,
+              "brier": 0.2622,
+              "n": 203
+            },
+            "GSE106291": {
+              "auroc": 0.6518,
+              "brier": 0.2661,
+              "n": 235
+            }
+          }
+        },
+        "tabicl_foundation": {
+          "mean_loco_auroc": 0.7113,
+          "pooled_loco_auroc": 0.7013,
+          "pooled_brier": 0.2039,
+          "per_cohort": {
+            "32266596": {
+              "auroc": 0.7315,
+              "brier": 0.2132,
+              "n": 134
+            },
+            "BeatAML2": {
+              "auroc": 0.7177,
+              "brier": 0.1993,
+              "n": 203
+            },
+            "GSE106291": {
+              "auroc": 0.6846,
+              "brier": 0.2026,
+              "n": 235
+            }
+          }
+        }
+      }
+    }
+  },
+  "track2b_gate4_numpy_export": {
+    "single_seed_mb": 1.16,
+    "three_seed_ensemble_mb": 3.48,
+    "cpu_latency_118_drugs_ms": 4.38,
+    "max_abs_diff_vs_pytorch": 8.47e-07,
+    "zero_torch_runtime": true
+  },
+  "track2d_modalities": {
+    "modules": [
+      "vcf_fusion_ingest.py",
+      "morphology_witness.py",
+      "flow_witness.py"
+    ],
+    "unit_tests_passed": "4/4"
+  }
+}
