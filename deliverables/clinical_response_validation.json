@@ -1,0 +1,122 @@
+{
+  "generated": "2026-12-15 18:47",
+  "n_genes": 3019,
+  "lsc17_coverage": 13,
+  "training_cohorts": [
+    "BeatAML2",
+    "32266596",
+    "GSE106291"
+  ],
+  "intensive_cr": {
+    "n_train": 572,
+    "n_cr": 383,
+    "base_rate": 0.6696,
+    "loco_expr": {
+      "32266596": {
+        "n": 134,
+        "n_cr": 82,
+        "auroc": 0.7655,
+        "auprc": 0.8202,
+        "brier": 0.2121
+      },
+      "BeatAML2": {
+        "n": 203,
+        "n_cr": 137,
+        "auroc": 0.7282,
+        "auprc": 0.811,
+        "brier": 0.1934
+      },
+      "GSE106291": {
+        "n": 235,
+        "n_cr": 164,
+        "auroc": 0.6317,
+        "auprc": 0.7806,
+        "brier": 0.2112
+      }
+    },
+    "loco_expr_age": {
+      "32266596": {
+        "n": 134,
+        "n_cr": 82,
+        "auroc": 0.6377,
+        "auprc": 0.7245,
+        "brier": 0.2274
+      },
+      "BeatAML2": {
+        "n": 203,
+        "n_cr": 137,
+        "auroc": 0.7224,
+        "auprc": 0.8031,
+        "brier": 0.1924
+      },
+      "GSE106291": {
+        "n": 235,
+        "n_cr": 164,
+        "auroc": 0.66,
+        "auprc": 0.8016,
+        "brier": 0.2058
+      }
+    },
+    "mean_loco_auroc_expr": 0.7085,
+    "mean_loco_auroc_expr_age": 0.6734
+  },
+  "non_intensive_cr": {
+    "n_train": 62,
+    "n_cr": 33,
+    "base_rate": 0.5323,
+    "cv_auroc": 0.6374,
+    "loco_expr": {
+      "32266596": {
+        "n": 23,
+        "n_cr": 12,
+        "auroc": 0.5379
+      },
+      "BeatAML2": {
+        "n": 39,
+        "n_cr": 21,
+        "auroc": 0.5212
+      }
+    },
+    "mean_loco_auroc_expr": 0.5295
+  },
+  "multicohort_os": {
+    "n_train": 878,
+    "events_train": 491,
+    "loco_expr": {
+      "32266596": {
+        "n": 184,
+        "events": 96,
+        "c_index": 0.648
+      },
+      "BeatAML2": {
+        "n": 444,
+        "events": 245,
+        "c_index": 0.6316
+      },
+      "GSE106291": {
+        "n": 250,
+        "events": 150,
+        "c_index": 0.6313
+      }
+    },
+    "loco_expr_age": {
+      "32266596": {
+        "n": 184,
+        "events": 96,
+        "c_index": 0.7099
+      },
+      "BeatAML2": {
+        "n": 444,
+        "events": 245,
+        "c_index": 0.6907
+      },
+      "GSE106291": {
+        "n": 250,
+        "events": 150,
+        "c_index": 0.6481
+      }
+    },
+    "mean_loco_c_expr": 0.637,
+    "mean_loco_c_expr_age": 0.6829
+  }
+}

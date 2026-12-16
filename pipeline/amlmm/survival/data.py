@@ -67,12 +67,23 @@ def load_cohort(specimens=None, ba_dir=BA_DIR, initial_only=True):
 
 ELN_ORDER = {"Favorable": 0, "FavorableOrIntermediate": 0.5, "Intermediate": 1,
              "IntermediateOrAdverse": 1.5, "Adverse": 2}
+_ELN_CANON = {k.lower(): k for k in ELN_ORDER}
+_ELN_CANON.update({"fav": "Favorable", "int": "Intermediate", "adv": "Adverse",
+                   "favorable/intermediate": "FavorableOrIntermediate",
+                   "intermediate/adverse": "IntermediateOrAdverse"})
+
+
+def _canon_eln(s):
+    return s.map(lambda x: _ELN_CANON.get(str(x).strip().lower()) if pd.notna(x) else None)
+
+
+def _is_male(s):
+    return s.map(lambda x: str(x).strip().lower() in ("male", "m") if pd.notna(x) else False)
 
 
 def clinical_medians(cl):
     """Training-cohort medians of the numeric clinical columns. Stored with the model so that
-    inference on ONE patient fills a missing value the way training did; the median of a single
-    missing value is itself missing, and that NaN used to make the whole risk score NaN."""
+    inference on ONE patient (or any hold-out batch) fills missing values using training statistics."""
     out = {}
     for c in ("ageAtDiagnosis", "%.Blasts.in.BM", "%.Blasts.in.PB", "wbcCount"):
         v = pd.to_numeric(cl.get(c), errors="coerce")
@@ -81,9 +92,10 @@ def clinical_medians(cl):
 
 
 def _fill(v, col, fill):
-    med = v.median()
-    if fill is not None and fill.get(col) is not None and (pd.isna(med) or len(v) == 1):
+    if fill is not None and fill.get(col) is not None:
         med = fill[col]
+    else:
+        med = v.median()
     return v.fillna(med)
 
 
@@ -92,17 +104,18 @@ def clinical_block(cl, fill=None):
 
     ELN enters both as an ordinal severity and as indicator columns, because the ordinal encoding
     assumes equal spacing between risk tiers and the indicators do not; the ridge decides.
-    fill: training medians (`clinical_medians`) used for a missing value when scoring one patient.
+    fill: training medians (`clinical_medians`) used for missing values at validation/inference time.
     """
     cols, names = [], []
     age = pd.to_numeric(cl["ageAtDiagnosis"], errors="coerce")
     cols.append(_fill(age, "ageAtDiagnosis", fill).values); names.append("age")
     cols.append(age.isna().astype(float).values); names.append("age__missing")
-    eln = cl["ELN2017"].map(ELN_ORDER)
+    eln_c = _canon_eln(cl["ELN2017"])
+    eln = eln_c.map(ELN_ORDER)
     cols.append(eln.fillna(1.0).values); names.append("eln_ordinal")
     for lv in ("Favorable", "Intermediate", "Adverse"):
-        cols.append(cl["ELN2017"].eq(lv).astype(float).values); names.append("eln_" + lv)
-    cols.append(cl["consensus_sex"].eq("Male").astype(float).values); names.append("sex_male")
+        cols.append(eln_c.eq(lv).astype(float).values); names.append("eln_" + lv)
+    cols.append(_is_male(cl["consensus_sex"]).astype(float).values); names.append("sex_male")
     for c, nm in ((("%.Blasts.in.BM"), "blasts_bm"), (("%.Blasts.in.PB"), "blasts_pb"),
                   ("wbcCount", "wbc")):
         v = pd.to_numeric(cl.get(c), errors="coerce")
@@ -121,8 +134,9 @@ def clinical_block(cl, fill=None):
 def age_eln_block(cl, fill=None):
     """The narrow clinical baseline used for the head-to-head: age + ELN only."""
     age = pd.to_numeric(cl["ageAtDiagnosis"], errors="coerce")
-    eln = cl["ELN2017"].map(ELN_ORDER)
+    eln_c = _canon_eln(cl["ELN2017"])
+    eln = eln_c.map(ELN_ORDER)
     X = np.vstack([_fill(age, "ageAtDiagnosis", fill).values, eln.fillna(1.0).values,
-                   cl["ELN2017"].eq("Adverse").astype(float).values,
-                   cl["ELN2017"].eq("Favorable").astype(float).values]).T
+                   eln_c.eq("Adverse").astype(float).values,
+                   eln_c.eq("Favorable").astype(float).values]).T
     return X.astype(float), ["age", "eln_ordinal", "eln_Adverse", "eln_Favorable"]

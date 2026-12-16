@@ -2,6 +2,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
 const fs = require("fs");
 const path = require("path");
+const zlib = require("zlib");
 const { createStore } = require("./store");
 const { runIngest } = require("./jobs");
 const { createUpdater } = require("./updater");
@@ -80,6 +81,53 @@ const KINDS = {
   scdir: { title: "Choose a 10x folder", filters: [], props: ["openDirectory"] },
 };
 
+function optionalNum(v, label, min, max) {
+  if (v === "" || v === null || v === undefined) return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < min || n > max) throw new Error(`${label} must be a number between ${min} and ${max}.`);
+  return n;
+}
+
+function readBulkColumns(filePath) {
+  try {
+    let raw;
+    if (String(filePath).toLowerCase().endsWith(".gz")) {
+      // Read only the first 64 KB compressed chunk so huge .gz matrices never freeze the main UI thread
+      const fd = fs.openSync(filePath, "r");
+      const cbuf = Buffer.alloc(65536);
+      const n = fs.readSync(fd, cbuf, 0, cbuf.length, 0);
+      fs.closeSync(fd);
+      try {
+        raw = zlib.gunzipSync(cbuf.subarray(0, n), { finishFlush: zlib.constants.Z_SYNC_FLUSH }).toString("utf8", 0, 65536);
+      } catch {
+        raw = zlib.gunzipSync(fs.readFileSync(filePath)).toString("utf8", 0, 65536);
+      }
+    } else {
+      const fd = fs.openSync(filePath, "r");
+      const buf = Buffer.alloc(65536);
+      const n = fs.readSync(fd, buf, 0, buf.length, 0);
+      fs.closeSync(fd);
+      raw = buf.toString("utf8", 0, n);
+    }
+    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length < 2) return [];
+    const sep = lines[0].includes("\t") ? "\t" : (lines[0].includes(",") ? "," : /\s+/);
+    const headers = lines[0].split(sep).map((s) => s.replace(/^"|"$/g, "").trim());
+    const sampleRows = lines.slice(1, 25).map((l) => l.split(sep).map((s) => s.replace(/^"|"$/g, "").trim()));
+    if (headers.length < 2) return [];
+    const offset = sampleRows[0] && sampleRows[0].length === headers.length + 1 ? 0 : 1;
+    const cols = [];
+    for (let i = offset; i < headers.length; i++) {
+      const colIdx = offset === 0 ? i + 1 : i;
+      const numericHits = sampleRows.filter((r) => r[colIdx] !== undefined && r[colIdx] !== "" && Number.isFinite(Number(r[colIdx]))).length;
+      if (numericHits > 0) cols.push(headers[i]);
+    }
+    return cols;
+  } catch {
+    return [];
+  }
+}
+
 function registerIpc() {
   ipcMain.handle("patients:list", () => store.list());
   ipcMain.handle("patients:report", (_e, id) => store.report(id));
@@ -93,10 +141,15 @@ function registerIpc() {
     if (!name) throw new Error("Give the patient a name.");
     if (!f.input || !fs.existsSync(f.input)) throw new Error("Choose an input file that exists.");
     if (!["bulk", "sc"].includes(f.kind)) throw new Error("Unknown sample type.");
-    const age = f.age === "" || f.age === null || f.age === undefined ? null : Number(f.age);
-    if (age !== null && !(age >= 0 && age <= 120)) throw new Error("Age must be a number between 0 and 120.");
-    const meta = store.create({ name, kind: f.kind, input: f.input, mutations: String(f.mutations || "").trim(),
-                                age, eln: f.eln || null });
+    const age = optionalNum(f.age, "Age", 0, 120);
+    const wbc = optionalNum(f.wbc, "WBC", 0, 1000);
+    const blasts_bm = optionalNum(f.blasts_bm, "Bone marrow blasts %", 0, 100);
+    const blasts_pb = optionalNum(f.blasts_pb, "Peripheral blood blasts %", 0, 100);
+    const meta = store.create({
+      name, kind: f.kind, input: f.input, bulkColumn: f.bulkColumn ? String(f.bulkColumn).trim() : null,
+      mutations: String(f.mutations || "").trim(), age, eln: f.eln || null,
+      sex: f.sex || null, wbc, blasts_bm, blasts_pb, induction: f.induction || null,
+    });
     startJob(meta);
     return { id: meta.id };
   });
@@ -109,6 +162,7 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win, { title: k.title, filters: k.filters, properties: k.props });
     return r.canceled ? null : r.filePaths[0];
   });
+  ipcMain.handle("bulk:columns", (_e, filePath) => (filePath && fs.existsSync(filePath) ? readBulkColumns(filePath) : []));
   ipcMain.handle("app:info", () => ({ version: app.getVersion(), dataDir: store.root, packaged: app.isPackaged }));
   ipcMain.handle("app:openDataDir", () => shell.openPath(store.root));
   ipcMain.handle("pdf:export", async (_e, id) => exportPdf(id));

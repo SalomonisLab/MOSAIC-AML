@@ -29,21 +29,41 @@ def _pct(sorted_train, v):
 
 
 class BulkMutationPredictor:
-    VERSION = "1.0"
+    VERSION = "2.0"
 
     def __init__(self):
         self.genes = []            # ENSG order of the feature space (14,237)
-        self.refs = {}             # ref_name -> (mu[genes], sd[genes]) on the common log2 scale
+        self.refs = {}             # ref_name -> (mu[genes], sd[genes]) on the common scale
         self.score_refs = {}       # ref_name -> {cat: sorted decision scores OVER THAT COHORT}
         self.categories = []       # variant-level category names
-        self.models = {}           # cat -> dict(est, sel, sorted_scores, sign, threshold, cv_auroc, n_pos)
+        self.models = {}           # cat -> dict(est, sel, sorted_scores, sign, threshold, cv_auroc, n_pos, platt)
         self.sym2ens = {}          # gene symbol -> ENSG (to accept symbol-keyed samples)
+        self.norm_mode = "rank_z"  # "rank_z" (platform-invariant within-sample rank-probit) or legacy "clog"
         self.meta = {}
 
     # ---------- helpers ----------
     @staticmethod
     def _clog(x_lin):
         return np.log2(np.clip(np.asarray(x_lin, float), 0, None) + 1.0)
+
+    @staticmethod
+    def _rank_probit(x_lin):
+        from scipy.stats import rankdata, norm
+        a = np.nan_to_num(np.asarray(x_lin, float), nan=0.0, posinf=0.0, neginf=0.0)
+        if a.ndim == 1:
+            r = rankdata(a, method="average") / (len(a) + 1.0)
+            return np.clip(norm.ppf(np.clip(r, 1e-4, 1.0 - 1e-4)), -3.0, 3.0)
+        out = np.empty_like(a, dtype=float)
+        G = a.shape[1]
+        for i in range(a.shape[0]):
+            r = rankdata(a[i], method="average") / (G + 1.0)
+            out[i] = np.clip(norm.ppf(np.clip(r, 1e-4, 1.0 - 1e-4)), -3.0, 3.0)
+        return out
+
+    def _scale(self, x_lin):
+        if getattr(self, "norm_mode", "clog") == "rank_z":
+            return self._rank_probit(x_lin)
+        return self._clog(x_lin)
 
     def _align(self, sample):
         """sample: dict / pandas Series keyed by ENSG or gene symbol -> linear vector over self.genes."""
@@ -54,54 +74,68 @@ class BulkMutationPredictor:
         g2v = {}
         for k, v in sample.items():
             k = str(k)
-            if k in self._gidx:
-                g2v[k] = v
+            k0 = k.split(".")[0] if k.startswith("ENSG") else k
+            if k0 in self._gidx:
+                g2v[k0] = v
             else:
                 e = self.sym2ens.get(k)
                 if e in self._gidx:
                     g2v[e] = v
         return np.array([float(g2v.get(g, 0.0)) for g in self.genes], float)
 
-    def _z(self, clog, ref):
+    def _z(self, scaled, ref):
         mu, sd = self.refs[ref]
-        return (clog - mu) / sd
+        z = (scaled - mu) / sd
+        if getattr(self, "norm_mode", "clog") == "rank_z":
+            z = np.clip(z, -5.0, 5.0)
+        return z
 
     # ---------- inference ----------
     def predict_one(self, cat, z, ref="sc"):
-        """Percentile the sample against ITS OWN cohort's score distribution.
+        """Score one sample for one variant category.
 
-        Using the BeatAML score distribution for a non-BeatAML sample is wrong: sc scores occupy a
-        compressed band of that scale, so high thresholds become literally unreachable (SRSF2 ceilinged
-        at 0.883 vs a 0.888 cut -> 0/387 sc samples callable). With a cohort-matched reference the
-        percentile means "where this sample sits among its own cohort", and a threshold means
-        "call the top (1-thr) fraction" in any cohort.
+        Returns both `cohort_percentile` (also stored as `probability` for UI compatibility) and
+        true OOF-Platt `calibrated_probability` (strictly monotone a > 0, incorporating prevalence;
+        None whenever CV AUROC < 0.65 or slope <= 0).
         """
         m = self.models[cat]
         d = m["est"].decision_function(z[m["sel"]].reshape(1, -1))
+        d_val = float(d[0])
         base = (self.score_refs.get(ref) or {}).get(cat)
         if base is None:
-            base = m["sorted_scores"]                 # back-compat: pre-score_refs models
+            base = m["sorted_scores"]
         q = _pct(base, d)[0]
         if q != q:
             return None
-        prob = q if m["sign"] > 0 else 1.0 - q
-        # A cohort-calibrated threshold, where one has been fitted, overrides the shipped one. Measured:
-        # fitting per-category thresholds on a labelled subset and transferring them to held-out
-        # specimens of the SAME cohort raises F1 everywhere tested, most where the caller is worst
-        # (GSE281087 0.250 -> 0.407, precision 0.182 -> 0.458). Label-FREE recalibration was tried and
-        # REJECTED -- within-cohort percentile and prevalence matching are both worse than the shipped
-        # thresholds on three of four cohorts -- so this activates only when someone has supplied ground
-        # truth for the target cohort through calibrate_to_cohort.py.
+        prob = q if m.get("sign", 1.0) > 0 else 1.0 - q
         ct = getattr(self, "cohort_thresholds", None) or {}
         thr = float(ct["thresholds"][cat]) if cat in (ct.get("thresholds") or {}) else m["threshold"]
         ca = m["cv_auroc"]
-        conf = "ok" if (ca is not None and ca >= 0.65) else ("abstain: weak (CV AUROC %.2f)" % ca if ca is not None else "abstain: unknown")
-        out = {"probability": round(float(prob), 3), "call": "present" if prob >= thr else "absent",
+        weak = (ca is None or ca < 0.65)
+        conf = "ok" if not weak else ("abstain: weak (CV AUROC %.2f)" % ca if ca is not None else "abstain: unknown")
+
+        # True calibrated posterior P(mut=1 | x) from monotone OOF Platt fit (a > 0)
+        cal_p = None
+        cal_basis = None
+        pl = m.get("platt")
+        if not weak and pl and pl.get("a", 0.0) > 0:
+            # Score using z-standardized decision score relative to the reference cohort when available,
+            # so platform shift in decision offset/spread cannot saturate Platt probabilities.
+            ref_mu = float(np.mean(base)) if len(base) >= 10 else float(pl.get("mu", 0.0))
+            ref_sd = float(np.std(base)) if len(base) >= 10 else float(pl.get("sd", 1.0))
+            d_std = (d_val - ref_mu) / (ref_sd if ref_sd > 1e-6 else 1.0)
+            logit = pl["a"] * d_std + pl["b"]
+            cal_p = round(float(1.0 / (1.0 + np.exp(-np.clip(logit, -20.0, 20.0)))), 4)
+            cal_basis = "OOF Platt P(mut|x) from %d BeatAML patients (%d carriers, CV AUROC %.2f)" % (
+                m.get("n_total", 0), m["n_pos"], ca)
+
+        out = {"probability": round(float(prob), 3),
+               "cohort_percentile": round(float(prob), 3),
+               "calibrated_probability": cal_p,
+               "calibration_basis": cal_basis,
+               "call": ("present" if (not weak and prob >= thr) else "absent"),
                "threshold": round(float(thr), 3), "cv_auroc": ca, "n_pos_train": m["n_pos"],
                "confidence": conf}
-        # Stamp provenance only where the cohort threshold ACTUALLY differs. calibrate_to_cohort.py
-        # writes every category into its file, carrying the shipped value for the ones it refused to
-        # recalibrate, so marking all of them would advertise a calibration that did not happen.
         if abs(float(thr) - float(m["threshold"])) > 1e-9:
             out["threshold_source"] = {"cohort": ct.get("cohort"),
                                        "fitted_on_specimens": ct.get("n_specimens"),
@@ -113,20 +147,24 @@ class BulkMutationPredictor:
             self._gidx = set(self.genes)
         if ref not in self.refs:
             ref = next(iter(self.refs))
-        z = self._z(self._clog(self._align(sample)), ref)
+        scaled = self._scale(self._align(sample))
+        z = self._z(scaled, ref)
         out = {}
         for cat in self.categories:
-            r = self.predict_one(cat, z, ref)         # percentile against the SAME cohort we z-scored to
+            r = self.predict_one(cat, z, ref)
             if r is not None:
                 out[cat] = r
-        w = self.reference_fit(z, ref)
+        # Compute reference_fit on UNCLIPPED z so OOD magnitude is never hidden by rank_z clipping
+        mu, sd = self.refs[ref]
+        z_unclipped = (scaled - mu) / sd
+        w = self.reference_fit(z_unclipped, ref)
         if w:
             for r in out.values():
                 r["reference_mismatch"] = w
         ad = getattr(self, "cohort_adapter", None)
         if ad is not None:
             out = ad.apply(self, sample, out)
-            for r in out.values():               # routed rows answer to the adapter's own reference check
+            for r in out.values():
                 if (r.get("cohort_adapter") or {}).get("applied") and "shipped" in r:
                     r.pop("reference_mismatch", None)
         return dict(sorted(out.items(), key=lambda kv: -(kv[1]["probability"] or 0)))
@@ -163,7 +201,8 @@ class BulkMutationPredictor:
         if v.size < 100:
             return None
         mz = float(np.mean(np.abs(v)))
-        if mz <= self.MISMATCH_AT:
+        cut = 1.65 if getattr(self, "norm_mode", "clog") == "rank_z" else self.MISMATCH_AT
+        if mz <= cut:
             return None
         return {"flag": "reference does not describe this specimen",
                 "mean_abs_z": round(mz, 3), "expected": self.EXPECTED_ABS_Z, "reference": ref,
@@ -206,6 +245,12 @@ class BulkMutationPredictor:
         leaves every call as shipped) on a sample that does not look like its cohort."""
         from .cohort_adapter import CohortAdapter
         ad = path_or_adapter if isinstance(path_or_adapter, CohortAdapter) else CohortAdapter.load(path_or_adapter)
+        bp_mode = getattr(self, "norm_mode", "clog")
+        ad_mode = getattr(ad, "norm_mode", "clog")
+        if ad_mode != bp_mode:
+            self.cohort_adapter = None
+            return {"applied": False, "cohort": getattr(ad, "cohort", None),
+                    "reason": "adapter norm_mode (%s) does not match predictor norm_mode (%s)" % (ad_mode, bp_mode)}
         self.cohort_adapter = ad
         return ad.summary()
 
@@ -250,7 +295,7 @@ class BulkMutationPredictor:
         r0 = ref if ref in self.refs else next(iter(self.refs))
         dec = {}                                            # category -> raw decision value per sample
         for k in keys:
-            z = self._z(self._clog(self._align(samples[k])), r0)
+            z = self._z(self._scale(self._align(samples[k])), r0)
             for cat in self.categories:
                 m = self.models[cat]
                 dec.setdefault(cat, []).append(
@@ -261,16 +306,30 @@ class BulkMutationPredictor:
             m = self.models[cat]
             base = np.sort(np.asarray(vals, float))         # the cohort IS the reference
             q = _pct(base, np.asarray(vals, float))
+            ref_mu = float(np.mean(base)) if len(base) >= 10 else 0.0
+            ref_sd = float(np.std(base)) if len(base) >= 10 else 1.0
+            pl = m.get("platt")
             for k, d, qq in zip(keys, vals, q):
                 if qq != qq:
                     continue
-                prob = qq if m["sign"] > 0 else 1.0 - qq
+                prob = qq if m.get("sign", 1.0) > 0 else 1.0 - qq
                 thr, ca = m["threshold"], m["cv_auroc"]
+                weak = (ca is None or ca < 0.65)
+                cal_p = None
+                cal_basis = None
+                if not weak and pl and pl.get("a", 0.0) > 0:
+                    d_std = (float(d) - ref_mu) / (ref_sd if ref_sd > 1e-6 else 1.0)
+                    cal_p = round(float(1.0 / (1.0 + np.exp(-np.clip(pl["a"] * d_std + pl["b"], -20.0, 20.0)))), 4)
+                    cal_basis = "OOF Platt P(mut|x) from %d BeatAML patients (%d carriers, CV AUROC %.2f)" % (
+                        m.get("n_total", 0), m["n_pos"], ca)
                 out[k][cat] = {
                     "probability": round(float(prob), 3),
-                    "call": "present" if prob >= thr else "absent",
+                    "cohort_percentile": round(float(prob), 3),
+                    "calibrated_probability": cal_p,
+                    "calibration_basis": cal_basis,
+                    "call": "present" if (not weak and prob >= thr) else "absent",
                     "threshold": round(float(thr), 3), "cv_auroc": ca, "n_pos_train": m["n_pos"],
-                    "confidence": ("ok" if (ca is not None and ca >= 0.65)
+                    "confidence": ("ok" if not weak
                                    else ("abstain: weak (CV AUROC %.2f)" % ca if ca is not None
                                          else "abstain: unknown")),
                     "calibration": {"scope": "cohort", "reference": "self (%d samples)" % len(keys),
@@ -298,57 +357,128 @@ class BulkMutationPredictor:
 
     # ---------- training ----------
     @classmethod
-    def train_from_bundle(cls, bundle_path, sym2ens, varcap=2500, min_pos=6, base="logL2"):
+    def train_from_bundle(cls, bundle_path, sym2ens, varcap=6000, min_pos=6, base="logL2",
+                          C=0.02, norm_mode="rank_z"):
         from sklearn.linear_model import LogisticRegression
         from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
-        from sklearn.model_selection import StratifiedKFold
+        from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
         from sklearn.metrics import roc_auc_score
         d = np.load(bundle_path, allow_pickle=True)
         genes = [str(g) for g in d["genes"]]; cats = [str(c) for c in d["drivers"]]
-        baX = d["ba_X"].astype(float); baL = d["ba_L"].astype(float)
+        baX_all = d["ba_X"].astype(float); baL_all = d["ba_L"].astype(float)
+        # Exclude BeatAML healthy BM/CD34 controls from AML mutation training if flagged
+        if "ba_control" in d.files:
+            aml_mask = np.array([str(c) == "No" for c in d["ba_control"]], dtype=bool)
+        else:
+            aml_mask = np.ones(len(baX_all), dtype=bool)
+        baX = baX_all[aml_mask]; baL = baL_all[aml_mask]
+        ba_sub = (np.array([str(s) for s in d["ba_subjects"]])[aml_mask]
+                  if "ba_subjects" in d.files else np.arange(len(baX)))
 
-        def clog_z_ref(X):
-            cl = np.log2(np.clip(X, 0, None) + 1.0)
-            mu = cl.mean(0); sd = cl.std(0); sd[sd == 0] = 1.0
-            return mu, sd, (cl - mu) / sd
+        self = cls(); self.genes = genes; self.sym2ens = dict(sym2ens); self.norm_mode = norm_mode
 
-        self = cls(); self.genes = genes; self.sym2ens = dict(sym2ens)
-        Zs = {}
-        for name, key in [("beataml", "ba_X"), ("sc", "sc_X"), ("leucegene", "lg_X")]:
-            mu, sd, Z = clog_z_ref(d[key].astype(float))
-            self.refs[name] = (mu, sd); Zs[name] = Z          # keep each cohort's z-matrix for score refs
+        def scale_z_ref(X):
+            sc = self._scale(X)
+            mu = sc.mean(0); sd = sc.std(0); raw_v = sc.var(0)
+            sd_eff = np.maximum(sd, 0.15) if norm_mode == "rank_z" else np.where(sd == 0, 1.0, sd)
+            Z = (sc - mu) / sd_eff
+            if norm_mode == "rank_z":
+                Z = np.clip(Z, -5.0, 5.0)
+            return mu, sd_eff, raw_v, Z
+
+        Zs, raw_vars = {}, {}
+        ref_specs = [("beataml", "ba_X"), ("sc", "sc_X"), ("tcga", "tcga_X")]
+        if "lg_X" in d.files:
+            # Never silently alias TCGA under the name "leucegene"
+            is_dup_tcga = ("tcga_X" in d.files and d["lg_X"].shape == d["tcga_X"].shape
+                           and np.allclose(d["lg_X"], d["tcga_X"], equal_nan=True))
+            if not is_dup_tcga:
+                ref_specs.append(("leucegene", "lg_X"))
+        for name, key in ref_specs:
+            if key not in d.files:
+                continue
+            Xsrc = baX if key == "ba_X" else d[key].astype(float)
+            mu, sd, rv, Z = scale_z_ref(Xsrc)
+            self.refs[name] = (mu, sd); Zs[name] = Z; raw_vars[name] = rv
         Zba = Zs["beataml"]
+        rv_ba = raw_vars["beataml"]
 
         def mk(name):
             if name == "shrLDA":
                 return LinearDiscriminantAnalysis(solver="lsqr", shrinkage=0.5)
-            return LogisticRegression(C=1.0, class_weight="balanced", max_iter=2000)
+            return LogisticRegression(C=C, class_weight="balanced", max_iter=2000)
 
-        def topvar(Z):
-            return np.argsort(Z.var(0))[::-1][:varcap]
+        def topvar_from_raw(raw_v_vec):
+            return np.argsort(raw_v_vec)[::-1][:min(varcap, len(raw_v_vec))]
+
+        # Precompute pre-z-score scaled BeatAML matrix so inner CV folds select top-var on TRAIN raw_v!
+        sc_ba = self._scale(baX)
 
         for j, cat in enumerate(cats):
-            y = baL[:, j]; ok = ~np.isnan(y); yv = y[ok].astype(int); Z = Zba[ok]
+            y = baL[:, j]; ok = ~np.isnan(y); yv = y[ok].astype(int)
+            Z = Zba[ok]; sc_sub = sc_ba[ok]; grp = ba_sub[ok]
             if yv.sum() < min_pos or (yv == 0).sum() < min_pos:
                 continue
-            # 5-fold CV-OOF for AUROC + F1-max threshold + orientation
+            # Donor-grouped stratified 5-fold CV (zero donor leakage!)
             oof = np.full(len(yv), np.nan)
-            ns = min(5, int(yv.sum()), int((yv == 0).sum()))
-            for tri, tei in StratifiedKFold(ns, shuffle=True, random_state=0).split(Z, yv):
-                sel = topvar(Z[tri]); est = mk(base).fit(Z[tri][:, sel], yv[tri])
-                oof[tei] = est.decision_function(Z[tei][:, sel])
+            n_pos_grp = len(set(grp[yv == 1]))
+            n_neg_grp = len(set(grp[yv == 0]))
+            ns = min(5, n_pos_grp, n_neg_grp)
+            if ns >= 2:
+                splitter = StratifiedGroupKFold(ns).split(Z, yv, grp)
+            else:
+                splitter = StratifiedKFold(min(5, int(yv.sum()), int((yv == 0).sum())), shuffle=True, random_state=0).split(Z, yv)
+            for tri, tei in splitter:
+                if len(set(yv[tri])) < 2:
+                    continue
+                sel_f = topvar_from_raw(sc_sub[tri].var(0))
+                # Standardise strictly on training fold (zero test-fold mu/sd leakage into CV!)
+                Xtr_s = sc_sub[tri][:, sel_f]
+                Xte_s = sc_sub[tei][:, sel_f]
+                mu_f = Xtr_s.mean(0)
+                sd_f = np.maximum(Xtr_s.std(0), 0.15) if norm_mode == "rank_z" else np.where(Xtr_s.std(0) == 0, 1.0, Xtr_s.std(0))
+                Ztr_f = (Xtr_s - mu_f) / sd_f
+                Zte_f = (Xte_s - mu_f) / sd_f
+                if norm_mode == "rank_z":
+                    Ztr_f = np.clip(Ztr_f, -5.0, 5.0)
+                    Zte_f = np.clip(Zte_f, -5.0, 5.0)
+                est_f = mk(base).fit(Ztr_f, yv[tri])
+                oof[tei] = est_f.decision_function(Zte_f)
             om = ~np.isnan(oof)
             try:
-                a = roc_auc_score(yv[om], oof[om])
+                a = float(roc_auc_score(yv[om], oof[om]))
             except Exception:
                 a = np.nan
-            sign = 1.0 if (a != a or a >= 0.5) else -1.0
-            cv_auroc = round(float(max(a, 1 - a)), 3) if a == a else None
-            # deployed model: refit on ALL BeatAML
-            sel = topvar(Z); est = mk(base).fit(Z[:, sel], yv)
-            dtr = est.decision_function(Z[:, sel]); ssorted = np.sort(dtr)
-            # F1-max threshold on the OOF percentiles (oriented)
-            p = _pct(np.sort(oof[om]), oof[om]); p = p if sign > 0 else 1 - p
+            # Real one-sided Mann-Whitney U p-value on OOF scores (never hardcode fake p=0.001!)
+            try:
+                from scipy.stats import mannwhitneyu
+                pos_s, neg_s = oof[om][yv[om] == 1], oof[om][yv[om] == 0]
+                oof_p = float(mannwhitneyu(pos_s, neg_s, alternative="greater").pvalue) if (len(pos_s) >= 2 and len(neg_s) >= 2) else 1.0
+            except Exception:
+                oof_p = 1.0
+            # Never flip below-chance noise (removed max(a, 1 - a) inflation!).
+            sign = 1.0
+            cv_auroc = round(a, 3) if a == a else None
+
+            # Deployed model: refit on ALL BeatAML using PRE-z-score raw variance!
+            sel = topvar_from_raw(sc_sub.var(0))
+            est = mk(base).fit(Z[:, sel], yv)
+            # OOF score reference for BeatAML (NOT in-sample training scores!)
+            oof_sorted = np.sort(oof[om])
+            oof_mu = float(np.mean(oof[om])); oof_sd = float(np.std(oof[om]) or 1.0)
+
+            # Monotone Platt calibration on standardized OOF decision scores -> true P(mut=1|x)
+            platt = None
+            if a == a and a >= 0.60 and om.sum() >= 20:
+                z_oof = ((oof[om] - oof_mu) / oof_sd).reshape(-1, 1)
+                lr_p = LogisticRegression(C=1e6, max_iter=1000).fit(z_oof, yv[om])
+                slope = float(lr_p.coef_[0][0])
+                if slope > 0:
+                    platt = {"a": round(slope, 5), "b": round(float(lr_p.intercept_[0]), 5),
+                             "mu": round(oof_mu, 5), "sd": round(oof_sd, 5)}
+
+            # F1-max threshold on OOF percentiles
+            p = _pct(oof_sorted, oof[om])
             yv_oof = yv[om]; bt, bf1 = 0.5, -1.0
             for t in np.unique(p):
                 pr = p >= t
@@ -357,13 +487,17 @@ class BulkMutationPredictor:
                 f1 = 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0
                 if f1 > bf1:
                     bf1, bt = f1, float(t)
-            # cohort-matched score references: each cohort's own decision-score distribution, so a
-            # sample is percentiled among its peers rather than against BeatAML's scale.
+
+            # Cohort-matched score references: BeatAML uses honest OOF scores; other cohorts use deployed est.
+            self.score_refs.setdefault("beataml", {})[cat] = oof_sorted
             for _name, _Z in Zs.items():
+                if _name == "beataml":
+                    continue
                 self.score_refs.setdefault(_name, {})[cat] = np.sort(est.decision_function(_Z[:, sel]))
             self.categories.append(cat)
-            self.models[cat] = {"est": est, "sel": sel, "sorted_scores": ssorted, "sign": sign,
-                                "threshold": round(bt, 3), "cv_auroc": cv_auroc, "n_pos": int(yv.sum())}
-        self.meta = {"trained_on": "BeatAML2 (n=707, WES)", "base_model": base, "varcap": varcap,
-                     "min_pos": min_pos}
+            self.models[cat] = {"est": est, "sel": sel, "sorted_scores": oof_sorted, "sign": sign,
+                                "threshold": round(bt, 3), "cv_auroc": cv_auroc, "oof_p": oof_p,
+                                "n_pos": int(yv.sum()), "n_total": int(len(yv)), "platt": platt}
+        self.meta = {"trained_on": "BeatAML2 AML (n=%d, donor-grouped CV, %s)" % (len(baX), norm_mode),
+                     "base_model": base, "C": C, "varcap": varcap, "min_pos": min_pos, "norm_mode": norm_mode}
         return self

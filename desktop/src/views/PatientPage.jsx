@@ -38,7 +38,14 @@ export default function PatientPage({ id, live, onChanged }) {
         <div>
           <h1>{meta.name}</h1>
           <div className="muted small">{meta.kind === "sc" ? "Single-cell sample" : "Bulk RNA"} · added {new Date(meta.created).toLocaleString()}
-            {meta.mutations ? ` · sequenced: ${meta.mutations}` : ""}{meta.age != null ? ` · age ${meta.age}` : ""}{meta.eln ? ` · ELN ${meta.eln}` : ""}</div>
+            {meta.bulkColumn ? ` · col ${meta.bulkColumn}` : ""}
+            {meta.mutations ? ` · sequenced: ${meta.mutations}` : ""}
+            {meta.age != null ? ` · age ${meta.age}` : ""}{meta.sex ? ` · ${meta.sex}` : ""}
+            {meta.eln ? ` · ELN ${meta.eln}` : ""}
+            {meta.induction ? ` · ${meta.induction.replace(/_/g, "-")} induction` : ""}
+            {meta.wbc != null ? ` · WBC ${meta.wbc}` : ""}
+            {meta.blasts_bm != null ? ` · BM blasts ${meta.blasts_bm}%` : ""}
+            {meta.blasts_pb != null ? ` · PB blasts ${meta.blasts_pb}%` : ""}</div>
         </div>
         <div className="actions">
           {state === "done" && <button className="btn" onClick={pdf}><FileDown size={15} /> Export PDF</button>}

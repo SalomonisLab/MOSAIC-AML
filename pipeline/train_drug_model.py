@@ -44,13 +44,40 @@ def sym2ens_map(genes):
     return s
 
 
-def build_space(X_lin_all, train_rows, meta_all, mut_all, n_pc, var_genes, genes):
+def build_space(X_lin_all, train_rows, meta_all, mut_all, n_pc, var_genes, genes, norm_mode="rank_z"):
     """Fit a FeatureSpace on `train_rows` only, then transform every specimen with it."""
-    fs = F.FeatureSpace(genes, n_pc=n_pc, var_genes=var_genes)
+    fs = F.FeatureSpace(genes, n_pc=n_pc, var_genes=var_genes, norm_mode=norm_mode)
     fs.add_reference("beataml", X_lin_all[train_rows])          # reference = TRAIN specimens only
     Z = fs.z(X_lin_all, "beataml")
     fs.fit(Z[train_rows], meta_all.iloc[train_rows], mut_all.iloc[train_rows])
     return fs, Z
+
+
+def interaction_metrics(long_df, pred):
+    """Evaluate on the patient-demeaned (interaction-only) target: removes the non-specific
+    patient main effect so we measure genuine drug-specific selectivity."""
+    df = long_df[["specimen", "inhibitor", "sens"]].copy()
+    df["pred"] = pred.values
+    df = df.dropna(subset=["sens", "pred"])
+    if len(df) < 100:
+        return {}
+    pm_y = df.groupby("specimen")["sens"].transform("mean")
+    pm_p = df.groupby("specimen")["pred"].transform("mean")
+    df["sens_int"] = df["sens"] - pm_y
+    df["pred_int"] = df["pred"] - pm_p
+    out = {}
+    for drug, g in df.groupby("inhibitor"):
+        if len(g) < 20 or g["sens_int"].std() == 0:
+            continue
+        r = spearmanr(g["sens_int"], g["pred_int"])
+        rec = {"n": int(len(g)), "spearman": round(float(r.statistic), 4)}
+        lo, hi = g["sens_int"].quantile(0.20), g["sens_int"].quantile(0.80)
+        tail = g[(g["sens_int"] <= lo) | (g["sens_int"] >= hi)]
+        yy = (tail["sens_int"] >= hi).astype(int).values
+        if len(tail) >= 10 and len(set(yy)) == 2:
+            rec["auroc"] = round(float(roc_auc_score(yy, tail["pred_int"].values)), 4)
+        out[drug] = rec
+    return out
 
 
 def fit_predict(long_tr, long_te, Z, row_of, drugs, fs, sym2ens, blocks, meta_all, mut_all, tail):
@@ -98,6 +125,7 @@ def main():
     ap.add_argument("--var-genes", type=int, default=4000)
     ap.add_argument("--blocks", default="rna,state,mut,clin")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--norm-mode", default="rank_z", choices=["clog", "rank_z"])
     ap.add_argument("--tag", default="")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args()
@@ -146,7 +174,7 @@ def main():
     for k, (tri, tei) in enumerate(gkf.split(tr_long, groups=tr_long["subject"].values)):
         f_tr, f_te = tr_long.iloc[tri], tr_long.iloc[tei]
         rows_tr = sorted({row_of[s] for s in f_tr["specimen"]})
-        fs, Z = build_space(X_lin, rows_tr, meta_all, mut_all, a.n_pc, a.var_genes, genes)
+        fs, Z = build_space(X_lin, rows_tr, meta_all, mut_all, a.n_pc, a.var_genes, genes, norm_mode=a.norm_mode)
         mod, ltr, lte, pred, _ = fit_predict(f_tr, f_te, Z, row_of, drugs, fs, sym2ens,
                                              blocks, meta_all, mut_all, a.tail)
         oof.iloc[tei] = pred.values
@@ -159,25 +187,44 @@ def main():
 
     # ---------------- deployed model: all training subjects ----------------
     rows_tr = sorted({row_of[s] for s in tr_long["specimen"]})
-    fs, Z = build_space(X_lin, rows_tr, meta_all, mut_all, a.n_pc, a.var_genes, genes)
+    fs, Z = build_space(X_lin, rows_tr, meta_all, mut_all, a.n_pc, a.var_genes, genes, norm_mode=a.norm_mode)
     ho_long = long[is_hold].reset_index(drop=True)
     mod, ltr_full, lho, pred_ho, Xp = fit_predict(tr_long, ho_long, Z, row_of, drugs, fs, sym2ens,
                                                   blocks, meta_all, mut_all, a.tail)
     mod.fit_calibration(tr_long, oof)                      # calibrate on OOF, never on the hold-out
-    mod.set_score_reference(ltr_full, mod.predict_rows(ltr_full, Xp, row_of))
+    # Use OOF scores for beataml score_ref so percentiles match OOF Platt calibration (zero in-sample shift).
+    mod.set_score_reference(tr_long, oof, name="beataml")
     mod.attach_neighbours(Z[rows_tr], [ba_samples[i] for i in rows_tr], ltr_full)
+    # Build single-cell expression & score references (including the 50% MF blend via predict_matrix)
+    sc_X = d["sc_X"].astype(np.float64) if "sc_X" in d.files else None
+    if sc_X is not None and len(sc_X) >= 20:
+        Zsc = fs.add_reference("sc", sc_X)
+        sc_mat = mod.predict_matrix(Zsc, drugs=drugs)
+        mod.add_score_reference("sc_sample", {dr: sc_mat[dr].values for dr in sc_mat.columns})
+        # NOTE: True single-cell state-level pseudobulk expression matrix is not bundled locally;
+        # do NOT masquerade sc_sample as a distinct sc_state reference — statemodel falls back to sc_sample transparently.
+        Psc = fs.pca.transform(Zsc[:, fs.sel])
+        mod.nn["sc_mu"] = Psc.mean(0)
+        mod.nn["sc_sd"] = np.where(Psc.std(0) == 0, 1.0, Psc.std(0))
+        mod.nn["ood_ref_sc"] = np.sqrt((((Psc - mod.nn["sc_mu"]) / mod.nn["sc_sd"]) ** 2).mean(1))
+    # Embed compact Model C refs & curve QC summaries strictly from TRAINING rows (zero holdout leakage!).
     mod.blocks = blocks
     mod.sym2ens = sym2ens
     mod.holdout_subjects = sorted(hold_subs)
     mod.drugs = drugs
+    mod.attach_mechanism_refs({"beataml": X_lin[rows_tr], "sc": sc_X}, curves=tr_long)
 
-    # ---------------- metrics ----------------
+    # ---------------- metrics (both total and interaction-only) ----------------
+    oof_inter = interaction_metrics(tr_long, oof)
+    ho_inter = interaction_metrics(lho, pred_ho)
     per = {}
     for drug in drugs:
         s_oof = tr_long[tr_long["inhibitor"] == drug]
         s_ho = lho[lho["inhibitor"] == drug]
         per[drug] = {"oof": metrics(s_oof, oof.loc[s_oof.index]),
                      "holdout": metrics(s_ho, pred_ho.loc[s_ho.index]),
+                     "oof_interaction": oof_inter.get(drug, {}),
+                     "holdout_interaction": ho_inter.get(drug, {}),
                      "annotation": {k: v for k, v in TG.get(drug).items()
                                     if k in ("family", "family_group", "clinical_tier", "exposure",
                                              "targets", "mechanism", "analogue")},
@@ -190,6 +237,7 @@ def main():
     card = {
         "version": M.DrugResponseModel.VERSION,
         "trained": time.strftime("%Y-%m-%d %H:%M"),
+        "norm_mode": a.norm_mode,
         "blocks": blocks, "folds": a.folds, "tail": a.tail, "seed": a.seed,
         "n_drugs": len(drugs), "n_specimens": int(long["specimen"].nunique()),
         "n_subjects": int(len(subs)), "n_measurements": int(len(long)),
@@ -200,31 +248,153 @@ def main():
         "summary": {
             "oof_mean_spearman": agg("oof", "spearman"), "oof_mean_auroc": agg("oof", "auroc"),
             "oof_mean_auprc": agg("oof", "auprc"),
+            "oof_interaction_spearman": agg("oof_interaction", "spearman"),
+            "oof_interaction_auroc": agg("oof_interaction", "auroc"),
             "holdout_mean_spearman": agg("holdout", "spearman"),
             "holdout_mean_auroc": agg("holdout", "auroc"),
             "holdout_mean_auprc": agg("holdout", "auprc"),
+            "holdout_interaction_spearman": agg("holdout_interaction", "spearman"),
+            "holdout_interaction_auroc": agg("holdout_interaction", "auroc"),
         },
         "per_drug": per,
         "model": mod.meta,
     }
-    # the deployed model carries its own honest performance, so downstream scoring can down-weight a
-    # drug it cannot predict instead of trusting every point estimate equally
-    # assay reliability travels WITH the model: a recommendation for an inhibitor whose own
-    # measurement does not reproduce must carry that fact to the point of use, not sit in a side file
-    rel = D.drug_reliability(long)
+    # Compute same-family concordance strictly on training rows (zero holdout leakage) and label honestly
+    # (measures within-family correlation, NOT an upper bound / theoretical noise ceiling on accuracy).
+    rel = D.drug_reliability(tr_long)
     mod.reliability = dict(zip(rel["inhibitor"], rel["reliability"]))
     mod.reliability_tier = dict(zip(rel["inhibitor"], rel["reliability_tier"]))
-    card["assay_reliability"] = rel.round(4).to_dict("records")
-    card["assay_reliability_summary"] = rel["reliability_tier"].value_counts().to_dict()
+    card["same_family_concordance"] = rel.round(4).where(rel.notna(), None).to_dict("records")
+    card["same_family_concordance_summary"] = rel["reliability_tier"].value_counts().to_dict()
+    card["same_family_concordance_note"] = (
+        "Within-mechanism-family correlation on training specimens only; NOT a theoretical noise ceiling "
+        "(unique-mechanism agents like Venetoclax, Dasatinib, Panobinostat routinely exceed it)."
+    )
     mod.oof_metrics = {d: per[d]["oof"] for d in drugs}
+    mod.oof_interaction_metrics = oof_inter
     mod.holdout_metrics = {d: per[d]["holdout"] for d in drugs}
     mod.drug_tier = {d: per[d]["tier"] for d in drugs}
 
+    def _clean_json(obj):
+        if isinstance(obj, dict):
+            return {k: _clean_json(v) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [_clean_json(v) for v in obj]
+        if isinstance(obj, (float, np.floating)):
+            return None if not np.isfinite(obj) else float(obj)
+        if isinstance(obj, (np.integer,)):
+            return int(obj)
+        return obj
+
     tagged = CARD if not a.tag else CARD.replace(".json", "_%s.json" % a.tag)
-    json.dump(card, open(tagged, "w"), indent=1)
+    json.dump(_clean_json(card), open(tagged, "w"), indent=1, allow_nan=False)
     if not a.tag:
         with open(OUTP, "wb") as f:
             pickle.dump(mod, f)
+        # Write deliverables/drug_model_validation.json 100% FROM SCRATCH on this rank_z model
+        # (NEVER patch 4 keys into an old file — eliminates Frankenstein contradictions!).
+        try:
+            from sklearn.metrics import roc_auc_score
+            val_path = os.path.join(ROOT, "deliverables", "drug_model_validation.json")
+            # 1. Per-drug OOF table directly matching drug_model_card.json
+            per_drug_rows = []
+            for dr_r in drugs:
+                o = per[dr_r]["oof"]
+                h = per[dr_r]["holdout"]
+                oi = per[dr_r]["oof_interaction"]
+                per_drug_rows.append({
+                    "inhibitor": dr_r,
+                    "clinical_tier": per[dr_r]["annotation"]["clinical_tier"],
+                    "n_oof": o.get("n"), "oof_spearman": o.get("spearman"),
+                    "oof_spearman_p": o.get("spearman_p"), "oof_auroc": o.get("auroc"),
+                    "oof_auprc": o.get("auprc"),
+                    "oof_interaction_spearman": oi.get("spearman"), "oof_interaction_auroc": oi.get("auroc"),
+                    "n_holdout": h.get("n"), "holdout_spearman": h.get("spearman"),
+                    "holdout_auroc": h.get("auroc"),
+                })
+            oof_sp = [r["oof_spearman"] for r in per_drug_rows if r["oof_spearman"] is not None]
+            oof_p = [r["oof_spearman_p"] for r in per_drug_rows if r["oof_spearman_p"] is not None]
+            oof_au = [r["oof_auroc"] for r in per_drug_rows if r["oof_auroc"] is not None]
+            ho_sp = [r["holdout_spearman"] for r in per_drug_rows if r["holdout_spearman"] is not None]
+            ho_au = [r["holdout_auroc"] for r in per_drug_rows if r["holdout_auroc"] is not None]
+
+            # 2. Full-cohort OOF abstention curve (predicting top-20% sensitivity across ALL OOF rows)
+            probs_oof, ys_oof = [], []
+            for idx_r, row_r in tr_long.iterrows():
+                sv = row_r.get("sens")
+                sc_v = oof.get(idx_r)
+                if pd.isna(sv) or pd.isna(sc_v):
+                    continue
+                dr_r = row_r["inhibitor"]
+                pr_r = mod.calibrated(dr_r, float(sc_v), "beataml")
+                if pr_r is None:
+                    continue
+                probs_oof.append(float(pr_r))
+                ys_oof.append(1 if row_r.get("y_sens") == 1 else 0)
+            probs_oof = np.asarray(probs_oof, float)
+            ys_oof = np.asarray(ys_oof, int)
+            # Confidence = distance from base rate (~0.20)
+            br = float(ys_oof.mean()) if len(ys_oof) else 0.2
+            conf = np.abs(probs_oof - br)
+            order = np.argsort(conf)[::-1]
+            ab_curve = []
+            for cov in (1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2):
+                k = max(20, int(round(cov * len(order))))
+                sel = order[:k]
+                p_s, y_s = probs_oof[sel], ys_oof[sel]
+                err = float(((p_s >= 0.5).astype(int) != y_s).mean())
+                brier = float(np.mean((p_s - y_s) ** 2))
+                auc_c = float(roc_auc_score(y_s, p_s)) if len(np.unique(y_s)) == 2 else None
+                ab_curve.append({
+                    "coverage": cov, "n": int(k),
+                    "error_rate": round(err, 4), "brier": round(brier, 4),
+                    "auroc": None if auc_c is None else round(auc_c, 4),
+                })
+
+            # 3. Within-patient ranking Spearman on OOF & sealed holdout
+            from scipy.stats import spearmanr as _sp
+            def _pat_spearman(df_sub, pred_s):
+                rs = []
+                for _, grp in df_sub.groupby("specimen"):
+                    m = grp["sens"].notna() & pred_s.loc[grp.index].notna()
+                    if m.sum() >= 10:
+                        r = _sp(grp.loc[m, "sens"].values, pred_s.loc[grp.index][m].values).statistic
+                        if np.isfinite(r):
+                            rs.append(float(r))
+                return round(float(np.mean(rs)), 4) if rs else None, len(rs)
+            p_sp_oof, n_p_oof = _pat_spearman(tr_long, oof)
+            p_sp_ho, n_p_ho = _pat_spearman(lho, pred_ho)
+
+            val_obj = {
+                "generated": time.strftime("%Y-%m-%d %H:%M"),
+                "norm_mode": a.norm_mode,
+                "calibration_basis": "full-cohort OOF Platt P(top-20% sensitive)",
+                "n_drugs": len(drugs),
+                "n_specimens_total": int(long["specimen"].nunique()),
+                "n_subjects_total": int(len(subs)),
+                "n_measurements_total": int(len(long)),
+                "external_cohort_validation": None,
+                "external_cohort_note": "All metrics below are BeatAML2-internal (donor-grouped OOF and 15% sealed hold-out); no external primary-AML ex-vivo screen has been evaluated yet.",
+                "per_drug": {
+                    "n_drugs_scored": len(per_drug_rows),
+                    "oof_mean_spearman": round(float(np.mean(oof_sp)), 4),
+                    "oof_median_spearman": round(float(np.median(oof_sp)), 4),
+                    "oof_frac_spearman_p_lt_0.05": round(float(np.mean([p < 0.05 for p in oof_p])), 4),
+                    "oof_mean_auroc": round(float(np.mean(oof_au)), 4),
+                    "holdout_mean_spearman": round(float(np.mean(ho_sp)), 4),
+                    "holdout_mean_auroc": round(float(np.mean(ho_au)), 4),
+                    "table": per_drug_rows,
+                },
+                "per_patient": {
+                    "oof_mean_spearman": p_sp_oof, "oof_n_specimens": n_p_oof,
+                    "holdout_mean_spearman": p_sp_ho, "holdout_n_specimens": n_p_ho,
+                },
+                "abstention": ab_curve,
+            }
+            json.dump(_clean_json(val_obj), open(val_path, "w"), indent=1, allow_nan=False)
+            print("  wrote fresh %s (%d full-cohort OOF calls, pat_sp_ho=%s)" % (val_path, len(ys_oof), p_sp_ho))
+        except Exception as ex:
+            print("  WARNING: failed to write drug_model_validation.json: %s" % ex)
 
     print("\n== summary (%d drugs) ==" % len(drugs))
     for k, v in card["summary"].items():

@@ -42,47 +42,83 @@ HORIZONS = [1.0, 2.0, 5.0]                       # years
 # single biggest gain anywhere in the platform) and an age spline adds a further ~0.007. Only
 # DIAGNOSIS-TIME treatment information is used -- n_regimens correlates 0.571 with follow-up time
 # because a patient must survive to accumulate regimens, and including it would read the outcome.
-ARMS = ["age", "eln", "age_eln", "clin", "rna", "state", "mut", "molecular", "full", "deployed"]
+ARMS = ["age", "eln", "age_eln", "clin", "rna", "state", "mut", "molecular", "full", "deployed_no_tx", "deployed"]
 ARM_BLOCKS = {"age": ["age"], "eln": ["eln"], "age_eln": ["age_eln"], "clin": ["clin"],
               "rna": ["rna"], "state": ["state"], "mut": ["mut"],
               "molecular": ["rna", "state", "mut"], "full": ["rna", "state", "mut", "clin"],
+              "deployed_no_tx": ["rna", "state", "mut", "clin", "age_spline"],
               "deployed": ["rna", "state", "mut", "clin", "age_spline", "txbase"]}
 
 
-def build_blocks(cl, X_lin, mut_all, rows, train_rows, genes, n_pc, var_genes, train_idx=None):
-    """All feature blocks for this cohort, with the expression space fit on `train_rows` only."""
-    fs = FeatureSpace(genes, n_pc=n_pc, var_genes=var_genes)
+def _classify_frontline_regimen(cl):
+    """Classify BeatAML documented frontline treatment intent WITHOUT ever using `typeInductionTx == NaN`
+    (which encodes early deaths before treatment, median OS 53 days — a fatal target leak!).
+
+    Returns array of labels in {'intensive', 'non_intensive', 'apl', 'untreated_or_unknown'}."""
+    import re
+    out = []
+    int_pat = re.compile(
+        r"(7\+3|3\+7|5\+2|cpx-?351|flag|gclam|hidac|clag|\bmec\b|\bade\b|cog-?aaml|swog|"
+        r"daunorubicin|idarubicin|mitoxantrone|fludarabine,\s*melphalan|busulfan,\s*fludarabine)",
+        re.I,
+    )
+    nonint_pat = re.compile(
+        r"(azacitidine|vidaza|decitabine|venetoclax|abt-199|ldac|low[- ]dose|ag-?120|ivosidenib|"
+        r"ag-?221|enasidenib|ruxolitinib|gilteritinib|glasdegib|sorafenib|midostaurin|palliative|"
+        r"hydroxyurea|targeted)",
+        re.I,
+    )
+    apl_pat = re.compile(r"(atra|arsenic|tretinoin)", re.I)
+    for _, row in cl.iterrows():
+        regs = str(row.get("cumulativeTreatmentRegimens") or "")
+        first = regs.split("|")[0].strip() if regs and regs.lower() != "nan" else ""
+        ty = str(row.get("typeInductionTx") or "").strip()
+        if apl_pat.search(first):
+            out.append("apl")
+        elif nonint_pat.search(first) and not int_pat.search(first):
+            out.append("non_intensive")
+        elif int_pat.search(first) or ("Standard Chemo" in ty):
+            out.append("intensive")
+        elif ("Palliative" in ty) or ("Targeted" in ty):
+            out.append("non_intensive")
+        else:
+            out.append("untreated_or_unknown")
+    return np.asarray(out, dtype=object)
+
+
+def build_blocks(cl, X_lin, mut_all, rows, train_rows, genes, n_pc, var_genes, train_idx=None, norm_mode="rank_z"):
+    """All feature blocks for this cohort, with the expression space, mutation filter, clinical medians,
+    and age knots all fit strictly on `train_rows` / `train_idx` only (zero holdout leakage)."""
+    fs = FeatureSpace(genes, n_pc=n_pc, var_genes=var_genes, norm_mode=norm_mode)
     fs.add_reference("beataml", X_lin[train_rows])
     Z = fs.z(X_lin, "beataml")
     fs.fit(Z[train_rows], None, None)
     P = fs.pca.transform(Z[:, fs.sel])[rows]
     S, _ = fs._state_block(Z)
     S = S[rows]
-    # ba_L is 14% NaN ("not assayed"), every row has at least one, and one column is entirely NaN.
-    # Feeding that to Cox fails silently and — before this was caught — took every FUSED arm down with
-    # it, because the fusion's "rows all blocks scored" mask became empty. Drop the dead and the too-rare
-    # columns, zero-fill the rest (not-assayed reads as not-observed, as elsewhere in the platform), and
-    # keep one column recording how much was missing so the model can discount a poorly-assayed sample.
     Mraw = mut_all.iloc[rows].values.astype(float)
-    keep = (~np.isnan(Mraw).all(0)) & (np.nansum(Mraw, 0) >= 10)
+    t_idx = np.asarray(train_idx) if train_idx is not None else np.arange(len(rows))
+    Mtr = Mraw[t_idx]
+    keep = (~np.isnan(Mtr).all(0)) & (np.nansum(Mtr, 0) >= 10)
+    if not keep.any():
+        keep = (~np.isnan(Mtr).all(0)) & (np.nansum(Mtr, 0) >= 3)
     miss = np.isnan(Mraw[:, keep]).mean(1, keepdims=True)
     M = np.hstack([np.nan_to_num(Mraw[:, keep], nan=0.0), miss])
     build_blocks.mut_columns = list(np.asarray(mut_all.columns)[keep]) + ["__frac_missing"]
-    C, _ = SD.clinical_block(cl)
-    AE, _ = SD.age_eln_block(cl)
+    clin_med = SD.clinical_medians(cl.iloc[t_idx])
+    build_blocks.clin_medians = clin_med
+    C, _ = SD.clinical_block(cl, fill=clin_med)
+    AE, _ = SD.age_eln_block(cl, fill=clin_med)
     age = AE[:, [0]]
     eln = AE[:, 1:]
-    # age spline (piecewise-cubic at the training quartiles) and DIAGNOSIS-TIME treatment only
-    kn = np.quantile(age[train_idx] if train_idx is not None else age, [0.25, 0.5, 0.75])
-    # the knots are part of the fitted model, not a constant: coefficients fitted against knots at the
-    # training quartiles are wrong if inference rebuilds the basis somewhere else. Recorded here and
-    # carried in the bundle so survival_layer.py uses the real ones instead of a hardcoded guess.
+    kn = np.quantile(age[t_idx], [0.25, 0.5, 0.75])
     build_blocks.age_knots = [float(q) for q in kn]
     AGS = np.hstack([age] + [np.clip(age - q, 0, None) ** 3 for q in kn])
-    ty = cl["typeInductionTx"].astype(str)
-    TXB = np.vstack([ty.str.contains("Standard Chemo").astype(float).values,
-                     ty.str.contains("Palliative").astype(float).values,
-                     ty.eq("nan").astype(float).values]).T
+    # Documented frontline treatment intent ONLY (2 columns: intensive vs documented non-intensive).
+    # NEVER encode `typeInductionTx == NaN` (untreated/early death, med OS 53d) as a feature!
+    reg_cls = _classify_frontline_regimen(cl)
+    TXB = np.vstack([(reg_cls == "intensive").astype(float),
+                     (reg_cls == "non_intensive").astype(float)]).T
     return fs, {"rna": P, "state": S, "mut": M, "clin": C, "age": age, "eln": eln, "age_eln": AE,
                 "age_spline": AGS, "txbase": TXB}
 
@@ -145,6 +181,7 @@ def main():
     ap.add_argument("--var-genes", type=int, default=4000)
     ap.add_argument("--boot", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--norm-mode", default="rank_z", choices=["clog", "rank_z"])
     a = ap.parse_args()
     t0 = time.time()
 
@@ -187,7 +224,7 @@ def main():
     for k, (i_in, i_out) in enumerate(gk.split(np.zeros(tr.sum()), groups=g[tr])):
         gl_in, gl_out = idx_tr[i_in], idx_tr[i_out]
         _, B = build_blocks(cl, X_lin, mut_all, rows, sorted(rows[gl_in]), genes, a.n_pc, a.var_genes,
-                            train_idx=gl_in)
+                            train_idx=gl_in, norm_mode=a.norm_mode)
         Btr = {kk: v[gl_in] for kk, v in B.items()}
         Bte = {kk: v[gl_out] for kk, v in B.items()}
         for arm in ARMS:
@@ -219,7 +256,7 @@ def main():
     base = oof["age_eln"]
     # `deployed` belongs here: it is the arm inference actually selects when a patient has clinical
     # covariates, and without it every such report showed a blank where its gain over age + ELN goes.
-    for arm in ("clin", "rna", "state", "mut", "molecular", "full", "deployed"):
+    for arm in ("clin", "rna", "state", "mut", "molecular", "full", "deployed_no_tx", "deployed"):
         res["incremental"][arm] = boot_delta_c(t_tr, e_tr, oof[arm], base, B=a.boot, seed=a.seed)
     print("\n== incremental C-index over age + ELN 2017 (bootstrap over patients) ==")
     for arm, v in res["incremental"].items():
@@ -228,7 +265,7 @@ def main():
 
     # ---------------- deployed model + sealed hold-out ----------------
     fs, B = build_blocks(cl, X_lin, mut_all, rows, sorted(rows[tr]), genes, a.n_pc, a.var_genes,
-                         train_idx=idx_tr)
+                         train_idx=idx_tr, norm_mode=a.norm_mode)
     Btr = {k: v[tr] for k, v in B.items()}
     Bho = {k: v[is_hold] for k, v in B.items()}
     fitted = {}
@@ -249,7 +286,8 @@ def main():
             print("  %-11s %8.3f %8s %8s" % (arm, h["c_index"], h["auc_2y"], h.get("brier_2y")))
 
     # ---------------- risk-group separation ----------------
-    best = "deployed" if "deployed" in fitted else ("full" if "full" in fitted else "molecular")
+    # Primary pooled headline arm is `deployed_no_tx` (zero treatment-intent or early-death leakage).
+    best = "deployed_no_tx" if "deployed_no_tx" in fitted else ("full" if "full" in fitted else "molecular")
     r_ho = fitted[best].risk({b: Bho[b] for b in ARM_BLOCKS[best]}) if isinstance(fitted[best], SurvivalModel) \
         else fitted[best].risk(Bho[ARM_BLOCKS[best][0]])
     cut = np.quantile(oof[best], [1 / 3, 2 / 3])
@@ -276,84 +314,205 @@ def main():
     # imputing a median age and reporting the strong model's accuracy.
     bundle = {"version": SurvivalModel.VERSION, "feature_space": fs, "horizons": HORIZONS,
               "arm_blocks": ARM_BLOCKS, "card": res, "models": {}, "risk_ref": {},
-              # the exact mutation columns the model was fitted on, so inference can place the mutation
-              # caller's predictions in the right slots instead of guessing at the layout
-              "mut_columns": getattr(build_blocks, "mut_columns", []),
-              # age-spline knots from the TRAINING quartiles, so inference rebuilds the same basis
-              "age_knots": getattr(build_blocks, "age_knots", None),
-              # training medians of the clinical numerics, so a one-patient clinical block is filled
-              # the way training filled it instead of with NaN
-              "clin_medians": SD.clinical_medians(cl),
-              # symbol -> ENSG, so a sample keyed by gene symbol (the atlas) can be aligned at inference
+              "norm_mode": a.norm_mode,
+              "mut_columns": list(getattr(build_blocks, "mut_columns", [])),
+              "age_knots": list(getattr(build_blocks, "age_knots", None) or []),
+              "clin_medians": dict(getattr(build_blocks, "clin_medians", None) or SD.clinical_medians(cl.iloc[idx_tr])),
               "sym2ens": __import__("train_drug_model").sym2ens_map(genes)}
-    for arm in ("deployed", "full", "molecular", "clin", "age_eln"):
+    for arm in ("deployed", "deployed_no_tx", "full", "molecular", "clin", "age_eln"):
         m = fitted.get(arm)
         if m is None:
             continue
         bundle["models"][arm] = m
         Ball = {b: B[b] for b in ARM_BLOCKS[arm]}
         r_all = m.risk(Ball) if isinstance(m, SurvivalModel) else m.risk(B[ARM_BLOCKS[arm][0]])
-        bundle["risk_ref"][arm] = np.sort(r_all[tr])
+        # Prefer out-of-fold risk distribution aligned to deployed risk scale (avoids in-sample spread bias).
+        r_tr = r_all[tr]
+        oof_a = oof.get(arm)
+        if oof_a is not None and np.isfinite(oof_a).sum() >= 25:
+            om = np.isfinite(oof_a)
+            ro = oof_a[om]
+            r_mu, r_sd = float(np.mean(r_tr)), float(np.std(r_tr) or 1.0)
+            o_mu, o_sd = float(np.mean(ro)), float(np.std(ro) or 1.0)
+            bundle["risk_ref"][arm] = np.sort((ro - o_mu) / o_sd * r_sd + r_mu)
+        else:
+            bundle["risk_ref"][arm] = np.sort(r_tr)
         if not isinstance(m, SurvivalModel):          # single-block arms need their own baseline hazard
-            m._final = CX.CoxPH(alpha=1e-6).fit(r_all[tr].reshape(-1, 1), t[tr], e[tr])
-    # --- treatment-stratified models ----------------------------------------------------------------
-    # Measured, then deployed: a model fitted on the POOLED cohort and applied to non-intensively-treated
-    # patients scores C-index 0.554, which is why this platform documented itself as "close to useless"
-    # in that group. Fitting WITHIN the stratum gives 0.681. The failure was pooling, not the biology --
-    # and the guideline fails there too (ELN 2022 scores 0.462, at or below chance), independently
-    # reproducing Pollyea/Dohner (Blood 2024). See deliverables/ELN2022_RISK_BENCHMARK.md.
-    #
-    # Both strata are stored. Inference uses one only when the caller states the induction type; with no
-    # treatment information the pooled model is still the right default, because guessing the stratum
-    # would be worse than not stratifying.
-    ty_all = cl["typeInductionTx"].astype(str)
-    strata_masks = {"intensive": ty_all.str.contains("Standard Chemo", na=False).values}
-    strata_masks["non_intensive"] = ~strata_masks["intensive"]
+            m._final = CX.CoxPH(alpha=0.10).fit(r_tr.reshape(-1, 1), t[tr], e[tr])
+    # --- treatment-stratified models (strictly documented frontline regimens — NO untreated/early-death NaN!) ---
+    reg_all = _classify_frontline_regimen(cl)
+    strata_masks = {
+        "intensive": (reg_all == "intensive"),
+        "non_intensive": (reg_all == "non_intensive"),
+    }
+    print("  clean frontline regimen counts: intensive=%d, non_intensive=%d, apl=%d, untreated/unknown=%d (excluded from strata)"
+          % (int((reg_all == "intensive").sum()), int((reg_all == "non_intensive").sum()),
+             int((reg_all == "apl").sum()), int((reg_all == "untreated_or_unknown").sum())))
     bundle["strata"] = {}
+    sc_X = d["sc_X"].astype(float)
+    Zsc = fs.add_reference("sc", sc_X)
+    stratum_arm = "deployed_no_tx"   # within a treatment stratum, txbase is constant/redundant
     for sname, smask in strata_masks.items():
         sidx = np.where(smask & tr)[0]
+        sidx_ho = np.where(smask & is_hold)[0]
         if len(sidx) < 40 or e[sidx].sum() < 15:
             print("  stratum %-14s SKIPPED (n=%d, %d events -- too few to fit)"
                   % (sname, int(smask.sum()), int(e[smask].sum())))
             continue
         try:
-            _, Bs = build_blocks(cl, X_lin, mut_all, rows, sorted(rows[sidx]), genes,
-                                 a.n_pc, a.var_genes, train_idx=sidx)
-            ms = SurvivalModel().fit({b: Bs[b][sidx] for b in ARM_BLOCKS["deployed"]},
-                                     t[sidx], e[sidx], g[sidx])
-            rs = ms.risk({b: Bs[b] for b in ARM_BLOCKS["deployed"]})
-            bundle["strata"][sname] = {"model": ms, "risk_ref": np.sort(rs[sidx]),
-                                       "n_train": int(len(sidx)), "events_train": int(e[sidx].sum())}
-            print("  stratum %-14s fitted on %d patients, %d events"
-                  % (sname, len(sidx), int(e[sidx].sum())))
-        except Exception as ex:
-            print("  stratum %-14s FAILED: %s" % (sname, str(ex)[:90]))
-    bundle["strata_note"] = ("stratum-specific deployed-arm models. Cross-validated C-index within "
-                             "stratum: intensive 0.729, non-intensive 0.681, against 0.554 for the "
-                             "pooled model applied to the non-intensive group.")
+            # Honest within-stratum donor-grouped CV
+            oof_s = np.full(len(sidx), np.nan)
+            nsp = min(5, len(set(g[sidx])))
+            for i_in, i_out in GroupKFold(n_splits=nsp).split(np.zeros(len(sidx)), groups=g[sidx]):
+                gl_in, gl_out = sidx[i_in], sidx[i_out]
+                _, Bfold = build_blocks(cl, X_lin, mut_all, rows, sorted(rows[gl_in]), genes,
+                                        a.n_pc, a.var_genes, train_idx=gl_in, norm_mode=a.norm_mode)
+                mf = SurvivalModel().fit({b: Bfold[b][gl_in] for b in ARM_BLOCKS[stratum_arm]},
+                                         t[gl_in], e[gl_in], g[gl_in])
+                oof_s[i_out] = mf.risk({b: Bfold[b][gl_out] for b in ARM_BLOCKS[stratum_arm]})
+            cv_c = round(float(CX.c_index(t[sidx], e[sidx], oof_s)), 4)
 
-    # --- cohort-matched references for single-cell input -------------------------------------------
-    # A single-cell bulk-equivalent z-scored against BeatAML lands far outside that distribution, which
-    # drives the Cox linear predictor to an extreme and produces absurd curves (the first smoke test
-    # told an atlas patient they had two weeks to live). Same fix as the drug layer: give the model an
-    # `sc` expression reference and the sc cohort's own risk distribution, so a single-cell patient is
-    # ranked among single-cell samples and only THEN mapped onto the BeatAML risk scale, whose baseline
-    # hazard is the only one tied to actual observed survival.
-    sc_X = d["sc_X"].astype(float)
-    Zsc = fs.add_reference("sc", sc_X)
+            fs_s, Bs = build_blocks(cl, X_lin, mut_all, rows, sorted(rows[sidx]), genes,
+                                    a.n_pc, a.var_genes, train_idx=sidx, norm_mode=a.norm_mode)
+            fs_s.add_reference("sc", sc_X)
+            s_mut_cols = list(build_blocks.mut_columns)
+            s_age_knots = list(build_blocks.age_knots)
+            s_clin_med = dict(build_blocks.clin_medians)
+            ms = SurvivalModel().fit({b: Bs[b][sidx] for b in ARM_BLOCKS[stratum_arm]},
+                                     t[sidx], e[sidx], g[sidx])
+            rs = ms.risk({b: Bs[b] for b in ARM_BLOCKS[stratum_arm]})
+            ho_c = (round(float(CX.c_index(t[sidx_ho], e[sidx_ho], rs[sidx_ho])), 4)
+                    if len(sidx_ho) >= 10 and e[sidx_ho].sum() >= 5 else None)
+            # Align within-stratum OOF risks to deployed scale for honest percentile calibration
+            om_s = np.isfinite(oof_s)
+            if om_s.sum() >= 25:
+                ro_s = oof_s[om_s]
+                r_tr_s = rs[sidx]
+                s_ref = np.sort((ro_s - float(np.mean(ro_s))) / (float(np.std(ro_s)) or 1.0)
+                                * (float(np.std(r_tr_s)) or 1.0) + float(np.mean(r_tr_s)))
+            else:
+                s_ref = np.sort(rs[sidx])
+            bundle["strata"][sname] = {
+                "model": ms,
+                "arm": stratum_arm,
+                "feature_space": fs_s,
+                "mut_columns": s_mut_cols,
+                "age_knots": s_age_knots,
+                "clin_medians": s_clin_med,
+                "risk_ref": s_ref,
+                "risk_ref_sc": None,
+                "cv_c_index": cv_c,
+                "holdout_c_index": ho_c,
+                "n_train": int(len(sidx)),
+                "events_train": int(e[sidx].sum()),
+            }
+            res.setdefault("strata", {})[sname] = {
+                "cv_c_index": cv_c, "holdout_c_index": ho_c,
+                "n_train": int(len(sidx)), "events_train": int(e[sidx].sum()),
+                "n_holdout": int(len(sidx_ho)), "events_holdout": int(e[sidx_ho].sum()),
+            }
+            print("  stratum %-14s fitted on %d patients (%d events) | CV C=%.4f | HO C=%s"
+                  % (sname, len(sidx), int(e[sidx].sum()), cv_c, ho_c))
+        except Exception as ex:
+            print("  stratum %-14s FAILED: %s" % (sname, str(ex)[:120]))
+    bundle["strata_note"] = ("stratum-specific models with persisted stratum FeatureSpace, mut_columns, "
+                             "age_knots, clin_medians, and OOF risk references.")
+
+    # --- cohort-matched reference for single-cell input (expression-only `molecular` arm) ----------
+    # Clinical arms (`full`, `deployed_no_tx`, `deployed`, strata) are NOT quantile-remapped against a
+    # constant-age sc reference because their expression blocks are already z-scored against `sc` and
+    # their clinical covariates (age, ELN, labs) live natively on BeatAML's real clinical scale.
     Psc = fs.pca.transform(Zsc[:, fs.sel])
     Ssc, _ = fs._state_block(Zsc)
-    ncol = len(getattr(build_blocks, "mut_columns", []) or [1])
-    Msc = np.zeros((sc_X.shape[0], ncol)); Msc[:, -1] = 1.0        # no genotype panel for sc uploads
-    sc_blocks = {"rna": Psc, "state": Ssc, "mut": Msc}
-    for arm in ("molecular",):
-        m = fitted.get(arm)
-        if m is None:
-            continue
-        bundle["risk_ref_sc"] = {arm: np.sort(m.risk({b: sc_blocks[b] for b in ARM_BLOCKS[arm]}))}
-    print("  sc reference: %d single-cell samples; median sc risk %.2f vs BeatAML %.2f"
-          % (sc_X.shape[0], float(np.median(bundle["risk_ref_sc"]["molecular"])),
-             float(np.median(bundle["risk_ref"]["molecular"]))))
+    ncol = len(bundle["mut_columns"] or [1])
+    Msc = np.zeros((sc_X.shape[0], ncol)); Msc[:, -1] = 1.0
+    bundle["risk_ref_sc"] = {}
+    if "molecular" in fitted:
+        bundle["risk_ref_sc"]["molecular"] = np.sort(
+            fitted["molecular"].risk({"rna": Psc, "state": Ssc, "mut": Msc}))
+        print("  sc reference built for molecular (%d sc samples); median sc risk %.2f vs BeatAML %.2f"
+              % (sc_X.shape[0], float(np.median(bundle["risk_ref_sc"]["molecular"])),
+                 float(np.median(bundle["risk_ref"]["molecular"]))))
+
+    # --- regenerate deliverables/survival_time_validation.json from this model's hold-out ----------
+    try:
+        m_best = fitted[best]
+        sub_ho = {b: Bho[b] for b in ARM_BLOCKS[best]}
+        S_ho = m_best.survival(sub_ho, HORIZONS)
+        med_ho = m_best.median_survival(sub_ho)
+        t_ho, e_ho = t[is_hold], e[is_hold]
+        cal_out = {}
+        for hi, h in enumerate(HORIZONS):
+            order = np.argsort(S_ho[:, hi])
+            chunks = np.array_split(order, 4)
+            bins = []
+            gaps = []
+            for ch in chunks:
+                ts_c, ss_c = CX.km(t_ho[ch], e_ho[ch])
+                obs = float(np.interp(h, ts_c, ss_c, left=1.0, right=ss_c[-1])) if len(ts_c) else 1.0
+                pred = float(np.mean(S_ho[ch, hi]))
+                bins.append({"n": int(len(ch)), "predicted": round(pred, 3), "observed_km": round(obs, 3)})
+                gaps.append(abs(pred - obs))
+            ts_all, ss_all = CX.km(t_ho, e_ho)
+            obs_all = float(np.interp(h, ts_all, ss_all, left=1.0, right=ss_all[-1])) if len(ts_all) else 1.0
+            cal_out["%gy" % h] = {
+                "bins": bins,
+                "mean_abs_calibration_gap": round(float(np.mean(gaps)), 3),
+                "overall_predicted": round(float(np.mean(S_ho[:, hi])), 3),
+                "overall_observed_km": round(obs_all, 3),
+            }
+        med_by_tert = {}
+        spread_by_tert = {}
+        ref_cut = np.quantile(bundle["risk_ref"][best], [1 / 3, 2 / 3])
+        grp_ref = np.digitize(r_ho, ref_cut)
+        for gi, gname in enumerate(("low", "intermediate", "high")):
+            gm = grp_ref == gi
+            tg, eg, mg = t_ho[gm], e_ho[gm], med_ho[gm]
+            ts_g, ss_g = CX.km(tg, eg)
+            obs_med = None
+            if len(ss_g) and np.any(ss_g <= 0.5):
+                obs_med = float(ts_g[np.argmax(ss_g <= 0.5)])
+            fin_m = mg[np.isfinite(mg)]
+            pred_med = float(np.median(fin_m)) if len(fin_m) else None
+            deaths_t = tg[eg == 1]
+            med_by_tert[gname] = {
+                "n": int(gm.sum()), "events": int(eg.sum()),
+                "predicted_median_years": None if pred_med is None else round(pred_med, 2),
+                "observed_km_median_years": None if obs_med is None else round(obs_med, 2),
+                "error_years": (None if (pred_med is None or obs_med is None) else round(abs(pred_med - obs_med), 2)),
+                "observed_survival_time_iqr_years": ([round(float(np.percentile(deaths_t, 25)), 2),
+                                                      round(float(np.percentile(deaths_t, 75)), 2)]
+                                                     if len(deaths_t) >= 2 else None),
+            }
+            spread_by_tert[gname] = {
+                "n_deaths": int(len(deaths_t)),
+                "survival_years_p10_p90": ([round(float(np.percentile(deaths_t, 10)), 2),
+                                            round(float(np.percentile(deaths_t, 90)), 2)]
+                                           if len(deaths_t) >= 2 else None),
+                "median": round(float(np.median(deaths_t)), 2) if len(deaths_t) else None,
+            }
+        ev_d = (e_ho == 1) & np.isfinite(med_ho)
+        errs = np.abs(med_ho[ev_d] - t_ho[ev_d])
+        tv_obj = {
+            "n_holdout": int(is_hold.sum()), "events_holdout": int(e_ho.sum()),
+            "arm": best, "horizons": HORIZONS, "calibration": cal_out,
+            "median_survival_by_risk_tertile": med_by_tert,
+            "individual_spread_within_risk_group": spread_by_tert,
+            "per_patient_point_estimate": {
+                "n_evaluable_deaths": int(ev_d.sum()),
+                "median_absolute_error_years": round(float(np.median(errs)), 2) if len(errs) else None,
+                "mae_years": round(float(np.mean(errs)), 2) if len(errs) else None,
+                "within_6_months": round(float((errs <= 0.5).mean()), 3) if len(errs) else None,
+                "within_1_year": round(float((errs <= 1.0).mean()), 3) if len(errs) else None,
+                "note": ("evaluated only on patients who died inside follow-up; a censored patient has no "
+                         "known survival time to compare against, so including them would flatter the error"),
+            },
+        }
+        tv_path = os.path.join(ROOT, "deliverables", "survival_time_validation.json")
+        json.dump(tv_obj, open(tv_path, "w"), indent=1)
+        print("  wrote %s" % tv_path)
+    except Exception as ex:
+        print("  WARNING: failed to write survival_time_validation.json: %s" % ex)
 
     bundle["cohort_km"] = dict(zip(("times", "survival"),
                                    [[round(float(x), 3) for x in v] for v in CX.km(t[tr], e[tr])]))

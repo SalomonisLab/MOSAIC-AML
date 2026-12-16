@@ -160,14 +160,21 @@ def auc(y, s):
     return roc_auc_score(y[ok], s[ok]) if (ok.sum() >= 4 and len(set(y[ok])) == 2) else np.nan
 
 allidx = set(BLK["RNA"].index) if "RNA" in BLK else set().union(*[set(BLK[m].index) for m in MODS])
+hold_donors = set(dg.loc[[s for s in hold if s in dg.index]].astype(str))
+_DEDUP_CANON = {"inv16": "inv(16)_CBFB-MYH11", "kmt2a": "KMT2A-rearrangement"}
 MUTS = []
+seen_canon = set()
 for f in sorted(c for c in M.columns if str(c).startswith(("mut_", "cyto_"))):
+    sh_name = f.replace("mut_", "").replace("cyto_", "")
+    canon = _DEDUP_CANON.get(sh_name, sh_name)
+    if canon in seen_canon:
+        continue
     ym = D.labels_for_field(ctx, f).map(_m01)
-    tr = [s for s in allidx if pd.notna(ym.get(s)) and s not in hold]
+    tr = [s for s in allidx if pd.notna(ym.get(s)) and s not in hold and str(dg.get(s, "")) not in hold_donors]
     yv = np.array([int(ym[s]) for s in tr])
     if (yv == 1).sum() >= 8 and (yv == 0).sum() >= 8:        # well-powered only
-        MUTS.append(f)
-log("trainable mutations: %d" % len(MUTS))
+        MUTS.append(f); seen_canon.add(canon)
+log("trainable mutations (deduplicated, donor-disjoint holdout): %d" % len(MUTS))
 
 P = MutationPredictor(); P.modalities = MODS
 P.mutations = [m.replace("mut_", "").replace("cyto_", "") for m in MUTS]
@@ -207,9 +214,8 @@ def cv_oof(B, ids, y, grp, extra=None):
         return None
     p = np.full(len(ids), np.nan); p[ok] = _pct(np.sort(oof[ok]), oof[ok])
     a = auc(y[ok], p[ok])
-    if a == a and a < 0.5:
-        p = 1 - p
-    return p, (max(a, 1 - a) if a == a else 0.5)
+    # Never sign-flip below-chance OOF predictions (max(a, 1-a) inflates noise).
+    return p, (float(a) if a == a else 0.5)
 
 
 for mflag in MUTS:
@@ -219,7 +225,7 @@ for mflag in MUTS:
     yba = BA_LABELS(mshort) if AUGMENT else None                 # BeatAML gene-level labels, or None
     for mod in MODS:
         B = BLK[mod]
-        tr = [s for s in B.index if pd.notna(ym.get(s)) and s not in hold]
+        tr = [s for s in B.index if pd.notna(ym.get(s)) and s not in hold and str(dg.get(s, "")) not in hold_donors]
         te = [s for s in B.index if s in hold and pd.notna(yall.get(s))]
         ytr = np.array([int(yall[s]) for s in tr])
         if (ytr == 1).sum() < 5 or (ytr == 0).sum() < 5:
@@ -240,7 +246,7 @@ for mflag in MUTS:
         sel = diff_select(Xf, yf, 500)
         svm = LinearSVC(C=0.02, class_weight="balanced", max_iter=5000).fit(Xf[:, sel], yf)
         dtr = svm.decision_function(Ztr[:, sel]); ssorted = np.sort(dtr)
-        a = auc(ytr, _pct(ssorted, dtr)); sign = 1.0 if (a != a or a >= 0.5) else -1.0
+        sign = 1.0                                      # never flip sign in-sample (inflates noise)
         cv = cv_oof(B, tr, ytr, dg.loc[tr].values, extra=extra)
         P.models[(mshort, mod)] = ModalityModel(list(B.columns), sc, keep, sel, svm, ssorted, sign,
                                                 round(cv[1], 3) if cv else None)
@@ -295,7 +301,7 @@ for mflag in MUTS:
                 if f1 > bf1:
                     bf1, bt = f1, float(t)
             P.thresholds[mshort] = round(bt, 3)
-    P.prevalence[mshort] = round(float(np.mean([int(yall[s]) for s in allidx if pd.notna(ym.get(s)) and s not in hold])), 3)
+    P.prevalence[mshort] = round(float(np.mean([int(yall[s]) for s in allidx if pd.notna(ym.get(s)) and s not in hold and str(dg.get(s, "")) not in hold_donors])), 3)
     # held-out AUC of the deployed combiner
     te_all = sorted(set().union(*[set(te_p[m]) for m in te_p])) if te_p else []
     if te_all:
@@ -313,7 +319,7 @@ for mflag in MUTS:
 
 valid = [v for v in P.heldout_auc.values() if v is not None]
 P.meta = {"rna": "raw+prog (UDON markers + program fractions)", "base_model": "linSVM",
-          "n_train_samples": len([s for s in allidx if s not in hold]),
+          "n_train_samples": len([s for s in allidx if s not in hold and str(dg.get(s, "")) not in hold_donors]),
           "trained": time.strftime("%Y-%m-%d %H:%M")}
 P.save(os.path.join(HERE, "mutation_predictor%s.pkl" % SFX))
 log("\nsaved mutation_predictor%s.pkl | modalities=[%s] | %d mutations, mean held-out AUC %.3f over %d"
@@ -322,7 +328,7 @@ log("\nsaved mutation_predictor%s.pkl | modalities=[%s] | %d mutations, mean hel
 # ---- per-held-out-sample board reports (ALL sealed holdout, calibrated calls + abstention) ----
 # skipped for tagged experiment runs (AMLMM_TAG) so they don't clobber the deployed board reports.
 gate = CG.load_gate() if (CG and not TAG) else None
-NPOS = {m: int(sum(1 for s in allidx if s not in hold
+NPOS = {m: int(sum(1 for s in allidx if s not in hold and str(dg.get(s, "")) not in hold_donors
                    and D._labels_for_field_raw(ctx, NAME[m]).map(_m01).get(s) == 1)) for m in P.mutations}
 nrep = 0; no_data = []
 for s in (sorted(hold) if not TAG else []):

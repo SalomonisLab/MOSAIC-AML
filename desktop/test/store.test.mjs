@@ -27,12 +27,13 @@ test("slug handles empty and odd names", () => {
   assert.equal(slug(""), "patient"); assert.equal(slug("  ##  "), "patient"); assert.equal(slug("Pt/01 (dx)"), "pt-01-dx");
 });
 
-test("summaryFromReport: present calls by calibrated strength, remission, risk", () => {
+test("summaryFromReport: present calls by calibrated strength, skips weak abstain calls, remission, risk", () => {
   const rep = {
     mutation_predictions: [
-      { mutation: "NRAS_G13", call: "present", probability: 0.98, calibrated_probability: 0.2 },
-      { mutation: "NPM1_exon12_frameshift", call: "present", probability: 0.97, calibrated_probability: 0.9 },
-      { mutation: "TP53", call: "absent", probability: 0.5 },
+      { mutation: "SRSF2_P95", call: "present", probability: 0.99, calibrated_probability: 0.95, confidence: "abstain: weak (CV AUROC 0.55)" },
+      { mutation: "NRAS_G13", call: "present", probability: 0.98, calibrated_probability: 0.2, confidence: "ok" },
+      { mutation: "NPM1_exon12_frameshift", call: "present", probability: 0.97, calibrated_probability: 0.9, confidence: "ok" },
+      { mutation: "TP53", call: "absent", probability: 0.5, confidence: "ok" },
     ],
     treatment_response: [{ available: true, probability: 0.42 }],
     survival: { available: true, risk_group: "high" },

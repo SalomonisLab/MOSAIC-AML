@@ -63,7 +63,7 @@ MK-2206	AKT1|AKT2|AKT3	AKT	allosteric pan-AKT inhibitor	trial	—	clinically_ach
 MLN120B	IKBKB	NF-kB	selective IKKb inhibitor	research	—	not_established	non-canonical NF-kB
 MLN8054	AURKA	Aurora	Aurora-A inhibitor (alisertib predecessor)	research	Alisertib	not_established	TP53 loss
 Masitinib (AB-1010)	KIT|PDGFRA|PDGFRB|LYN|FYN	KIT	KIT/PDGFR/LYN inhibitor	trial	—	borderline	KIT D816V
-Midostaurin	FLT3|KIT|PRKCA|PDGFRA|PDGFRB	FLT3	type-II multi-kinase FLT3/KIT/PKC inhibitor	approved_AML	—	clinically_achievable	FLT3 TKD D835|RAS/MAPK activation
+Midostaurin	FLT3|KIT|PRKCA|PDGFRA|PDGFRB	FLT3	type-I multi-kinase FLT3/KIT/PKC inhibitor; ITD and TKD active	approved_AML	—	clinically_achievable	RAS/MAPK activation
 Motesanib (AMG-706)	KDR|FLT1|FLT4|KIT|PDGFRB|RET	VEGFR	multi-kinase VEGFR/KIT/RET inhibitor	trial	—	borderline	VEGF-independent angiogenesis
 NF-kB Activation Inhibitor	NFKB1|RELA	NF-kB	NF-kB transcriptional activation inhibitor (tool)	research	—	not_established	non-canonical NF-kB
 NVP-ADW742	IGF1R	IGF1R	selective IGF1R inhibitor	research	—	not_established	INSR compensation

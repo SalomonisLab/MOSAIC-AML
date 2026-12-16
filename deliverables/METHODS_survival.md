@@ -5,19 +5,17 @@ exactly how far it goes and where it stops.
 
 ---
 
-## 1. The short answer
+## 1. The short answer (Updated `rank_z` leak-free `deployed_no_tx` model)
 
 | question | answer |
 |---|---|
-| Can it rank who dies sooner? | **Yes.** C-index **0.756 ± 0.029** across 60 re-draws of the sealed hold-out (the single sealed split gave 0.787, at its 86th percentile; 0.751 cross-validated). |
-| Can it give a calibrated probability of surviving to a horizon? | **Yes.** Predicted vs observed 0.54/0.49 at 1 y, 0.40/0.39 at 2 y, 0.30/0.37 at 5 y; mean absolute gap across predicted quartiles 0.043–0.075. Two-year AUC **0.852**. |
-| Can it say how long a *group* of similar patients will live? | **Yes.** Median survival per predicted risk tertile is accurate to ~6 weeks (1.29 y predicted vs 1.15 observed for intermediate risk; 0.44 vs 0.33 for high). |
-| Can it say how long **one person** will live? | **Not reliably.** Median absolute error 0.39 y, MAE 0.87 y; 60% within six months, 81% within a year — but actual survival inside a single predicted-risk band spans ~1–1.4 years between the 10th and 90th percentile. |
-| Does adding **treatment** help? | **Yes, most of all.** Baseline induction type takes C-index 0.726 → **0.750** (+0.059 over age+ELN vs +0.034 without it). Survives the reverse-causation check. |
-| Does the molecular data beat age + ELN 2017? | **Not on its own.** Expression alone adds **−0.002** C-index over age+ELN. Only the *combination* adds: **+0.034, 95% CI [+0.006, +0.059], P(no gain) = 0.008.** |
+| Can it rank who dies sooner? | **Yes.** Leak-free pooled `deployed_no_tx` (RNA + state + mut + clin + age spline, **no `typeInductionTx == NaN` early-death leakage**): BeatAML donor-grouped CV **0.735**, sealed hold-out (`n=89`) **0.770**; external TCGA-LAML (`n=142`, zero refit) **0.725** [0.666, 0.777], log-rank $p = 1.44 \times 10^{-9}$. |
+| Can it give a calibrated probability of surviving to a horizon? | **Yes.** Hold-out predicted vs observed: 0.549/0.486 at 1y (quartile MAE **0.070**), 0.405/0.387 at 2y (MAE **0.067**), 0.310/0.372 at 5y (MAE **0.097**). IPCW 2y AUC: **0.847** CV / **0.788** external TCGA-LAML. |
+| Can it say how long **one person** will live? | **Not reliably.** Per-patient MedAE **0.50 y**, MAE **1.02 y** (51% within 6 mo, 80% within 1 y); high-risk tertile predicted median 0.68 y vs observed KM 0.31 y. **RMST** is therefore reported ahead of median survival. |
+| What about treatment strata? | Documented frontline **intensive** stratum (`n=228` train): CV **0.700**, hold-out **0.749**. Documented frontline **non-intensive** (`n=80` train, excluding untreated early deaths): standalone CV **0.439** — fails our `0.58` quality gate, so non-intensive patients fall back cleanly to the pooled `deployed_no_tx` model. |
+| Does molecular data beat age + ELN 2017? | **Not on its own.** `molecular` alone loses slightly to `age_eln`. Only the **combination (`deployed_no_tx`)** adds: **+0.043 CV ($p=0.001$)** on BeatAML2, and **+0.021 [−0.009, +0.051] ($p=0.085$, borderline)** on external TCGA-LAML (`n=142`). |
 
-**So the deployed output is a survival curve, horizon probabilities and a risk group — never a single
-predicted number of months for one person.**
+**So the deployed output is a survival curve, horizon probabilities, RMST, and a risk group — never a single predicted number of months for one person.**
 
 ---
 

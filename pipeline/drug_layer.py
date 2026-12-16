@@ -53,17 +53,26 @@ def _state_pseudobulks(adata):
 
 
 def _mutations_for_drug_layer(mut_preds, observed):
-    """Feed the mutation layer's own calls into Model C as EVIDENCE, tagged by provenance.
+    """Feed the mutation layer's CALIBRATED posterior probabilities into Model A & Model C,
+    tagged by provenance.
 
-    Observed genotypes and classifier predictions are both accepted but never conflated: the mechanism
-    model records which is which, so a report can say 'pathway-activating lesion (predicted)' rather
-    than implying a sequencing result."""
+    Never passes raw uniform [0,1] cohort percentiles (mean 0.50), which would trigger genetic
+    activation and resistance flags on ~50-98% of wild-type patients. Uses `calibrated_probability`
+    when available and suppresses weak/abstained categories; observed genotypes are pinned to 1.0."""
     out = {}
     for p in (mut_preds or []):
         cat = p.get("category") or p.get("mutation")
         if not cat:
             continue
-        out[str(cat)] = float(p.get("probability") or 0.0)
+        conf = str(p.get("confidence") or "ok")
+        cal_p = p.get("calibrated_probability")
+        if cal_p is not None and not conf.startswith("abstain"):
+            out[str(cat)] = float(cal_p)
+        elif p.get("call") == "present" and not conf.startswith("abstain"):
+            # Fallback only for legacy models without calibrated_probability
+            out[str(cat)] = 0.5
+        else:
+            out[str(cat)] = 0.0
     for m in (observed or []):
         out[str(m)] = 1.0
     out["__observed__"] = [str(m) for m in (observed or [])]
@@ -81,19 +90,31 @@ def _write(rep, run_dir):
 
 def _summary(rep):
     """The compact block that goes into patient_report.json, so the decision board can show the top
-    candidates without loading the full drug report."""
+    candidates with full empirical utility, OOF AUROC, mechanistic badges, contraindications, and
+    skeptic challenges without loading the full drug report."""
     top = {}
     for tier, blk in (rep.get("ranked") or {}).items():
-        top[tier] = [{"inhibitor": r["inhibitor"], "utility": r["utility"],
+        top[tier] = [{"inhibitor": r["inhibitor"],
+                      "utility": r["utility"],
                       "prob_sensitive": r["components"]["sensitivity"],
-                      "n_challenges": len(r.get("challenges") or [])}
-                     for r in blk["ranked"][:5]]
+                      "model_oof_auroc": r.get("model_oof_auroc"),
+                      "interaction_oof_auroc": r.get("interaction_oof_auroc"),
+                      "mechanistic_score": r["components"].get("mechanistic"),
+                      "mechanistic_flags": r.get("mechanistic_flags", 0),
+                      "contraindications": r.get("contraindications") or [],
+                      "n_challenges": len(r.get("challenges") or []),
+                      "challenges": [c.get("kind") or c.get("reason") for c in (r.get("challenges") or [])[:3]]}
+                     for r in blk["ranked"][:6]]
+    ref_b = rep.get("reference_bundle")
     return {"available": True, "n_drugs_modelled": rep.get("n_drugs_modelled"),
             "n_drugs_reported": rep.get("n_drugs_reported"), "n_abstained": rep.get("n_abstained"),
             "patient": rep.get("patient"), "top_by_tier": top,
-            "caveat": ("predicted EX-VIVO sensitivity from the BeatAML2 functional screen; a "
-                       "prioritisation for trial matching or laboratory validation, not a treatment "
-                       "recommendation")}
+            "reference_bundle": ref_b,
+            "mechanism_available": ref_b == "present",
+            "ranking_policy": "Ranked purely by empirical Model A (+ Model B on scRNA); Model C shown as separate mechanistic/contraindication badges.",
+            "caveat": ("predicted EX-VIVO sensitivity from BeatAML2 (no external cohort validation; "
+                       "only 4 rankable AML-approved drugs after excluding ex-vivo-discordant Cytarabine/Azacytidine). "
+                       "For trial matching or lab validation, not a treatment recommendation.")}
 
 
 def run_for_adata(adata, run_dir, mut_preds=None, observed=None, clinical=None):

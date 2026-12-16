@@ -47,10 +47,32 @@ def _unit(M, axis):
     return M / n
 
 
+def is_pre_log_normalized(X):
+    """Detect whether a single-cell expression matrix is already log-normalized (e.g. Scanpy/GEO
+    log1p(CP10k) float matrix with non-integer entries and max <= 25) rather than raw UMI counts."""
+    if sparse.issparse(X):
+        vals = X.data
+    else:
+        vals = np.asarray(X).ravel()
+    if vals.size == 0:
+        return False
+    samp = vals[:min(50000, vals.size)]
+    samp = samp[np.isfinite(samp)]
+    if samp.size == 0:
+        return False
+    mx = float(np.max(samp))
+    mn = float(np.min(samp))
+    if mn < -0.01:
+        return True
+    frac_nonint = float(np.mean(np.abs(samp - np.round(samp)) > 1e-4))
+    return (frac_nonint > 0.15 and mx <= 25.0)
+
+
 def assign_cells(adata, reference, min_score=0.0):
     """Cosine-assign each query cell to a reference population.
     Returns (labels: np.ndarray[str], scores: np.ndarray[float], n_shared_markers: int).
-    Query is CP10k+log1p normalized over ALL genes, then restricted to shared marker genes."""
+    Query is CP10k+log1p normalized over ALL genes (linearizing pre-log1p matrices first so they are
+    never double-logged!), then restricted to shared marker genes."""
     genes = [str(g) for g in adata.var_names]
     gset = set(genes)
     shared = [g for g in reference.index if g in gset]
@@ -60,18 +82,25 @@ def assign_cells(adata, reference, min_score=0.0):
     gpos = {g: i for i, g in enumerate(genes)}
     cols = np.array([gpos[g] for g in shared])
     X = adata.X
-    # CP10k+log1p over ALL genes, then restrict to shared markers. Keep it sparse-safe: a real
-    # 10x matrix (10k cells x 36k genes) densified whole is GBs and OOMs the node — instead sum
-    # over all genes on the sparse matrix and densify ONLY the marker columns (cells x ~few-k).
+    pre_log = is_pre_log_normalized(X)
+    # CP10k+log1p over ALL genes, then restrict to shared markers. Sparse-safe!
     if sparse.issparse(X):
-        tot = np.asarray(X.sum(axis=1), dtype=np.float64).reshape(-1, 1)
-        sub = np.asarray(X[:, cols].todense(), dtype=np.float32)
+        if pre_log:
+            # Already log1p-normalized: avoid double-logging (use directly for cosine similarity)
+            Q = np.clip(np.asarray(X[:, cols].todense(), dtype=np.float32), 0.0, None)
+        else:
+            tot = np.asarray(X.sum(axis=1), dtype=np.float64).reshape(-1, 1)
+            tot[tot == 0] = 1.0
+            sub = np.asarray(X[:, cols].todense(), dtype=np.float32)
+            Q = np.log1p(sub / tot * 1e4).astype(np.float32)
     else:
         Xd = np.asarray(X, dtype=np.float32)
-        tot = Xd.sum(axis=1, keepdims=True)
-        sub = Xd[:, cols]
-    tot[tot == 0] = 1.0
-    Q = np.log1p(sub / tot * 1e4).astype(np.float32)  # cells x shared-markers, CP10k+log1p
+        if pre_log:
+            Q = np.clip(Xd[:, cols], 0.0, None)
+        else:
+            tot = Xd.sum(axis=1, keepdims=True)
+            tot[tot == 0] = 1.0
+            Q = np.log1p(Xd[:, cols] / tot * 1e4).astype(np.float32)
     R = reference.loc[shared].to_numpy(dtype=np.float32)   # shared-markers x populations
     cos = _unit(Q, 1) @ _unit(R, 0)                   # cells x populations cosine
     j = cos.argmax(axis=1)

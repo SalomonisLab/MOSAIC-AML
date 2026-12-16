@@ -1,6 +1,7 @@
 {
  "n_holdout": 89,
  "events_holdout": 51,
+ "arm": "deployed_no_tx",
  "horizons": [
   1.0,
   2.0,
@@ -10,117 +11,117 @@
   "1y": {
    "bins": [
     {
-     "n": 22,
-     "predicted": 0.115,
-     "observed_km": 0.122
-    },
-    {
-     "n": 22,
-     "predicted": 0.396,
-     "observed_km": 0.322
-    },
-    {
-     "n": 22,
-     "predicted": 0.719,
-     "observed_km": 0.663
-    },
-    {
      "n": 23,
-     "predicted": 0.912,
-     "observed_km": 0.793
+     "predicted": 0.251,
+     "observed_km": 0.089
+    },
+    {
+     "n": 22,
+     "predicted": 0.45,
+     "observed_km": 0.372
+    },
+    {
+     "n": 22,
+     "predicted": 0.673,
+     "observed_km": 0.637
+    },
+    {
+     "n": 22,
+     "predicted": 0.833,
+     "observed_km": 0.835
     }
    ],
-   "mean_abs_calibration_gap": 0.064,
-   "overall_predicted": 0.54,
+   "mean_abs_calibration_gap": 0.07,
+   "overall_predicted": 0.549,
    "overall_observed_km": 0.486
   },
   "2y": {
    "bins": [
     {
-     "n": 22,
-     "predicted": 0.018,
+     "n": 23,
+     "predicted": 0.108,
      "observed_km": 0.0
     },
     {
      "n": 22,
-     "predicted": 0.173,
-     "observed_km": 0.243
+     "predicted": 0.267,
+     "observed_km": 0.214
     },
     {
      "n": 22,
-     "predicted": 0.531,
-     "observed_km": 0.496
+     "predicted": 0.521,
+     "observed_km": 0.536
     },
     {
-     "n": 23,
-     "predicted": 0.837,
-     "observed_km": 0.787
+     "n": 22,
+     "predicted": 0.739,
+     "observed_km": 0.829
     }
    ],
-   "mean_abs_calibration_gap": 0.043,
-   "overall_predicted": 0.395,
+   "mean_abs_calibration_gap": 0.067,
+   "overall_predicted": 0.405,
    "overall_observed_km": 0.387
   },
   "5y": {
    "bins": [
     {
-     "n": 22,
-     "predicted": 0.002,
+     "n": 23,
+     "predicted": 0.046,
      "observed_km": 0.0
     },
     {
      "n": 22,
-     "predicted": 0.065,
-     "observed_km": 0.197
+     "predicted": 0.155,
+     "observed_km": 0.182
     },
     {
      "n": 22,
-     "predicted": 0.367,
-     "observed_km": 0.496
+     "predicted": 0.399,
+     "observed_km": 0.536
     },
     {
-     "n": 23,
-     "predicted": 0.751,
-     "observed_km": 0.787
+     "n": 22,
+     "predicted": 0.652,
+     "observed_km": 0.829
     }
    ],
-   "mean_abs_calibration_gap": 0.075,
-   "overall_predicted": 0.301,
+   "mean_abs_calibration_gap": 0.097,
+   "overall_predicted": 0.31,
    "overall_observed_km": 0.372
   }
  },
  "median_survival_by_risk_tertile": {
   "low": {
-   "n": 30,
+   "n": 31,
    "events": 8,
-   "predicted_median_years": 6.93,
+   "predicted_median_years": 6.14,
    "observed_km_median_years": null,
    "error_years": null,
    "observed_survival_time_iqr_years": [
-    0.46,
+    0.62,
     1.06
    ]
   },
   "intermediate": {
-   "n": 29,
-   "events": 16,
-   "predicted_median_years": 1.29,
-   "observed_km_median_years": 1.15,
-   "error_years": 0.14,
+   "n": 23,
+   "events": 10,
+   "predicted_median_years": 1.26,
+   "observed_km_median_years": null,
+   "error_years": null,
    "observed_survival_time_iqr_years": [
-    0.08,
-    0.97
+    0.37,
+    1.05
    ]
   },
   "high": {
-   "n": 30,
-   "events": 27,
-   "predicted_median_years": 0.44,
-   "observed_km_median_years": 0.33,
-   "error_years": 0.11,
+   "n": 35,
+   "events": 33,
+   "predicted_median_years": 0.68,
+   "observed_km_median_years": 0.31,
+   "error_years": 0.37,
    "observed_survival_time_iqr_years": [
-    0.1,
-    0.66
+    0.08,
+    0.68
    ]
   }
  },
@@ -131,31 +132,31 @@
     0.38,
     1.42
    ],
-   "median": 0.84
+   "median": 0.9
   },
   "intermediate": {
-   "n_deaths": 16,
+   "n_deaths": 10,
    "survival_years_p10_p90": [
     0.04,
-    1.43
+    1.21
    ],
-   "median": 0.68
+   "median": 0.73
   },
   "high": {
-   "n_deaths": 27,
+   "n_deaths": 33,
    "survival_years_p10_p90": [
     0.04,
-    0.86
+    0.93
    ],
-   "median": 0.31
+   "median": 0.22
   }
  },
  "per_patient_point_estimate": {
-  "n_evaluable_deaths": 47,
-  "median_absolute_error_years": 0.39,
-  "mae_years": 0.87,
-  "within_6_months": 0.596,
-  "within_1_year": 0.809,
+  "n_evaluable_deaths": 49,
+  "median_absolute_error_years": 0.5,
+  "mae_years": 1.02,
+  "within_6_months": 0.51,
+  "within_1_year": 0.796,
   "note": "evaluated only on patients who died inside follow-up; a censored patient has no known survival time to compare against, so including them would flatter the error"
  }
 }

@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld("mosaic", {
   retryPatient: (id) => ipcRenderer.invoke("patients:retry", id),
   deletePatient: (id) => ipcRenderer.invoke("patients:delete", id),
   pickInput: (kind) => ipcRenderer.invoke("dialog:pick", kind),
+  bulkColumns: (filePath) => ipcRenderer.invoke("bulk:columns", filePath),
   exportPdf: (id) => ipcRenderer.invoke("pdf:export", id),
   appInfo: () => ipcRenderer.invoke("app:info"),
   openDataDir: () => ipcRenderer.invoke("app:openDataDir"),

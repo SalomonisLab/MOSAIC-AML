@@ -54,8 +54,9 @@ BY_CATEGORY = {
         "test": "IDH2 R140/R172 hotspot NGS", "why": "IDH2 inhibitor requires a confirmed variant",
     },
     "NPM1_exon12_frameshift": {
-        "drugs": [_D("revumenib / ziftomenib", "menin inhibitor", "approved (R/R) · NPM1-mutant")],
-        "test": "NPM1 exon-12 PCR", "why": "also the best MRD marker in NPM1-mutant AML",
+        "drugs": [_D("intensive 7+3 chemo (fit) / HMA + venetoclax (unfit)", "frontline standard of care", "guideline · newly dx"),
+                  _D("revumenib / ziftomenib", "menin inhibitor", "approved / trial · R/R NPM1-mutant")],
+        "test": "NPM1 exon-12 PCR", "why": "favorable-risk driver (in FLT3-ITD-negative AML) and best MRD marker",
     },
     "KMT2A_fusion": {
         "drugs": [_D("revumenib", "menin inhibitor", "approved · R/R KMT2A-rearranged")],
@@ -68,31 +69,33 @@ BY_CATEGORY = {
     "KIT_D816": {
         "drugs": [_D("avapritinib", "KIT inhibitor", "approved (SM) · CBF-AML investigational"),
                   _D("dasatinib", "multi-kinase / KIT", "investigational · CBF-AML")],
-        "test": "KIT D816 NGS (CBF-AML context)", "why": "KIT mutation worsens CBF-AML prognosis",
+        "test": "KIT D816 NGS (CBF-AML context)", "why": "KIT mutation worsens CBF-AML prognosis; note KIT D816 is resistant to imatinib",
     },
     "JAK2_V617F": {
         "drugs": [_D("ruxolitinib", "JAK1/2 inhibitor", "approved (MPN) · secondary-AML context")],
         "test": "JAK2 V617F PCR", "why": "suggests an MPN-derived / secondary AML",
     },
     "TP53_hotspot_DBD": {
-        "drugs": [_D("HMA + venetoclax", "hypomethylating + BCL2", "standard of care · poor response"),
-                  _D("clinical trial", "—", "preferred", "no approved TP53-directed agent")],
+        "drugs": [_D("clinical trial", "—", "preferred", "no approved TP53-directed agent"),
+                  _D("HMA (with/without venetoclax)", "hypomethylating +/- BCL2", "standard option · limited OS benefit",
+                     "VIALE-A showed no OS gain for AZA+Ven over AZA alone in TP53-mutant AML")],
         "test": "TP53 NGS + karyotype/FISH (allelic state)", "why": "adverse risk; allelic state (mono vs bi) drives prognosis",
     },
     "TP53_LOF/splice/frameshift": {
-        "drugs": [_D("HMA + venetoclax", "hypomethylating + BCL2", "standard of care · poor response"),
-                  _D("clinical trial", "—", "preferred", "no approved TP53-directed agent")],
+        "drugs": [_D("clinical trial", "—", "preferred", "no approved TP53-directed agent"),
+                  _D("HMA (with/without venetoclax)", "hypomethylating +/- BCL2", "standard option · limited OS benefit",
+                     "VIALE-A showed no OS gain for AZA+Ven over AZA alone in TP53-mutant AML")],
         "test": "TP53 NGS + karyotype/FISH (allelic state)", "why": "adverse risk; commonly with complex karyotype",
     },
 }
 
-# splicing factors — the drug-repositioning lead (SpliceScout convergence)
+# splicing factors — investigational repositioning target (note: first-gen H3B-8800 discontinued after Phase 1)
 for _c in ("SF3B1_K700", "SF3B1_K666", "U2AF1_S34", "U2AF1_Q157/R156", "SRSF2", "ZRSR2"):
     BY_CATEGORY[_c] = {
-        "drugs": [_D("splicing modulator (e.g. H3B-8800 class)", "spliceosome modulator", "investigational",
-                     "drug-repositioning lead — spliceosome-mutant cells are selectively sensitive")],
+        "drugs": [_D("clinical trial (next-gen spliceosome / RBM39 / PRMT5)", "splicing-targeted", "investigational",
+                     "preclinical/early-phase repositioning target in spliceosome-mutant AML")],
         "test": "splicing-factor NGS (SF3B1 / SRSF2 / U2AF1 / ZRSR2)",
-        "why": "spliceosome-mutant AML is the repositioning target — pair with a splicing readout",
+        "why": "ELN-2022 myelodysplasia-related adverse-risk marker; confirm by NGS",
     }
 
 # cytogenetic categories. The shipped bulk caller has none of these; a cohort adapter
@@ -105,13 +108,13 @@ BY_CATEGORY.update({
                "confirmation is pending",
     },
     "inv16": {
-        "drugs": [_D("intensive chemotherapy", "7+3 + HiDAC consolidation", "guideline · favorable CBF-AML",
-                     "add a KIT inhibitor only if KIT-mutant")],
+        "drugs": [_D("intensive 7+3 + gemtuzumab ozogamicin", "chemo + anti-CD33 ADC", "guideline · favorable CBF-AML",
+                     "Category 1 OS benefit with GO + HiDAC consolidation")],
         "test": "CBFB::MYH11 FISH / RT-PCR", "why": "favorable-risk CBF-AML; the fusion transcript is the MRD marker",
     },
     "t8_21": {
-        "drugs": [_D("intensive chemotherapy", "7+3 + HiDAC consolidation", "guideline · favorable CBF-AML",
-                     "add a KIT inhibitor only if KIT-mutant")],
+        "drugs": [_D("intensive 7+3 + gemtuzumab ozogamicin", "chemo + anti-CD33 ADC", "guideline · favorable CBF-AML",
+                     "Category 1 OS benefit with GO + HiDAC consolidation")],
         "test": "RUNX1::RUNX1T1 FISH / RT-PCR", "why": "favorable-risk CBF-AML; the fusion transcript is the MRD marker",
     },
     "del7": {
@@ -143,15 +146,15 @@ _RAS = {
 }
 BY_GENE = {
     "NRAS": _RAS, "KRAS": _RAS, "PTPN11": _RAS, "NF1": _RAS, "CBL": _RAS,
-    "DNMT3A": {"drugs": [_D("hypomethylating agent", "HMA", "context / investigational")],
+    "DNMT3A": {"drugs": [_D("hypomethylating agent (unfit / non-intensive context)", "HMA", "context / investigational")],
                "test": "DNMT3A NGS (R882 vs non-R882)",
-               "why": "R882 is the functionally distinct hotspot — worth resolving"},
+               "why": "R882 is the functionally distinct hotspot; HMA consideration applies to older/unfit patients"},
     "ASXL1": {"drugs": [_D("standard of care", "—", "prognostic")], "test": "myeloid NGS panel",
               "why": "adverse-risk marker (ELN); no targeted agent"},
     "RUNX1": {"drugs": [_D("standard of care", "—", "prognostic")], "test": "myeloid NGS panel",
               "why": "adverse-risk marker (ELN); no targeted agent"},
-    "TET2": {"drugs": [_D("hypomethylating agent", "HMA", "context / investigational")],
-             "test": "myeloid NGS panel", "why": "clonal-haematopoiesis driver; context for HMA"},
+    "TET2": {"drugs": [_D("hypomethylating agent (unfit / non-intensive context)", "HMA", "context / investigational")],
+             "test": "myeloid NGS panel", "why": "clonal-haematopoiesis driver; HMA context for non-intensive patients"},
     "WT1": {"drugs": [_D("standard of care", "—", "prognostic")], "test": "myeloid NGS panel + WT1 MRD",
             "why": "WT1 transcript can serve as an MRD marker"},
 }
@@ -410,6 +413,51 @@ def build_panels(predictions, supplied=None, client=None, context=None, class_ca
             seen_x.add(t)
             tests.append({"test": t, "why": rule.get("why", ""), "driver": c["drug_class"], "priority": "confirm",
                           "reason": "confirm which of %s is present before any targeted decision" % " / ".join(c.get("triggers", []))})
+
+    # 1c) Sequenced drivers that were NOT called present by RNA (never drop confirmed genetics!).
+    #     Handles both exact sequenced variants (e.g. FLT3_ITD) AND bare gene-level supplies (e.g. FLT3,
+    #     NPM1, IDH1, IDH2, TP53, KIT) via a single canonical gene-level entry rather than dropping them.
+    _CANON_FOR_GENE = {
+        "FLT3": "FLT3_ITD", "NPM1": "NPM1_exon12_frameshift", "IDH1": "IDH1_R132",
+        "IDH2": "IDH2_R140", "TP53": "TP53_hotspot_DBD", "KIT": "KIT_D816",
+        "JAK2": "JAK2_V617F", "KMT2A": "KMT2A_fusion", "SF3B1": "SF3B1_K700", "U2AF1": "U2AF1_S34",
+    }
+    covered_genes = {_gene_of(t["driver"]) for t in treatments}
+    for tok in supplied:
+        # Try exact BY_CATEGORY match (case-insensitive) first
+        exact_cat = next((k for k in BY_CATEGORY if k.upper() == tok), None)
+        if exact_cat and (exact_cat,) not in seen_t:
+            rule = BY_CATEGORY[exact_cat]
+            seen_t.add((exact_cat,)); covered_genes.add(_gene_of(exact_cat))
+            treatments.append({
+                "driver": exact_cat, "match": "variant", "status": "confirmed (sequenced)",
+                "predicted": False, "evidence": "sequenced",
+                "confidence": 1.0, "reliability_auc": None,
+                "drugs": rule["drugs"], "rationale": rule.get("why", ""),
+            })
+            continue
+        # Otherwise, if a bare gene was sequenced and no variant row for that gene exists yet, emit one clean row
+        g_up = _gene_of(tok)
+        if g_up in covered_genes:
+            continue
+        rule = BY_GENE.get(g_up)
+        level = "gene"
+        drv_name = g_up
+        if rule is None and g_up in _CANON_FOR_GENE:
+            c_cat = _CANON_FOR_GENE[g_up]
+            rule = BY_CATEGORY.get(c_cat)
+            level = "gene_to_canonical"
+            drv_name = g_up
+        if rule:
+            seen_t.add((drv_name,)); covered_genes.add(g_up)
+            note_extra = (" (gene-level sequencing supplied — confirm exact variant/subtype where drug choice depends on it)"
+                          if level == "gene_to_canonical" else "")
+            treatments.append({
+                "driver": drv_name, "match": level, "status": "confirmed (sequenced)",
+                "predicted": False, "evidence": "sequenced",
+                "confidence": 1.0, "reliability_auc": None,
+                "drugs": rule["drugs"], "rationale": (rule.get("why", "") + note_extra).strip(),
+            })
 
     # 2) actionable drivers the model is UNRELIABLE about -> sequence them anyway (this is the point)
     for p in preds:

@@ -1,0 +1,56 @@
+{
+  "n_patients": 192,
+  "n_lineages": 9,
+  "median_sample_pearson_r": 0.969,
+  "mean_sample_pearson_r": 0.9332,
+  "median_sample_spearman_rho": 0.8716,
+  "dominant_lineage_accuracy": 0.8594,
+  "mean_lineage_pearson_r": 0.8333,
+  "per_lineage": {
+    "HSC_MPP": {
+      "pearson_r": 0.8829,
+      "spearman_rho": 0.8629,
+      "mae": 0.0517
+    },
+    "LMPP_GMP": {
+      "pearson_r": 0.8203,
+      "spearman_rho": 0.8546,
+      "mae": 0.0194
+    },
+    "Promono_Granulocytic": {
+      "pearson_r": 0.898,
+      "spearman_rho": 0.905,
+      "mae": 0.0675
+    },
+    "Monocytic": {
+      "pearson_r": 0.9554,
+      "spearman_rho": 0.9226,
+      "mae": 0.0471
+    },
+    "DC": {
+      "pearson_r": 0.8784,
+      "spearman_rho": 0.811,
+      "mae": 0.0234
+    },
+    "Erythroid": {
+      "pearson_r": 0.8267,
+      "spearman_rho": 0.7164,
+      "mae": 0.0333
+    },
+    "Megakaryocytic": {
+      "pearson_r": 0.3977,
+      "spearman_rho": 0.543,
+      "mae": 0.0118
+    },
+    "T_NK": {
+      "pearson_r": 0.9711,
+      "spearman_rho": 0.9686,
+      "mae": 0.0419
+    },
+    "B_lineage": {
+      "pearson_r": 0.8695,
+      "spearman_rho": 0.856,
+      "mae": 0.0171
+    }
+  }
+}

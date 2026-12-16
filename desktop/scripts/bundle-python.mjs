@@ -82,15 +82,15 @@ copy(path.join(REPO, "pipeline"), path.join(mo, "pipeline"), (p) => noCache(p) &
 copy(path.join(DESKTOP, "engine"), path.join(mo, "desktop", "engine"), (p) => noCache(p) && !/test_|trace_|fit_/.test(path.basename(p)));
 for (const rel of manifest.files) {
   if (/(^|[\\/])(runs|inbox)[\\/]/.test(rel) || /desktop[\\/]/.test(rel) && !/engine[\\/]calibration\.json$/.test(rel)) continue;
-  const src = path.join(REPO, rel); if (!fs.existsSync(src) || fs.statSync(src).isDirectory()) continue;
+  const src = path.join(REPO, rel);
+  if (!noCache(src) || !fs.existsSync(src) || fs.statSync(src).isDirectory()) continue;
   const dst = path.join(mo, rel); fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.copyFileSync(src, dst);
 }
 fs.copyFileSync(path.join(DESKTOP, "engine", "calibration.json"), path.join(mo, "desktop", "engine", "calibration.json"));
 
-// The repo's LLM client carries a hard-coded API key. The app never calls it (--no-llm), but the module is imported,
-// so the packaged copy gets an empty key, and the build stops if anything key-shaped remains in what ships.
+// Ensure the desktop build never ships any API key or secret token in bundled text files.
 const llm = path.join(mo, "pipeline", "amlmm", "llm.py");
-fs.writeFileSync(llm, fs.readFileSync(llm, "utf8").replace(/^DEFAULT_API_KEY\s*=.*$/m, 'DEFAULT_API_KEY = ""  # removed from the desktop build'));
+fs.writeFileSync(llm, fs.readFileSync(llm, "utf8").replace(/^DEFAULT_API_KEY\s*=.*$/m, 'DEFAULT_API_KEY = ""  # desktop runs offline (--no-llm)'));
 const KEYLIKE = /\b(sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|xox[bp]-[A-Za-z0-9-]{10,})/;
 for (const e of fs.readdirSync(mo, { withFileTypes: true, recursive: true })) {
   if (!e.isFile() || !/\.(py|json|txt|tsv|md|cfg|ini|env)$/i.test(e.name)) continue;

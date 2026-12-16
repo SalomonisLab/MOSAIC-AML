@@ -4,14 +4,28 @@ import { X, FileUp, Folder } from "lucide-react";
 const api = window.mosaic;
 
 export default function AddPatient({ onClose, onStarted }) {
-  const [f, setF] = useState({ name: "", kind: "sc", input: "", mutations: "", age: "", eln: "" });
+  const [f, setF] = useState({
+    name: "", kind: "sc", input: "", bulkColumn: "", mutations: "", age: "", eln: "",
+    sex: "", wbc: "", blasts_bm: "", blasts_pb: "", induction: "",
+  });
+  const [bulkCols, setBulkCols] = useState([]);
+  const [moreClin, setMoreClin] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target ? e.target.value : e }));
 
   async function pick(kind) {
     const p = await api.pickInput(kind);
-    if (p) setF((x) => ({ ...x, input: p, name: x.name || p.split(/[\\/]/).pop().replace(/\.(h5ad|h5|tsv|txt|csv|gz)$/i, "") }));
+    if (!p) return;
+    let cols = [];
+    if (kind === "bulk" && api.bulkColumns) {
+      cols = (await api.bulkColumns(p)) || [];
+    }
+    setBulkCols(cols);
+    setF((x) => ({
+      ...x, input: p, bulkColumn: cols.length > 1 ? cols[0] : "",
+      name: x.name || p.split(/[\\/]/).pop().replace(/\.(h5ad|h5|tsv|txt|csv|gz)$/i, ""),
+    }));
   }
 
   async function start(e) {
@@ -35,10 +49,10 @@ export default function AddPatient({ onClose, onStarted }) {
 
         <div className="field"><span>Sample type</span>
           <div className="seg" role="radiogroup">
-            <button type="button" role="radio" aria-checked={f.kind === "sc"} className={f.kind === "sc" ? "on" : ""} onClick={() => setF((x) => ({ ...x, kind: "sc", input: "" }))}>Single-cell</button>
-            <button type="button" role="radio" aria-checked={f.kind === "bulk"} className={f.kind === "bulk" ? "on" : ""} onClick={() => setF((x) => ({ ...x, kind: "bulk", input: "" }))}>Bulk RNA</button>
+            <button type="button" role="radio" aria-checked={f.kind === "sc"} className={f.kind === "sc" ? "on" : ""} onClick={() => { setBulkCols([]); setF((x) => ({ ...x, kind: "sc", input: "", bulkColumn: "" })); }}>Single-cell</button>
+            <button type="button" role="radio" aria-checked={f.kind === "bulk"} className={f.kind === "bulk" ? "on" : ""} onClick={() => { setBulkCols([]); setF((x) => ({ ...x, kind: "bulk", input: "", bulkColumn: "" })); }}>Bulk RNA</button>
           </div>
-          <small className="muted">{f.kind === "sc" ? "A 10x folder or filtered_feature_bc_matrix.h5, or an .h5ad with gene-level counts." : "A table with one column of gene names and one column of values (counts, TPM or log values)."}</small>
+          <small className="muted">{f.kind === "sc" ? "A 10x folder (.h5 or MTX), a 10x .h5 (v2/v3), or an .h5ad (gene symbols or Ensembl IDs)." : "A table with one column of gene names and one or more sample columns (counts, TPM or log values)."}</small>
         </div>
 
         <div className="field"><span>Sample file</span>
@@ -48,6 +62,14 @@ export default function AddPatient({ onClose, onStarted }) {
           </div>
           {f.input && <code className="path" title={f.input}>{f.input}</code>}
         </div>
+
+        {f.kind === "bulk" && bulkCols.length > 1 && (
+          <label className="field"><span>Sample column <em>({bulkCols.length} found in table)</em></span>
+            <select value={f.bulkColumn} onChange={set("bulkColumn")}>
+              {bulkCols.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+        )}
 
         <label className="field"><span>Sequenced mutations <em>(optional)</em></span>
           <input value={f.mutations} onChange={set("mutations")} placeholder="e.g. NPM1, FLT3-ITD" /></label>
@@ -61,6 +83,35 @@ export default function AddPatient({ onClose, onStarted }) {
               <option value="Intermediate">Intermediate</option><option value="Adverse">Adverse</option>
             </select></label>
         </div>
+
+        <button type="button" className="btn ghost small" onClick={() => setMoreClin((v) => !v)}>
+          {moreClin ? "Hide extra clinical details" : "More clinical details (WBC, blasts, sex, induction)…"}
+        </button>
+
+        {moreClin && (
+          <div className="clin-more">
+            <div className="row2">
+              <label className="field"><span>Induction type <em>(optional)</em></span>
+                <select value={f.induction} onChange={set("induction")}>
+                  <option value="">unknown (pooled survival)</option>
+                  <option value="intensive">Intensive chemotherapy</option>
+                  <option value="non_intensive">Non-intensive / HMA / palliative</option>
+                </select></label>
+              <label className="field"><span>Sex <em>(optional)</em></span>
+                <select value={f.sex} onChange={set("sex")}>
+                  <option value="">unknown</option><option value="Female">Female</option><option value="Male">Male</option>
+                </select></label>
+            </div>
+            <div className="row3">
+              <label className="field"><span>WBC (×10⁹/L)</span>
+                <input type="number" step="0.1" min="0" max="1000" value={f.wbc} onChange={set("wbc")} placeholder="e.g. 25" /></label>
+              <label className="field"><span>BM blasts (%)</span>
+                <input type="number" step="1" min="0" max="100" value={f.blasts_bm} onChange={set("blasts_bm")} placeholder="0–100" /></label>
+              <label className="field"><span>PB blasts (%)</span>
+                <input type="number" step="1" min="0" max="100" value={f.blasts_pb} onChange={set("blasts_pb")} placeholder="0–100" /></label>
+            </div>
+          </div>
+        )}
 
         {err && <div className="error" role="alert">{err}</div>}
         <div className="modal-foot">

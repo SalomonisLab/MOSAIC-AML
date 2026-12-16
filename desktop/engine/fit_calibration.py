@@ -37,7 +37,9 @@ def clip_logit(p):
     return logit(np.clip(np.asarray(p, float), 0.001, 0.999))
 
 
-def main(exp_scripts):
+def main(exp_scripts=None):
+    if exp_scripts is None:
+        exp_scripts = HERE.parent.parent.parent / "32266596_experiments" / "scripts"
     sys.path.insert(0, str(PIPE)); sys.path.insert(0, str(exp_scripts))
     from amlmm.bulk_predictor import BulkMutationPredictor
     import ps_data
@@ -59,17 +61,27 @@ def main(exp_scripts):
     for cat, d in D.groupby("category"):
         if d.y.sum() < MIN_CARRIERS or d.y.sum() == len(d):
             continue
+        auc_ext = float(roc_auc_score(d.y, d.percentile))
+        if auc_ext < 0.60:
+            continue
         m = LogisticRegression(C=1e6, max_iter=1000).fit(clip_logit(d.percentile).reshape(-1, 1), d.y)
-        cal[cat] = {"gene": d.gene.iloc[0], "a": round(float(m.coef_[0, 0]), 5), "b": round(float(m.intercept_[0]), 5),
-                    "n": int(len(d)), "carriers": int(d.y.sum()), "auroc": round(float(roc_auc_score(d.y, d.percentile)), 3)}
+        slope = float(m.coef_[0, 0])
+        if slope <= 0:
+            continue
+        gran = "variant-level" if cat in ("FLT3_ITD", "FLT3_TKD_D835/I836") else "gene-level"
+        cal[cat] = {"gene": d.gene.iloc[0], "a": round(slope, 5), "b": round(float(m.intercept_[0]), 5),
+                    "n": int(len(d)), "carriers": int(d.y.sum()), "auroc": round(auc_ext, 4),
+                    "label_granularity": gran}
     meta = {"fitted_on": "TCGA-LAML (151, bulk RNA-seq per million, ref beataml) + 32266596 (184, Rhapsody pseudobulk per 10,000, ref sc)",
-            "model": "bulk_mutation_predictor.pkl (shipped caller)", "label": "gene-level mutation status",
-            "method": "Platt: p = sigmoid(a * logit(percentile) + b)", "min_carriers": MIN_CARRIERS}
+            "model": "bulk_mutation_predictor.pkl (rank_z v2 shipped caller)",
+            "label": "variant-level for FLT3_ITD/FLT3_TKD; gene-level for other categories",
+            "method": "Monotone Platt (a > 0, external AUROC >= 0.60): p = sigmoid(a * logit(percentile) + b)",
+            "min_carriers": MIN_CARRIERS, "n_calibrated": len(cal)}
     json.dump({"meta": meta, "categories": cal}, open(HERE / "calibration.json", "w"), indent=1)
-    print("calibrated %d of %d categories" % (len(cal), D.category.nunique()))
+    print("calibrated %d of %d categories (monotone a > 0, external AUROC >= 0.60)" % (len(cal), D.category.nunique()))
     for k, v in sorted(cal.items(), key=lambda kv: -kv[1]["carriers"]):
-        print("  %-28s carriers %3d/%3d  AUROC %.3f" % (k, v["carriers"], v["n"], v["auroc"]))
+        print("  %-28s carriers %3d/%3d  AUROC %.3f  (%s)" % (k, v["carriers"], v["n"], v["auroc"], v["label_granularity"]))
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    main(Path(sys.argv[1]) if len(sys.argv) > 1 else None)

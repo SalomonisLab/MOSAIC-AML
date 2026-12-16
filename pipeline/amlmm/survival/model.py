@@ -73,9 +73,19 @@ class SurvivalModel:
         best_b = max(singles, key=lambda b: singles[b])
         A = np.column_stack([oof[b][ok] for b in self.blocks])
         stacked_c = float("nan")
-        if ok.sum() >= 40:
-            st = CoxPH(alpha=0.05).fit(A, t[ok], e[ok])
-            stacked_c = c_index(t[ok], e[ok], st.risk(A))
+        stacked_oof = np.full(int(ok.sum()), np.nan)
+        # Evaluate the stacker OUT-OF-FOLD (never in-sample on A) so the floor guard is an
+        # honest apples-to-apples comparison against single-block OOF C-index.
+        if ok.sum() >= 40 and len(self.blocks) > 1:
+            g_ok = g[ok]
+            t_ok, e_ok = t[ok], e[ok]
+            nsp_s = min(self.inner_folds, len(np.unique(g_ok)))
+            if nsp_s >= 2:
+                for si, so in GroupKFold(n_splits=nsp_s).split(A, groups=g_ok):
+                    st_f = CoxPH(alpha=0.10).fit(A[si], t_ok[si], e_ok[si])
+                    stacked_oof[so] = st_f.risk(A[so])
+                if np.isfinite(stacked_oof).all():
+                    stacked_c = c_index(t_ok, e_ok, stacked_oof)
 
         if not (stacked_c == stacked_c) or stacked_c <= singles[best_b]:
             self.stack_blocks = [best_b]
@@ -84,7 +94,7 @@ class SurvivalModel:
         else:
             self.stack_blocks = list(self.blocks)
             self.floored_to = None
-            self.stack = CoxPH(alpha=0.05).fit(A, t[ok], e[ok])
+            self.stack = CoxPH(alpha=0.10).fit(A, t[ok], e[ok])
 
         for b in self.blocks:                                   # deployed per-block models: all data
             self.models[b] = CoxPH(alpha=self.alphas.get(b, 0.1)).fit(blocks[b], t, e)
@@ -92,14 +102,37 @@ class SurvivalModel:
                      "stacked_inner_cindex": None if stacked_c != stacked_c else round(stacked_c, 4),
                      "floored_to": self.floored_to, "dead_blocks": self.dead_blocks,
                      "n": int(n), "events": int(e.sum())}
-        self._set_reference(blocks, t, e)
+        # Use genuine nested-OOF combined risk so `_final` calibration and `risk_ref` do NOT
+        # overfit to in-sample risk scores.
+        oof_comb = None
+        if ok.sum() >= 25:
+            if self.stack is None:
+                oof_comb = oof[best_b]
+            elif np.isfinite(stacked_oof).all():
+                oof_comb = np.full(n, np.nan)
+                oof_comb[ok] = stacked_oof
+        self._set_reference(blocks, t, e, oof_risk=oof_comb)
         return self
 
-    def _set_reference(self, blocks, t, e):
+    def _set_reference(self, blocks, t, e, oof_risk=None):
         r = self.risk(blocks)
-        self.risk_ref = np.sort(r)
-        # a baseline hazard on the DEPLOYED risk scale, so survival curves match the reported risk
-        self._final = CoxPH(alpha=1e-6).fit(r.reshape(-1, 1), t, e)
+        # Fit the baseline hazard & calibration slope on nested-OOF risks mapped to the deployed risk scale.
+        # Because `_final` has ONLY 1 scalar parameter, use light regularisation (alpha=1e-4) so the
+        # calibration slope is NOT over-shrunk (alpha=0.10 attenuated beta ~40% and caused 13-27 pp gaps),
+        # while still capping extreme slopes on tiny strata.
+        if oof_risk is not None and np.isfinite(oof_risk).sum() >= 25:
+            om = np.isfinite(oof_risk)
+            ro = oof_risk[om]
+            r_mu, r_sd = float(np.mean(r)), float(np.std(r) or 1.0)
+            o_mu, o_sd = float(np.mean(ro)), float(np.std(ro) or 1.0)
+            ro_aligned = (ro - o_mu) / o_sd * r_sd + r_mu
+            self.risk_ref = np.sort(ro_aligned)
+            self._final = CoxPH(alpha=1e-4).fit(ro_aligned.reshape(-1, 1), t[om], e[om])
+            if float(self._final.beta[0]) > 2.5:
+                self._final = CoxPH(alpha=0.05).fit(ro_aligned.reshape(-1, 1), t[om], e[om])
+        else:
+            self.risk_ref = np.sort(r)
+            self._final = CoxPH(alpha=1e-4).fit(r.reshape(-1, 1), t, e)
 
     # -------------------------------------------------------- predict ----
     def risk(self, blocks):

@@ -39,17 +39,9 @@ def _load():
 
 
 
-def align_and_z(bundle, expr, sym2ens=None, cohort="sc"):
-    """Map a gene-keyed expression vector onto the model's ENSG space and z-score it.
-
-    Returns (Z, n_matched). Owning the alignment here is deliberate: the first smoke test silently fed
-    all-zero vectors because the atlas is keyed by gene SYMBOL and the model by ENSG, and an all-zero
-    input still came back as a confident 97th-percentile high-risk prognosis. Anything that can quietly
-    turn a gene-ID mismatch into a confident prediction about how long someone will live has to be
-    caught here, not trusted to the caller.
-    """
-    import pandas as pd
-    fs = bundle["feature_space"]
+def align_and_z(bundle, expr, sym2ens=None, cohort="sc", fs_override=None):
+    """Map a gene-keyed expression vector onto the model's ENSG space and z-score it."""
+    fs = fs_override if fs_override is not None else bundle["feature_space"]
     gpos = {g: i for i, g in enumerate(fs.genes)}
     s2e = sym2ens or bundle.get("sym2ens") or {}
     vals = expr.values if hasattr(expr, "values") else np.asarray(expr)
@@ -77,44 +69,83 @@ CLIN_MEDIANS = {"ageAtDiagnosis": 61.0, "%.Blasts.in.BM": 74.0, "%.Blasts.in.PB"
 
 
 def _arm_note(arm, card, clinical, strat):
-    """Which model was used, and why, in words that match the arm actually chosen."""
+    """Which model was used, and why, in words that match the arm/stratum actually chosen."""
     ho = card.get("holdout", {})
     c = lambda a: ho.get(a, {}).get("c_index", float("nan"))
     if arm == "molecular":
         return ("no age was supplied, so the expression-only model was used; it is weaker (hold-out "
-                "C-index %.3f vs %.3f for the deployed model with clinical data)" % (c("molecular"), c("deployed")))
+                "C-index %.3f vs %.3f for the clinical+molecular model)" % (c("molecular"), c("deployed_no_tx")))
     given = [k for k in ("age", "eln", "wbc", "blasts_bm", "blasts_pb", "sex", "induction")
              if clinical and clinical.get(k) not in (None, "")]
     missing = [k for k in ("eln", "wbc", "blasts_bm", "blasts_pb") if k not in given]
-    note = "the %s model was used (expression + clinical, hold-out C-index %.3f); supplied: %s" % (
-        arm, c(arm), ", ".join(given) or "none")
+    if strat is not None:
+        s_cv = strat.get("cv_c_index")
+        s_ho = strat.get("holdout_c_index")
+        acc_txt = ("CV C-index %.3f" % s_cv if s_cv is not None else "CV n/a") + (
+            ", hold-out %.3f" % s_ho if s_ho is not None else "")
+        note = ("the %s-induction stratum model was used (n=%s train, %s); supplied: %s"
+                % (strat["name"], strat.get("n_train", "?"), acc_txt, ", ".join(given) or "none"))
+    else:
+        note = "the %s model was used (expression + clinical, hold-out C-index %.3f); supplied: %s" % (
+            arm, c(arm), ", ".join(given) or "none")
     if missing:
         note += "; not supplied, filled the way training filled missing values: %s" % ", ".join(missing)
-    if strat is not None:
-        note += "; %s-induction stratum model" % strat["name"]
     return note
 
 
-def _blocks_for(bundle, z_row, mutations=None, clinical=None):
+# Canonical primary variant when ONLY a bare gene symbol (e.g. "FLT3") is supplied without a variant suffix.
+# Never broadcast 1.0 simultaneously to mutually exclusive alleles (e.g. IDH2_R140 + IDH2_R172 or FLT3_ITD + FLT3_TKD).
+_PRIMARY_VARIANT_BY_GENE = {
+    "FLT3": "FLT3_ITD",
+    "NPM1": "NPM1_exon12_frameshift",
+    "DNMT3A": "DNMT3A_R882",
+    "IDH2": "IDH2_R140",
+    "IDH1": "IDH1_R132",
+    "CEBPA": "CEBPA_bZIP",
+    "TP53": "TP53_hotspot_DBD",
+    "KIT": "KIT_D816",
+    "NRAS": "NRAS_G12",
+    "KRAS": "KRAS_G12",
+    "RUNX1": "RUNX1_LOF",
+    "WT1": "WT1_LOF",
+    "SF3B1": "SF3B1_K700",
+    "U2AF1": "U2AF1_S34",
+}
+
+
+def _blocks_for(bundle, z_row, mutations=None, clinical=None,
+                fs_override=None, mut_columns=None, age_knots=None, clin_medians=None):
     """Build the feature blocks for ONE patient from an already-z-scored expression row."""
     from amlmm.survival import data as SD
     import pandas as pd
-    fs = bundle["feature_space"]
+    fs = fs_override if fs_override is not None else bundle["feature_space"]
     P = fs.pca.transform(z_row[:, fs.sel])
     S, _ = fs._state_block(z_row)
-    # place the mutation caller's output into the exact columns the model was fitted on; anything the
-    # caller did not report stays 0 (= not observed present), and the trailing column records how much
-    # of the panel was unreported so the model can discount a thin call set
-    cols = bundle.get("mut_columns") or []
+    cols = mut_columns if mut_columns is not None else (bundle.get("mut_columns") or [])
     M = None
     if cols:
         M = np.zeros((1, len(cols)))
         drivers = cols[:-1]
         if mutations:
+            mut_upper = {str(k).upper(): float(v) for k, v in mutations.items()
+                         if k != "__observed__" and isinstance(v, (int, float))}
+            # Track genes that already have an explicit variant-level entry so bare gene symbols never overwrite
+            explicit_genes = {k.split("_", 1)[0] for k, v in mut_upper.items() if "_" in k and v >= 0.5}
             hit = 0
             for j, name in enumerate(drivers):
                 v = mutations.get(name)
-                if v is not None:
+                if not isinstance(v, (int, float)):
+                    nu = str(name).upper()
+                    v = mut_upper.get(nu)
+                    if v is None and "_" in nu:
+                        gene_prefix = nu.split("_", 1)[0]
+                        if (gene_prefix not in explicit_genes
+                                and gene_prefix in mut_upper and mut_upper[gene_prefix] >= 0.99):
+                            # Map bare sequenced gene ONLY to its single primary variant (never mutually exclusive alleles)
+                            canon = _PRIMARY_VARIANT_BY_GENE.get(gene_prefix, "").upper()
+                            if nu == canon:
+                                v = mut_upper[gene_prefix]
+                if isinstance(v, (int, float)):
                     M[0, j] = float(v); hit += 1
             M[0, -1] = 1.0 - hit / max(1, len(drivers))
         else:
@@ -133,16 +164,23 @@ def _blocks_for(bundle, z_row, mutations=None, clinical=None):
                             "isDenovo": clinical.get("is_denovo"),
                             "isTransformed": clinical.get("is_transformed"),
                             "priorMDS": clinical.get("prior_mds")}])
-        fill = bundle.get("clin_medians") or CLIN_MEDIANS
+        fill = clin_medians or bundle.get("clin_medians") or CLIN_MEDIANS
         out["clin"], _ = SD.clinical_block(cl, fill)
         out["age_eln"], _ = SD.age_eln_block(cl, fill)
         age = out["age_eln"][:, [0]]
-        kn = bundle.get("age_knots") or [45.0, 60.0, 71.0]
+        kn = age_knots or bundle.get("age_knots") or [45.0, 60.0, 71.0]
         out["age_spline"] = np.hstack([age] + [np.clip(age - q, 0, None) ** 3 for q in kn])
-        ty = str(clinical.get("induction") or "")
-        out["txbase"] = np.array([[float("chemo" in ty.lower()),
-                                   float("palliat" in ty.lower()),
-                                   float(not ty)]])
+        ty = str(clinical.get("induction") or "").strip().lower()
+        is_int = bool(ty) and ("chemo" in ty or "intensive" in ty) and ("non" not in ty)
+        is_nonint = bool(ty) and any(tok in ty for tok in ("palliat", "non", "hma", "ven", "ldac", "low", "aza", "decitab"))
+        # Clean 2-col documented frontline treatment intent (never an untreated/early-death NaN column!)
+        dep_m = (bundle.get("models") or {}).get("deployed")
+        tx_m = (getattr(dep_m, "models", {}) or {}).get("txbase") if dep_m is not None else None
+        tx_dim = len(getattr(tx_m, "mu", [0, 0])) if tx_m is not None else 2
+        if tx_dim == 3:
+            out["txbase"] = np.array([[float(is_int), float(is_nonint), 0.0]])
+        else:
+            out["txbase"] = np.array([[float(is_int), float(is_nonint)]])
     return out
 
 
@@ -194,38 +232,50 @@ def _rmst(surv_t, surv_S, horizon):
 
 
 def _pick_arm(bundle, blocks, clinical):
-    """The best arm whose inputs are actually present."""
+    """The best leak-free arm whose inputs are actually present.
+
+    Primary pooled arm is `deployed_no_tx` (zero treatment-missingness / early-death confounding).
+    When `--induction` is supplied, `_pick_stratum()` selects the dedicated clean treatment stratum."""
     have_clin = bool(clinical) and clinical.get("age") is not None
-    for arm in (("deployed", "full", "molecular") if have_clin else ("molecular",)):
+    order = ("deployed_no_tx", "full", "molecular") if have_clin else ("molecular",)
+    for arm in order:
         if arm in bundle["models"] and all(b in blocks for b in bundle["arm_blocks"][arm]):
             return arm
     return next(iter(bundle["models"]))
 
 
 def _pick_stratum(bundle, clinical):
-    """Which treatment stratum this patient belongs to, or None to use the pooled model.
-
-    A model fitted on the pooled cohort and applied to non-intensively-treated patients scores C-index
-    0.554; fitted WITHIN that stratum it scores 0.681. So when the caller states the induction type we
-    use the matching stratum model, and when they do not we stay pooled -- guessing the stratum would be
-    worse than not stratifying, and most uploads carry no treatment information at all.
-    """
+    """Which treatment stratum this patient belongs to, or None to use the pooled model."""
     strata = bundle.get("strata") or {}
     if not strata or not clinical:
         return None
     ty = str(clinical.get("induction") or "").strip().lower()
     if not ty:
         return None
-    name = "intensive" if ("chemo" in ty or "intensive" in ty) and "non" not in ty else "non_intensive"
+    if ("chemo" in ty or "intensive" in ty) and "non" not in ty:
+        name = "intensive"
+    elif any(tok in ty for tok in ("non", "palliat", "hma", "ven", "ldac", "low", "aza", "decitab")):
+        name = "non_intensive"
+    else:
+        return None
     if name not in strata:
         return None
     st = strata[name]
-    return {"name": name, "model": st["model"], "risk_ref": st["risk_ref"],
+    # Quality gate: never deploy a small-n treatment stratum whose honest within-stratum CV C-index
+    # is below 0.58 (e.g. BeatAML documented non-intensive n=80 has CV C=0.44 -> fall back to pooled model).
+    if st.get("cv_c_index") is not None and float(st["cv_c_index"]) < 0.58:
+        return None
+    return {"name": name, "model": st["model"], "arm": st.get("arm") or "deployed_no_tx",
+            "feature_space": st.get("feature_space"),
+            "mut_columns": st.get("mut_columns"), "age_knots": st.get("age_knots"),
+            "clin_medians": st.get("clin_medians"),
+            "risk_ref": st["risk_ref"], "risk_ref_sc": st.get("risk_ref_sc"),
+            "cv_c_index": st.get("cv_c_index"), "holdout_c_index": st.get("holdout_c_index"),
             "n_train": st.get("n_train"), "events_train": st.get("events_train")}
 
 
 def run_for_expression(z_row, mutations=None, clinical=None, cohort="beataml",
-                       n_genes_matched=None, specimen_class=None):
+                       n_genes_matched=None, specimen_class=None, expr_series=None):
     """z_row: (1 x genes) expression, z-scored against the reference named by `cohort`
     ("beataml" for a bulk specimen, "sc" for a single-cell bulk-equivalent)."""
     if not available():
@@ -242,9 +292,6 @@ def run_for_expression(z_row, mutations=None, clinical=None, cohort="beataml",
                               100 * MIN_GENE_FRACTION))}
     if not np.isfinite(z_row).all() or float(np.nanstd(z_row)) < 1e-9:
         return {"available": False, "reason": "the expression vector is empty or constant"}
-    # A survival model fitted on AML patients has nothing to say about a healthy donor. Without this
-    # guard a healthy pooled-CD34 control scored at the 97th risk percentile with a 0.4% one-year
-    # survival, which is not a cautious answer — it is a wrong one.
     if str(specimen_class).lower() == "control":
         return {"available": False,
                 "reason": ("the control gate called this specimen healthy; the survival model is fitted "
@@ -253,39 +300,66 @@ def run_for_expression(z_row, mutations=None, clinical=None, cohort="beataml",
     arm = _pick_arm(b, blocks, clinical)
     m = b["models"][arm]
     names = b["arm_blocks"][arm]
+
+    # Treatment stratum: when induction is supplied, use the stratum's OWN FeatureSpace, mut_columns,
+    # age_knots, and clin_medians (previously discarded, causing mismatched PCA axes).
+    strat = _pick_stratum(b, clinical) if arm in ("deployed", "deployed_no_tx") else None
+    if strat is not None:
+        s_fs = strat.get("feature_space")
+        if s_fs is not None and expr_series is not None:
+            z_strat, _ = align_and_z(b, expr_series, cohort=cohort, fs_override=s_fs)
+            s_blocks = _blocks_for(b, z_strat, mutations, clinical,
+                                   fs_override=s_fs, mut_columns=strat.get("mut_columns"),
+                                   age_knots=strat.get("age_knots"), clin_medians=strat.get("clin_medians"))
+            s_names = b["arm_blocks"].get(strat["arm"], names)
+            if all(k in s_blocks for k in s_names):
+                m = strat["model"]
+                names = s_names
+                blocks = s_blocks
+            else:
+                strat = None
+        elif s_fs is None:
+            # Legacy bundle without persisted stratum FeatureSpace: do NOT score on mismatched PCA axes!
+            strat = None
+        else:
+            # expr_series not provided (direct z_row call); only use stratum if FeatureSpace matches
+            strat = None
+
     sub = {k: blocks[k] for k in names if k in blocks}
     if len(sub) != len(names):
         return {"available": False, "reason": "no arm could be fed with the data supplied"}
 
-    # Treatment stratum, when the caller actually stated the induction type. Only the `deployed` arm has
-    # stratum-specific models, and only they are used -- a stratum model applied through a different
-    # arm's block list would be a silent mismatch.
-    strat = _pick_stratum(b, clinical) if arm == "deployed" else None
-    if strat is not None:
-        m = strat["model"]
-
     raw = float((m.risk(sub) if hasattr(m, "stack_blocks") else m.risk(sub[names[0]]))[0])
     ref = strat["risk_ref"] if strat is not None else b["risk_ref"].get(arm)
-    # Cohort-matched risk: for single-cell input, rank among single-cell samples and read off the
-    # BeatAML risk at that rank. The baseline hazard is BeatAML's — it is the only one tied to observed
-    # survival — so the score fed into it has to be on BeatAML's scale, not on an sc sample's.
-    ref_sc = (b.get("risk_ref_sc") or {}).get(arm) if cohort == "sc" else None
+    # Cohort-matched risk: ONLY quantile-remap the pure expression-only `molecular` arm onto
+    # BeatAML's scale via `risk_ref_sc`. For clinical arms (`full`, `deployed_no_tx`, `deployed`,
+    # and treatment strata), `risk_ref_sc` has no real patient ages (would be constant-age), which
+    # violently clamps real young/old scRNA patients to the extremes! Under `rank_z` + `sc` reference,
+    # the RNA/state blocks are already cohort-aligned and clinical covariates are natively on BeatAML's scale.
+    ref_sc = ((b.get("risk_ref_sc") or {}).get(arm)
+              if (cohort == "sc" and strat is None and arm == "molecular") else None)
     if ref_sc is not None and len(ref_sc) and ref is not None and len(ref):
         pct = float(np.searchsorted(ref_sc, raw, side="right") / len(ref_sc))
         risk = float(np.quantile(ref, min(max(pct, 1e-3), 1 - 1e-3)))
     else:
         risk = raw
         pct = None if ref is None else float(np.searchsorted(ref, risk, side="right") / len(ref))
-    H = b["horizons"]
-    S = (m.survival(sub, H) if hasattr(m, "stack_blocks") else m._final.survival(
-        np.array([[risk]]), H))[0]
-    med = (m.median_survival(sub) if hasattr(m, "stack_blocks")
-           else m._final.median_survival(np.array([[risk]])))[0]
 
-    # RMST at each horizon, from this patient's own predicted curve
-    grid = np.linspace(0.05, max(H), 200)
-    Sg = (m.survival(sub, grid) if hasattr(m, "stack_blocks")
-          else m._final.survival(np.array([[risk]]), grid))[0]
+    H = b["horizons"]
+    # Evaluate survival probabilities, median OS, and RMST directly from calibrated `risk` on m._final
+    # (never call m.survival(sub), which silently recomputes uncalibrated raw sc risk!).
+    risk_arr = np.array([[risk]], dtype=float)
+    final_cox = getattr(m, "_final", None)
+    if final_cox is not None:
+        S = final_cox.survival(risk_arr, H)[0]
+        med = final_cox.median_survival(risk_arr)[0]
+        grid = np.linspace(0.05, max(H), 200)
+        Sg = final_cox.survival(risk_arr, grid)[0]
+    else:
+        S = m.survival(sub, H)[0]
+        med = m.median_survival(sub)[0]
+        grid = np.linspace(0.05, max(H), 200)
+        Sg = m.survival(sub, grid)[0]
     rmst_out = {"%gy" % h: round(_rmst(grid, Sg, h), 2) for h in H}
 
     tert = "intermediate"
@@ -296,8 +370,14 @@ def run_for_expression(z_row, mutations=None, clinical=None, cohort="beataml",
     spread = (tv.get("individual_spread_within_risk_group") or {}).get(tert)
 
     ho = card["holdout"].get(arm, {})
+    oof_a = (card.get("oof") or {}).get(arm, {})
+    # Report the ACTIVE model's real metrics (stratum metrics when stratified, pooled metrics when pooled).
+    active_cv_c = strat.get("cv_c_index") if strat is not None else oof_a.get("c_index")
+    active_ho_c = strat.get("holdout_c_index") if strat is not None else ho.get("c_index")
+    active_n_tr = strat.get("n_train") if strat is not None else (card["cohort"]["final_patients"] - card.get("holdout_patients", 0))
+    active_ev_tr = strat.get("events_train") if strat is not None else (card["cohort"]["events"] - card.get("holdout_events", 0))
     return {
-        "available": True, "arm": arm,
+        "available": True, "arm": (f"stratum_{strat['name']}" if strat is not None else arm),
         "arm_note": _arm_note(arm, card, clinical, strat),
         "risk_score": round(risk, 4), "risk_score_raw": round(raw, 4), "cohort_reference": cohort,
         "genes_matched": n_genes_matched,
@@ -318,50 +398,60 @@ def run_for_expression(z_row, mutations=None, clinical=None, cohort="beataml",
                                  "comparable patients were still alive" if not np.isfinite(med) else
                                  "a point estimate; see the spread below before quoting it"),
         "observed_spread_in_this_risk_group": spread,
-        "model_accuracy": {"c_index_holdout": ho.get("c_index"),
-                           "auc_2y_holdout": ho.get("auc_2y"),
-                           "c_index_gain_over_age_eln": (card["incremental"].get(arm) or {}).get("delta_c"),
-                           "n_train": card["cohort"]["final_patients"],
-                           "events_train": card["cohort"]["events"],
-                           "external_validation": _external_validation(arm),
+        "model_accuracy": {"c_index_cv": active_cv_c,
+                           "c_index_holdout": active_ho_c,
+                           "auc_2y_holdout": None if strat is not None else ho.get("auc_2y"),
+                           "c_index_gain_over_age_eln": None if strat is not None else (card["incremental"].get(arm) or {}).get("delta_c"),
+                           "n_train": active_n_tr,
+                           "events_train": active_ev_tr,
+                           "n_cohort_total": card["cohort"]["final_patients"],
+                           "external_validation": None if strat is not None else _external_validation(arm),
                            "treatment_stratum": (None if strat is None else {
                                "stratum": strat["name"], "n_train": strat["n_train"],
                                "events_train": strat["events_train"],
-                               "cv_c_index": (0.729 if strat["name"] == "intensive" else 0.681),
-                               "why": ("fitted within this treatment stratum. The pooled model applied "
-                                       "to non-intensively-treated patients scores 0.554; fitted within "
-                                       "that stratum it scores 0.681. ELN 2022 scores 0.462 there, at "
-                                       "or below chance.")}),
+                               "cv_c_index": strat.get("cv_c_index"),
+                               "holdout_c_index": strat.get("holdout_c_index"),
+                               "why": ("fitted strictly within documented frontline %s patients (excluding "
+                                       "untreated/early-death rows) with its own FeatureSpace." % strat["name"])}),
                            "stratum_note": (None if strat is not None else
-                                            "no induction type supplied, so the pooled model was used; "
-                                            "supplying it selects a treatment-stratified model")},
+                                            "no induction type supplied, so the pooled leak-free model was used; "
+                                            "supplying it selects a documented frontline treatment stratum")},
         "caveat": ("Trained on BeatAML2 (bulk RNA, initial-diagnosis specimens). This is a prognostic "
                    "estimate from data available at diagnosis, not a statement about what will happen "
                    "to this patient, and it does not account for the treatment they go on to receive."),
-        # A gate result only silences this warning if it actually SAYS something. `not_excluded` does
-        # not: the gate calls ~50% of genuinely healthy specimens positive, so treating its positive
-        # call as confirmation that this is a patient would launder a coin flip into a premise.
         "assumes_aml": (None if str(specimen_class).lower() == "control" else
-                        (("the control gate did not exclude disease, but at its operating point it "
-                          "calls about half of healthy specimens positive, so it has NOT established "
-                          "that this is an AML patient — this number still assumes it.")
-                         if specimen_class else
-                         ("no healthy-vs-diseased gate ran for this input (that needs single cells), so "
-                          "this number ASSUMES the sample is from an AML patient. Scored against a "
-                          "healthy donor it will still return a risk percentile, and that percentile "
-                          "will be meaningless."))),
+                        (("the control gate placed this specimen in the indeterminate zone (could be "
+                          "healthy marrow, remission, or low-blast AML) — verify AML diagnosis before "
+                          "acting on this survival estimate.")
+                         if str(specimen_class).lower() == "indeterminate" else
+                         (("the control gate did not exclude AML (single-cell composition is compatible "
+                           "with leukaemia), though clinical diagnosis should still be confirmed.")
+                          if specimen_class else
+                          ("no healthy-vs-diseased gate ran for this input (that needs single cells), so "
+                           "this number ASSUMES the sample is from an AML patient. Scored against a "
+                           "healthy donor it will still return a risk percentile, and that percentile "
+                           "will be meaningless.")))),
     }
 
 
 
 # --------------------------------------------------- pipeline entry points ----
 def _mut_probs(mut_preds, observed):
-    """The mutation caller's output as {category: probability}, with observed genotypes pinned to 1."""
+    """The mutation caller's output as {category: calibrated_probability}, with observed genotypes
+    pinned to 1. Never passes raw uniform [0,1] cohort percentiles (mean 0.50) into Cox `mut`."""
     out = {}
     for x in (mut_preds or []):
         c = x.get("category") or x.get("mutation")
-        if c:
-            out[str(c)] = float(x.get("probability") or 0.0)
+        if not c:
+            continue
+        conf = str(x.get("confidence") or "ok")
+        cal_p = x.get("calibrated_probability")
+        if cal_p is not None and not conf.startswith("abstain"):
+            out[str(c)] = float(cal_p)
+        elif x.get("call") == "present" and not conf.startswith("abstain"):
+            out[str(c)] = 0.5
+        else:
+            out[str(c)] = 0.0
     for m in (observed or []):
         out[str(m)] = 1.0
     return out or None
@@ -375,7 +465,8 @@ def run_for_sample(expr_series, cohort="sc", mut_preds=None, observed=None, clin
     b = _load()
     Z, n = align_and_z(b, expr_series, cohort=cohort)
     return run_for_expression(Z, mutations=_mut_probs(mut_preds, observed), clinical=clinical,
-                              cohort=cohort, n_genes_matched=n, specimen_class=specimen_class)
+                              cohort=cohort, n_genes_matched=n, specimen_class=specimen_class,
+                              expr_series=expr_series)
 
 
 if __name__ == "__main__":

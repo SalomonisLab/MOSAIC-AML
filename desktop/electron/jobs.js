@@ -8,13 +8,19 @@ function parseLines(buffer, onLine) {
   return rest;
 }
 
-// python: {cmd, args} ; engine: path to mosaic_engine.py ; job: {kind, input, name, mutations, age, eln}
+// python: {cmd, args} ; engine: path to mosaic_engine.py ; job: {kind, input, name, mutations, age, eln, ...}
 function runIngest({ python, engine, pipeline, outRoot, runId = "run", job }, onEvent) {
   const args = [...python.args, engine, "ingest", "--kind", job.kind, "--input", job.input, "--name", job.name,
     "--out-root", outRoot, "--run-id", runId];
+  if (job.bulkColumn && job.kind === "bulk") args.push("--bulk-column", String(job.bulkColumn));
   if (job.mutations) args.push("--mutations", job.mutations);
   if (job.age !== undefined && job.age !== null && job.age !== "") args.push("--age", String(job.age));
   if (job.eln) args.push("--eln", job.eln);
+  if (job.sex) args.push("--sex", String(job.sex));
+  if (job.wbc !== undefined && job.wbc !== null && job.wbc !== "") args.push("--wbc", String(job.wbc));
+  if (job.blasts_bm !== undefined && job.blasts_bm !== null && job.blasts_bm !== "") args.push("--blasts-bm", String(job.blasts_bm));
+  if (job.blasts_pb !== undefined && job.blasts_pb !== null && job.blasts_pb !== "") args.push("--blasts-pb", String(job.blasts_pb));
+  if (job.induction) args.push("--induction", String(job.induction));
   const env = { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONNOUSERSITE: "1" };
   delete env.PYTHONPATH; delete env.PYTHONHOME;
   if (pipeline) env.MOSAIC_PIPELINE = pipeline;

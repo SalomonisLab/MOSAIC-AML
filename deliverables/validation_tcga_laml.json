@@ -1,24 +1,24 @@
 {
- "generated": "2026-08-11 09:13",
- "cohort": "TCGA-LAML (UCSC Xena, HiSeqV2)",
- "n": 149,
- "deaths": 92,
- "censored": 57,
- "median_followup_y": 1.002,
+ "generated": "2026-12-15 18:47",
+ "cohort": "TCGA-LAML (GDC STAR + NCH clinical, zero refit, rank_z)",
+ "n": 142,
+ "deaths": 89,
+ "censored": 53,
+ "median_followup_y": 0.916,
  "max_followup_y": 7.833,
  "gene_overlap": {
-  "matched": 12733,
+  "matched": 14237,
   "of": 14237,
-  "fraction": 0.8944
+  "fraction": 1.0
  },
  "frozen": [
   "cox coefficients",
   "PCA rotation",
   "variable-gene selection",
-  "NNLS fusion"
+  "stacking weights"
  ],
  "refit_on_tcga": [
-  "per-gene z-reference (median/MAD)"
+  "per-gene cohort z-reference (mean/sd on rank-probit)"
  ],
  "arms": {
   "deployed": {
@@ -30,18 +30,39 @@
     "age_spline",
     "txbase"
    ],
-   "n_scored": 149,
-   "c_index": 0.7055,
+   "n_scored": 142,
+   "c_index": 0.7206,
    "c_index_ci95": [
-    0.6536,
-    0.7578
+    0.6628,
+    0.7737
    ],
-   "auc_1y": 0.7407,
-   "auc_1y_n": 132,
-   "auc_2y": 0.8057,
-   "auc_2y_n": 119,
-   "auc_5y": 0.8649,
-   "auc_5y_n": 99
+   "auc_1y": 0.7523,
+   "auc_1y_n": 126,
+   "auc_2y": 0.7848,
+   "auc_2y_n": 113,
+   "auc_5y": 0.8507,
+   "auc_5y_n": 95
+  },
+  "deployed_no_tx": {
+   "blocks": [
+    "rna",
+    "state",
+    "mut",
+    "clin",
+    "age_spline"
+   ],
+   "n_scored": 142,
+   "c_index": 0.7246,
+   "c_index_ci95": [
+    0.6665,
+    0.7771
+   ],
+   "auc_1y": 0.7549,
+   "auc_1y_n": 126,
+   "auc_2y": 0.7881,
+   "auc_2y_n": 113,
+   "auc_5y": 0.8509,
+   "auc_5y_n": 95
   },
   "full": {
    "blocks": [
@@ -50,18 +71,18 @@
     "mut",
     "clin"
    ],
-   "n_scored": 149,
-   "c_index": 0.689,
+   "n_scored": 142,
+   "c_index": 0.7042,
    "c_index_ci95": [
-    0.6365,
-    0.7412
+    0.643,
+    0.7613
    ],
-   "auc_1y": 0.7195,
-   "auc_1y_n": 132,
-   "auc_2y": 0.7871,
-   "auc_2y_n": 119,
-   "auc_5y": 0.8587,
-   "auc_5y_n": 99
+   "auc_1y": 0.7337,
+   "auc_1y_n": 126,
+   "auc_2y": 0.7699,
+   "auc_2y_n": 113,
+   "auc_5y": 0.8355,
+   "auc_5y_n": 95
   },
   "molecular": {
    "blocks": [
@@ -69,103 +90,123 @@
     "state",
     "mut"
    ],
-   "n_scored": 149,
-   "c_index": 0.6695,
+   "n_scored": 142,
+   "c_index": 0.6811,
    "c_index_ci95": [
-    0.6072,
-    0.7276
+    0.6197,
+    0.7397
    ],
-   "auc_1y": 0.7162,
-   "auc_1y_n": 132,
-   "auc_2y": 0.7559,
-   "auc_2y_n": 119,
-   "auc_5y": 0.7267,
-   "auc_5y_n": 99
+   "auc_1y": 0.7001,
+   "auc_1y_n": 126,
+   "auc_2y": 0.7347,
+   "auc_2y_n": 113,
+   "auc_5y": 0.7378,
+   "auc_5y_n": 95
   },
   "clin": {
    "blocks": [
     "clin"
    ],
-   "n_scored": 149,
-   "c_index": 0.6637,
+   "n_scored": 142,
+   "c_index": 0.6845,
    "c_index_ci95": [
-    0.6081,
-    0.7227
+    0.6211,
+    0.7442
    ],
-   "auc_1y": 0.6811,
-   "auc_1y_n": 132,
-   "auc_2y": 0.735,
-   "auc_2y_n": 119,
-   "auc_5y": 0.889,
-   "auc_5y_n": 99
+   "auc_1y": 0.7143,
+   "auc_1y_n": 126,
+   "auc_2y": 0.7467,
+   "auc_2y_n": 113,
+   "auc_5y": 0.8416,
+   "auc_5y_n": 95
   },
   "age_eln": {
    "blocks": [
     "age_eln"
    ],
-   "n_scored": 149,
-   "c_index": 0.6701,
+   "n_scored": 142,
+   "c_index": 0.7032,
    "c_index_ci95": [
-    0.6125,
-    0.7287
+    0.641,
+    0.7593
    ],
-   "auc_1y": 0.6956,
-   "auc_1y_n": 132,
-   "auc_2y": 0.7523,
-   "auc_2y_n": 119,
-   "auc_5y": 0.8859,
-   "auc_5y_n": 99
+   "auc_1y": 0.7364,
+   "auc_1y_n": 126,
+   "auc_2y": 0.7636,
+   "auc_2y_n": 113,
+   "auc_5y": 0.8901,
+   "auc_5y_n": 95
   }
  },
  "gain_over_age_eln": {
   "molecular": {
-   "delta_c": -0.0025,
+   "delta_c": -0.0218,
    "ci95": [
-    -0.0701,
-    0.0631
+    -0.081,
+    0.0384
    ],
-   "p_one_sided": 0.5225
+   "p_one_sided": 0.7725
   },
   "full": {
-   "delta_c": 0.0183,
+   "delta_c": 0.0008,
    "ci95": [
-    -0.0231,
-    0.0576
+    -0.0335,
+    0.0345
    ],
-   "p_one_sided": 0.182
+   "p_one_sided": 0.4845
+  },
+  "deployed_no_tx": {
+   "delta_c": 0.0211,
+   "ci95": [
+    -0.0092,
+    0.0512
+   ],
+   "p_one_sided": 0.085
   },
   "deployed": {
-   "delta_c": 0.0345,
+   "delta_c": 0.0172,
    "ci95": [
-    -0.0013,
-    0.0724
+    -0.0153,
+    0.0483
    ],
-   "p_one_sided": 0.0305
+   "p_one_sided": 0.139
   }
  },
+ "multicohort_universal_os": {
+  "expr_c_index": 0.676,
+  "expr_ci95": [
+   0.6114,
+   0.7376
+  ],
+  "expr_age_c_index": 0.7235,
+  "expr_age_ci95": [
+   0.6664,
+   0.7745
+  ]
+ },
  "tertiles": {
-  "arm": "deployed",
+  "arm": "deployed_no_tx",
   "low": {
-   "n": 50,
-   "deaths": 17,
-   "surv_2y": 0.7174,
-   "median_y": null
+   "n": 47,
+   "deaths": 18,
+   "surv_2y": 0.6709,
+   "median_y": 4.671
   },
   "intermediate": {
-   "n": 49,
-   "deaths": 31,
-   "surv_2y": 0.4106,
-   "median_y": 1.418
+   "n": 47,
+   "deaths": 29,
+   "surv_2y": 0.3668,
+   "median_y": 1.339
   },
   "high": {
-   "n": 50,
-   "deaths": 44,
-   "surv_2y": 0.137,
-   "median_y": 0.75
+   "n": 48,
+   "deaths": 42,
+   "surv_2y": 0.1538,
+   "median_y": 0.504
   },
   "logrank_low_vs_high": {
-   "chi2": 38.018,
-   "p": 7.010553676189088e-10
+   "chi2": 36.61,
+   "p": 1.4429569777194173e-09
   }
  }
 }

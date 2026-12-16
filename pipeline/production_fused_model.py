@@ -155,13 +155,25 @@ def nested_thr_metrics(comb, y, grp):
         call[tei] = (comb[tei] >= bt).astype(int)
     return conf(y, call)
 
+# Deduplicate synonymous targets (e.g. inv16 vs inv(16)_CBFB-MYH11, kmt2a vs KMT2A-rearrangement)
+_DEDUP_CANON = {
+    "inv16": "inv(16)_CBFB-MYH11",
+    "kmt2a": "KMT2A-rearrangement",
+}
+hold_donors = set(dg.loc[[s for s in hold if s in dg.index]].astype(str))
 MUTS = []
+seen_canon = set()
 for f in sorted(c for c in M.columns if str(c).startswith(("mut_", "cyto_"))):
+    sh_name = f.replace("mut_", "").replace("cyto_", "")
+    canon = _DEDUP_CANON.get(sh_name, sh_name)
+    if canon in seen_canon:
+        continue
     ym = D.labels_for_field(ctx, f).map(_m01)
-    tr = [s for s in ATL["RNA"].index if pd.notna(ym.get(s)) and s not in hold]
+    tr = [s for s in ATL["RNA"].index if pd.notna(ym.get(s)) and s not in hold and str(dg.get(s, "")) not in hold_donors]
     yv = np.array([int(ym[s]) for s in tr])
-    if (yv == 1).sum() >= 8 and (yv == 0).sum() >= 8: MUTS.append(f)
-log("trainable mutations: %d | poolable: %s | AUG_MAX_POS=%d" % (len(MUTS), list(SHARED), AUG_MAX_POS))
+    if (yv == 1).sum() >= 8 and (yv == 0).sum() >= 8:
+        MUTS.append(f); seen_canon.add(canon)
+log("trainable mutations (deduplicated, donor-disjoint holdout): %d | poolable: %s | AUG_MAX_POS=%d" % (len(MUTS), list(SHARED), AUG_MAX_POS))
 
 ARMS = ["deployed", "fused_all", "fused_selective"]
 res = {a: {} for a in ARMS}; augmented_for = {}
@@ -169,7 +181,7 @@ for mflag in MUTS:
     short = mflag.replace("mut_", "").replace("cyto_", "")
     yall = D._labels_for_field_raw(ctx, mflag).map(_m01); ym = D.labels_for_field(ctx, mflag).map(_m01)
     yba = ba_labels_for(short); nba = int(np.nansum(yba.values)) if yba is not None else 0
-    npos_atlas = int(sum(1 for s in ATL["RNA"].index if s not in hold and yall.get(s) == 1))
+    npos_atlas = int(sum(1 for s in ATL["RNA"].index if s not in hold and str(dg.get(s, "")) not in hold_donors and yall.get(s) == 1))
     for arm in ARMS:
         blocks = ATLAS8 if arm == "deployed" else (ATLAS8 + ["BulkRNA"])
         do_aug = (arm != "deployed") and yba is not None and nba >= 5
@@ -182,7 +194,7 @@ for mflag in MUTS:
             poolable = do_aug and (mod in SHARED)
             cols = SHARED[mod] if poolable else list(ATL[mod].columns)
             A = ATL[mod][cols] if poolable else ATL[mod]
-            ids = [s for s in A.index if pd.notna(ym.get(s)) and s not in hold]
+            ids = [s for s in A.index if pd.notna(ym.get(s)) and s not in hold and str(dg.get(s, "")) not in hold_donors]
             y = np.array([int(yall[s]) for s in ids])
             if (y == 1).sum() < 5 or (y == 0).sum() < 5: continue
             grp = dg.loc[ids].values; Xa = A.loc[ids].values
@@ -208,8 +220,7 @@ for mflag in MUTS:
             ok = ~np.isnan(oof)
             if ok.sum() < 4: continue
             p = np.full(len(ids), np.nan); p[ok] = _pct(np.sort(oof[ok]), oof[ok])
-            a0 = auc(y[ok], p[ok])
-            if a0 == a0 and a0 < 0.5: p = 1 - p
+            # Never sign-flip below-chance OOF predictions (max(a, 1-a) inflates noise).
             oof_p[mod] = dict(zip(ids, p))
         if not oof_p: continue
         common = sorted(set.intersection(*[set(oof_p[m]) for m in oof_p]))
@@ -217,8 +228,21 @@ for mflag in MUTS:
         if len(common) < 8 or len(set(yco)) != 2: continue
         gco = dg.loc[common].values
         cols_ = list(oof_p); O = np.column_stack([[oof_p[m][s] for s in common] for m in cols_])
-        Am = np.vstack([O, np.eye(O.shape[1])]); b = np.concatenate([yco.astype(float), np.zeros(O.shape[1])])
-        w, _ = nnls(Am, b); w = w / (w.sum() or 1.0); comb = O @ w
+        # Fit NNLS stacking weights strictly OUT-OF-FOLD (donor-grouped) to avoid in-sample stacking inflation.
+        ng_s = min(3, len(set(gco)))
+        comb = np.full(len(common), np.nan)
+        w_folds = []
+        if ng_s >= 2:
+            for tri_s, tei_s in GroupKFold(ng_s).split(O, yco, gco):
+                Am = np.vstack([O[tri_s], np.eye(O.shape[1])])
+                b = np.concatenate([yco[tri_s].astype(float), np.zeros(O.shape[1])])
+                wf, _ = nnls(Am, b); wf = wf / (wf.sum() or 1.0)
+                w_folds.append(wf)
+                comb[tei_s] = O[tei_s] @ wf
+            w = np.mean(w_folds, axis=0)
+        else:
+            Am = np.vstack([O, np.eye(O.shape[1])]); b = np.concatenate([yco.astype(float), np.zeros(O.shape[1])])
+            w, _ = nnls(Am, b); w = w / (w.sum() or 1.0); comb = O @ w
         a1 = auc(yco, comb); nm = nested_thr_metrics(comb, yco, gco)
         nm.update(mutation=short, auroc=round(float(a1), 4) if a1 == a1 else None,
                   n_pos_atlas=npos_atlas, n_pos_beataml=nba, augmented=bool(do_aug),

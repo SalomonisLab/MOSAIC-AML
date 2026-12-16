@@ -195,10 +195,9 @@ def ipcw_brier(time, event, surv_prob, horizon):
 
 
 def td_auc(time, event, risk, horizon):
-    """Time-dependent AUC at a horizon: cases = died by then, controls = known alive past it.
-
-    Patients censored before the horizon are excluded rather than guessed at, so the effective n is
-    reported alongside — a time-dependent AUC on 40 evaluable patients means much less than on 300.
+    """IPCW-weighted time-dependent AUC at a horizon (Uno/Hung-Chiang estimator):
+    cases = died by horizon (weighted by 1/G(t_i)), controls = known alive past horizon
+    (weighted by 1/G(horizon)), where G(t) is the Kaplan-Meier censoring distribution.
     """
     from sklearn.metrics import roc_auc_score
     t, e, r = np.asarray(time, float), np.asarray(event, int), np.asarray(risk, float)
@@ -208,7 +207,18 @@ def td_auc(time, event, risk, horizon):
     y = case[m].astype(int)
     if y.sum() < 5 or (1 - y).sum() < 5:
         return None, int(m.sum())
-    return float(roc_auc_score(y, r[m])), int(m.sum())
+    gt, gs = _censoring_km(t, e)
+    def G(x):
+        return np.interp(x, gt, gs, left=1.0, right=gs[-1] if len(gs) else 1.0)
+    Gh = max(float(G(horizon)), 1e-4)
+    w = np.empty(int(m.sum()), dtype=float)
+    tm, cm = t[m], case[m]
+    for i in range(len(w)):
+        if cm[i]:
+            w[i] = 1.0 / max(float(G(tm[i])), 1e-4)
+        else:
+            w[i] = 1.0 / Gh
+    return float(roc_auc_score(y, r[m], sample_weight=w)), int(m.sum())
 
 
 # --------------------------------------------------------- self-checks ----
