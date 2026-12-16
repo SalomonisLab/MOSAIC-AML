@@ -14,6 +14,9 @@ function runIngest({ python, engine, pipeline, outRoot, runId = "run", job }, on
     "--out-root", outRoot, "--run-id", runId];
   if (job.bulkColumn && job.kind === "bulk") args.push("--bulk-column", String(job.bulkColumn));
   if (job.mutations) args.push("--mutations", job.mutations);
+  if (job.vcf) args.push("--vcf", String(job.vcf));
+  if (job.maf) args.push("--maf", String(job.maf));
+  if (job.fusions) args.push("--fusions", String(job.fusions));
   if (job.age !== undefined && job.age !== null && job.age !== "") args.push("--age", String(job.age));
   if (job.eln) args.push("--eln", job.eln);
   if (job.sex) args.push("--sex", String(job.sex));

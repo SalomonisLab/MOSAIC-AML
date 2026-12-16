@@ -79,6 +79,8 @@ const KINDS = {
   bulk: { title: "Choose a bulk RNA table", filters: [{ name: "Expression table", extensions: ["tsv", "txt", "csv", "gz"] }], props: ["openFile"] },
   sc: { title: "Choose a single-cell sample (.h5ad, 10x .h5, or a 10x folder)", filters: [{ name: "Single-cell", extensions: ["h5ad", "h5"] }], props: ["openFile"] },
   scdir: { title: "Choose a 10x folder", filters: [], props: ["openDirectory"] },
+  vcf: { title: "Choose somatic DNA variants (.vcf, .vcf.gz, or .maf)", filters: [{ name: "Variant file", extensions: ["vcf", "gz", "maf", "tsv"] }], props: ["openFile"] },
+  fusions: { title: "Choose RNA fusions TSV (Arriba or STAR-Fusion)", filters: [{ name: "Fusion TSV", extensions: ["tsv", "txt"] }], props: ["openFile"] },
 };
 
 function optionalNum(v, label, min, max) {
@@ -145,10 +147,18 @@ function registerIpc() {
     const wbc = optionalNum(f.wbc, "WBC", 0, 1000);
     const blasts_bm = optionalNum(f.blasts_bm, "Bone marrow blasts %", 0, 100);
     const blasts_pb = optionalNum(f.blasts_pb, "Peripheral blood blasts %", 0, 100);
+    const vcfPath = f.vcf ? String(f.vcf).trim() : null;
+    const mafPath = f.maf ? String(f.maf).trim() : null;
+    const fusPath = f.fusions ? String(f.fusions).trim() : null;
+    if (vcfPath && !fs.existsSync(vcfPath)) throw new Error("Selected VCF/MAF file does not exist.");
+    if (mafPath && !fs.existsSync(mafPath)) throw new Error("Selected MAF file does not exist.");
+    if (fusPath && !fs.existsSync(fusPath)) throw new Error("Selected fusion TSV does not exist.");
+    const isMaf = vcfPath && /\.(maf|tsv)$/i.test(vcfPath);
     const meta = store.create({
       name, kind: f.kind, input: f.input, bulkColumn: f.bulkColumn ? String(f.bulkColumn).trim() : null,
       mutations: String(f.mutations || "").trim(), age, eln: f.eln || null,
       sex: f.sex || null, wbc, blasts_bm, blasts_pb, induction: f.induction || null,
+      vcf: isMaf ? null : vcfPath, maf: mafPath || (isMaf ? vcfPath : null), fusions: fusPath,
     });
     startJob(meta);
     return { id: meta.id };

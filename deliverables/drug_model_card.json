@@ -1,6 +1,6 @@
 {
- "version": "1.0",
- "trained": "2026-12-15 18:44",
+ "version": "2.0-hybrid-twotower",
+ "trained": "2026-12-15 20:25",
  "norm_mode": "rank_z",
  "blocks": [
   "rna",
@@ -33,43 +33,43 @@
  },
  "summary": {
   "oof_mean_spearman": [
-   0.3686,
+   0.3913,
    118
   ],
   "oof_mean_auroc": [
-   0.7739,
+   0.7914,
    118
   ],
   "oof_mean_auprc": [
-   0.7497,
+   0.7684,
    118
   ],
   "oof_interaction_spearman": [
-   0.3103,
+   0.3224,
    118
   ],
   "oof_interaction_auroc": [
-   0.7346,
+   0.7439,
    118
   ],
   "holdout_mean_spearman": [
-   0.359,
+   0.3876,
    118
   ],
   "holdout_mean_auroc": [
-   0.7768,
+   0.7994,
    117
   ],
   "holdout_mean_auprc": [
-   0.8212,
+   0.8346,
    117
   ],
   "holdout_interaction_spearman": [
-   0.2917,
+   0.3226,
    118
   ],
   "holdout_interaction_auroc": [
-   0.7241,
+   0.7462,
    118
   ]
  },
@@ -77,35 +77,35 @@
   "17-AAG (Tanespimycin)": {
    "oof": {
     "n": 385,
-    "spearman": 0.5871,
-    "spearman_p": 4.948385500327147e-37,
-    "rmse_z": 0.8742,
+    "spearman": 0.5847,
+    "spearman_p": 1.1080108238692656e-36,
+    "rmse_z": 0.8679,
     "n_tail": 153,
     "n_sensitive": 75,
-    "auroc": 0.9159,
-    "auprc": 0.9177,
+    "auroc": 0.9333,
+    "auprc": 0.9325,
     "auprc_baseline": 0.4902
    },
    "holdout": {
     "n": 59,
-    "spearman": 0.4632,
-    "spearman_p": 0.00022018781960748743,
-    "rmse_z": 0.8195,
+    "spearman": 0.5152,
+    "spearman_p": 2.9762295611686e-05,
+    "rmse_z": 0.8064,
     "n_tail": 23,
     "n_sensitive": 15,
-    "auroc": 0.85,
-    "auprc": 0.9246,
+    "auroc": 0.9167,
+    "auprc": 0.9592,
     "auprc_baseline": 0.6522
    },
    "oof_interaction": {
     "n": 385,
-    "spearman": 0.5251,
-    "auroc": 0.8686
+    "spearman": 0.5244,
+    "auroc": 0.8792
    },
    "holdout_interaction": {
     "n": 59,
-    "spearman": 0.4137,
-    "auroc": 0.7986
+    "spearman": 0.4409,
+    "auroc": 0.8056
    },
    "annotation": {
     "targets": [
@@ -124,35 +124,35 @@
   "A-674563": {
    "oof": {
     "n": 394,
-    "spearman": 0.3207,
-    "spearman_p": 7.094010194665601e-11,
-    "rmse_z": 1.07,
+    "spearman": 0.3389,
+    "spearman_p": 4.788949310472739e-12,
+    "rmse_z": 1.0643,
     "n_tail": 157,
     "n_sensitive": 78,
-    "auroc": 0.7429,
-    "auprc": 0.7161,
+    "auroc": 0.7611,
+    "auprc": 0.7442,
     "auprc_baseline": 0.4968
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.0731,
-    "spearman_p": 0.5725724946983131,
-    "rmse_z": 1.2328,
+    "spearman": 0.084,
+    "spearman_p": 0.5161095546860522,
+    "rmse_z": 1.2319,
     "n_tail": 26,
     "n_sensitive": 14,
-    "auroc": 0.4167,
-    "auprc": 0.477,
+    "auroc": 0.4464,
+    "auprc": 0.5205,
     "auprc_baseline": 0.5385
    },
    "oof_interaction": {
     "n": 394,
-    "spearman": 0.1794,
-    "auroc": 0.6553
+    "spearman": 0.1885,
+    "auroc": 0.6773
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.1391,
-    "auroc": 0.5917
+    "spearman": 0.1536,
+    "auroc": 0.6095
    },
    "annotation": {
     "targets": [
@@ -173,30 +173,30 @@
   "ABT-737": {
    "oof": {
     "n": 206,
-    "spearman": 0.2836,
-    "spearman_p": 3.614011834254158e-05,
-    "rmse_z": 0.9879,
+    "spearman": 0.2691,
+    "spearman_p": 9.183793570117282e-05,
+    "rmse_z": 0.989,
     "n_tail": 82,
     "n_sensitive": 40,
-    "auroc": 0.7601,
-    "auprc": 0.7795,
+    "auroc": 0.7512,
+    "auprc": 0.7433,
     "auprc_baseline": 0.4878
    },
    "holdout": {
     "n": 27,
-    "spearman": 0.1361,
-    "spearman_p": 0.4983411755225121,
-    "rmse_z": 0.851
+    "spearman": 0.1331,
+    "spearman_p": 0.5081110077005593,
+    "rmse_z": 0.8369
    },
    "oof_interaction": {
     "n": 206,
-    "spearman": 0.2879,
-    "auroc": 0.75
+    "spearman": 0.3624,
+    "auroc": 0.7931
    },
    "holdout_interaction": {
     "n": 27,
-    "spearman": 0.2857,
-    "auroc": 0.8333
+    "spearman": 0.4853,
+    "auroc": 1.0
    },
    "annotation": {
     "targets": [
@@ -219,35 +219,35 @@
   "AGI-5198": {
    "oof": {
     "n": 256,
-    "spearman": 0.2095,
-    "spearman_p": 0.0007433017898866726,
-    "rmse_z": 1.2929,
+    "spearman": 0.2218,
+    "spearman_p": 0.0003480844982366242,
+    "rmse_z": 1.2887,
     "n_tail": 98,
     "n_sensitive": 44,
-    "auroc": 0.6317,
-    "auprc": 0.6348,
+    "auroc": 0.6772,
+    "auprc": 0.6148,
     "auprc_baseline": 0.449
    },
    "holdout": {
     "n": 40,
-    "spearman": -0.0019,
-    "spearman_p": 0.9908327598726605,
-    "rmse_z": 1.8957,
+    "spearman": 0.2131,
+    "spearman_p": 0.18668145314575138,
+    "rmse_z": 1.8492,
     "n_tail": 15,
     "n_sensitive": 10,
-    "auroc": 0.7,
-    "auprc": 0.823,
+    "auroc": 0.88,
+    "auprc": 0.9263,
     "auprc_baseline": 0.6667
    },
    "oof_interaction": {
     "n": 256,
-    "spearman": 0.1376,
-    "auroc": 0.5917
+    "spearman": 0.1312,
+    "auroc": 0.6261
    },
    "holdout_interaction": {
     "n": 40,
-    "spearman": -0.1088,
-    "auroc": 0.4688
+    "spearman": -0.0593,
+    "auroc": 0.5312
    },
    "annotation": {
     "targets": [
@@ -267,20 +267,20 @@
   "AGI-6780": {
    "oof": {
     "n": 257,
-    "spearman": 0.3276,
-    "spearman_p": 7.656275023625008e-08,
-    "rmse_z": 1.2795,
+    "spearman": 0.3306,
+    "spearman_p": 5.701110315587738e-08,
+    "rmse_z": 1.2743,
     "n_tail": 93,
     "n_sensitive": 40,
-    "auroc": 0.7594,
-    "auprc": 0.7025,
+    "auroc": 0.7821,
+    "auprc": 0.6886,
     "auprc_baseline": 0.4301
    },
    "holdout": {
     "n": 37,
-    "spearman": 0.1882,
-    "spearman_p": 0.26453561345280246,
-    "rmse_z": 1.7991,
+    "spearman": 0.2157,
+    "spearman_p": 0.1996914989305675,
+    "rmse_z": 1.7572,
     "n_tail": 13,
     "n_sensitive": 7,
     "auroc": 0.8333,
@@ -289,13 +289,13 @@
    },
    "oof_interaction": {
     "n": 257,
-    "spearman": 0.3476,
-    "auroc": 0.7622
+    "spearman": 0.3372,
+    "auroc": 0.7552
    },
    "holdout_interaction": {
     "n": 37,
-    "spearman": 0.0633,
-    "auroc": 0.6719
+    "spearman": 0.0251,
+    "auroc": 0.6094
    },
    "annotation": {
     "targets": [
@@ -315,34 +315,34 @@
   "AT7519": {
    "oof": {
     "n": 379,
-    "spearman": 0.3875,
-    "spearman_p": 5.032349979793296e-15,
-    "rmse_z": 1.1841,
+    "spearman": 0.3595,
+    "spearman_p": 5.225327049492037e-13,
+    "rmse_z": 1.2115,
     "n_tail": 151,
     "n_sensitive": 75,
-    "auroc": 0.783,
-    "auprc": 0.8044,
+    "auroc": 0.7704,
+    "auprc": 0.779,
     "auprc_baseline": 0.4967
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.0812,
-    "spearman_p": 0.5305965280297364,
-    "rmse_z": 1.5669,
+    "spearman": 0.0909,
+    "spearman_p": 0.48212675045591846,
+    "rmse_z": 1.5717,
     "n_tail": 24,
     "n_sensitive": 10,
-    "auroc": 0.5571,
-    "auprc": 0.5931,
+    "auroc": 0.5786,
+    "auprc": 0.5557,
     "auprc_baseline": 0.4167
    },
    "oof_interaction": {
     "n": 379,
-    "spearman": 0.4093,
-    "auroc": 0.767
+    "spearman": 0.3834,
+    "auroc": 0.7474
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.2352,
+    "spearman": 0.228,
     "auroc": 0.6923
    },
    "annotation": {
@@ -367,35 +367,35 @@
   "AZD1152-HQPA (AZD2811)": {
    "oof": {
     "n": 391,
-    "spearman": 0.4347,
-    "spearman_p": 1.8555173811328912e-19,
-    "rmse_z": 1.1075,
+    "spearman": 0.4623,
+    "spearman_p": 4.2565687950804005e-22,
+    "rmse_z": 1.0884,
     "n_tail": 153,
     "n_sensitive": 74,
-    "auroc": 0.8397,
-    "auprc": 0.8389,
+    "auroc": 0.8541,
+    "auprc": 0.8475,
     "auprc_baseline": 0.4837
    },
    "holdout": {
     "n": 59,
-    "spearman": 0.4518,
-    "spearman_p": 0.0003283846810641327,
-    "rmse_z": 1.0662,
+    "spearman": 0.4912,
+    "spearman_p": 7.796776848217792e-05,
+    "rmse_z": 1.0239,
     "n_tail": 26,
     "n_sensitive": 16,
-    "auroc": 0.7625,
-    "auprc": 0.8705,
+    "auroc": 0.8063,
+    "auprc": 0.8949,
     "auprc_baseline": 0.6154
    },
    "oof_interaction": {
     "n": 391,
-    "spearman": 0.4409,
-    "auroc": 0.8486
+    "spearman": 0.4599,
+    "auroc": 0.8518
    },
    "holdout_interaction": {
     "n": 59,
-    "spearman": 0.47,
-    "auroc": 0.8819
+    "spearman": 0.4504,
+    "auroc": 0.9028
    },
    "annotation": {
     "targets": [
@@ -413,35 +413,35 @@
   "AZD1480": {
    "oof": {
     "n": 391,
-    "spearman": 0.1899,
-    "spearman_p": 0.00015820120067094973,
-    "rmse_z": 1.1974,
+    "spearman": 0.2799,
+    "spearman_p": 1.8057329145758716e-08,
+    "rmse_z": 1.1705,
     "n_tail": 152,
     "n_sensitive": 73,
-    "auroc": 0.6589,
-    "auprc": 0.6283,
+    "auroc": 0.7104,
+    "auprc": 0.6904,
     "auprc_baseline": 0.4803
    },
    "holdout": {
     "n": 60,
-    "spearman": 0.2652,
-    "spearman_p": 0.04060615307840462,
-    "rmse_z": 1.3948,
+    "spearman": 0.3414,
+    "spearman_p": 0.007588664202212691,
+    "rmse_z": 1.3836,
     "n_tail": 25,
     "n_sensitive": 13,
-    "auroc": 0.6603,
-    "auprc": 0.7207,
+    "auroc": 0.6987,
+    "auprc": 0.7504,
     "auprc_baseline": 0.52
    },
    "oof_interaction": {
     "n": 391,
-    "spearman": 0.0873,
-    "auroc": 0.5784
+    "spearman": 0.1275,
+    "auroc": 0.6169
    },
    "holdout_interaction": {
     "n": 60,
-    "spearman": 0.1129,
-    "auroc": 0.5486
+    "spearman": 0.1493,
+    "auroc": 0.6736
    },
    "annotation": {
     "targets": [
@@ -461,35 +461,35 @@
   "Afatinib (BIBW-2992)": {
    "oof": {
     "n": 389,
-    "spearman": 0.1941,
-    "spearman_p": 0.00011720344950725006,
-    "rmse_z": 1.1669,
+    "spearman": 0.2672,
+    "spearman_p": 8.775919045411183e-08,
+    "rmse_z": 1.1442,
     "n_tail": 158,
     "n_sensitive": 81,
-    "auroc": 0.6764,
-    "auprc": 0.6482,
+    "auroc": 0.7201,
+    "auprc": 0.6903,
     "auprc_baseline": 0.5127
    },
    "holdout": {
     "n": 64,
-    "spearman": 0.2275,
-    "spearman_p": 0.07065438780071141,
-    "rmse_z": 1.2914,
+    "spearman": 0.2973,
+    "spearman_p": 0.01702751521627509,
+    "rmse_z": 1.271,
     "n_tail": 28,
     "n_sensitive": 20,
-    "auroc": 0.5,
-    "auprc": 0.7093,
+    "auroc": 0.5375,
+    "auprc": 0.7408,
     "auprc_baseline": 0.7143
    },
    "oof_interaction": {
     "n": 389,
-    "spearman": 0.2191,
-    "auroc": 0.6935
+    "spearman": 0.2364,
+    "auroc": 0.7168
    },
    "holdout_interaction": {
     "n": 64,
-    "spearman": 0.116,
-    "auroc": 0.5621
+    "spearman": 0.1824,
+    "auroc": 0.5976
    },
    "annotation": {
     "targets": [
@@ -509,35 +509,35 @@
   "Alisertib (MLN8237)": {
    "oof": {
     "n": 393,
-    "spearman": 0.2526,
-    "spearman_p": 3.890133996927572e-07,
-    "rmse_z": 1.1174,
+    "spearman": 0.2597,
+    "spearman_p": 1.76317384129199e-07,
+    "rmse_z": 1.1068,
     "n_tail": 160,
     "n_sensitive": 78,
-    "auroc": 0.6998,
-    "auprc": 0.6738,
+    "auroc": 0.7018,
+    "auprc": 0.6891,
     "auprc_baseline": 0.4875
    },
    "holdout": {
     "n": 61,
-    "spearman": 0.3157,
-    "spearman_p": 0.01321068814124511,
-    "rmse_z": 1.046,
+    "spearman": 0.3485,
+    "spearman_p": 0.005908587199702857,
+    "rmse_z": 1.032,
     "n_tail": 27,
     "n_sensitive": 14,
-    "auroc": 0.8242,
-    "auprc": 0.871,
+    "auroc": 0.8462,
+    "auprc": 0.8646,
     "auprc_baseline": 0.5185
    },
    "oof_interaction": {
     "n": 393,
-    "spearman": 0.2066,
-    "auroc": 0.6725
+    "spearman": 0.2195,
+    "auroc": 0.6818
    },
    "holdout_interaction": {
     "n": 61,
-    "spearman": 0.2588,
-    "auroc": 0.7219
+    "spearman": 0.3596,
+    "auroc": 0.7988
    },
    "annotation": {
     "targets": [
@@ -555,35 +555,35 @@
   "Artemisinin": {
    "oof": {
     "n": 167,
-    "spearman": 0.1705,
-    "spearman_p": 0.027577940997837346,
-    "rmse_z": 1.99,
+    "spearman": 0.1796,
+    "spearman_p": 0.020244748603880452,
+    "rmse_z": 1.9735,
     "n_tail": 58,
     "n_sensitive": 23,
-    "auroc": 0.6621,
-    "auprc": 0.5529,
+    "auroc": 0.6832,
+    "auprc": 0.5505,
     "auprc_baseline": 0.3966
    },
    "holdout": {
     "n": 27,
-    "spearman": 0.5075,
-    "spearman_p": 0.006890887130375719,
-    "rmse_z": 1.2949,
+    "spearman": 0.5433,
+    "spearman_p": 0.00340702104038399,
+    "rmse_z": 1.2953,
     "n_tail": 11,
     "n_sensitive": 6,
-    "auroc": 0.8333,
-    "auprc": 0.8833,
+    "auroc": 0.9,
+    "auprc": 0.9151,
     "auprc_baseline": 0.5455
    },
    "oof_interaction": {
     "n": 167,
-    "spearman": 0.141,
-    "auroc": 0.5597
+    "spearman": 0.1504,
+    "auroc": 0.5735
    },
    "holdout_interaction": {
     "n": 27,
-    "spearman": 0.5189,
-    "auroc": 0.9444
+    "spearman": 0.5757,
+    "auroc": 1.0
    },
    "annotation": {
     "targets": [],
@@ -601,35 +601,35 @@
   "Axitinib (AG-013736)": {
    "oof": {
     "n": 407,
-    "spearman": 0.4624,
-    "spearman_p": 5.934334153127476e-23,
-    "rmse_z": 0.9036,
+    "spearman": 0.4748,
+    "spearman_p": 2.8020871428184084e-24,
+    "rmse_z": 0.8934,
     "n_tail": 155,
     "n_sensitive": 74,
-    "auroc": 0.8594,
-    "auprc": 0.8124,
+    "auroc": 0.8587,
+    "auprc": 0.8347,
     "auprc_baseline": 0.4774
    },
    "holdout": {
     "n": 64,
-    "spearman": 0.5394,
-    "spearman_p": 4.248798888067546e-06,
-    "rmse_z": 1.1962,
+    "spearman": 0.5052,
+    "spearman_p": 2.0691016824560736e-05,
+    "rmse_z": 1.1878,
     "n_tail": 23,
     "n_sensitive": 10,
-    "auroc": 0.9077,
-    "auprc": 0.8801,
+    "auroc": 0.8923,
+    "auprc": 0.8906,
     "auprc_baseline": 0.4348
    },
    "oof_interaction": {
     "n": 407,
-    "spearman": 0.3937,
-    "auroc": 0.7916
+    "spearman": 0.3972,
+    "auroc": 0.804
    },
    "holdout_interaction": {
     "n": 64,
-    "spearman": 0.4595,
-    "auroc": 0.8639
+    "spearman": 0.4721,
+    "auroc": 0.8698
    },
    "annotation": {
     "targets": [
@@ -651,35 +651,35 @@
   "Azacytidine": {
    "oof": {
     "n": 314,
-    "spearman": 0.1809,
-    "spearman_p": 0.0012864359975706407,
-    "rmse_z": 1.3186,
+    "spearman": 0.2457,
+    "spearman_p": 1.059028194992156e-05,
+    "rmse_z": 1.2977,
     "n_tail": 104,
     "n_sensitive": 39,
-    "auroc": 0.6308,
-    "auprc": 0.5745,
+    "auroc": 0.7112,
+    "auprc": 0.631,
     "auprc_baseline": 0.375
    },
    "holdout": {
     "n": 49,
-    "spearman": -0.0794,
-    "spearman_p": 0.5876632401166234,
-    "rmse_z": 1.8062,
+    "spearman": 0.1555,
+    "spearman_p": 0.2859820540927938,
+    "rmse_z": 1.7389,
     "n_tail": 20,
     "n_sensitive": 12,
-    "auroc": 0.5,
-    "auprc": 0.6805,
+    "auroc": 0.6458,
+    "auprc": 0.77,
     "auprc_baseline": 0.6
    },
    "oof_interaction": {
     "n": 314,
-    "spearman": 0.0834,
-    "auroc": 0.5482
+    "spearman": 0.1372,
+    "auroc": 0.5876
    },
    "holdout_interaction": {
     "n": 49,
-    "spearman": -0.2323,
-    "auroc": 0.27
+    "spearman": -0.1835,
+    "auroc": 0.25
    },
    "annotation": {
     "targets": [
@@ -699,35 +699,35 @@
   "BEZ235": {
    "oof": {
     "n": 386,
-    "spearman": 0.3436,
-    "spearman_p": 3.882105698362404e-12,
-    "rmse_z": 1.0239,
+    "spearman": 0.3687,
+    "spearman_p": 7.131231028650398e-14,
+    "rmse_z": 1.0216,
     "n_tail": 152,
     "n_sensitive": 74,
-    "auroc": 0.7389,
-    "auprc": 0.721,
+    "auroc": 0.7571,
+    "auprc": 0.7601,
     "auprc_baseline": 0.4868
    },
    "holdout": {
     "n": 58,
-    "spearman": 0.4397,
-    "spearman_p": 0.0005540848776546051,
-    "rmse_z": 1.1177,
+    "spearman": 0.4382,
+    "spearman_p": 0.0005800915692771933,
+    "rmse_z": 1.1097,
     "n_tail": 27,
     "n_sensitive": 14,
-    "auroc": 0.7692,
-    "auprc": 0.7778,
+    "auroc": 0.7802,
+    "auprc": 0.7199,
     "auprc_baseline": 0.5185
    },
    "oof_interaction": {
     "n": 386,
-    "spearman": 0.2832,
-    "auroc": 0.7002
+    "spearman": 0.2591,
+    "auroc": 0.6749
    },
    "holdout_interaction": {
     "n": 58,
-    "spearman": 0.3775,
-    "auroc": 0.7986
+    "spearman": 0.4175,
+    "auroc": 0.8056
    },
    "annotation": {
     "targets": [
@@ -746,35 +746,35 @@
   "BMS-345541": {
    "oof": {
     "n": 392,
-    "spearman": -0.0479,
-    "spearman_p": 0.3441757999182453,
-    "rmse_z": 1.2311,
+    "spearman": 0.0418,
+    "spearman_p": 0.40884549421931493,
+    "rmse_z": 1.2056,
     "n_tail": 161,
     "n_sensitive": 80,
-    "auroc": 0.4699,
-    "auprc": 0.4596,
+    "auroc": 0.5341,
+    "auprc": 0.5261,
     "auprc_baseline": 0.4969
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.0594,
-    "spearman_p": 0.6464960596495052,
-    "rmse_z": 1.0496,
+    "spearman": 0.1281,
+    "spearman_p": 0.3212758876224145,
+    "rmse_z": 1.0435,
     "n_tail": 21,
     "n_sensitive": 11,
-    "auroc": 0.5364,
-    "auprc": 0.6083,
+    "auroc": 0.5818,
+    "auprc": 0.6347,
     "auprc_baseline": 0.5238
    },
    "oof_interaction": {
     "n": 392,
-    "spearman": -0.0532,
-    "auroc": 0.4591
+    "spearman": -0.0296,
+    "auroc": 0.4695
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.1312,
-    "auroc": 0.5385
+    "spearman": 0.1636,
+    "auroc": 0.6331
    },
    "annotation": {
     "targets": [
@@ -793,35 +793,35 @@
   "Bay 11-7085": {
    "oof": {
     "n": 294,
-    "spearman": 0.2699,
-    "spearman_p": 2.6486579071552807e-06,
-    "rmse_z": 1.3807,
+    "spearman": 0.2922,
+    "spearman_p": 3.401307612645441e-07,
+    "rmse_z": 1.3623,
     "n_tail": 98,
     "n_sensitive": 39,
-    "auroc": 0.7445,
-    "auprc": 0.6706,
+    "auroc": 0.7892,
+    "auprc": 0.7063,
     "auprc_baseline": 0.398
    },
    "holdout": {
     "n": 45,
-    "spearman": 0.3372,
-    "spearman_p": 0.023518941702667905,
-    "rmse_z": 2.0412,
+    "spearman": 0.2957,
+    "spearman_p": 0.04862334321628769,
+    "rmse_z": 2.0658,
     "n_tail": 14,
     "n_sensitive": 10,
-    "auroc": 0.825,
-    "auprc": 0.9387,
+    "auroc": 0.775,
+    "auprc": 0.912,
     "auprc_baseline": 0.7143
    },
    "oof_interaction": {
     "n": 294,
-    "spearman": 0.287,
-    "auroc": 0.7486
+    "spearman": 0.2929,
+    "auroc": 0.7561
    },
    "holdout_interaction": {
     "n": 45,
-    "spearman": 0.2331,
-    "auroc": 0.679
+    "spearman": 0.1602,
+    "auroc": 0.6173
    },
    "annotation": {
     "targets": [
@@ -840,35 +840,35 @@
   "Bortezomib (Velcade)": {
    "oof": {
     "n": 395,
-    "spearman": 0.2759,
-    "spearman_p": 2.477646820922388e-08,
-    "rmse_z": 0.999,
+    "spearman": 0.2462,
+    "spearman_p": 7.277023542711288e-07,
+    "rmse_z": 1.0193,
     "n_tail": 161,
     "n_sensitive": 80,
-    "auroc": 0.7042,
-    "auprc": 0.6565,
+    "auroc": 0.6748,
+    "auprc": 0.6408,
     "auprc_baseline": 0.4969
    },
    "holdout": {
     "n": 63,
-    "spearman": 0.4256,
-    "spearman_p": 0.000505920790984653,
-    "rmse_z": 0.9676,
+    "spearman": 0.4168,
+    "spearman_p": 0.000677783083031641,
+    "rmse_z": 0.9583,
     "n_tail": 25,
     "n_sensitive": 9,
-    "auroc": 0.8542,
-    "auprc": 0.7584,
+    "auroc": 0.8333,
+    "auprc": 0.6865,
     "auprc_baseline": 0.36
    },
    "oof_interaction": {
     "n": 395,
-    "spearman": 0.3508,
+    "spearman": 0.3665,
     "auroc": 0.768
    },
    "holdout_interaction": {
     "n": 63,
-    "spearman": 0.4908,
-    "auroc": 0.8402
+    "spearman": 0.5871,
+    "auroc": 0.9349
    },
    "annotation": {
     "targets": [
@@ -888,35 +888,35 @@
   "Bosutinib (SKI-606)": {
    "oof": {
     "n": 392,
-    "spearman": 0.422,
-    "spearman_p": 2.3320589424782343e-18,
-    "rmse_z": 0.9788,
+    "spearman": 0.4823,
+    "spearman_p": 3.1429971494491145e-24,
+    "rmse_z": 0.9494,
     "n_tail": 153,
     "n_sensitive": 73,
-    "auroc": 0.8305,
-    "auprc": 0.7805,
+    "auroc": 0.8755,
+    "auprc": 0.8327,
     "auprc_baseline": 0.4771
    },
    "holdout": {
     "n": 59,
-    "spearman": 0.478,
-    "spearman_p": 0.00012895618709906533,
-    "rmse_z": 1.2657,
+    "spearman": 0.4949,
+    "spearman_p": 6.770996286247107e-05,
+    "rmse_z": 1.2482,
     "n_tail": 25,
     "n_sensitive": 12,
-    "auroc": 0.8974,
-    "auprc": 0.8923,
+    "auroc": 0.9103,
+    "auprc": 0.902,
     "auprc_baseline": 0.48
    },
    "oof_interaction": {
     "n": 392,
-    "spearman": 0.2025,
-    "auroc": 0.6863
+    "spearman": 0.2538,
+    "auroc": 0.7108
    },
    "holdout_interaction": {
     "n": 59,
-    "spearman": 0.3429,
-    "auroc": 0.7222
+    "spearman": 0.3122,
+    "auroc": 0.7083
    },
    "annotation": {
     "targets": [
@@ -935,35 +935,35 @@
   "CI-1040 (PD184352)": {
    "oof": {
     "n": 393,
-    "spearman": 0.436,
-    "spearman_p": 1.158440545748757e-19,
-    "rmse_z": 0.845,
+    "spearman": 0.4155,
+    "spearman_p": 7.759614830866876e-18,
+    "rmse_z": 0.8557,
     "n_tail": 160,
     "n_sensitive": 80,
-    "auroc": 0.8259,
-    "auprc": 0.8217,
+    "auroc": 0.8084,
+    "auprc": 0.7911,
     "auprc_baseline": 0.5
    },
    "holdout": {
     "n": 63,
-    "spearman": 0.4224,
-    "spearman_p": 0.0005632572382689697,
-    "rmse_z": 0.9731,
+    "spearman": 0.3434,
+    "spearman_p": 0.005859843353996421,
+    "rmse_z": 1.0129,
     "n_tail": 28,
     "n_sensitive": 16,
-    "auroc": 0.8177,
-    "auprc": 0.8029,
+    "auroc": 0.7917,
+    "auprc": 0.7838,
     "auprc_baseline": 0.5714
    },
    "oof_interaction": {
     "n": 393,
-    "spearman": 0.465,
-    "auroc": 0.8568
+    "spearman": 0.4588,
+    "auroc": 0.846
    },
    "holdout_interaction": {
     "n": 63,
-    "spearman": 0.3928,
-    "auroc": 0.8047
+    "spearman": 0.4014,
+    "auroc": 0.8343
    },
    "annotation": {
     "targets": [
@@ -984,35 +984,35 @@
   "CYT387": {
    "oof": {
     "n": 387,
-    "spearman": 0.3142,
-    "spearman_p": 2.588735790661063e-10,
-    "rmse_z": 1.0092,
+    "spearman": 0.3822,
+    "spearman_p": 6.607328472067148e-15,
+    "rmse_z": 0.9871,
     "n_tail": 152,
     "n_sensitive": 75,
-    "auroc": 0.7119,
-    "auprc": 0.6738,
+    "auroc": 0.7631,
+    "auprc": 0.7197,
     "auprc_baseline": 0.4934
    },
    "holdout": {
     "n": 63,
-    "spearman": 0.3283,
-    "spearman_p": 0.008608792175262905,
-    "rmse_z": 1.0507,
+    "spearman": 0.2609,
+    "spearman_p": 0.03889914111075112,
+    "rmse_z": 1.0653,
     "n_tail": 25,
     "n_sensitive": 12,
-    "auroc": 0.6282,
-    "auprc": 0.6441,
+    "auroc": 0.641,
+    "auprc": 0.62,
     "auprc_baseline": 0.48
    },
    "oof_interaction": {
     "n": 387,
-    "spearman": 0.0484,
-    "auroc": 0.5077
+    "spearman": 0.1074,
+    "auroc": 0.5745
    },
    "holdout_interaction": {
     "n": 63,
-    "spearman": 0.2197,
-    "auroc": 0.7515
+    "spearman": 0.1731,
+    "auroc": 0.6982
    },
    "annotation": {
     "targets": [
@@ -1032,35 +1032,35 @@
   "Cabozantinib": {
    "oof": {
     "n": 384,
-    "spearman": 0.5536,
-    "spearman_p": 3.1774637082208903e-32,
-    "rmse_z": 0.854,
+    "spearman": 0.5887,
+    "spearman_p": 3.5299771213096036e-37,
+    "rmse_z": 0.8319,
     "n_tail": 155,
     "n_sensitive": 79,
-    "auroc": 0.8981,
-    "auprc": 0.9113,
+    "auroc": 0.9172,
+    "auprc": 0.9268,
     "auprc_baseline": 0.5097
    },
    "holdout": {
     "n": 61,
-    "spearman": 0.4159,
-    "spearman_p": 0.0008586296193723531,
-    "rmse_z": 0.795,
+    "spearman": 0.487,
+    "spearman_p": 6.892965361497808e-05,
+    "rmse_z": 0.7549,
     "n_tail": 24,
     "n_sensitive": 12,
-    "auroc": 0.875,
-    "auprc": 0.8961,
+    "auroc": 0.8958,
+    "auprc": 0.9076,
     "auprc_baseline": 0.5
    },
    "oof_interaction": {
     "n": 384,
-    "spearman": 0.4375,
-    "auroc": 0.8403
+    "spearman": 0.4542,
+    "auroc": 0.8548
    },
    "holdout_interaction": {
     "n": 61,
-    "spearman": 0.2719,
-    "auroc": 0.6746
+    "spearman": 0.304,
+    "auroc": 0.6686
    },
    "annotation": {
     "targets": [
@@ -1082,35 +1082,35 @@
   "Canertinib (CI-1033)": {
    "oof": {
     "n": 388,
-    "spearman": 0.3408,
-    "spearman_p": 5.2133025499707505e-12,
-    "rmse_z": 1.1911,
+    "spearman": 0.3358,
+    "spearman_p": 1.112182222091406e-11,
+    "rmse_z": 1.1875,
     "n_tail": 159,
     "n_sensitive": 79,
-    "auroc": 0.7728,
-    "auprc": 0.8009,
+    "auroc": 0.7563,
+    "auprc": 0.7709,
     "auprc_baseline": 0.4969
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.4588,
-    "spearman_p": 0.00017659313309019325,
-    "rmse_z": 1.2072,
+    "spearman": 0.4973,
+    "spearman_p": 3.929245493684167e-05,
+    "rmse_z": 1.1609,
     "n_tail": 28,
     "n_sensitive": 16,
-    "auroc": 0.8125,
-    "auprc": 0.8895,
+    "auroc": 0.7917,
+    "auprc": 0.8848,
     "auprc_baseline": 0.5714
    },
    "oof_interaction": {
     "n": 388,
-    "spearman": 0.2981,
-    "auroc": 0.7495
+    "spearman": 0.3006,
+    "auroc": 0.7396
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.443,
-    "auroc": 0.8757
+    "spearman": 0.4264,
+    "auroc": 0.8225
    },
    "annotation": {
     "targets": [
@@ -1132,35 +1132,35 @@
   "Cediranib (AZD2171)": {
    "oof": {
     "n": 389,
-    "spearman": 0.376,
-    "spearman_p": 1.6545622941359547e-14,
-    "rmse_z": 1.0177,
+    "spearman": 0.4078,
+    "spearman_p": 5.126073858241778e-17,
+    "rmse_z": 1.0158,
     "n_tail": 152,
     "n_sensitive": 73,
-    "auroc": 0.7621,
-    "auprc": 0.7244,
+    "auroc": 0.7772,
+    "auprc": 0.7483,
     "auprc_baseline": 0.4803
    },
    "holdout": {
     "n": 59,
-    "spearman": 0.5473,
-    "spearman_p": 7.2603857434890095e-06,
-    "rmse_z": 0.7301,
+    "spearman": 0.5727,
+    "spearman_p": 2.1427269589563637e-06,
+    "rmse_z": 0.7023,
     "n_tail": 22,
     "n_sensitive": 10,
-    "auroc": 0.8917,
-    "auprc": 0.9066,
+    "auroc": 0.925,
+    "auprc": 0.9359,
     "auprc_baseline": 0.4545
    },
    "oof_interaction": {
     "n": 389,
-    "spearman": 0.3187,
-    "auroc": 0.7505
+    "spearman": 0.3584,
+    "auroc": 0.7599
    },
    "holdout_interaction": {
     "n": 59,
-    "spearman": 0.4644,
-    "auroc": 0.875
+    "spearman": 0.5904,
+    "auroc": 0.9792
    },
    "annotation": {
     "targets": [
@@ -1182,20 +1182,20 @@
   "Crenolanib": {
    "oof": {
     "n": 384,
-    "spearman": 0.5457,
-    "spearman_p": 3.5553159493773674e-31,
-    "rmse_z": 0.9361,
+    "spearman": 0.5449,
+    "spearman_p": 4.414977211274602e-31,
+    "rmse_z": 0.9356,
     "n_tail": 139,
     "n_sensitive": 62,
-    "auroc": 0.8812,
-    "auprc": 0.8793,
+    "auroc": 0.8888,
+    "auprc": 0.878,
     "auprc_baseline": 0.446
    },
    "holdout": {
     "n": 57,
-    "spearman": 0.6189,
-    "spearman_p": 2.869324154698968e-07,
-    "rmse_z": 0.6461,
+    "spearman": 0.6584,
+    "spearman_p": 2.5980949062389207e-08,
+    "rmse_z": 0.6304,
     "n_tail": 18,
     "n_sensitive": 9,
     "auroc": 0.9383,
@@ -1204,13 +1204,13 @@
    },
    "oof_interaction": {
     "n": 384,
-    "spearman": 0.5074,
-    "auroc": 0.8576
+    "spearman": 0.4657,
+    "auroc": 0.841
    },
    "holdout_interaction": {
     "n": 57,
-    "spearman": 0.2604,
-    "auroc": 0.6806
+    "spearman": 0.3311,
+    "auroc": 0.7292
    },
    "annotation": {
     "targets": [
@@ -1232,35 +1232,35 @@
   "Crizotinib (PF-2341066)": {
    "oof": {
     "n": 402,
-    "spearman": 0.3893,
-    "spearman_p": 5.39932387246003e-16,
-    "rmse_z": 1.0942,
+    "spearman": 0.473,
+    "spearman_p": 8.483228120229758e-24,
+    "rmse_z": 1.0589,
     "n_tail": 159,
     "n_sensitive": 77,
-    "auroc": 0.793,
-    "auprc": 0.7908,
+    "auroc": 0.838,
+    "auprc": 0.8297,
     "auprc_baseline": 0.4843
    },
    "holdout": {
     "n": 63,
-    "spearman": 0.2463,
-    "spearman_p": 0.05166433668881918,
-    "rmse_z": 1.0041,
+    "spearman": 0.3081,
+    "spearman_p": 0.014032046840071321,
+    "rmse_z": 0.9822,
     "n_tail": 22,
     "n_sensitive": 12,
-    "auroc": 0.625,
-    "auprc": 0.6534,
+    "auroc": 0.7583,
+    "auprc": 0.7767,
     "auprc_baseline": 0.5455
    },
    "oof_interaction": {
     "n": 402,
-    "spearman": 0.2849,
-    "auroc": 0.7261
+    "spearman": 0.3441,
+    "auroc": 0.7795
    },
    "holdout_interaction": {
     "n": 63,
-    "spearman": 0.1834,
-    "auroc": 0.7101
+    "spearman": 0.1947,
+    "auroc": 0.7337
    },
    "annotation": {
     "targets": [
@@ -1280,35 +1280,35 @@
   "Cytarabine": {
    "oof": {
     "n": 281,
-    "spearman": 0.3735,
-    "spearman_p": 9.91166463489193e-11,
-    "rmse_z": 1.0347,
+    "spearman": 0.3762,
+    "spearman_p": 7.109606643067063e-11,
+    "rmse_z": 1.0425,
     "n_tail": 111,
     "n_sensitive": 56,
-    "auroc": 0.7545,
-    "auprc": 0.7908,
+    "auroc": 0.7799,
+    "auprc": 0.7992,
     "auprc_baseline": 0.5045
    },
    "holdout": {
     "n": 44,
-    "spearman": 0.4648,
-    "spearman_p": 0.0014780114871011472,
-    "rmse_z": 1.0945,
+    "spearman": 0.5187,
+    "spearman_p": 0.0003098202505478057,
+    "rmse_z": 1.0841,
     "n_tail": 19,
     "n_sensitive": 12,
     "auroc": 0.9048,
-    "auprc": 0.9438,
+    "auprc": 0.9537,
     "auprc_baseline": 0.6316
    },
    "oof_interaction": {
     "n": 281,
-    "spearman": 0.3072,
-    "auroc": 0.6861
+    "spearman": 0.278,
+    "auroc": 0.6537
    },
    "holdout_interaction": {
     "n": 44,
-    "spearman": 0.1177,
-    "auroc": 0.6049
+    "spearman": 0.1837,
+    "auroc": 0.6173
    },
    "annotation": {
     "targets": [
@@ -1327,35 +1327,35 @@
   "DBZ": {
    "oof": {
     "n": 312,
-    "spearman": 0.2677,
-    "spearman_p": 1.613087527747576e-06,
-    "rmse_z": 1.0606,
+    "spearman": 0.2636,
+    "spearman_p": 2.355091109894574e-06,
+    "rmse_z": 1.0616,
     "n_tail": 112,
     "n_sensitive": 50,
-    "auroc": 0.6948,
-    "auprc": 0.6604,
+    "auroc": 0.6884,
+    "auprc": 0.6299,
     "auprc_baseline": 0.4464
    },
    "holdout": {
     "n": 50,
-    "spearman": 0.291,
-    "spearman_p": 0.040309103611665925,
-    "rmse_z": 1.4129,
+    "spearman": 0.4049,
+    "spearman_p": 0.003533441253730951,
+    "rmse_z": 1.4001,
     "n_tail": 13,
     "n_sensitive": 9,
     "auroc": 0.8611,
-    "auprc": 0.9437,
+    "auprc": 0.946,
     "auprc_baseline": 0.6923
    },
    "oof_interaction": {
     "n": 312,
-    "spearman": 0.3137,
-    "auroc": 0.7513
+    "spearman": 0.2793,
+    "auroc": 0.7244
    },
    "holdout_interaction": {
     "n": 50,
-    "spearman": 0.1133,
-    "auroc": 0.54
+    "spearman": 0.1953,
+    "auroc": 0.67
    },
    "annotation": {
     "targets": [
@@ -1374,35 +1374,35 @@
   "Dasatinib": {
    "oof": {
     "n": 418,
-    "spearman": 0.5773,
-    "spearman_p": 1.6334957519607653e-38,
-    "rmse_z": 0.6961,
+    "spearman": 0.6087,
+    "spearman_p": 1.0069944535022816e-43,
+    "rmse_z": 0.6681,
     "n_tail": 166,
     "n_sensitive": 81,
-    "auroc": 0.9131,
-    "auprc": 0.9042,
+    "auroc": 0.938,
+    "auprc": 0.9401,
     "auprc_baseline": 0.488
    },
    "holdout": {
     "n": 67,
-    "spearman": 0.6507,
-    "spearman_p": 2.50718635759743e-09,
-    "rmse_z": 0.6709,
+    "spearman": 0.6121,
+    "spearman_p": 3.7187045689569183e-08,
+    "rmse_z": 0.6677,
     "n_tail": 26,
     "n_sensitive": 13,
-    "auroc": 0.9882,
-    "auprc": 0.9897,
+    "auroc": 0.9704,
+    "auprc": 0.976,
     "auprc_baseline": 0.5
    },
    "oof_interaction": {
     "n": 418,
-    "spearman": 0.5644,
-    "auroc": 0.8947
+    "spearman": 0.5903,
+    "auroc": 0.9124
    },
    "holdout_interaction": {
     "n": 67,
-    "spearman": 0.5613,
-    "auroc": 0.8929
+    "spearman": 0.556,
+    "auroc": 0.8776
    },
    "annotation": {
     "targets": [
@@ -1426,34 +1426,34 @@
   "Doramapimod (BIRB 796)": {
    "oof": {
     "n": 387,
-    "spearman": 0.4104,
-    "spearman_p": 3.754636055578486e-17,
-    "rmse_z": 0.9186,
+    "spearman": 0.4338,
+    "spearman_p": 3.4316945024013407e-19,
+    "rmse_z": 0.9042,
     "n_tail": 156,
     "n_sensitive": 76,
-    "auroc": 0.8418,
-    "auprc": 0.8237,
+    "auroc": 0.8592,
+    "auprc": 0.8612,
     "auprc_baseline": 0.4872
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.4394,
-    "spearman_p": 0.0003529087236226906,
-    "rmse_z": 1.0218,
+    "spearman": 0.3881,
+    "spearman_p": 0.001828985618252152,
+    "rmse_z": 1.0371,
     "n_tail": 27,
     "n_sensitive": 18,
-    "auroc": 0.8025,
-    "auprc": 0.9019,
+    "auroc": 0.7284,
+    "auprc": 0.8536,
     "auprc_baseline": 0.6667
    },
    "oof_interaction": {
     "n": 387,
-    "spearman": 0.3795,
-    "auroc": 0.8083
+    "spearman": 0.3832,
+    "auroc": 0.8177
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.4499,
+    "spearman": 0.4683,
     "auroc": 0.7574
    },
    "annotation": {
@@ -1473,35 +1473,35 @@
   "Dovitinib (CHIR-258)": {
    "oof": {
     "n": 389,
-    "spearman": 0.5519,
-    "spearman_p": 2.142425606124153e-32,
-    "rmse_z": 0.9006,
+    "spearman": 0.5723,
+    "spearman_p": 3.2368437473052605e-35,
+    "rmse_z": 0.8893,
     "n_tail": 151,
     "n_sensitive": 72,
-    "auroc": 0.9172,
-    "auprc": 0.9214,
+    "auroc": 0.8993,
+    "auprc": 0.9058,
     "auprc_baseline": 0.4768
    },
    "holdout": {
     "n": 61,
-    "spearman": 0.485,
-    "spearman_p": 7.4603881797584e-05,
-    "rmse_z": 0.7078,
+    "spearman": 0.4957,
+    "spearman_p": 4.871398770889392e-05,
+    "rmse_z": 0.6846,
     "n_tail": 16,
     "n_sensitive": 5,
-    "auroc": 0.9273,
-    "auprc": 0.81,
+    "auroc": 0.9091,
+    "auprc": 0.7862,
     "auprc_baseline": 0.3125
    },
    "oof_interaction": {
     "n": 389,
-    "spearman": 0.4705,
-    "auroc": 0.8593
+    "spearman": 0.4676,
+    "auroc": 0.8399
    },
    "holdout_interaction": {
     "n": 61,
-    "spearman": 0.2808,
-    "auroc": 0.7751
+    "spearman": 0.262,
+    "auroc": 0.7278
    },
    "annotation": {
     "targets": [
@@ -1523,35 +1523,35 @@
   "Elesclomol": {
    "oof": {
     "n": 369,
-    "spearman": 0.4632,
-    "spearman_p": 5.074001490457011e-21,
-    "rmse_z": 1.5624,
+    "spearman": 0.4334,
+    "spearman_p": 2.5039879584097266e-18,
+    "rmse_z": 1.6332,
     "n_tail": 117,
     "n_sensitive": 43,
-    "auroc": 0.8074,
-    "auprc": 0.7392,
+    "auroc": 0.7907,
+    "auprc": 0.6743,
     "auprc_baseline": 0.3675
    },
    "holdout": {
     "n": 57,
-    "spearman": 0.5154,
-    "spearman_p": 4.090929194669496e-05,
-    "rmse_z": 1.3932,
+    "spearman": 0.5594,
+    "spearman_p": 6.092096724756251e-06,
+    "rmse_z": 1.4745,
     "n_tail": 16,
     "n_sensitive": 6,
-    "auroc": 0.9,
-    "auprc": 0.8417,
+    "auroc": 0.8833,
+    "auprc": 0.8135,
     "auprc_baseline": 0.375
    },
    "oof_interaction": {
     "n": 369,
-    "spearman": 0.5451,
-    "auroc": 0.8713
+    "spearman": 0.5367,
+    "auroc": 0.8694
    },
    "holdout_interaction": {
     "n": 57,
-    "spearman": 0.6336,
-    "auroc": 0.8958
+    "spearman": 0.6794,
+    "auroc": 0.9236
    },
    "annotation": {
     "targets": [
@@ -1569,35 +1569,35 @@
   "Entospletinib (GS-9973)": {
    "oof": {
     "n": 266,
-    "spearman": 0.4622,
-    "spearman_p": 1.7615872385998543e-15,
-    "rmse_z": 0.9596,
+    "spearman": 0.5057,
+    "spearman_p": 1.1186248033846214e-18,
+    "rmse_z": 0.9286,
     "n_tail": 104,
     "n_sensitive": 51,
-    "auroc": 0.8598,
-    "auprc": 0.8512,
+    "auroc": 0.8657,
+    "auprc": 0.8686,
     "auprc_baseline": 0.4904
    },
    "holdout": {
     "n": 43,
-    "spearman": -0.0024,
-    "spearman_p": 0.9877313029805675,
-    "rmse_z": 1.0612,
+    "spearman": 0.114,
+    "spearman_p": 0.4666213408866172,
+    "rmse_z": 1.0177,
     "n_tail": 17,
     "n_sensitive": 12,
-    "auroc": 0.5,
-    "auprc": 0.7561,
+    "auroc": 0.6167,
+    "auprc": 0.831,
     "auprc_baseline": 0.7059
    },
    "oof_interaction": {
     "n": 266,
-    "spearman": 0.2646,
-    "auroc": 0.6581
+    "spearman": 0.2723,
+    "auroc": 0.6728
    },
    "holdout_interaction": {
     "n": 43,
-    "spearman": -0.2443,
-    "auroc": 0.2716
+    "spearman": -0.1362,
+    "auroc": 0.284
    },
    "annotation": {
     "targets": [
@@ -1615,35 +1615,35 @@
   "Entrectinib": {
    "oof": {
     "n": 179,
-    "spearman": 0.3254,
-    "spearman_p": 8.792786979240213e-06,
-    "rmse_z": 1.0332,
+    "spearman": 0.2957,
+    "spearman_p": 5.835148472354763e-05,
+    "rmse_z": 1.0494,
     "n_tail": 71,
     "n_sensitive": 35,
-    "auroc": 0.7556,
-    "auprc": 0.7575,
+    "auroc": 0.7365,
+    "auprc": 0.7241,
     "auprc_baseline": 0.493
    },
    "holdout": {
     "n": 33,
-    "spearman": 0.4205,
-    "spearman_p": 0.014837454834605903,
-    "rmse_z": 1.0739,
+    "spearman": 0.482,
+    "spearman_p": 0.004510444149839411,
+    "rmse_z": 1.0718,
     "n_tail": 12,
     "n_sensitive": 8,
-    "auroc": 0.8125,
-    "auprc": 0.916,
+    "auroc": 0.75,
+    "auprc": 0.8701,
     "auprc_baseline": 0.6667
    },
    "oof_interaction": {
     "n": 179,
-    "spearman": 0.3364,
-    "auroc": 0.7724
+    "spearman": 0.3239,
+    "auroc": 0.7338
    },
    "holdout_interaction": {
     "n": 33,
-    "spearman": 0.37,
-    "auroc": 0.8776
+    "spearman": 0.3834,
+    "auroc": 0.8571
    },
    "annotation": {
     "targets": [
@@ -1665,35 +1665,35 @@
   "Erlotinib": {
    "oof": {
     "n": 413,
-    "spearman": 0.4679,
-    "spearman_p": 7.319060904041207e-24,
-    "rmse_z": 0.9615,
+    "spearman": 0.4856,
+    "spearman_p": 7.976085980664742e-26,
+    "rmse_z": 0.9501,
     "n_tail": 165,
     "n_sensitive": 82,
-    "auroc": 0.8504,
-    "auprc": 0.8566,
+    "auroc": 0.8626,
+    "auprc": 0.8683,
     "auprc_baseline": 0.497
    },
    "holdout": {
     "n": 67,
-    "spearman": 0.5033,
-    "spearman_p": 1.4196241662632169e-05,
-    "rmse_z": 1.2743,
+    "spearman": 0.5161,
+    "spearman_p": 7.80683607900757e-06,
+    "rmse_z": 1.2304,
     "n_tail": 31,
     "n_sensitive": 21,
-    "auroc": 0.8,
-    "auprc": 0.9052,
+    "auroc": 0.8095,
+    "auprc": 0.9098,
     "auprc_baseline": 0.6774
    },
    "oof_interaction": {
     "n": 413,
-    "spearman": 0.4077,
-    "auroc": 0.7916
+    "spearman": 0.4229,
+    "auroc": 0.7894
    },
    "holdout_interaction": {
     "n": 67,
-    "spearman": 0.4144,
-    "auroc": 0.7959
+    "spearman": 0.4655,
+    "auroc": 0.801
    },
    "annotation": {
     "targets": [
@@ -1711,35 +1711,35 @@
   "Flavopiridol": {
    "oof": {
     "n": 384,
-    "spearman": 0.2672,
-    "spearman_p": 1.0598358786482142e-07,
-    "rmse_z": 1.113,
+    "spearman": 0.2553,
+    "spearman_p": 3.972985395496408e-07,
+    "rmse_z": 1.1352,
     "n_tail": 151,
     "n_sensitive": 77,
-    "auroc": 0.7029,
-    "auprc": 0.7117,
+    "auroc": 0.6985,
+    "auprc": 0.7155,
     "auprc_baseline": 0.5099
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.3728,
-    "spearman_p": 0.0028429291185935283,
-    "rmse_z": 1.2587,
+    "spearman": 0.4496,
+    "spearman_p": 0.0002462362002057967,
+    "rmse_z": 1.2206,
     "n_tail": 29,
     "n_sensitive": 13,
-    "auroc": 0.6875,
-    "auprc": 0.7174,
+    "auroc": 0.7692,
+    "auprc": 0.7497,
     "auprc_baseline": 0.4483
    },
    "oof_interaction": {
     "n": 384,
-    "spearman": 0.3721,
-    "auroc": 0.7499
+    "spearman": 0.387,
+    "auroc": 0.7715
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.3177,
-    "auroc": 0.716
+    "spearman": 0.4846,
+    "auroc": 0.8462
    },
    "annotation": {
     "targets": [
@@ -1760,35 +1760,35 @@
   "Foretinib (XL880)": {
    "oof": {
     "n": 388,
-    "spearman": 0.5678,
-    "spearman_p": 1.7138950729179725e-34,
-    "rmse_z": 0.7702,
+    "spearman": 0.5994,
+    "spearman_p": 3.287029995875083e-39,
+    "rmse_z": 0.7425,
     "n_tail": 157,
     "n_sensitive": 79,
-    "auroc": 0.9172,
-    "auprc": 0.9281,
+    "auroc": 0.9273,
+    "auprc": 0.9362,
     "auprc_baseline": 0.5032
    },
    "holdout": {
     "n": 60,
-    "spearman": 0.4298,
-    "spearman_p": 0.000609672192353322,
-    "rmse_z": 0.918,
+    "spearman": 0.4984,
+    "spearman_p": 5.0679944101201636e-05,
+    "rmse_z": 0.884,
     "n_tail": 23,
     "n_sensitive": 12,
-    "auroc": 0.8636,
-    "auprc": 0.8882,
+    "auroc": 0.8788,
+    "auprc": 0.922,
     "auprc_baseline": 0.5217
    },
    "oof_interaction": {
     "n": 388,
-    "spearman": 0.4366,
-    "auroc": 0.8172
+    "spearman": 0.4632,
+    "auroc": 0.8437
    },
    "holdout_interaction": {
     "n": 60,
-    "spearman": 0.2128,
-    "auroc": 0.7847
+    "spearman": 0.2644,
+    "auroc": 0.8542
    },
    "annotation": {
     "targets": [
@@ -1811,35 +1811,35 @@
   "GDC-0941": {
    "oof": {
     "n": 361,
-    "spearman": 0.4355,
-    "spearman_p": 3.829674504102624e-18,
-    "rmse_z": 0.9127,
+    "spearman": 0.4027,
+    "spearman_p": 1.6629872381463454e-15,
+    "rmse_z": 0.9266,
     "n_tail": 146,
     "n_sensitive": 74,
-    "auroc": 0.8418,
-    "auprc": 0.8162,
+    "auroc": 0.8213,
+    "auprc": 0.8396,
     "auprc_baseline": 0.5068
    },
    "holdout": {
     "n": 58,
-    "spearman": 0.2892,
-    "spearman_p": 0.02768842974250416,
-    "rmse_z": 1.0081,
+    "spearman": 0.2843,
+    "spearman_p": 0.030575067651138075,
+    "rmse_z": 1.0249,
     "n_tail": 27,
     "n_sensitive": 14,
-    "auroc": 0.6978,
-    "auprc": 0.7649,
+    "auroc": 0.7033,
+    "auprc": 0.7443,
     "auprc_baseline": 0.5185
    },
    "oof_interaction": {
     "n": 361,
-    "spearman": 0.396,
-    "auroc": 0.7893
+    "spearman": 0.3389,
+    "auroc": 0.757
    },
    "holdout_interaction": {
     "n": 58,
-    "spearman": 0.3852,
-    "auroc": 0.7361
+    "spearman": 0.3783,
+    "auroc": 0.7431
    },
    "annotation": {
     "targets": [
@@ -1859,35 +1859,35 @@
   "GSK-1838705A": {
    "oof": {
     "n": 386,
-    "spearman": 0.3762,
-    "spearman_p": 2.010091625042907e-14,
-    "rmse_z": 1.174,
+    "spearman": 0.3833,
+    "spearman_p": 5.880260390874467e-15,
+    "rmse_z": 1.1739,
     "n_tail": 151,
     "n_sensitive": 70,
-    "auroc": 0.766,
-    "auprc": 0.7677,
+    "auroc": 0.7623,
+    "auprc": 0.7549,
     "auprc_baseline": 0.4636
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.3629,
-    "spearman_p": 0.003740452711992192,
-    "rmse_z": 1.5185,
+    "spearman": 0.4061,
+    "spearman_p": 0.0010582928768094633,
+    "rmse_z": 1.517,
     "n_tail": 25,
     "n_sensitive": 15,
-    "auroc": 0.7067,
-    "auprc": 0.8005,
+    "auroc": 0.7267,
+    "auprc": 0.839,
     "auprc_baseline": 0.6
    },
    "oof_interaction": {
     "n": 386,
-    "spearman": 0.4336,
-    "auroc": 0.819
+    "spearman": 0.4176,
+    "auroc": 0.8228
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.483,
-    "auroc": 0.8521
+    "spearman": 0.5168,
+    "auroc": 0.8757
    },
    "annotation": {
     "targets": [
@@ -1907,35 +1907,35 @@
   "GSK-1904529A": {
    "oof": {
     "n": 386,
-    "spearman": 0.203,
-    "spearman_p": 5.870292932465947e-05,
-    "rmse_z": 1.1897,
+    "spearman": 0.2089,
+    "spearman_p": 3.5368185062667574e-05,
+    "rmse_z": 1.1866,
     "n_tail": 137,
     "n_sensitive": 59,
-    "auroc": 0.6013,
-    "auprc": 0.4688,
+    "auroc": 0.6128,
+    "auprc": 0.4962,
     "auprc_baseline": 0.4307
    },
    "holdout": {
     "n": 61,
-    "spearman": 0.1328,
-    "spearman_p": 0.3076479832929772,
-    "rmse_z": 1.21,
+    "spearman": 0.2392,
+    "spearman_p": 0.06332219285377305,
+    "rmse_z": 1.1796,
     "n_tail": 18,
     "n_sensitive": 9,
-    "auroc": 0.7037,
-    "auprc": 0.7481,
+    "auroc": 0.8642,
+    "auprc": 0.9144,
     "auprc_baseline": 0.5
    },
    "oof_interaction": {
     "n": 386,
-    "spearman": 0.1516,
-    "auroc": 0.5891
+    "spearman": 0.1863,
+    "auroc": 0.6047
    },
    "holdout_interaction": {
     "n": 61,
-    "spearman": 0.2243,
-    "auroc": 0.6509
+    "spearman": 0.3071,
+    "auroc": 0.6864
    },
    "annotation": {
     "targets": [
@@ -1954,35 +1954,35 @@
   "GSK690693": {
    "oof": {
     "n": 380,
-    "spearman": 0.2726,
-    "spearman_p": 6.729701841601937e-08,
-    "rmse_z": 1.1875,
+    "spearman": 0.3108,
+    "spearman_p": 5.903212375493958e-10,
+    "rmse_z": 1.1748,
     "n_tail": 125,
     "n_sensitive": 48,
-    "auroc": 0.7224,
-    "auprc": 0.6442,
+    "auroc": 0.7505,
+    "auprc": 0.6775,
     "auprc_baseline": 0.384
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.1941,
-    "spearman_p": 0.1306683098336084,
-    "rmse_z": 1.5183,
+    "spearman": 0.1451,
+    "spearman_p": 0.26060182679755894,
+    "rmse_z": 1.5287,
     "n_tail": 27,
     "n_sensitive": 10,
-    "auroc": 0.8412,
-    "auprc": 0.7986,
+    "auroc": 0.7706,
+    "auprc": 0.726,
     "auprc_baseline": 0.3704
    },
    "oof_interaction": {
     "n": 380,
-    "spearman": 0.1804,
-    "auroc": 0.6494
+    "spearman": 0.1798,
+    "auroc": 0.6385
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.1824,
-    "auroc": 0.7574
+    "spearman": 0.0712,
+    "auroc": 0.6746
    },
    "annotation": {
     "targets": [
@@ -2004,35 +2004,35 @@
   "GW-2580": {
    "oof": {
     "n": 376,
-    "spearman": 0.3995,
-    "spearman_p": 7.757161429621155e-16,
-    "rmse_z": 0.9871,
+    "spearman": 0.4686,
+    "spearman_p": 6.419740610604467e-22,
+    "rmse_z": 0.9683,
     "n_tail": 153,
     "n_sensitive": 76,
-    "auroc": 0.8289,
-    "auprc": 0.8051,
+    "auroc": 0.8599,
+    "auprc": 0.851,
     "auprc_baseline": 0.4967
    },
    "holdout": {
     "n": 59,
-    "spearman": 0.3804,
-    "spearman_p": 0.002957014869707497,
-    "rmse_z": 0.9319,
+    "spearman": 0.3596,
+    "spearman_p": 0.005151633204356621,
+    "rmse_z": 0.9266,
     "n_tail": 24,
     "n_sensitive": 15,
-    "auroc": 0.7778,
-    "auprc": 0.8516,
+    "auroc": 0.8074,
+    "auprc": 0.8878,
     "auprc_baseline": 0.625
    },
    "oof_interaction": {
     "n": 376,
-    "spearman": 0.3473,
-    "auroc": 0.7694
+    "spearman": 0.3664,
+    "auroc": 0.773
    },
    "holdout_interaction": {
     "n": 59,
-    "spearman": 0.2195,
-    "auroc": 0.6667
+    "spearman": 0.2179,
+    "auroc": 0.6389
    },
    "annotation": {
     "targets": [
@@ -2052,35 +2052,35 @@
   "Gefitinib": {
    "oof": {
     "n": 396,
-    "spearman": 0.3884,
-    "spearman_p": 1.036600605972306e-15,
-    "rmse_z": 1.0566,
+    "spearman": 0.4139,
+    "spearman_p": 8.061548137547338e-18,
+    "rmse_z": 1.0494,
     "n_tail": 156,
     "n_sensitive": 78,
-    "auroc": 0.8029,
-    "auprc": 0.8213,
+    "auroc": 0.8146,
+    "auprc": 0.8177,
     "auprc_baseline": 0.5
    },
    "holdout": {
     "n": 65,
-    "spearman": 0.4153,
-    "spearman_p": 0.0005824857216244065,
-    "rmse_z": 1.3039,
+    "spearman": 0.4767,
+    "spearman_p": 5.969924677478024e-05,
+    "rmse_z": 1.2654,
     "n_tail": 30,
     "n_sensitive": 23,
-    "auroc": 0.7143,
-    "auprc": 0.8989,
+    "auroc": 0.8075,
+    "auprc": 0.9406,
     "auprc_baseline": 0.7667
    },
    "oof_interaction": {
     "n": 396,
-    "spearman": 0.2583,
-    "auroc": 0.6889
+    "spearman": 0.2695,
+    "auroc": 0.6838
    },
    "holdout_interaction": {
     "n": 65,
-    "spearman": 0.4084,
-    "auroc": 0.8225
+    "spearman": 0.4891,
+    "auroc": 0.8343
    },
    "annotation": {
     "targets": [
@@ -2098,35 +2098,35 @@
   "Gilteritinib": {
    "oof": {
     "n": 238,
-    "spearman": 0.4701,
-    "spearman_p": 1.7286365252272422e-14,
-    "rmse_z": 0.7871,
+    "spearman": 0.4581,
+    "spearman_p": 9.479781474310565e-14,
+    "rmse_z": 0.7912,
     "n_tail": 92,
     "n_sensitive": 40,
-    "auroc": 0.8524,
-    "auprc": 0.8488,
+    "auroc": 0.8462,
+    "auprc": 0.8492,
     "auprc_baseline": 0.4348
    },
    "holdout": {
     "n": 37,
-    "spearman": 0.4066,
-    "spearman_p": 0.012516204116215143,
-    "rmse_z": 0.7704,
+    "spearman": 0.4054,
+    "spearman_p": 0.012800642577601924,
+    "rmse_z": 0.7735,
     "n_tail": 12,
     "n_sensitive": 5,
-    "auroc": 0.6857,
-    "auprc": 0.7798,
+    "auroc": 0.7714,
+    "auprc": 0.7754,
     "auprc_baseline": 0.4167
    },
    "oof_interaction": {
     "n": 238,
-    "spearman": 0.261,
-    "auroc": 0.7313
+    "spearman": 0.2265,
+    "auroc": 0.6997
    },
    "holdout_interaction": {
     "n": 37,
-    "spearman": 0.2461,
-    "auroc": 0.7031
+    "spearman": 0.1418,
+    "auroc": 0.6719
    },
    "annotation": {
     "targets": [
@@ -2145,35 +2145,35 @@
   "H-89": {
    "oof": {
     "n": 354,
-    "spearman": 0.1467,
-    "spearman_p": 0.005692669708728473,
-    "rmse_z": 1.4202,
+    "spearman": 0.1942,
+    "spearman_p": 0.00023673750765965785,
+    "rmse_z": 1.402,
     "n_tail": 139,
     "n_sensitive": 68,
-    "auroc": 0.6382,
-    "auprc": 0.6228,
+    "auroc": 0.6966,
+    "auprc": 0.7012,
     "auprc_baseline": 0.4892
    },
    "holdout": {
     "n": 54,
-    "spearman": 0.2652,
-    "spearman_p": 0.05263280673778048,
-    "rmse_z": 1.3846,
+    "spearman": 0.3502,
+    "spearman_p": 0.009435897202310714,
+    "rmse_z": 1.4076,
     "n_tail": 24,
     "n_sensitive": 14,
-    "auroc": 0.6571,
-    "auprc": 0.8005,
+    "auroc": 0.7857,
+    "auprc": 0.8585,
     "auprc_baseline": 0.5833
    },
    "oof_interaction": {
     "n": 354,
-    "spearman": 0.1383,
-    "auroc": 0.6005
+    "spearman": 0.1702,
+    "auroc": 0.6441
    },
    "holdout_interaction": {
     "n": 54,
-    "spearman": 0.0639,
-    "auroc": 0.4959
+    "spearman": 0.0739,
+    "auroc": 0.5785
    },
    "annotation": {
     "targets": [
@@ -2191,35 +2191,35 @@
   "INK-128": {
    "oof": {
     "n": 390,
-    "spearman": 0.4301,
-    "spearman_p": 5.457824776947686e-19,
-    "rmse_z": 0.8603,
+    "spearman": 0.4547,
+    "spearman_p": 2.7221483705624e-21,
+    "rmse_z": 0.8525,
     "n_tail": 156,
     "n_sensitive": 77,
-    "auroc": 0.817,
-    "auprc": 0.788,
+    "auroc": 0.8338,
+    "auprc": 0.8325,
     "auprc_baseline": 0.4936
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.3875,
-    "spearman_p": 0.0018591911167531448,
-    "rmse_z": 0.9156,
+    "spearman": 0.4451,
+    "spearman_p": 0.0002892399392961814,
+    "rmse_z": 0.902,
     "n_tail": 30,
     "n_sensitive": 18,
-    "auroc": 0.8009,
-    "auprc": 0.8115,
+    "auroc": 0.8148,
+    "auprc": 0.7889,
     "auprc_baseline": 0.6
    },
    "oof_interaction": {
     "n": 390,
-    "spearman": 0.3945,
-    "auroc": 0.8128
+    "spearman": 0.4017,
+    "auroc": 0.799
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.2735,
-    "auroc": 0.6923
+    "spearman": 0.3593,
+    "auroc": 0.7337
    },
    "annotation": {
     "targets": [
@@ -2237,34 +2237,34 @@
   "Ibrutinib (PCI-32765)": {
    "oof": {
     "n": 376,
-    "spearman": 0.4188,
-    "spearman_p": 2.1337529289206095e-17,
-    "rmse_z": 0.9173,
+    "spearman": 0.4524,
+    "spearman_p": 2.3007617152678007e-20,
+    "rmse_z": 0.9062,
     "n_tail": 144,
     "n_sensitive": 68,
-    "auroc": 0.8233,
-    "auprc": 0.806,
+    "auroc": 0.8475,
+    "auprc": 0.8487,
     "auprc_baseline": 0.4722
    },
    "holdout": {
     "n": 57,
-    "spearman": 0.4314,
-    "spearman_p": 0.0008080019385848629,
-    "rmse_z": 1.0757,
+    "spearman": 0.4771,
+    "spearman_p": 0.00017508689707431424,
+    "rmse_z": 1.0669,
     "n_tail": 21,
     "n_sensitive": 12,
-    "auroc": 0.8148,
-    "auprc": 0.869,
+    "auroc": 0.8241,
+    "auprc": 0.8272,
     "auprc_baseline": 0.5714
    },
    "oof_interaction": {
     "n": 376,
-    "spearman": 0.2211,
-    "auroc": 0.7211
+    "spearman": 0.2268,
+    "auroc": 0.7107
    },
    "holdout_interaction": {
     "n": 57,
-    "spearman": 0.3414,
+    "spearman": 0.363,
     "auroc": 0.8264
    },
    "annotation": {
@@ -2285,35 +2285,35 @@
   "Idelalisib": {
    "oof": {
     "n": 379,
-    "spearman": 0.3711,
-    "spearman_p": 8.048410164614193e-14,
-    "rmse_z": 0.935,
+    "spearman": 0.4248,
+    "spearman_p": 4.892500636263327e-18,
+    "rmse_z": 0.9258,
     "n_tail": 146,
     "n_sensitive": 69,
-    "auroc": 0.783,
-    "auprc": 0.7527,
+    "auroc": 0.8193,
+    "auprc": 0.8201,
     "auprc_baseline": 0.4726
    },
    "holdout": {
     "n": 60,
-    "spearman": 0.4647,
-    "spearman_p": 0.00018337635916278804,
-    "rmse_z": 0.8196,
+    "spearman": 0.4411,
+    "spearman_p": 0.00041898338267225873,
+    "rmse_z": 0.8325,
     "n_tail": 26,
     "n_sensitive": 11,
-    "auroc": 0.8182,
-    "auprc": 0.7642,
+    "auroc": 0.8061,
+    "auprc": 0.7607,
     "auprc_baseline": 0.4231
    },
    "oof_interaction": {
     "n": 379,
-    "spearman": 0.2624,
-    "auroc": 0.6788
+    "spearman": 0.2775,
+    "auroc": 0.7057
    },
    "holdout_interaction": {
     "n": 60,
-    "spearman": 0.4846,
-    "auroc": 0.875
+    "spearman": 0.4754,
+    "auroc": 0.8194
    },
    "annotation": {
     "targets": [
@@ -2331,35 +2331,35 @@
   "Imatinib": {
    "oof": {
     "n": 430,
-    "spearman": 0.2456,
-    "spearman_p": 2.512878724385793e-07,
-    "rmse_z": 1.1196,
+    "spearman": 0.2887,
+    "spearman_p": 1.0636016757283768e-09,
+    "rmse_z": 1.1099,
     "n_tail": 172,
     "n_sensitive": 83,
-    "auroc": 0.6989,
-    "auprc": 0.6277,
+    "auroc": 0.7325,
+    "auprc": 0.6902,
     "auprc_baseline": 0.4826
    },
    "holdout": {
     "n": 69,
-    "spearman": 0.2994,
-    "spearman_p": 0.012447950470854981,
-    "rmse_z": 1.1157,
+    "spearman": 0.3525,
+    "spearman_p": 0.0029719028122624502,
+    "rmse_z": 1.11,
     "n_tail": 23,
     "n_sensitive": 11,
-    "auroc": 0.7197,
-    "auprc": 0.7068,
+    "auroc": 0.7424,
+    "auprc": 0.7705,
     "auprc_baseline": 0.4783
    },
    "oof_interaction": {
     "n": 430,
-    "spearman": 0.0758,
-    "auroc": 0.5262
+    "spearman": 0.0889,
+    "auroc": 0.5349
    },
    "holdout_interaction": {
     "n": 69,
-    "spearman": 0.2136,
-    "auroc": 0.6429
+    "spearman": 0.2649,
+    "auroc": 0.6531
    },
    "annotation": {
     "targets": [
@@ -2380,35 +2380,35 @@
   "JAK Inhibitor I": {
    "oof": {
     "n": 383,
-    "spearman": 0.2572,
-    "spearman_p": 3.356454999386445e-07,
-    "rmse_z": 1.018,
+    "spearman": 0.2827,
+    "spearman_p": 1.807381609189622e-08,
+    "rmse_z": 1.0158,
     "n_tail": 142,
     "n_sensitive": 66,
-    "auroc": 0.7035,
-    "auprc": 0.6708,
+    "auroc": 0.7446,
+    "auprc": 0.7301,
     "auprc_baseline": 0.4648
    },
    "holdout": {
     "n": 60,
-    "spearman": 0.3083,
-    "spearman_p": 0.01656826969912637,
-    "rmse_z": 0.8332,
+    "spearman": 0.189,
+    "spearman_p": 0.1481103771109382,
+    "rmse_z": 0.8498,
     "n_tail": 18,
     "n_sensitive": 5,
-    "auroc": 0.9231,
-    "auprc": 0.7862,
+    "auroc": 0.7231,
+    "auprc": 0.4881,
     "auprc_baseline": 0.2778
    },
    "oof_interaction": {
     "n": 383,
-    "spearman": 0.1312,
-    "auroc": 0.606
+    "spearman": 0.1224,
+    "auroc": 0.6028
    },
    "holdout_interaction": {
     "n": 60,
-    "spearman": 0.1601,
-    "auroc": 0.6042
+    "spearman": 0.108,
+    "auroc": 0.5972
    },
    "annotation": {
     "targets": [
@@ -2431,20 +2431,20 @@
   "JNJ-28312141": {
    "oof": {
     "n": 273,
-    "spearman": 0.5149,
-    "spearman_p": 6.927252283996076e-20,
-    "rmse_z": 0.786,
+    "spearman": 0.5658,
+    "spearman_p": 1.6844679668132334e-24,
+    "rmse_z": 0.7557,
     "n_tail": 97,
     "n_sensitive": 43,
-    "auroc": 0.8708,
-    "auprc": 0.8507,
+    "auroc": 0.9139,
+    "auprc": 0.9073,
     "auprc_baseline": 0.4433
    },
    "holdout": {
     "n": 39,
-    "spearman": 0.4962,
-    "spearman_p": 0.0013168897507926049,
-    "rmse_z": 0.943,
+    "spearman": 0.4387,
+    "spearman_p": 0.005214693177443631,
+    "rmse_z": 0.9347,
     "n_tail": 16,
     "n_sensitive": 6,
     "auroc": 0.95,
@@ -2453,13 +2453,13 @@
    },
    "oof_interaction": {
     "n": 273,
-    "spearman": 0.3632,
-    "auroc": 0.8093
+    "spearman": 0.4013,
+    "auroc": 0.839
    },
    "holdout_interaction": {
     "n": 39,
-    "spearman": 0.2476,
-    "auroc": 0.7188
+    "spearman": 0.251,
+    "auroc": 0.6875
    },
    "annotation": {
     "targets": [
@@ -2478,35 +2478,35 @@
   "JNJ-38877605": {
    "oof": {
     "n": 388,
-    "spearman": 0.2491,
-    "spearman_p": 6.716607021900746e-07,
-    "rmse_z": 1.2628,
+    "spearman": 0.2673,
+    "spearman_p": 9.031406129706779e-08,
+    "rmse_z": 1.2546,
     "n_tail": 155,
     "n_sensitive": 75,
-    "auroc": 0.6845,
-    "auprc": 0.69,
+    "auroc": 0.6907,
+    "auprc": 0.6728,
     "auprc_baseline": 0.4839
    },
    "holdout": {
     "n": 61,
-    "spearman": 0.182,
-    "spearman_p": 0.16032736183777527,
-    "rmse_z": 1.1039,
+    "spearman": 0.1874,
+    "spearman_p": 0.14808770681812924,
+    "rmse_z": 1.0979,
     "n_tail": 23,
     "n_sensitive": 15,
-    "auroc": 0.625,
-    "auprc": 0.8048,
+    "auroc": 0.6667,
+    "auprc": 0.8244,
     "auprc_baseline": 0.6522
    },
    "oof_interaction": {
     "n": 388,
-    "spearman": 0.1327,
-    "auroc": 0.6302
+    "spearman": 0.1482,
+    "auroc": 0.6249
    },
    "holdout_interaction": {
     "n": 61,
-    "spearman": 0.0802,
-    "auroc": 0.5621
+    "spearman": 0.2001,
+    "auroc": 0.7633
    },
    "annotation": {
     "targets": [
@@ -2526,35 +2526,35 @@
   "JNJ-7706621": {
    "oof": {
     "n": 390,
-    "spearman": 0.2472,
-    "spearman_p": 7.723330332686788e-07,
-    "rmse_z": 1.1703,
+    "spearman": 0.2442,
+    "spearman_p": 1.0579622336558214e-06,
+    "rmse_z": 1.1688,
     "n_tail": 155,
     "n_sensitive": 77,
-    "auroc": 0.691,
-    "auprc": 0.6689,
+    "auroc": 0.6856,
+    "auprc": 0.6997,
     "auprc_baseline": 0.4968
    },
    "holdout": {
     "n": 60,
-    "spearman": -0.0488,
-    "spearman_p": 0.7112287245520901,
-    "rmse_z": 1.2702,
+    "spearman": 0.0577,
+    "spearman_p": 0.6615501562484288,
+    "rmse_z": 1.23,
     "n_tail": 24,
     "n_sensitive": 10,
-    "auroc": 0.35,
-    "auprc": 0.4227,
+    "auroc": 0.5357,
+    "auprc": 0.588,
     "auprc_baseline": 0.4167
    },
    "oof_interaction": {
     "n": 390,
-    "spearman": 0.1577,
-    "auroc": 0.644
+    "spearman": 0.1823,
+    "auroc": 0.6581
    },
    "holdout_interaction": {
     "n": 60,
-    "spearman": -0.0662,
-    "auroc": 0.4722
+    "spearman": -0.0494,
+    "auroc": 0.5139
    },
    "annotation": {
     "targets": [
@@ -2577,35 +2577,35 @@
   "JQ1": {
    "oof": {
     "n": 297,
-    "spearman": 0.3112,
-    "spearman_p": 4.344250427479352e-08,
-    "rmse_z": 1.0115,
+    "spearman": 0.2842,
+    "spearman_p": 6.352445013616956e-07,
+    "rmse_z": 1.017,
     "n_tail": 120,
     "n_sensitive": 60,
-    "auroc": 0.7469,
-    "auprc": 0.7264,
+    "auroc": 0.7372,
+    "auprc": 0.724,
     "auprc_baseline": 0.5
    },
    "holdout": {
     "n": 47,
-    "spearman": 0.3161,
-    "spearman_p": 0.03039815254304121,
-    "rmse_z": 0.9804,
+    "spearman": 0.2708,
+    "spearman_p": 0.06559420107919553,
+    "rmse_z": 1.003,
     "n_tail": 19,
     "n_sensitive": 11,
-    "auroc": 0.7273,
-    "auprc": 0.8014,
+    "auroc": 0.6591,
+    "auprc": 0.7535,
     "auprc_baseline": 0.5789
    },
    "oof_interaction": {
     "n": 297,
-    "spearman": 0.3342,
-    "auroc": 0.7294
+    "spearman": 0.3478,
+    "auroc": 0.7472
    },
    "holdout_interaction": {
     "n": 47,
-    "spearman": 0.3674,
-    "auroc": 0.85
+    "spearman": 0.3854,
+    "auroc": 0.79
    },
    "annotation": {
     "targets": [
@@ -2628,35 +2628,35 @@
   "KI20227": {
    "oof": {
     "n": 347,
-    "spearman": 0.4396,
-    "spearman_p": 7.844094217565845e-18,
-    "rmse_z": 0.7959,
+    "spearman": 0.4686,
+    "spearman_p": 2.413128146776268e-20,
+    "rmse_z": 0.7825,
     "n_tail": 138,
     "n_sensitive": 69,
-    "auroc": 0.7998,
-    "auprc": 0.7691,
+    "auroc": 0.8166,
+    "auprc": 0.8075,
     "auprc_baseline": 0.5
    },
    "holdout": {
     "n": 53,
-    "spearman": 0.2769,
-    "spearman_p": 0.04475246306829314,
-    "rmse_z": 0.9799,
+    "spearman": 0.2505,
+    "spearman_p": 0.07043516281929074,
+    "rmse_z": 1.0062,
     "n_tail": 23,
     "n_sensitive": 14,
-    "auroc": 0.7302,
-    "auprc": 0.7933,
+    "auroc": 0.6825,
+    "auprc": 0.7799,
     "auprc_baseline": 0.6087
    },
    "oof_interaction": {
     "n": 347,
-    "spearman": 0.4086,
-    "auroc": 0.8171
+    "spearman": 0.4032,
+    "auroc": 0.8184
    },
    "holdout_interaction": {
     "n": 53,
-    "spearman": 0.1045,
-    "auroc": 0.6033
+    "spearman": 0.0412,
+    "auroc": 0.6198
    },
    "annotation": {
     "targets": [
@@ -2677,35 +2677,35 @@
   "KU-55933": {
    "oof": {
     "n": 388,
-    "spearman": 0.3266,
-    "spearman_p": 4.303551503859039e-11,
-    "rmse_z": 1.0854,
+    "spearman": 0.3141,
+    "spearman_p": 2.49674283295199e-10,
+    "rmse_z": 1.0908,
     "n_tail": 146,
     "n_sensitive": 69,
-    "auroc": 0.7764,
-    "auprc": 0.7451,
+    "auroc": 0.7753,
+    "auprc": 0.7218,
     "auprc_baseline": 0.4726
    },
    "holdout": {
     "n": 60,
-    "spearman": 0.1963,
-    "spearman_p": 0.1328084548000001,
-    "rmse_z": 1.5263,
+    "spearman": 0.2272,
+    "spearman_p": 0.08079224157113366,
+    "rmse_z": 1.5317,
     "n_tail": 32,
     "n_sensitive": 19,
-    "auroc": 0.6235,
-    "auprc": 0.7889,
+    "auroc": 0.668,
+    "auprc": 0.7987,
     "auprc_baseline": 0.5938
    },
    "oof_interaction": {
     "n": 388,
-    "spearman": 0.3398,
-    "auroc": 0.7373
+    "spearman": 0.3066,
+    "auroc": 0.7191
    },
    "holdout_interaction": {
     "n": 60,
-    "spearman": 0.2695,
-    "auroc": 0.8056
+    "spearman": 0.2372,
+    "auroc": 0.7917
    },
    "annotation": {
     "targets": [
@@ -2723,34 +2723,34 @@
   "KW-2449": {
    "oof": {
     "n": 385,
-    "spearman": 0.5701,
-    "spearman_p": 1.4546527102172202e-34,
-    "rmse_z": 0.8981,
+    "spearman": 0.6038,
+    "spearman_p": 1.2776269554195767e-39,
+    "rmse_z": 0.8789,
     "n_tail": 156,
     "n_sensitive": 77,
-    "auroc": 0.9099,
-    "auprc": 0.925,
+    "auroc": 0.9203,
+    "auprc": 0.9319,
     "auprc_baseline": 0.4936
    },
    "holdout": {
     "n": 59,
-    "spearman": 0.5422,
-    "spearman_p": 9.167839158972838e-06,
-    "rmse_z": 1.1223,
+    "spearman": 0.5544,
+    "spearman_p": 5.226109045009905e-06,
+    "rmse_z": 1.0993,
     "n_tail": 21,
     "n_sensitive": 8,
-    "auroc": 0.9615,
-    "auprc": 0.9503,
+    "auroc": 0.9712,
+    "auprc": 0.9594,
     "auprc_baseline": 0.381
    },
    "oof_interaction": {
     "n": 385,
-    "spearman": 0.4352,
-    "auroc": 0.8602
+    "spearman": 0.4474,
+    "auroc": 0.8711
    },
    "holdout_interaction": {
     "n": 59,
-    "spearman": 0.4412,
+    "spearman": 0.4403,
     "auroc": 0.7569
    },
    "annotation": {
@@ -2771,35 +2771,35 @@
   "LY-333531": {
    "oof": {
     "n": 355,
-    "spearman": 0.516,
-    "spearman_p": 1.5061819233156524e-25,
-    "rmse_z": 0.9213,
+    "spearman": 0.5203,
+    "spearman_p": 5.1381669974831265e-26,
+    "rmse_z": 0.9105,
     "n_tail": 144,
     "n_sensitive": 72,
-    "auroc": 0.8789,
-    "auprc": 0.8785,
+    "auroc": 0.8823,
+    "auprc": 0.8714,
     "auprc_baseline": 0.5
    },
    "holdout": {
     "n": 55,
-    "spearman": 0.4569,
-    "spearman_p": 0.00045359819448191445,
-    "rmse_z": 1.082,
+    "spearman": 0.4608,
+    "spearman_p": 0.0003993442816161627,
+    "rmse_z": 1.0436,
     "n_tail": 22,
     "n_sensitive": 13,
-    "auroc": 0.8889,
-    "auprc": 0.9295,
+    "auroc": 0.906,
+    "auprc": 0.9317,
     "auprc_baseline": 0.5909
    },
    "oof_interaction": {
     "n": 355,
-    "spearman": 0.4268,
-    "auroc": 0.8137
+    "spearman": 0.4128,
+    "auroc": 0.7949
    },
    "holdout_interaction": {
     "n": 55,
-    "spearman": 0.44,
-    "auroc": 0.8926
+    "spearman": 0.4889,
+    "auroc": 0.8843
    },
    "annotation": {
     "targets": [
@@ -2817,35 +2817,35 @@
   "Lapatinib": {
    "oof": {
     "n": 396,
-    "spearman": 0.3438,
-    "spearman_p": 1.9825414316573747e-12,
-    "rmse_z": 1.0639,
+    "spearman": 0.3845,
+    "spearman_p": 2.132546309131935e-15,
+    "rmse_z": 1.0526,
     "n_tail": 156,
     "n_sensitive": 76,
-    "auroc": 0.7505,
-    "auprc": 0.7337,
+    "auroc": 0.7778,
+    "auprc": 0.7467,
     "auprc_baseline": 0.4872
    },
    "holdout": {
     "n": 63,
-    "spearman": 0.2686,
-    "spearman_p": 0.03330794975219624,
-    "rmse_z": 1.5738,
+    "spearman": 0.3391,
+    "spearman_p": 0.006555253914309438,
+    "rmse_z": 1.5273,
     "n_tail": 26,
     "n_sensitive": 12,
-    "auroc": 0.7679,
-    "auprc": 0.73,
+    "auroc": 0.8095,
+    "auprc": 0.7953,
     "auprc_baseline": 0.4615
    },
    "oof_interaction": {
     "n": 396,
-    "spearman": 0.1959,
-    "auroc": 0.6314
+    "spearman": 0.2497,
+    "auroc": 0.6606
    },
    "holdout_interaction": {
     "n": 63,
-    "spearman": 0.3101,
-    "auroc": 0.7633
+    "spearman": 0.3934,
+    "auroc": 0.8521
    },
    "annotation": {
     "targets": [
@@ -2864,34 +2864,34 @@
   "Lenalidomide": {
    "oof": {
     "n": 227,
-    "spearman": 0.2978,
-    "spearman_p": 4.965119568856631e-06,
-    "rmse_z": 1.1568,
+    "spearman": 0.2805,
+    "spearman_p": 1.7967609828208364e-05,
+    "rmse_z": 1.1583,
     "n_tail": 85,
     "n_sensitive": 38,
-    "auroc": 0.7833,
-    "auprc": 0.7064,
+    "auroc": 0.7654,
+    "auprc": 0.706,
     "auprc_baseline": 0.4471
    },
    "holdout": {
     "n": 35,
-    "spearman": 0.6017,
-    "spearman_p": 0.00013170886968025253,
-    "rmse_z": 1.524,
+    "spearman": 0.6633,
+    "spearman_p": 1.4076283088744715e-05,
+    "rmse_z": 1.5206,
     "n_tail": 19,
     "n_sensitive": 11,
-    "auroc": 0.9659,
-    "auprc": 0.9751,
+    "auroc": 1.0,
+    "auprc": 1.0,
     "auprc_baseline": 0.5789
    },
    "oof_interaction": {
     "n": 227,
-    "spearman": 0.2821,
-    "auroc": 0.7056
+    "spearman": 0.2859,
+    "auroc": 0.7278
    },
    "holdout_interaction": {
     "n": 35,
-    "spearman": 0.5955,
+    "spearman": 0.5992,
     "auroc": 1.0
    },
    "annotation": {
@@ -2912,35 +2912,35 @@
   "Lenvatinib": {
    "oof": {
     "n": 292,
-    "spearman": 0.4606,
-    "spearman_p": 9.646851658715603e-17,
-    "rmse_z": 0.9727,
+    "spearman": 0.5399,
+    "spearman_p": 1.705953254068613e-23,
+    "rmse_z": 0.924,
     "n_tail": 119,
     "n_sensitive": 59,
-    "auroc": 0.8582,
-    "auprc": 0.8479,
+    "auroc": 0.9147,
+    "auprc": 0.9226,
     "auprc_baseline": 0.4958
    },
    "holdout": {
     "n": 47,
-    "spearman": 0.5491,
-    "spearman_p": 6.409474291746407e-05,
-    "rmse_z": 1.0728,
+    "spearman": 0.6385,
+    "spearman_p": 1.3710585742644178e-06,
+    "rmse_z": 1.0366,
     "n_tail": 27,
     "n_sensitive": 21,
-    "auroc": 0.8968,
-    "auprc": 0.9742,
+    "auroc": 0.9524,
+    "auprc": 0.9894,
     "auprc_baseline": 0.7778
    },
    "oof_interaction": {
     "n": 292,
-    "spearman": 0.277,
-    "auroc": 0.6823
+    "spearman": 0.3534,
+    "auroc": 0.7297
    },
    "holdout_interaction": {
     "n": 47,
-    "spearman": 0.3434,
-    "auroc": 0.72
+    "spearman": 0.5762,
+    "auroc": 0.82
    },
    "annotation": {
     "targets": [
@@ -2964,35 +2964,35 @@
   "Linifanib (ABT-869)": {
    "oof": {
     "n": 388,
-    "spearman": 0.5529,
-    "spearman_p": 1.89204041774438e-32,
-    "rmse_z": 0.806,
+    "spearman": 0.545,
+    "spearman_p": 2.122409945603674e-31,
+    "rmse_z": 0.81,
     "n_tail": 163,
     "n_sensitive": 80,
-    "auroc": 0.9119,
-    "auprc": 0.9184,
+    "auroc": 0.8943,
+    "auprc": 0.9015,
     "auprc_baseline": 0.4908
    },
    "holdout": {
     "n": 60,
-    "spearman": 0.5903,
-    "spearman_p": 6.898981581001078e-07,
-    "rmse_z": 0.655,
+    "spearman": 0.5762,
+    "spearman_p": 1.456645106197169e-06,
+    "rmse_z": 0.6409,
     "n_tail": 21,
     "n_sensitive": 14,
-    "auroc": 0.949,
-    "auprc": 0.9779,
+    "auroc": 0.9082,
+    "auprc": 0.9644,
     "auprc_baseline": 0.6667
    },
    "oof_interaction": {
     "n": 388,
-    "spearman": 0.4358,
-    "auroc": 0.8381
+    "spearman": 0.4141,
+    "auroc": 0.8098
    },
    "holdout_interaction": {
     "n": 60,
-    "spearman": 0.4617,
-    "auroc": 0.8333
+    "spearman": 0.5843,
+    "auroc": 0.8472
    },
    "annotation": {
     "targets": [
@@ -3013,35 +3013,35 @@
   "MGCD-265": {
    "oof": {
     "n": 382,
-    "spearman": 0.4556,
-    "spearman_p": 5.596396208895989e-21,
-    "rmse_z": 0.9951,
+    "spearman": 0.4597,
+    "spearman_p": 2.292525013889646e-21,
+    "rmse_z": 0.9988,
     "n_tail": 137,
     "n_sensitive": 63,
-    "auroc": 0.8134,
-    "auprc": 0.7671,
+    "auroc": 0.8136,
+    "auprc": 0.7768,
     "auprc_baseline": 0.4599
    },
    "holdout": {
     "n": 61,
-    "spearman": 0.4379,
-    "spearman_p": 0.0004170526225828117,
-    "rmse_z": 0.8117,
+    "spearman": 0.4904,
+    "spearman_p": 6.026406601444691e-05,
+    "rmse_z": 0.7895,
     "n_tail": 21,
     "n_sensitive": 9,
-    "auroc": 0.9352,
-    "auprc": 0.9514,
+    "auroc": 0.9722,
+    "auprc": 0.9722,
     "auprc_baseline": 0.4286
    },
    "oof_interaction": {
     "n": 382,
-    "spearman": 0.2926,
-    "auroc": 0.718
+    "spearman": 0.2791,
+    "auroc": 0.705
    },
    "holdout_interaction": {
     "n": 61,
-    "spearman": 0.1919,
-    "auroc": 0.6686
+    "spearman": 0.2242,
+    "auroc": 0.716
    },
    "annotation": {
     "targets": [
@@ -3062,20 +3062,20 @@
   "MK-2206": {
    "oof": {
     "n": 380,
-    "spearman": 0.3943,
-    "spearman_p": 1.3789000101917447e-15,
-    "rmse_z": 0.9211,
+    "spearman": 0.4025,
+    "spearman_p": 3.098309544197562e-16,
+    "rmse_z": 0.9188,
     "n_tail": 138,
     "n_sensitive": 60,
-    "auroc": 0.8062,
-    "auprc": 0.6988,
+    "auroc": 0.8229,
+    "auprc": 0.7511,
     "auprc_baseline": 0.4348
    },
    "holdout": {
     "n": 63,
-    "spearman": 0.5409,
-    "spearman_p": 4.728461937751472e-06,
-    "rmse_z": 0.8439,
+    "spearman": 0.5332,
+    "spearman_p": 6.8221027364399185e-06,
+    "rmse_z": 0.8248,
     "n_tail": 23,
     "n_sensitive": 8,
     "auroc": 0.925,
@@ -3084,13 +3084,13 @@
    },
    "oof_interaction": {
     "n": 380,
-    "spearman": 0.428,
-    "auroc": 0.8144
+    "spearman": 0.4406,
+    "auroc": 0.8193
    },
    "holdout_interaction": {
     "n": 63,
-    "spearman": 0.5013,
-    "auroc": 0.9112
+    "spearman": 0.5641,
+    "auroc": 0.9231
    },
    "annotation": {
     "targets": [
@@ -3110,35 +3110,35 @@
   "MLN120B": {
    "oof": {
     "n": 386,
-    "spearman": 0.1583,
-    "spearman_p": 0.0018102374952743282,
-    "rmse_z": 1.2319,
+    "spearman": 0.1807,
+    "spearman_p": 0.00036059389670276107,
+    "rmse_z": 1.2315,
     "n_tail": 123,
     "n_sensitive": 45,
-    "auroc": 0.6157,
-    "auprc": 0.4667,
+    "auroc": 0.6276,
+    "auprc": 0.4945,
     "auprc_baseline": 0.3659
    },
    "holdout": {
     "n": 61,
-    "spearman": 0.3538,
-    "spearman_p": 0.005160391586976184,
-    "rmse_z": 1.8145,
+    "spearman": 0.4193,
+    "spearman_p": 0.0007699786129746402,
+    "rmse_z": 1.7983,
     "n_tail": 22,
     "n_sensitive": 13,
-    "auroc": 0.8803,
-    "auprc": 0.9003,
+    "auroc": 0.906,
+    "auprc": 0.9335,
     "auprc_baseline": 0.5909
    },
    "oof_interaction": {
     "n": 386,
-    "spearman": 0.1334,
-    "auroc": 0.6116
+    "spearman": 0.1371,
+    "auroc": 0.6197
    },
    "holdout_interaction": {
     "n": 61,
-    "spearman": 0.152,
-    "auroc": 0.5976
+    "spearman": 0.1309,
+    "auroc": 0.6095
    },
    "annotation": {
     "targets": [
@@ -3156,35 +3156,35 @@
   "MLN8054": {
    "oof": {
     "n": 385,
-    "spearman": 0.1409,
-    "spearman_p": 0.005623211425509712,
-    "rmse_z": 1.3047,
+    "spearman": 0.194,
+    "spearman_p": 0.00012789431191955887,
+    "rmse_z": 1.2914,
     "n_tail": 148,
     "n_sensitive": 71,
-    "auroc": 0.5663,
-    "auprc": 0.581,
+    "auroc": 0.6267,
+    "auprc": 0.5895,
     "auprc_baseline": 0.4797
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.2694,
-    "spearman_p": 0.03424527928903203,
-    "rmse_z": 1.455,
+    "spearman": 0.336,
+    "spearman_p": 0.0075957765688891635,
+    "rmse_z": 1.4388,
     "n_tail": 29,
     "n_sensitive": 17,
-    "auroc": 0.7941,
-    "auprc": 0.8834,
+    "auroc": 0.848,
+    "auprc": 0.9081,
     "auprc_baseline": 0.5862
    },
    "oof_interaction": {
     "n": 385,
-    "spearman": 0.2184,
-    "auroc": 0.6767
+    "spearman": 0.289,
+    "auroc": 0.7398
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.3278,
-    "auroc": 0.6391
+    "spearman": 0.3673,
+    "auroc": 0.645
    },
    "annotation": {
     "targets": [
@@ -3204,35 +3204,35 @@
   "Masitinib (AB-1010)": {
    "oof": {
     "n": 383,
-    "spearman": 0.3419,
-    "spearman_p": 6.1189066030930265e-12,
-    "rmse_z": 1.04,
+    "spearman": 0.4085,
+    "spearman_p": 7.736517052099888e-17,
+    "rmse_z": 1.0204,
     "n_tail": 151,
     "n_sensitive": 74,
-    "auroc": 0.7266,
-    "auprc": 0.6879,
+    "auroc": 0.7543,
+    "auprc": 0.7419,
     "auprc_baseline": 0.4901
    },
    "holdout": {
     "n": 60,
-    "spearman": 0.0052,
-    "spearman_p": 0.9687388438542728,
-    "rmse_z": 1.1779,
+    "spearman": 0.1493,
+    "spearman_p": 0.25501182091025765,
+    "rmse_z": 1.1466,
     "n_tail": 23,
     "n_sensitive": 12,
-    "auroc": 0.5758,
-    "auprc": 0.6672,
+    "auroc": 0.6742,
+    "auprc": 0.7035,
     "auprc_baseline": 0.5217
    },
    "oof_interaction": {
     "n": 383,
-    "spearman": 0.1608,
-    "auroc": 0.6374
+    "spearman": 0.2561,
+    "auroc": 0.6905
    },
    "holdout_interaction": {
     "n": 60,
-    "spearman": -0.2465,
-    "auroc": 0.3264
+    "spearman": -0.121,
+    "auroc": 0.3819
    },
    "annotation": {
     "targets": [
@@ -3254,35 +3254,35 @@
   "Midostaurin": {
    "oof": {
     "n": 394,
-    "spearman": 0.4384,
-    "spearman_p": 6.153899694118755e-20,
-    "rmse_z": 0.9626,
+    "spearman": 0.4576,
+    "spearman_p": 8.784567179756687e-22,
+    "rmse_z": 0.9611,
     "n_tail": 151,
     "n_sensitive": 70,
-    "auroc": 0.8347,
-    "auprc": 0.8507,
+    "auroc": 0.836,
+    "auprc": 0.8231,
     "auprc_baseline": 0.4636
    },
    "holdout": {
     "n": 63,
-    "spearman": 0.4567,
-    "spearman_p": 0.00016804854761882948,
-    "rmse_z": 0.9349,
+    "spearman": 0.435,
+    "spearman_p": 0.0003675844254133958,
+    "rmse_z": 0.9358,
     "n_tail": 22,
     "n_sensitive": 10,
-    "auroc": 0.7333,
-    "auprc": 0.6721,
+    "auroc": 0.7417,
+    "auprc": 0.7483,
     "auprc_baseline": 0.4545
    },
    "oof_interaction": {
     "n": 394,
-    "spearman": 0.3422,
-    "auroc": 0.781
+    "spearman": 0.2857,
+    "auroc": 0.7366
    },
    "holdout_interaction": {
     "n": 63,
-    "spearman": 0.1566,
-    "auroc": 0.5089
+    "spearman": 0.1185,
+    "auroc": 0.5325
    },
    "annotation": {
     "targets": [
@@ -3304,35 +3304,35 @@
   "Motesanib (AMG-706)": {
    "oof": {
     "n": 388,
-    "spearman": 0.4863,
-    "spearman_p": 1.99959625454774e-24,
-    "rmse_z": 0.8529,
+    "spearman": 0.4986,
+    "spearman_p": 8.915766941639032e-26,
+    "rmse_z": 0.8426,
     "n_tail": 141,
     "n_sensitive": 63,
-    "auroc": 0.8844,
-    "auprc": 0.8252,
+    "auroc": 0.8797,
+    "auprc": 0.8463,
     "auprc_baseline": 0.4468
    },
    "holdout": {
     "n": 57,
-    "spearman": 0.7287,
-    "spearman_p": 1.3173639734494012e-10,
-    "rmse_z": 0.6609,
+    "spearman": 0.7098,
+    "spearman_p": 6.30822646655478e-10,
+    "rmse_z": 0.6553,
     "n_tail": 18,
     "n_sensitive": 7,
-    "auroc": 0.974,
-    "auprc": 0.9683,
+    "auroc": 0.961,
+    "auprc": 0.9571,
     "auprc_baseline": 0.3889
    },
    "oof_interaction": {
     "n": 388,
-    "spearman": 0.4864,
-    "auroc": 0.8698
+    "spearman": 0.4676,
+    "auroc": 0.8534
    },
    "holdout_interaction": {
     "n": 57,
-    "spearman": 0.5723,
-    "auroc": 0.9236
+    "spearman": 0.6504,
+    "auroc": 0.9583
    },
    "annotation": {
     "targets": [
@@ -3355,35 +3355,35 @@
   "NF-kB Activation Inhibitor": {
    "oof": {
     "n": 375,
-    "spearman": 0.459,
-    "spearman_p": 6.181594337283462e-21,
-    "rmse_z": 0.9605,
+    "spearman": 0.4904,
+    "spearman_p": 4.336617536956171e-24,
+    "rmse_z": 0.946,
     "n_tail": 147,
     "n_sensitive": 71,
-    "auroc": 0.8436,
-    "auprc": 0.8369,
+    "auroc": 0.8738,
+    "auprc": 0.8659,
     "auprc_baseline": 0.483
    },
    "holdout": {
     "n": 61,
-    "spearman": 0.5628,
-    "spearman_p": 2.3493116058324603e-06,
-    "rmse_z": 0.8126,
+    "spearman": 0.5838,
+    "spearman_p": 7.887629899997466e-07,
+    "rmse_z": 0.8019,
     "n_tail": 21,
     "n_sensitive": 14,
-    "auroc": 0.8776,
-    "auprc": 0.9422,
+    "auroc": 0.8571,
+    "auprc": 0.9254,
     "auprc_baseline": 0.6667
    },
    "oof_interaction": {
     "n": 375,
-    "spearman": 0.3683,
-    "auroc": 0.7797
+    "spearman": 0.4011,
+    "auroc": 0.8011
    },
    "holdout_interaction": {
     "n": 61,
-    "spearman": 0.48,
-    "auroc": 0.8994
+    "spearman": 0.4994,
+    "auroc": 0.9112
    },
    "annotation": {
     "targets": [
@@ -3402,35 +3402,35 @@
   "NVP-ADW742": {
    "oof": {
     "n": 380,
-    "spearman": 0.2695,
-    "spearman_p": 9.574963153674201e-08,
-    "rmse_z": 1.1722,
+    "spearman": 0.3429,
+    "spearman_p": 6.323141500690017e-12,
+    "rmse_z": 1.1424,
     "n_tail": 154,
     "n_sensitive": 76,
-    "auroc": 0.7041,
-    "auprc": 0.7387,
+    "auroc": 0.749,
+    "auprc": 0.781,
     "auprc_baseline": 0.4935
    },
    "holdout": {
     "n": 59,
-    "spearman": 0.3113,
-    "spearman_p": 0.01640486507848229,
-    "rmse_z": 0.8471,
+    "spearman": 0.3994,
+    "spearman_p": 0.0017251257516918204,
+    "rmse_z": 0.7989,
     "n_tail": 17,
     "n_sensitive": 6,
-    "auroc": 0.9091,
-    "auprc": 0.9167,
+    "auroc": 0.9848,
+    "auprc": 0.9762,
     "auprc_baseline": 0.3529
    },
    "oof_interaction": {
     "n": 380,
-    "spearman": 0.2414,
-    "auroc": 0.6949
+    "spearman": 0.2867,
+    "auroc": 0.7114
    },
    "holdout_interaction": {
     "n": 59,
-    "spearman": 0.2413,
-    "auroc": 0.6944
+    "spearman": 0.4018,
+    "auroc": 0.8472
    },
    "annotation": {
     "targets": [
@@ -3448,34 +3448,34 @@
   "NVP-TAE684": {
    "oof": {
     "n": 388,
-    "spearman": 0.5124,
-    "spearman_p": 2.3606270596688216e-27,
-    "rmse_z": 0.9339,
+    "spearman": 0.5486,
+    "spearman_p": 7.159467578848509e-32,
+    "rmse_z": 0.9127,
     "n_tail": 152,
     "n_sensitive": 75,
-    "auroc": 0.9089,
-    "auprc": 0.9148,
+    "auroc": 0.9219,
+    "auprc": 0.917,
     "auprc_baseline": 0.4934
    },
    "holdout": {
     "n": 58,
-    "spearman": 0.3692,
-    "spearman_p": 0.004348470442388456,
-    "rmse_z": 0.9492,
+    "spearman": 0.4893,
+    "spearman_p": 9.706264236132587e-05,
+    "rmse_z": 0.8967,
     "n_tail": 20,
     "n_sensitive": 7,
-    "auroc": 0.7582,
-    "auprc": 0.7996,
+    "auroc": 0.8571,
+    "auprc": 0.8388,
     "auprc_baseline": 0.35
    },
    "oof_interaction": {
     "n": 388,
-    "spearman": 0.4174,
-    "auroc": 0.8254
+    "spearman": 0.4316,
+    "auroc": 0.8419
    },
    "holdout_interaction": {
     "n": 58,
-    "spearman": 0.4714,
+    "spearman": 0.4816,
     "auroc": 0.8889
    },
    "annotation": {
@@ -3496,35 +3496,35 @@
   "Neratinib (HKI-272)": {
    "oof": {
     "n": 386,
-    "spearman": 0.3031,
-    "spearman_p": 1.2123159129563937e-09,
-    "rmse_z": 0.9927,
+    "spearman": 0.337,
+    "spearman_p": 1.0532044133656756e-11,
+    "rmse_z": 0.9809,
     "n_tail": 158,
     "n_sensitive": 81,
-    "auroc": 0.7201,
-    "auprc": 0.7253,
+    "auroc": 0.7523,
+    "auprc": 0.7728,
     "auprc_baseline": 0.5127
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.2165,
-    "spearman_p": 0.09101776814918087,
-    "rmse_z": 1.1488,
+    "spearman": 0.2221,
+    "spearman_p": 0.08277543537285148,
+    "rmse_z": 1.1496,
     "n_tail": 25,
     "n_sensitive": 14,
-    "auroc": 0.6234,
-    "auprc": 0.6824,
+    "auroc": 0.6429,
+    "auprc": 0.6968,
     "auprc_baseline": 0.56
    },
    "oof_interaction": {
     "n": 386,
-    "spearman": 0.2579,
-    "auroc": 0.7135
+    "spearman": 0.2776,
+    "auroc": 0.7227
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.1378,
-    "auroc": 0.6805
+    "spearman": 0.1394,
+    "auroc": 0.6568
    },
    "annotation": {
     "targets": [
@@ -3544,35 +3544,35 @@
   "Nilotinib": {
    "oof": {
     "n": 401,
-    "spearman": 0.3907,
-    "spearman_p": 4.455719257984682e-16,
-    "rmse_z": 1.0153,
+    "spearman": 0.4126,
+    "spearman_p": 6.495920633244832e-18,
+    "rmse_z": 1.0146,
     "n_tail": 159,
     "n_sensitive": 78,
-    "auroc": 0.757,
-    "auprc": 0.7303,
+    "auroc": 0.7862,
+    "auprc": 0.7617,
     "auprc_baseline": 0.4906
    },
    "holdout": {
     "n": 66,
-    "spearman": 0.6457,
-    "spearman_p": 4.809078700715411e-09,
-    "rmse_z": 0.7958,
+    "spearman": 0.6219,
+    "spearman_p": 2.4912116071383836e-08,
+    "rmse_z": 0.7567,
     "n_tail": 33,
     "n_sensitive": 15,
-    "auroc": 0.963,
-    "auprc": 0.938,
+    "auroc": 0.9296,
+    "auprc": 0.9212,
     "auprc_baseline": 0.4545
    },
    "oof_interaction": {
     "n": 401,
-    "spearman": 0.4052,
-    "auroc": 0.7888
+    "spearman": 0.4065,
+    "auroc": 0.7907
    },
    "holdout_interaction": {
     "n": 66,
-    "spearman": 0.5417,
-    "auroc": 0.9184
+    "spearman": 0.6259,
+    "auroc": 0.9541
    },
    "annotation": {
     "targets": [
@@ -3593,35 +3593,35 @@
   "Nutlin 3a": {
    "oof": {
     "n": 275,
-    "spearman": 0.253,
-    "spearman_p": 2.1842695014590115e-05,
-    "rmse_z": 1.5993,
+    "spearman": 0.264,
+    "spearman_p": 9.111658885171098e-06,
+    "rmse_z": 1.6067,
     "n_tail": 110,
     "n_sensitive": 53,
-    "auroc": 0.7388,
-    "auprc": 0.7155,
+    "auroc": 0.7769,
+    "auprc": 0.7094,
     "auprc_baseline": 0.4818
    },
    "holdout": {
     "n": 44,
-    "spearman": 0.3366,
-    "spearman_p": 0.025481733820961545,
-    "rmse_z": 1.2867,
+    "spearman": 0.4233,
+    "spearman_p": 0.00419282009730925,
+    "rmse_z": 1.2428,
     "n_tail": 19,
     "n_sensitive": 9,
-    "auroc": 0.8556,
-    "auprc": 0.9074,
+    "auroc": 0.8778,
+    "auprc": 0.9182,
     "auprc_baseline": 0.4737
    },
    "oof_interaction": {
     "n": 275,
-    "spearman": 0.2332,
-    "auroc": 0.7134
+    "spearman": 0.2642,
+    "auroc": 0.7554
    },
    "holdout_interaction": {
     "n": 44,
-    "spearman": 0.2227,
-    "auroc": 0.7407
+    "spearman": 0.2035,
+    "auroc": 0.6914
    },
    "annotation": {
     "targets": [
@@ -3641,35 +3641,35 @@
   "OTX-015": {
    "oof": {
     "n": 251,
-    "spearman": 0.4066,
-    "spearman_p": 2.0696338417332187e-11,
-    "rmse_z": 0.935,
+    "spearman": 0.3843,
+    "spearman_p": 2.956304945777815e-10,
+    "rmse_z": 0.9465,
     "n_tail": 99,
     "n_sensitive": 50,
-    "auroc": 0.791,
-    "auprc": 0.7483,
+    "auroc": 0.7747,
+    "auprc": 0.7568,
     "auprc_baseline": 0.5051
    },
    "holdout": {
     "n": 38,
-    "spearman": 0.3881,
-    "spearman_p": 0.016047843923589683,
-    "rmse_z": 0.9866,
+    "spearman": 0.4424,
+    "spearman_p": 0.005417798548195025,
+    "rmse_z": 0.9874,
     "n_tail": 19,
     "n_sensitive": 12,
     "auroc": 0.8929,
-    "auprc": 0.937,
+    "auprc": 0.9433,
     "auprc_baseline": 0.6316
    },
    "oof_interaction": {
     "n": 251,
-    "spearman": 0.3735,
-    "auroc": 0.7878
+    "spearman": 0.394,
+    "auroc": 0.8051
    },
    "holdout_interaction": {
     "n": 38,
-    "spearman": 0.4986,
-    "auroc": 0.9062
+    "spearman": 0.5516,
+    "auroc": 0.9219
    },
    "annotation": {
     "targets": [
@@ -3689,35 +3689,35 @@
   "PD173955": {
    "oof": {
     "n": 385,
-    "spearman": 0.3778,
-    "spearman_p": 1.6543232186435944e-14,
-    "rmse_z": 0.8493,
+    "spearman": 0.4167,
+    "spearman_p": 1.3389847540174253e-17,
+    "rmse_z": 0.8355,
     "n_tail": 155,
     "n_sensitive": 76,
-    "auroc": 0.767,
-    "auprc": 0.7375,
+    "auroc": 0.8035,
+    "auprc": 0.786,
     "auprc_baseline": 0.4903
    },
    "holdout": {
     "n": 63,
-    "spearman": 0.1558,
-    "spearman_p": 0.22278943524327866,
-    "rmse_z": 0.9737,
+    "spearman": 0.2358,
+    "spearman_p": 0.06281849153696076,
+    "rmse_z": 0.9566,
     "n_tail": 30,
     "n_sensitive": 16,
-    "auroc": 0.5848,
-    "auprc": 0.6805,
+    "auroc": 0.6652,
+    "auprc": 0.6871,
     "auprc_baseline": 0.5333
    },
    "oof_interaction": {
     "n": 385,
-    "spearman": 0.2944,
-    "auroc": 0.7597
+    "spearman": 0.2964,
+    "auroc": 0.7404
    },
    "holdout_interaction": {
     "n": 63,
-    "spearman": 0.1378,
-    "auroc": 0.5385
+    "spearman": 0.1745,
+    "auroc": 0.5799
    },
    "annotation": {
     "targets": [
@@ -3738,35 +3738,35 @@
   "PHA-665752": {
    "oof": {
     "n": 387,
-    "spearman": 0.4024,
-    "spearman_p": 1.7022110301664917e-16,
-    "rmse_z": 1.0685,
+    "spearman": 0.4293,
+    "spearman_p": 8.725709548571053e-19,
+    "rmse_z": 1.0581,
     "n_tail": 157,
     "n_sensitive": 79,
-    "auroc": 0.8178,
-    "auprc": 0.8121,
+    "auroc": 0.8484,
+    "auprc": 0.859,
     "auprc_baseline": 0.5032
    },
    "holdout": {
     "n": 60,
-    "spearman": 0.4191,
-    "spearman_p": 0.0008603185215983687,
-    "rmse_z": 1.2495,
+    "spearman": 0.4896,
+    "spearman_p": 7.171943360444905e-05,
+    "rmse_z": 1.1909,
     "n_tail": 25,
     "n_sensitive": 14,
-    "auroc": 0.7013,
-    "auprc": 0.7269,
+    "auroc": 0.8182,
+    "auprc": 0.86,
     "auprc_baseline": 0.56
    },
    "oof_interaction": {
     "n": 387,
-    "spearman": 0.3589,
-    "auroc": 0.7773
+    "spearman": 0.378,
+    "auroc": 0.798
    },
    "holdout_interaction": {
     "n": 60,
-    "spearman": 0.366,
-    "auroc": 0.8125
+    "spearman": 0.4659,
+    "auroc": 0.8819
    },
    "annotation": {
     "targets": [
@@ -3786,35 +3786,35 @@
   "PHT-427": {
    "oof": {
     "n": 381,
-    "spearman": 0.143,
-    "spearman_p": 0.005156103195621807,
-    "rmse_z": 2.6137,
+    "spearman": 0.1752,
+    "spearman_p": 0.000591397738039325,
+    "rmse_z": 2.6087,
     "n_tail": 135,
     "n_sensitive": 52,
-    "auroc": 0.6249,
-    "auprc": 0.5139,
+    "auroc": 0.671,
+    "auprc": 0.5766,
     "auprc_baseline": 0.3852
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.368,
-    "spearman_p": 0.00325505392573298,
-    "rmse_z": 3.3204,
+    "spearman": 0.3899,
+    "spearman_p": 0.001731344772139346,
+    "rmse_z": 3.3618,
     "n_tail": 19,
     "n_sensitive": 10,
-    "auroc": 0.6778,
-    "auprc": 0.7462,
+    "auroc": 0.7111,
+    "auprc": 0.7328,
     "auprc_baseline": 0.5263
    },
    "oof_interaction": {
     "n": 381,
-    "spearman": 0.1804,
-    "auroc": 0.6421
+    "spearman": 0.2224,
+    "auroc": 0.6735
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.2405,
-    "auroc": 0.6805
+    "spearman": 0.3294,
+    "auroc": 0.7633
    },
    "annotation": {
     "targets": [
@@ -3833,35 +3833,35 @@
   "PI-103": {
    "oof": {
     "n": 388,
-    "spearman": 0.3409,
-    "spearman_p": 5.127006296817783e-12,
-    "rmse_z": 0.9661,
+    "spearman": 0.3913,
+    "spearman_p": 1.1969790467674e-15,
+    "rmse_z": 0.9435,
     "n_tail": 151,
     "n_sensitive": 77,
-    "auroc": 0.7794,
-    "auprc": 0.7836,
+    "auroc": 0.8141,
+    "auprc": 0.831,
     "auprc_baseline": 0.5099
    },
    "holdout": {
     "n": 59,
-    "spearman": 0.2039,
-    "spearman_p": 0.12135259666402574,
-    "rmse_z": 1.022,
+    "spearman": 0.3555,
+    "spearman_p": 0.005721973886228931,
+    "rmse_z": 0.9692,
     "n_tail": 27,
     "n_sensitive": 18,
-    "auroc": 0.679,
-    "auprc": 0.8356,
+    "auroc": 0.7716,
+    "auprc": 0.883,
     "auprc_baseline": 0.6667
    },
    "oof_interaction": {
     "n": 388,
-    "spearman": 0.2578,
-    "auroc": 0.7094
+    "spearman": 0.2574,
+    "auroc": 0.739
    },
    "holdout_interaction": {
     "n": 59,
-    "spearman": 0.1964,
-    "auroc": 0.6944
+    "spearman": 0.2912,
+    "auroc": 0.8264
    },
    "annotation": {
     "targets": [
@@ -3882,35 +3882,35 @@
   "PP242": {
    "oof": {
     "n": 390,
-    "spearman": 0.3577,
-    "spearman_p": 3.2646195970555415e-13,
-    "rmse_z": 0.9476,
+    "spearman": 0.4131,
+    "spearman_p": 1.6706479722831358e-17,
+    "rmse_z": 0.9276,
     "n_tail": 156,
     "n_sensitive": 77,
-    "auroc": 0.7682,
-    "auprc": 0.752,
+    "auroc": 0.8093,
+    "auprc": 0.825,
     "auprc_baseline": 0.4936
    },
    "holdout": {
     "n": 63,
-    "spearman": 0.258,
-    "spearman_p": 0.04118695022937697,
-    "rmse_z": 1.1199,
+    "spearman": 0.2206,
+    "spearman_p": 0.08235890852105396,
+    "rmse_z": 1.1311,
     "n_tail": 25,
     "n_sensitive": 11,
-    "auroc": 0.7208,
-    "auprc": 0.6704,
+    "auroc": 0.7078,
+    "auprc": 0.6308,
     "auprc_baseline": 0.44
    },
    "oof_interaction": {
     "n": 390,
-    "spearman": 0.2272,
-    "auroc": 0.6741
+    "spearman": 0.2701,
+    "auroc": 0.7069
    },
    "holdout_interaction": {
     "n": 63,
-    "spearman": 0.1562,
-    "auroc": 0.568
+    "spearman": 0.1148,
+    "auroc": 0.5444
    },
    "annotation": {
     "targets": [
@@ -3930,35 +3930,35 @@
   "PRT062607": {
    "oof": {
     "n": 382,
-    "spearman": 0.4482,
-    "spearman_p": 2.8082287757943647e-20,
-    "rmse_z": 0.8843,
+    "spearman": 0.4731,
+    "spearman_p": 1.0588637938077877e-22,
+    "rmse_z": 0.8706,
     "n_tail": 152,
     "n_sensitive": 73,
-    "auroc": 0.845,
-    "auprc": 0.8286,
+    "auroc": 0.8653,
+    "auprc": 0.8653,
     "auprc_baseline": 0.4803
    },
    "holdout": {
     "n": 60,
-    "spearman": 0.5144,
-    "spearman_p": 2.621230065545704e-05,
-    "rmse_z": 0.9697,
+    "spearman": 0.4868,
+    "spearman_p": 8.012154124199228e-05,
+    "rmse_z": 0.968,
     "n_tail": 27,
     "n_sensitive": 12,
-    "auroc": 0.8222,
-    "auprc": 0.7202,
+    "auroc": 0.85,
+    "auprc": 0.7615,
     "auprc_baseline": 0.4444
    },
    "oof_interaction": {
     "n": 382,
-    "spearman": 0.2278,
-    "auroc": 0.6967
+    "spearman": 0.2783,
+    "auroc": 0.7285
    },
    "holdout_interaction": {
     "n": 60,
-    "spearman": 0.4594,
-    "auroc": 0.7778
+    "spearman": 0.4251,
+    "auroc": 0.7917
    },
    "annotation": {
     "targets": [
@@ -3978,35 +3978,35 @@
   "Palbociclib": {
    "oof": {
     "n": 252,
-    "spearman": 0.3803,
-    "spearman_p": 4.293658760781218e-10,
-    "rmse_z": 1.1985,
+    "spearman": 0.432,
+    "spearman_p": 7.025977586833108e-13,
+    "rmse_z": 1.1785,
     "n_tail": 98,
     "n_sensitive": 48,
-    "auroc": 0.7954,
-    "auprc": 0.7785,
+    "auroc": 0.8458,
+    "auprc": 0.8322,
     "auprc_baseline": 0.4898
    },
    "holdout": {
     "n": 40,
-    "spearman": 0.3043,
-    "spearman_p": 0.05623835705690252,
-    "rmse_z": 1.1694,
+    "spearman": 0.3156,
+    "spearman_p": 0.04730311518230379,
+    "rmse_z": 1.1373,
     "n_tail": 13,
     "n_sensitive": 6,
-    "auroc": 0.8333,
-    "auprc": 0.8889,
+    "auroc": 0.8571,
+    "auprc": 0.9167,
     "auprc_baseline": 0.4615
    },
    "oof_interaction": {
     "n": 252,
-    "spearman": 0.4416,
-    "auroc": 0.8101
+    "spearman": 0.4651,
+    "auroc": 0.857
    },
    "holdout_interaction": {
     "n": 40,
-    "spearman": 0.2266,
-    "auroc": 0.75
+    "spearman": 0.2009,
+    "auroc": 0.7188
    },
    "annotation": {
     "targets": [
@@ -4025,35 +4025,35 @@
   "Panobinostat": {
    "oof": {
     "n": 245,
-    "spearman": 0.4985,
-    "spearman_p": 8.520313297641735e-17,
-    "rmse_z": 1.1359,
+    "spearman": 0.4774,
+    "spearman_p": 2.373510102309679e-15,
+    "rmse_z": 1.1576,
     "n_tail": 88,
     "n_sensitive": 38,
-    "auroc": 0.8821,
-    "auprc": 0.8331,
+    "auroc": 0.8489,
+    "auprc": 0.8185,
     "auprc_baseline": 0.4318
    },
    "holdout": {
     "n": 38,
-    "spearman": 0.7083,
-    "spearman_p": 6.534692128679596e-07,
-    "rmse_z": 1.221,
+    "spearman": 0.7317,
+    "spearman_p": 1.7976470742603416e-07,
+    "rmse_z": 1.1583,
     "n_tail": 17,
     "n_sensitive": 7,
-    "auroc": 0.9714,
-    "auprc": 0.9683,
+    "auroc": 1.0,
+    "auprc": 1.0,
     "auprc_baseline": 0.4118
    },
    "oof_interaction": {
     "n": 245,
-    "spearman": 0.5301,
-    "auroc": 0.8971
+    "spearman": 0.5251,
+    "auroc": 0.8842
    },
    "holdout_interaction": {
     "n": 38,
-    "spearman": 0.7098,
-    "auroc": 0.9844
+    "spearman": 0.7372,
+    "auroc": 1.0
    },
    "annotation": {
     "targets": [
@@ -4076,35 +4076,35 @@
   "Pazopanib (GW786034)": {
    "oof": {
     "n": 401,
-    "spearman": 0.4381,
-    "spearman_p": 3.0845212282483785e-20,
-    "rmse_z": 0.9369,
+    "spearman": 0.5136,
+    "spearman_p": 2.2397343002072717e-28,
+    "rmse_z": 0.8939,
     "n_tail": 154,
     "n_sensitive": 72,
-    "auroc": 0.8503,
-    "auprc": 0.8343,
+    "auroc": 0.9102,
+    "auprc": 0.8965,
     "auprc_baseline": 0.4675
    },
    "holdout": {
     "n": 61,
-    "spearman": 0.4392,
-    "spearman_p": 0.00039871384928997236,
-    "rmse_z": 1.0979,
+    "spearman": 0.4318,
+    "spearman_p": 0.0005116981964696114,
+    "rmse_z": 1.102,
     "n_tail": 28,
     "n_sensitive": 14,
-    "auroc": 0.8673,
-    "auprc": 0.8763,
+    "auroc": 0.8622,
+    "auprc": 0.8943,
     "auprc_baseline": 0.5
    },
    "oof_interaction": {
     "n": 401,
-    "spearman": 0.253,
-    "auroc": 0.6955
+    "spearman": 0.355,
+    "auroc": 0.766
    },
    "holdout_interaction": {
     "n": 61,
-    "spearman": 0.2474,
-    "auroc": 0.6923
+    "spearman": 0.242,
+    "auroc": 0.6982
    },
    "annotation": {
     "targets": [
@@ -4127,35 +4127,35 @@
   "Pelitinib (EKB-569)": {
    "oof": {
     "n": 386,
-    "spearman": 0.5029,
-    "spearman_p": 3.918652914091113e-26,
-    "rmse_z": 0.9737,
+    "spearman": 0.4803,
+    "spearman_p": 1.1320099818248518e-23,
+    "rmse_z": 0.979,
     "n_tail": 157,
     "n_sensitive": 78,
-    "auroc": 0.8806,
-    "auprc": 0.8971,
+    "auroc": 0.8728,
+    "auprc": 0.8802,
     "auprc_baseline": 0.4968
    },
    "holdout": {
     "n": 61,
-    "spearman": 0.5541,
-    "spearman_p": 3.6092573504879405e-06,
-    "rmse_z": 1.0052,
+    "spearman": 0.5885,
+    "spearman_p": 6.092839772884544e-07,
+    "rmse_z": 0.9635,
     "n_tail": 25,
     "n_sensitive": 18,
-    "auroc": 0.8254,
-    "auprc": 0.8885,
+    "auroc": 0.8413,
+    "auprc": 0.914,
     "auprc_baseline": 0.72
    },
    "oof_interaction": {
     "n": 386,
-    "spearman": 0.4824,
-    "auroc": 0.8828
+    "spearman": 0.444,
+    "auroc": 0.8665
    },
    "holdout_interaction": {
     "n": 61,
-    "spearman": 0.5781,
-    "auroc": 0.9467
+    "spearman": 0.5626,
+    "auroc": 0.9172
    },
    "annotation": {
     "targets": [
@@ -4175,20 +4175,20 @@
   "Ponatinib (AP24534)": {
    "oof": {
     "n": 261,
-    "spearman": 0.5263,
-    "spearman_p": 5.3110367933043196e-20,
-    "rmse_z": 0.7981,
+    "spearman": 0.5261,
+    "spearman_p": 5.573863255459396e-20,
+    "rmse_z": 0.7942,
     "n_tail": 105,
     "n_sensitive": 53,
-    "auroc": 0.9267,
-    "auprc": 0.9292,
+    "auroc": 0.9256,
+    "auprc": 0.9345,
     "auprc_baseline": 0.5048
    },
    "holdout": {
     "n": 35,
-    "spearman": 0.1473,
-    "spearman_p": 0.3983140912486493,
-    "rmse_z": 1.0279,
+    "spearman": 0.1681,
+    "spearman_p": 0.3345062930789262,
+    "rmse_z": 1.0438,
     "n_tail": 15,
     "n_sensitive": 5,
     "auroc": 0.52,
@@ -4197,13 +4197,13 @@
    },
    "oof_interaction": {
     "n": 261,
-    "spearman": 0.3572,
-    "auroc": 0.759
+    "spearman": 0.3431,
+    "auroc": 0.7747
    },
    "holdout_interaction": {
     "n": 35,
-    "spearman": 0.0003,
-    "auroc": 0.5306
+    "spearman": 0.0412,
+    "auroc": 0.6122
    },
    "annotation": {
     "targets": [
@@ -4227,35 +4227,35 @@
   "Quizartinib (AC220)": {
    "oof": {
     "n": 393,
-    "spearman": 0.5147,
-    "spearman_p": 5.724603556399987e-28,
-    "rmse_z": 0.8802,
+    "spearman": 0.5327,
+    "spearman_p": 3.4382367751233524e-30,
+    "rmse_z": 0.8667,
     "n_tail": 151,
     "n_sensitive": 72,
-    "auroc": 0.8434,
-    "auprc": 0.8001,
+    "auroc": 0.8446,
+    "auprc": 0.7925,
     "auprc_baseline": 0.4768
    },
    "holdout": {
     "n": 63,
-    "spearman": 0.3906,
-    "spearman_p": 0.0015510040186394727,
-    "rmse_z": 1.0743,
+    "spearman": 0.4861,
+    "spearman_p": 5.374992849061964e-05,
+    "rmse_z": 1.0262,
     "n_tail": 29,
     "n_sensitive": 10,
-    "auroc": 0.8158,
-    "auprc": 0.8015,
+    "auroc": 0.8684,
+    "auprc": 0.8885,
     "auprc_baseline": 0.3448
    },
    "oof_interaction": {
     "n": 393,
-    "spearman": 0.3684,
-    "auroc": 0.7686
+    "spearman": 0.3503,
+    "auroc": 0.7641
    },
    "holdout_interaction": {
     "n": 63,
-    "spearman": 0.2634,
-    "auroc": 0.6331
+    "spearman": 0.3347,
+    "auroc": 0.7219
    },
    "annotation": {
     "targets": [
@@ -4276,35 +4276,35 @@
   "RAF265 (CHIR-265)": {
    "oof": {
     "n": 385,
-    "spearman": 0.4269,
-    "spearman_p": 1.7344559913819498e-18,
-    "rmse_z": 0.9647,
+    "spearman": 0.443,
+    "spearman_p": 6.178505978647998e-20,
+    "rmse_z": 0.9593,
     "n_tail": 156,
     "n_sensitive": 76,
-    "auroc": 0.8222,
-    "auprc": 0.8438,
+    "auroc": 0.8303,
+    "auprc": 0.8297,
     "auprc_baseline": 0.4872
    },
    "holdout": {
     "n": 60,
-    "spearman": 0.3964,
-    "spearman_p": 0.0017137707189087176,
-    "rmse_z": 0.9036,
+    "spearman": 0.3874,
+    "spearman_p": 0.002228814749879064,
+    "rmse_z": 0.9069,
     "n_tail": 23,
     "n_sensitive": 14,
-    "auroc": 0.754,
-    "auprc": 0.8224,
+    "auroc": 0.6905,
+    "auprc": 0.7359,
     "auprc_baseline": 0.6087
    },
    "oof_interaction": {
     "n": 385,
-    "spearman": 0.3593,
-    "auroc": 0.7696
+    "spearman": 0.3653,
+    "auroc": 0.7733
    },
    "holdout_interaction": {
     "n": 60,
-    "spearman": 0.4839,
-    "auroc": 0.8333
+    "spearman": 0.4557,
+    "auroc": 0.7847
    },
    "annotation": {
     "targets": [
@@ -4324,35 +4324,35 @@
   "Rapamycin": {
    "oof": {
     "n": 396,
-    "spearman": 0.5815,
-    "spearman_p": 3.344302252979312e-37,
-    "rmse_z": 0.797,
+    "spearman": 0.5768,
+    "spearman_p": 1.694005370379316e-36,
+    "rmse_z": 0.7947,
     "n_tail": 147,
     "n_sensitive": 71,
-    "auroc": 0.9301,
-    "auprc": 0.8946,
+    "auroc": 0.9298,
+    "auprc": 0.9215,
     "auprc_baseline": 0.483
    },
    "holdout": {
     "n": 65,
-    "spearman": 0.5117,
-    "spearman_p": 1.3209592443090962e-05,
-    "rmse_z": 0.9013,
+    "spearman": 0.4441,
+    "spearman_p": 0.0002104409127038975,
+    "rmse_z": 0.9219,
     "n_tail": 31,
     "n_sensitive": 20,
-    "auroc": 0.7955,
-    "auprc": 0.856,
+    "auroc": 0.7727,
+    "auprc": 0.8417,
     "auprc_baseline": 0.6452
    },
    "oof_interaction": {
     "n": 396,
-    "spearman": 0.6331,
-    "auroc": 0.9283
+    "spearman": 0.6038,
+    "auroc": 0.907
    },
    "holdout_interaction": {
     "n": 65,
-    "spearman": 0.5405,
-    "auroc": 0.8462
+    "spearman": 0.5111,
+    "auroc": 0.8166
    },
    "annotation": {
     "targets": [
@@ -4370,35 +4370,35 @@
   "Regorafenib (BAY 73-4506)": {
    "oof": {
     "n": 385,
-    "spearman": 0.4855,
-    "spearman_p": 3.66206675321232e-24,
-    "rmse_z": 0.9903,
+    "spearman": 0.5178,
+    "spearman_p": 8.516399846291086e-28,
+    "rmse_z": 0.9715,
     "n_tail": 155,
     "n_sensitive": 77,
-    "auroc": 0.8385,
-    "auprc": 0.8485,
+    "auroc": 0.8661,
+    "auprc": 0.877,
     "auprc_baseline": 0.4968
    },
    "holdout": {
     "n": 60,
-    "spearman": 0.3748,
-    "spearman_p": 0.0031752934464934182,
-    "rmse_z": 1.0028,
+    "spearman": 0.4405,
+    "spearman_p": 0.00042770481948269535,
+    "rmse_z": 0.9676,
     "n_tail": 19,
     "n_sensitive": 13,
-    "auroc": 0.8205,
-    "auprc": 0.928,
+    "auroc": 0.8462,
+    "auprc": 0.9446,
     "auprc_baseline": 0.6842
    },
    "oof_interaction": {
     "n": 385,
-    "spearman": 0.3234,
-    "auroc": 0.7462
+    "spearman": 0.3597,
+    "auroc": 0.7725
    },
    "holdout_interaction": {
     "n": 60,
-    "spearman": 0.2634,
-    "auroc": 0.6806
+    "spearman": 0.2954,
+    "auroc": 0.7153
    },
    "annotation": {
     "targets": [
@@ -4421,35 +4421,35 @@
   "Roscovitine (CYC-202)": {
    "oof": {
     "n": 394,
-    "spearman": 0.2096,
-    "spearman_p": 2.7518091884603292e-05,
-    "rmse_z": 1.9302,
+    "spearman": 0.2331,
+    "spearman_p": 2.912795957748409e-06,
+    "rmse_z": 1.9174,
     "n_tail": 151,
     "n_sensitive": 72,
-    "auroc": 0.6542,
-    "auprc": 0.5788,
+    "auroc": 0.679,
+    "auprc": 0.6334,
     "auprc_baseline": 0.4768
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.1776,
-    "spearman_p": 0.16736865324625164,
-    "rmse_z": 1.3824,
+    "spearman": 0.239,
+    "spearman_p": 0.0614134670165263,
+    "rmse_z": 1.344,
     "n_tail": 32,
     "n_sensitive": 15,
-    "auroc": 0.6667,
-    "auprc": 0.7337,
+    "auroc": 0.7333,
+    "auprc": 0.7776,
     "auprc_baseline": 0.4688
    },
    "oof_interaction": {
     "n": 394,
-    "spearman": 0.0937,
-    "auroc": 0.564
+    "spearman": 0.1519,
+    "auroc": 0.6015
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.1786,
-    "auroc": 0.6686
+    "spearman": 0.2409,
+    "auroc": 0.7101
    },
    "annotation": {
     "targets": [
@@ -4470,35 +4470,35 @@
   "Ruxolitinib (INCB018424)": {
    "oof": {
     "n": 387,
-    "spearman": 0.2381,
-    "spearman_p": 2.175310157260887e-06,
-    "rmse_z": 1.0138,
+    "spearman": 0.2353,
+    "spearman_p": 2.8633430553883076e-06,
+    "rmse_z": 1.0171,
     "n_tail": 154,
     "n_sensitive": 80,
-    "auroc": 0.6701,
-    "auprc": 0.6673,
+    "auroc": 0.6772,
+    "auprc": 0.6969,
     "auprc_baseline": 0.5195
    },
    "holdout": {
     "n": 57,
-    "spearman": 0.1996,
-    "spearman_p": 0.13665226022923765,
-    "rmse_z": 1.2794,
+    "spearman": 0.184,
+    "spearman_p": 0.17061033294230613,
+    "rmse_z": 1.285,
     "n_tail": 27,
     "n_sensitive": 19,
-    "auroc": 0.7105,
-    "auprc": 0.8389,
+    "auroc": 0.7237,
+    "auprc": 0.8673,
     "auprc_baseline": 0.7037
    },
    "oof_interaction": {
     "n": 387,
-    "spearman": 0.2897,
-    "auroc": 0.7086
+    "spearman": 0.2661,
+    "auroc": 0.6984
    },
    "holdout_interaction": {
     "n": 57,
-    "spearman": 0.2827,
-    "auroc": 0.6667
+    "spearman": 0.251,
+    "auroc": 0.6458
    },
    "annotation": {
     "targets": [
@@ -4517,35 +4517,35 @@
   "S31-201": {
    "oof": {
     "n": 344,
-    "spearman": 0.235,
-    "spearman_p": 1.0568195705366668e-05,
-    "rmse_z": 1.3222,
+    "spearman": 0.2587,
+    "spearman_p": 1.151868504429577e-06,
+    "rmse_z": 1.3141,
     "n_tail": 132,
     "n_sensitive": 62,
-    "auroc": 0.6647,
-    "auprc": 0.6412,
+    "auroc": 0.6965,
+    "auprc": 0.6524,
     "auprc_baseline": 0.4697
    },
    "holdout": {
     "n": 54,
-    "spearman": 0.3506,
-    "spearman_p": 0.009353306567889845,
-    "rmse_z": 0.9455,
+    "spearman": 0.3025,
+    "spearman_p": 0.026179500401216416,
+    "rmse_z": 0.9527,
     "n_tail": 22,
     "n_sensitive": 10,
-    "auroc": 0.7,
-    "auprc": 0.7361,
+    "auroc": 0.6667,
+    "auprc": 0.7431,
     "auprc_baseline": 0.4545
    },
    "oof_interaction": {
     "n": 344,
-    "spearman": 0.2036,
-    "auroc": 0.6734
+    "spearman": 0.2167,
+    "auroc": 0.6669
    },
    "holdout_interaction": {
     "n": 54,
-    "spearman": 0.1819,
-    "auroc": 0.6694
+    "spearman": 0.2165,
+    "auroc": 0.7025
    },
    "annotation": {
     "targets": [
@@ -4563,35 +4563,35 @@
   "SB-431542": {
    "oof": {
     "n": 393,
-    "spearman": 0.1647,
-    "spearman_p": 0.0010485571505562442,
-    "rmse_z": 1.3145,
+    "spearman": 0.1857,
+    "spearman_p": 0.0002135330089317815,
+    "rmse_z": 1.3034,
     "n_tail": 139,
     "n_sensitive": 60,
-    "auroc": 0.5916,
-    "auprc": 0.5019,
+    "auroc": 0.5979,
+    "auprc": 0.5274,
     "auprc_baseline": 0.4317
    },
    "holdout": {
     "n": 61,
-    "spearman": 0.1792,
-    "spearman_p": 0.16697389157576858,
-    "rmse_z": 1.24,
+    "spearman": 0.3088,
+    "spearman_p": 0.015449400482111828,
+    "rmse_z": 1.2099,
     "n_tail": 17,
     "n_sensitive": 11,
-    "auroc": 0.5606,
-    "auprc": 0.7917,
+    "auroc": 0.7121,
+    "auprc": 0.8479,
     "auprc_baseline": 0.6471
    },
    "oof_interaction": {
     "n": 393,
-    "spearman": 0.1702,
-    "auroc": 0.643
+    "spearman": 0.1746,
+    "auroc": 0.6486
    },
    "holdout_interaction": {
     "n": 61,
-    "spearman": 0.2955,
-    "auroc": 0.6982
+    "spearman": 0.3655,
+    "auroc": 0.7219
    },
    "annotation": {
     "targets": [
@@ -4611,35 +4611,35 @@
   "SGX-523": {
    "oof": {
     "n": 388,
-    "spearman": 0.2333,
-    "spearman_p": 3.4110185061478086e-06,
-    "rmse_z": 1.2345,
+    "spearman": 0.2518,
+    "spearman_p": 5.050756734295476e-07,
+    "rmse_z": 1.2382,
     "n_tail": 140,
     "n_sensitive": 61,
-    "auroc": 0.6327,
-    "auprc": 0.552,
+    "auroc": 0.6609,
+    "auprc": 0.5822,
     "auprc_baseline": 0.4357
    },
    "holdout": {
     "n": 60,
-    "spearman": -0.0187,
-    "spearman_p": 0.8872268475188599,
-    "rmse_z": 1.9529,
+    "spearman": 0.0795,
+    "spearman_p": 0.5461358788077773,
+    "rmse_z": 1.9272,
     "n_tail": 25,
     "n_sensitive": 16,
-    "auroc": 0.4028,
-    "auprc": 0.6215,
+    "auroc": 0.4792,
+    "auprc": 0.7212,
     "auprc_baseline": 0.64
    },
    "oof_interaction": {
     "n": 388,
-    "spearman": 0.205,
-    "auroc": 0.6586
+    "spearman": 0.23,
+    "auroc": 0.6971
    },
    "holdout_interaction": {
     "n": 60,
-    "spearman": -0.095,
-    "auroc": 0.2778
+    "spearman": -0.0038,
+    "auroc": 0.3681
    },
    "annotation": {
     "targets": [
@@ -4659,35 +4659,35 @@
   "SNS-032 (BMS-387032)": {
    "oof": {
     "n": 390,
-    "spearman": 0.3979,
-    "spearman_p": 3.004833353231499e-16,
-    "rmse_z": 1.0587,
+    "spearman": 0.3616,
+    "spearman_p": 1.708520327156567e-13,
+    "rmse_z": 1.0932,
     "n_tail": 156,
     "n_sensitive": 77,
-    "auroc": 0.797,
-    "auprc": 0.7762,
+    "auroc": 0.7618,
+    "auprc": 0.7009,
     "auprc_baseline": 0.4936
    },
    "holdout": {
     "n": 63,
-    "spearman": 0.0852,
-    "spearman_p": 0.5069539834836186,
-    "rmse_z": 1.0496,
+    "spearman": 0.1236,
+    "spearman_p": 0.3344603360981698,
+    "rmse_z": 1.038,
     "n_tail": 26,
     "n_sensitive": 19,
-    "auroc": 0.6917,
-    "auprc": 0.8805,
+    "auroc": 0.7444,
+    "auprc": 0.8705,
     "auprc_baseline": 0.7308
    },
    "oof_interaction": {
     "n": 390,
-    "spearman": 0.383,
-    "auroc": 0.7581
+    "spearman": 0.3504,
+    "auroc": 0.7415
    },
    "holdout_interaction": {
     "n": 63,
-    "spearman": 0.2291,
-    "auroc": 0.7396
+    "spearman": 0.2787,
+    "auroc": 0.8047
    },
    "annotation": {
     "targets": [
@@ -4707,35 +4707,35 @@
   "SR9011": {
    "oof": {
     "n": 228,
-    "spearman": 0.3233,
-    "spearman_p": 6.032649763204023e-07,
-    "rmse_z": 1.1998,
+    "spearman": 0.3359,
+    "spearman_p": 2.0452459402956632e-07,
+    "rmse_z": 1.1773,
     "n_tail": 92,
     "n_sensitive": 45,
-    "auroc": 0.7631,
-    "auprc": 0.7683,
+    "auroc": 0.7811,
+    "auprc": 0.781,
     "auprc_baseline": 0.4891
    },
    "holdout": {
     "n": 35,
-    "spearman": 0.3958,
-    "spearman_p": 0.018594695930456744,
-    "rmse_z": 1.2129,
+    "spearman": 0.3608,
+    "spearman_p": 0.03323681175825087,
+    "rmse_z": 1.2028,
     "n_tail": 19,
     "n_sensitive": 10,
-    "auroc": 0.8,
-    "auprc": 0.7923,
+    "auroc": 0.7222,
+    "auprc": 0.723,
     "auprc_baseline": 0.5263
    },
    "oof_interaction": {
     "n": 228,
-    "spearman": 0.348,
-    "auroc": 0.758
+    "spearman": 0.3728,
+    "auroc": 0.7675
    },
    "holdout_interaction": {
     "n": 35,
-    "spearman": 0.219,
-    "auroc": 0.6122
+    "spearman": 0.2969,
+    "auroc": 0.6735
    },
    "annotation": {
     "targets": [
@@ -4754,35 +4754,35 @@
   "STO609": {
    "oof": {
     "n": 356,
-    "spearman": 0.1788,
-    "spearman_p": 0.0007019322244015887,
-    "rmse_z": 1.1618,
+    "spearman": 0.1885,
+    "spearman_p": 0.00034855240200245543,
+    "rmse_z": 1.1561,
     "n_tail": 131,
     "n_sensitive": 59,
-    "auroc": 0.6168,
-    "auprc": 0.5356,
+    "auroc": 0.629,
+    "auprc": 0.5569,
     "auprc_baseline": 0.4504
    },
    "holdout": {
     "n": 54,
-    "spearman": 0.2368,
-    "spearman_p": 0.08465221491633455,
-    "rmse_z": 1.2834,
+    "spearman": 0.2657,
+    "spearman_p": 0.05212242065249881,
+    "rmse_z": 1.272,
     "n_tail": 20,
     "n_sensitive": 7,
-    "auroc": 0.7363,
-    "auprc": 0.7016,
+    "auroc": 0.8791,
+    "auprc": 0.8215,
     "auprc_baseline": 0.35
    },
    "oof_interaction": {
     "n": 356,
-    "spearman": 0.0979,
-    "auroc": 0.5712
+    "spearman": 0.0845,
+    "auroc": 0.5625
    },
    "holdout_interaction": {
     "n": 54,
-    "spearman": 0.1841,
-    "auroc": 0.7025
+    "spearman": 0.1959,
+    "auroc": 0.686
    },
    "annotation": {
     "targets": [
@@ -4800,35 +4800,35 @@
   "SU11274": {
    "oof": {
     "n": 343,
-    "spearman": 0.3703,
-    "spearman_p": 1.3785342434260516e-12,
-    "rmse_z": 1.0339,
+    "spearman": 0.4019,
+    "spearman_p": 9.541246226789452e-15,
+    "rmse_z": 1.0187,
     "n_tail": 134,
     "n_sensitive": 66,
-    "auroc": 0.785,
-    "auprc": 0.7467,
+    "auroc": 0.7946,
+    "auprc": 0.7736,
     "auprc_baseline": 0.4925
    },
    "holdout": {
     "n": 54,
-    "spearman": 0.2204,
-    "spearman_p": 0.10934838832381427,
-    "rmse_z": 0.8726,
+    "spearman": 0.2716,
+    "spearman_p": 0.04697363586550545,
+    "rmse_z": 0.8698,
     "n_tail": 19,
     "n_sensitive": 14,
-    "auroc": 0.7714,
-    "auprc": 0.9206,
+    "auroc": 0.8286,
+    "auprc": 0.9447,
     "auprc_baseline": 0.7368
    },
    "oof_interaction": {
     "n": 343,
-    "spearman": 0.2461,
-    "auroc": 0.6442
+    "spearman": 0.263,
+    "auroc": 0.6736
    },
    "holdout_interaction": {
     "n": 54,
-    "spearman": 0.2207,
-    "auroc": 0.6364
+    "spearman": 0.2415,
+    "auroc": 0.7025
    },
    "annotation": {
     "targets": [
@@ -4848,35 +4848,35 @@
   "Saracatinib (AZD0530)": {
    "oof": {
     "n": 384,
-    "spearman": 0.4717,
-    "spearman_p": 1.1420289161099997e-22,
-    "rmse_z": 0.9136,
+    "spearman": 0.5471,
+    "spearman_p": 2.292886424481066e-31,
+    "rmse_z": 0.8805,
     "n_tail": 151,
     "n_sensitive": 75,
-    "auroc": 0.8667,
-    "auprc": 0.8663,
+    "auroc": 0.9193,
+    "auprc": 0.8962,
     "auprc_baseline": 0.4967
    },
    "holdout": {
     "n": 61,
-    "spearman": 0.4793,
-    "spearman_p": 9.316308856272768e-05,
-    "rmse_z": 0.9391,
+    "spearman": 0.5439,
+    "spearman_p": 5.892060620030718e-06,
+    "rmse_z": 0.9065,
     "n_tail": 23,
     "n_sensitive": 14,
-    "auroc": 0.9127,
-    "auprc": 0.9505,
+    "auroc": 0.8968,
+    "auprc": 0.9425,
     "auprc_baseline": 0.6087
    },
    "oof_interaction": {
     "n": 384,
-    "spearman": 0.3462,
-    "auroc": 0.7666
+    "spearman": 0.4097,
+    "auroc": 0.8087
    },
    "holdout_interaction": {
     "n": 61,
-    "spearman": 0.2424,
-    "auroc": 0.716
+    "spearman": 0.3354,
+    "auroc": 0.787
    },
    "annotation": {
     "targets": [
@@ -4896,35 +4896,35 @@
   "Selinexor": {
    "oof": {
     "n": 205,
-    "spearman": 0.1442,
-    "spearman_p": 0.03915018931156694,
-    "rmse_z": 1.182,
+    "spearman": 0.1378,
+    "spearman_p": 0.04886149263493831,
+    "rmse_z": 1.1724,
     "n_tail": 87,
     "n_sensitive": 44,
-    "auroc": 0.5914,
-    "auprc": 0.6438,
+    "auroc": 0.602,
+    "auprc": 0.6477,
     "auprc_baseline": 0.5057
    },
    "holdout": {
     "n": 33,
-    "spearman": 0.1123,
-    "spearman_p": 0.5338037603934453,
-    "rmse_z": 1.147,
+    "spearman": 0.126,
+    "spearman_p": 0.4847313459069716,
+    "rmse_z": 1.1703,
     "n_tail": 15,
     "n_sensitive": 11,
-    "auroc": 0.75,
-    "auprc": 0.8713,
+    "auroc": 0.7727,
+    "auprc": 0.894,
     "auprc_baseline": 0.7333
    },
    "oof_interaction": {
     "n": 205,
-    "spearman": 0.2455,
-    "auroc": 0.6764
+    "spearman": 0.2243,
+    "auroc": 0.6728
    },
    "holdout_interaction": {
     "n": 33,
-    "spearman": -0.0976,
-    "auroc": 0.3469
+    "spearman": -0.2289,
+    "auroc": 0.2449
    },
    "annotation": {
     "targets": [
@@ -4942,35 +4942,35 @@
   "Selumetinib (AZD6244)": {
    "oof": {
     "n": 389,
-    "spearman": 0.5998,
-    "spearman_p": 2.2973471472734457e-39,
-    "rmse_z": 0.7165,
+    "spearman": 0.5737,
+    "spearman_p": 1.990458602864678e-35,
+    "rmse_z": 0.7357,
     "n_tail": 157,
     "n_sensitive": 77,
-    "auroc": 0.9023,
-    "auprc": 0.8825,
+    "auroc": 0.8896,
+    "auprc": 0.8327,
     "auprc_baseline": 0.4904
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.615,
-    "spearman_p": 1.0464786485294349e-07,
-    "rmse_z": 0.8862,
+    "spearman": 0.6126,
+    "spearman_p": 1.2116244727781766e-07,
+    "rmse_z": 0.8646,
     "n_tail": 35,
     "n_sensitive": 20,
-    "auroc": 0.9433,
-    "auprc": 0.9577,
+    "auroc": 0.9333,
+    "auprc": 0.9574,
     "auprc_baseline": 0.5714
    },
    "oof_interaction": {
     "n": 389,
-    "spearman": 0.5667,
-    "auroc": 0.9045
+    "spearman": 0.5638,
+    "auroc": 0.8961
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.5297,
-    "auroc": 0.8284
+    "spearman": 0.6036,
+    "auroc": 0.9172
    },
    "annotation": {
     "targets": [
@@ -4991,35 +4991,35 @@
   "Sorafenib": {
    "oof": {
     "n": 419,
-    "spearman": 0.6218,
-    "spearman_p": 3.4500122419198994e-46,
-    "rmse_z": 0.786,
+    "spearman": 0.6487,
+    "spearman_p": 2.0949943873942665e-51,
+    "rmse_z": 0.7624,
     "n_tail": 165,
     "n_sensitive": 81,
-    "auroc": 0.9189,
-    "auprc": 0.9257,
+    "auroc": 0.9214,
+    "auprc": 0.9219,
     "auprc_baseline": 0.4909
    },
    "holdout": {
     "n": 70,
-    "spearman": 0.5512,
-    "spearman_p": 7.62782718290748e-07,
-    "rmse_z": 0.9126,
+    "spearman": 0.5742,
+    "spearman_p": 2.0185710034286686e-07,
+    "rmse_z": 0.8827,
     "n_tail": 28,
     "n_sensitive": 13,
-    "auroc": 0.8103,
-    "auprc": 0.7873,
+    "auroc": 0.7897,
+    "auprc": 0.7804,
     "auprc_baseline": 0.4643
    },
    "oof_interaction": {
     "n": 419,
-    "spearman": 0.5599,
-    "auroc": 0.9053
+    "spearman": 0.5578,
+    "auroc": 0.9033
    },
    "holdout_interaction": {
     "n": 70,
-    "spearman": 0.5198,
-    "auroc": 0.8469
+    "spearman": 0.5274,
+    "auroc": 0.8622
    },
    "annotation": {
     "targets": [
@@ -5042,35 +5042,35 @@
   "Sunitinib": {
    "oof": {
     "n": 415,
-    "spearman": 0.5688,
-    "spearman_p": 5.991630450926129e-37,
-    "rmse_z": 0.8024,
+    "spearman": 0.6183,
+    "spearman_p": 4.014186573319161e-45,
+    "rmse_z": 0.768,
     "n_tail": 161,
     "n_sensitive": 75,
-    "auroc": 0.8823,
-    "auprc": 0.878,
+    "auroc": 0.9051,
+    "auprc": 0.898,
     "auprc_baseline": 0.4658
    },
    "holdout": {
     "n": 66,
-    "spearman": 0.5404,
-    "spearman_p": 2.8158884316724917e-06,
-    "rmse_z": 0.7517,
+    "spearman": 0.5698,
+    "spearman_p": 5.925987603713235e-07,
+    "rmse_z": 0.7142,
     "n_tail": 30,
     "n_sensitive": 11,
-    "auroc": 0.9378,
-    "auprc": 0.9209,
+    "auroc": 0.9187,
+    "auprc": 0.9216,
     "auprc_baseline": 0.3667
    },
    "oof_interaction": {
     "n": 415,
-    "spearman": 0.4923,
-    "auroc": 0.863
+    "spearman": 0.5352,
+    "auroc": 0.8653
    },
    "holdout_interaction": {
     "n": 66,
-    "spearman": 0.4699,
-    "auroc": 0.8724
+    "spearman": 0.5317,
+    "auroc": 0.8827
    },
    "annotation": {
     "targets": [
@@ -5094,35 +5094,35 @@
   "TG100-115": {
    "oof": {
     "n": 387,
-    "spearman": 0.25,
-    "spearman_p": 6.286581523492796e-07,
-    "rmse_z": 1.1364,
+    "spearman": 0.3001,
+    "spearman_p": 1.69673439589569e-09,
+    "rmse_z": 1.1223,
     "n_tail": 146,
     "n_sensitive": 68,
-    "auroc": 0.6757,
-    "auprc": 0.6535,
+    "auroc": 0.7157,
+    "auprc": 0.7239,
     "auprc_baseline": 0.4658
    },
    "holdout": {
     "n": 59,
-    "spearman": 0.2391,
-    "spearman_p": 0.06817526292446706,
-    "rmse_z": 1.5308,
+    "spearman": 0.2913,
+    "spearman_p": 0.025195056303121043,
+    "rmse_z": 1.5268,
     "n_tail": 27,
     "n_sensitive": 13,
-    "auroc": 0.6648,
-    "auprc": 0.6429,
+    "auroc": 0.6868,
+    "auprc": 0.6031,
     "auprc_baseline": 0.4815
    },
    "oof_interaction": {
     "n": 387,
-    "spearman": 0.2883,
-    "auroc": 0.7549
+    "spearman": 0.2963,
+    "auroc": 0.7636
    },
    "holdout_interaction": {
     "n": 59,
-    "spearman": 0.2653,
-    "auroc": 0.7708
+    "spearman": 0.1376,
+    "auroc": 0.6528
    },
    "annotation": {
     "targets": [
@@ -5143,35 +5143,35 @@
   "Tivozanib (AV-951)": {
    "oof": {
     "n": 384,
-    "spearman": 0.5593,
-    "spearman_p": 5.58989032043783e-33,
-    "rmse_z": 0.7667,
+    "spearman": 0.5974,
+    "spearman_p": 1.640407781282951e-38,
+    "rmse_z": 0.7352,
     "n_tail": 153,
     "n_sensitive": 76,
-    "auroc": 0.9422,
-    "auprc": 0.9449,
+    "auroc": 0.9561,
+    "auprc": 0.961,
     "auprc_baseline": 0.4967
    },
    "holdout": {
     "n": 59,
-    "spearman": 0.5334,
-    "spearman_p": 1.3603500884643119e-05,
-    "rmse_z": 0.7815,
+    "spearman": 0.5352,
+    "spearman_p": 1.2586661808151342e-05,
+    "rmse_z": 0.7803,
     "n_tail": 27,
     "n_sensitive": 12,
     "auroc": 0.8222,
-    "auprc": 0.8008,
+    "auprc": 0.8142,
     "auprc_baseline": 0.4444
    },
    "oof_interaction": {
     "n": 384,
-    "spearman": 0.3838,
-    "auroc": 0.8008
+    "spearman": 0.4068,
+    "auroc": 0.801
    },
    "holdout_interaction": {
     "n": 59,
-    "spearman": 0.4215,
-    "auroc": 0.8333
+    "spearman": 0.3899,
+    "auroc": 0.8194
    },
    "annotation": {
     "targets": [
@@ -5191,35 +5191,35 @@
   "Tofacitinib (CP-690550)": {
    "oof": {
     "n": 392,
-    "spearman": 0.2942,
-    "spearman_p": 2.895085581208159e-09,
-    "rmse_z": 1.1376,
+    "spearman": 0.3407,
+    "spearman_p": 4.128150211880963e-12,
+    "rmse_z": 1.1287,
     "n_tail": 153,
     "n_sensitive": 71,
-    "auroc": 0.7169,
-    "auprc": 0.6788,
+    "auroc": 0.7789,
+    "auprc": 0.7704,
     "auprc_baseline": 0.4641
    },
    "holdout": {
     "n": 61,
-    "spearman": 0.351,
-    "spearman_p": 0.005548398347799264,
-    "rmse_z": 1.1742,
+    "spearman": 0.3579,
+    "spearman_p": 0.00462620447132181,
+    "rmse_z": 1.1758,
     "n_tail": 22,
     "n_sensitive": 12,
-    "auroc": 0.6917,
-    "auprc": 0.754,
+    "auroc": 0.6583,
+    "auprc": 0.6755,
     "auprc_baseline": 0.5455
    },
    "oof_interaction": {
     "n": 392,
-    "spearman": 0.3433,
-    "auroc": 0.7838
+    "spearman": 0.3747,
+    "auroc": 0.8008
    },
    "holdout_interaction": {
     "n": 61,
-    "spearman": 0.3572,
-    "auroc": 0.7456
+    "spearman": 0.3051,
+    "auroc": 0.7041
    },
    "annotation": {
     "targets": [
@@ -5238,35 +5238,35 @@
   "Tozasertib (VX-680)": {
    "oof": {
     "n": 391,
-    "spearman": 0.3379,
-    "spearman_p": 6.750779385535799e-12,
-    "rmse_z": 1.091,
+    "spearman": 0.3932,
+    "spearman_p": 6.625597055534853e-16,
+    "rmse_z": 1.0623,
     "n_tail": 151,
     "n_sensitive": 73,
-    "auroc": 0.7264,
-    "auprc": 0.6907,
+    "auroc": 0.7842,
+    "auprc": 0.737,
     "auprc_baseline": 0.4834
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.328,
-    "spearman_p": 0.009243236776265167,
-    "rmse_z": 1.1228,
+    "spearman": 0.3875,
+    "spearman_p": 0.0018591911167531448,
+    "rmse_z": 1.0563,
     "n_tail": 24,
     "n_sensitive": 12,
-    "auroc": 0.8194,
-    "auprc": 0.7744,
+    "auroc": 0.8958,
+    "auprc": 0.9179,
     "auprc_baseline": 0.5
    },
    "oof_interaction": {
     "n": 391,
-    "spearman": 0.2267,
-    "auroc": 0.6892
+    "spearman": 0.2412,
+    "auroc": 0.7041
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.3242,
-    "auroc": 0.7456
+    "spearman": 0.4843,
+    "auroc": 0.8994
    },
    "annotation": {
     "targets": [
@@ -5288,35 +5288,35 @@
   "Trametinib (GSK1120212)": {
    "oof": {
     "n": 414,
-    "spearman": 0.5916,
-    "spearman_p": 1.940209543933752e-40,
-    "rmse_z": 0.7707,
+    "spearman": 0.5606,
+    "spearman_p": 1.2524687318431546e-35,
+    "rmse_z": 0.7793,
     "n_tail": 158,
     "n_sensitive": 74,
-    "auroc": 0.9165,
-    "auprc": 0.912,
+    "auroc": 0.8983,
+    "auprc": 0.8917,
     "auprc_baseline": 0.4684
    },
    "holdout": {
     "n": 65,
-    "spearman": 0.6412,
-    "spearman_p": 8.698170393039663e-09,
-    "rmse_z": 0.8151,
+    "spearman": 0.5497,
+    "spearman_p": 2.1152030238946304e-06,
+    "rmse_z": 0.85,
     "n_tail": 30,
     "n_sensitive": 16,
-    "auroc": 0.9464,
-    "auprc": 0.9609,
+    "auroc": 0.8839,
+    "auprc": 0.9186,
     "auprc_baseline": 0.5333
    },
    "oof_interaction": {
     "n": 414,
-    "spearman": 0.6004,
-    "auroc": 0.9345
+    "spearman": 0.5791,
+    "auroc": 0.9203
    },
    "holdout_interaction": {
     "n": 65,
-    "spearman": 0.5508,
-    "auroc": 0.9112
+    "spearman": 0.5763,
+    "auroc": 0.9586
    },
    "annotation": {
     "targets": [
@@ -5335,34 +5335,34 @@
   "VX-745": {
    "oof": {
     "n": 390,
-    "spearman": 0.2811,
-    "spearman_p": 1.6163261175775514e-08,
-    "rmse_z": 1.1078,
+    "spearman": 0.3354,
+    "spearman_p": 1.0379624434096724e-11,
+    "rmse_z": 1.0946,
     "n_tail": 157,
     "n_sensitive": 77,
-    "auroc": 0.6817,
-    "auprc": 0.637,
+    "auroc": 0.742,
+    "auprc": 0.7171,
     "auprc_baseline": 0.4904
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.3997,
-    "spearman_p": 0.0012901657999344366,
-    "rmse_z": 1.0672,
+    "spearman": 0.3949,
+    "spearman_p": 0.0014924712750450978,
+    "rmse_z": 1.082,
     "n_tail": 26,
     "n_sensitive": 15,
-    "auroc": 0.8545,
-    "auprc": 0.8761,
+    "auroc": 0.8788,
+    "auprc": 0.8894,
     "auprc_baseline": 0.5769
    },
    "oof_interaction": {
     "n": 390,
-    "spearman": 0.1729,
-    "auroc": 0.6308
+    "spearman": 0.1603,
+    "auroc": 0.6169
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.4352,
+    "spearman": 0.4417,
     "auroc": 0.8284
    },
    "annotation": {
@@ -5381,34 +5381,34 @@
   "Vandetanib (ZD6474)": {
    "oof": {
     "n": 411,
-    "spearman": 0.4108,
-    "spearman_p": 3.673332774419083e-18,
-    "rmse_z": 1.1139,
+    "spearman": 0.4363,
+    "spearman_p": 1.576615263096241e-20,
+    "rmse_z": 1.1044,
     "n_tail": 150,
     "n_sensitive": 66,
-    "auroc": 0.8319,
-    "auprc": 0.7885,
+    "auroc": 0.8328,
+    "auprc": 0.763,
     "auprc_baseline": 0.44
    },
    "holdout": {
     "n": 65,
-    "spearman": 0.508,
-    "spearman_p": 1.5592561118089702e-05,
-    "rmse_z": 1.23,
+    "spearman": 0.4663,
+    "spearman_p": 9.026527901833279e-05,
+    "rmse_z": 1.2117,
     "n_tail": 24,
     "n_sensitive": 15,
-    "auroc": 0.8667,
+    "auroc": 0.837,
     "auprc": 0.9019,
     "auprc_baseline": 0.625
    },
    "oof_interaction": {
     "n": 411,
-    "spearman": 0.3125,
-    "auroc": 0.764
+    "spearman": 0.3112,
+    "auroc": 0.7373
    },
    "holdout_interaction": {
     "n": 65,
-    "spearman": 0.6213,
+    "spearman": 0.6296,
     "auroc": 0.9763
    },
    "annotation": {
@@ -5429,35 +5429,35 @@
   "Vargetef": {
    "oof": {
     "n": 386,
-    "spearman": 0.4464,
-    "spearman_p": 2.6365642595823038e-20,
-    "rmse_z": 0.8626,
+    "spearman": 0.5113,
+    "spearman_p": 4.243311893429201e-27,
+    "rmse_z": 0.8314,
     "n_tail": 152,
     "n_sensitive": 75,
-    "auroc": 0.8185,
-    "auprc": 0.7461,
+    "auroc": 0.863,
+    "auprc": 0.8097,
     "auprc_baseline": 0.4934
    },
    "holdout": {
     "n": 60,
-    "spearman": 0.3086,
-    "spearman_p": 0.016425045678667972,
-    "rmse_z": 0.8539,
+    "spearman": 0.3911,
+    "spearman_p": 0.002005619437308717,
+    "rmse_z": 0.8287,
     "n_tail": 24,
     "n_sensitive": 15,
-    "auroc": 0.7556,
-    "auprc": 0.8591,
+    "auroc": 0.8296,
+    "auprc": 0.9204,
     "auprc_baseline": 0.625
    },
    "oof_interaction": {
     "n": 386,
-    "spearman": 0.3066,
-    "auroc": 0.7201
+    "spearman": 0.3591,
+    "auroc": 0.7758
    },
    "holdout_interaction": {
     "n": 60,
-    "spearman": 0.2963,
-    "auroc": 0.8056
+    "spearman": 0.3717,
+    "auroc": 0.8125
    },
    "annotation": {
     "targets": [
@@ -5482,35 +5482,35 @@
   "Vatalanib (PTK787)": {
    "oof": {
     "n": 387,
-    "spearman": 0.264,
-    "spearman_p": 1.362268622130217e-07,
-    "rmse_z": 1.25,
+    "spearman": 0.2775,
+    "spearman_p": 2.8374044247563442e-08,
+    "rmse_z": 1.2422,
     "n_tail": 149,
     "n_sensitive": 71,
-    "auroc": 0.7309,
-    "auprc": 0.6812,
+    "auroc": 0.7384,
+    "auprc": 0.6772,
     "auprc_baseline": 0.4765
    },
    "holdout": {
     "n": 60,
-    "spearman": 0.312,
-    "spearman_p": 0.01522115746632645,
-    "rmse_z": 1.4846,
+    "spearman": 0.3114,
+    "spearman_p": 0.015432484552187464,
+    "rmse_z": 1.4609,
     "n_tail": 24,
     "n_sensitive": 12,
-    "auroc": 0.7292,
-    "auprc": 0.7783,
+    "auroc": 0.7639,
+    "auprc": 0.8347,
     "auprc_baseline": 0.5
    },
    "oof_interaction": {
     "n": 387,
-    "spearman": 0.0631,
-    "auroc": 0.5189
+    "spearman": 0.0549,
+    "auroc": 0.5378
    },
    "holdout_interaction": {
     "n": 60,
-    "spearman": 0.1115,
-    "auroc": 0.6458
+    "spearman": 0.2298,
+    "auroc": 0.6528
    },
    "annotation": {
     "targets": [
@@ -5532,35 +5532,35 @@
   "Vemurafenib (PLX-4032)": {
    "oof": {
     "n": 305,
-    "spearman": 0.2188,
-    "spearman_p": 0.00011669783510684778,
-    "rmse_z": 1.591,
+    "spearman": 0.3144,
+    "spearman_p": 2.0094156500752476e-08,
+    "rmse_z": 1.5745,
     "n_tail": 91,
     "n_sensitive": 28,
-    "auroc": 0.6173,
-    "auprc": 0.4177,
+    "auroc": 0.6321,
+    "auprc": 0.4037,
     "auprc_baseline": 0.3077
    },
    "holdout": {
     "n": 49,
-    "spearman": 0.3346,
-    "spearman_p": 0.018780803245406624,
-    "rmse_z": 1.5406,
+    "spearman": 0.3111,
+    "spearman_p": 0.029558561332718135,
+    "rmse_z": 1.5497,
     "n_tail": 13,
     "n_sensitive": 5,
-    "auroc": 0.825,
-    "auprc": 0.7417,
+    "auroc": 0.8,
+    "auprc": 0.7226,
     "auprc_baseline": 0.3846
    },
    "oof_interaction": {
     "n": 305,
-    "spearman": 0.1449,
-    "auroc": 0.6458
+    "spearman": 0.2345,
+    "auroc": 0.6869
    },
    "holdout_interaction": {
     "n": 49,
-    "spearman": 0.1365,
-    "auroc": 0.64
+    "spearman": 0.1315,
+    "auroc": 0.62
    },
    "annotation": {
     "targets": [
@@ -5578,34 +5578,34 @@
   "Venetoclax": {
    "oof": {
     "n": 313,
-    "spearman": 0.7703,
-    "spearman_p": 1.0204301269201858e-62,
-    "rmse_z": 0.5309,
+    "spearman": 0.7594,
+    "spearman_p": 5.142003060853737e-60,
+    "rmse_z": 0.5212,
     "n_tail": 125,
     "n_sensitive": 61,
-    "auroc": 0.9746,
-    "auprc": 0.9723,
+    "auroc": 0.9708,
+    "auprc": 0.9658,
     "auprc_baseline": 0.488
    },
    "holdout": {
     "n": 50,
-    "spearman": 0.7169,
-    "spearman_p": 4.727948776819634e-09,
-    "rmse_z": 0.5943,
+    "spearman": 0.7448,
+    "spearman_p": 5.588258120786385e-10,
+    "rmse_z": 0.5752,
     "n_tail": 21,
     "n_sensitive": 9,
-    "auroc": 0.963,
-    "auprc": 0.9576,
+    "auroc": 0.9537,
+    "auprc": 0.9437,
     "auprc_baseline": 0.4286
    },
    "oof_interaction": {
     "n": 313,
-    "spearman": 0.7011,
-    "auroc": 0.9814
+    "spearman": 0.6897,
+    "auroc": 0.9756
    },
    "holdout_interaction": {
     "n": 50,
-    "spearman": 0.6362,
+    "spearman": 0.6396,
     "auroc": 0.95
    },
    "annotation": {
@@ -5624,35 +5624,35 @@
   "Volasertib (BI-6727)": {
    "oof": {
     "n": 297,
-    "spearman": 0.1179,
-    "spearman_p": 0.04235978278459252,
-    "rmse_z": 1.1424,
+    "spearman": 0.1526,
+    "spearman_p": 0.008444379988948963,
+    "rmse_z": 1.1421,
     "n_tail": 118,
     "n_sensitive": 58,
-    "auroc": 0.594,
-    "auprc": 0.6252,
+    "auroc": 0.596,
+    "auprc": 0.6011,
     "auprc_baseline": 0.4915
    },
    "holdout": {
     "n": 48,
-    "spearman": 0.1142,
-    "spearman_p": 0.4395988144813197,
-    "rmse_z": 1.1624,
+    "spearman": 0.1985,
+    "spearman_p": 0.1761145636135573,
+    "rmse_z": 1.1417,
     "n_tail": 19,
     "n_sensitive": 10,
-    "auroc": 0.6222,
-    "auprc": 0.6804,
+    "auroc": 0.6556,
+    "auprc": 0.725,
     "auprc_baseline": 0.5263
    },
    "oof_interaction": {
     "n": 297,
-    "spearman": 0.1879,
-    "auroc": 0.6367
+    "spearman": 0.1855,
+    "auroc": 0.6406
    },
    "holdout_interaction": {
     "n": 48,
-    "spearman": 0.2355,
-    "auroc": 0.63
+    "spearman": 0.3178,
+    "auroc": 0.67
    },
    "annotation": {
     "targets": [
@@ -5670,35 +5670,35 @@
   "XAV-939": {
    "oof": {
     "n": 235,
-    "spearman": 0.1595,
-    "spearman_p": 0.014354332284184227,
-    "rmse_z": 1.3474,
+    "spearman": 0.2241,
+    "spearman_p": 0.0005365071644304744,
+    "rmse_z": 1.3256,
     "n_tail": 85,
     "n_sensitive": 36,
-    "auroc": 0.5743,
-    "auprc": 0.5892,
+    "auroc": 0.6531,
+    "auprc": 0.6499,
     "auprc_baseline": 0.4235
    },
    "holdout": {
     "n": 32,
-    "spearman": 0.3023,
-    "spearman_p": 0.09268075130145184,
-    "rmse_z": 1.9475,
+    "spearman": 0.2227,
+    "spearman_p": 0.22050784606247117,
+    "rmse_z": 1.9699,
     "n_tail": 16,
     "n_sensitive": 9,
-    "auroc": 0.873,
-    "auprc": 0.9189,
+    "auroc": 0.8413,
+    "auprc": 0.9176,
     "auprc_baseline": 0.5625
    },
    "oof_interaction": {
     "n": 235,
-    "spearman": 0.2519,
-    "auroc": 0.7193
+    "spearman": 0.302,
+    "auroc": 0.7795
    },
    "holdout_interaction": {
     "n": 32,
-    "spearman": 0.1826,
-    "auroc": 0.7551
+    "spearman": 0.081,
+    "auroc": 0.6735
    },
    "annotation": {
     "targets": [
@@ -5717,35 +5717,35 @@
   "YM-155": {
    "oof": {
     "n": 390,
-    "spearman": 0.4014,
-    "spearman_p": 1.563554581158713e-16,
-    "rmse_z": 0.924,
+    "spearman": 0.365,
+    "spearman_p": 9.821364684737106e-14,
+    "rmse_z": 0.9333,
     "n_tail": 158,
     "n_sensitive": 79,
-    "auroc": 0.7893,
-    "auprc": 0.7645,
+    "auroc": 0.7722,
+    "auprc": 0.7709,
     "auprc_baseline": 0.5
    },
    "holdout": {
     "n": 62,
-    "spearman": 0.501,
-    "spearman_p": 3.367537997258219e-05,
+    "spearman": 0.4786,
+    "spearman_p": 8.328037361296815e-05,
     "rmse_z": 0.9001,
     "n_tail": 29,
     "n_sensitive": 15,
-    "auroc": 0.8095,
-    "auprc": 0.8317,
+    "auroc": 0.8286,
+    "auprc": 0.8656,
     "auprc_baseline": 0.5172
    },
    "oof_interaction": {
     "n": 390,
-    "spearman": 0.398,
-    "auroc": 0.8014
+    "spearman": 0.399,
+    "auroc": 0.7998
    },
    "holdout_interaction": {
     "n": 62,
-    "spearman": 0.3166,
-    "auroc": 0.6331
+    "spearman": 0.3962,
+    "auroc": 0.7337
    },
    "annotation": {
     "targets": [
@@ -5771,6 +5771,9 @@
    "mut",
    "clin"
   ],
+  "hybrid_twotower": true,
+  "hybrid_twotower_weight": 0.5,
+  "hybrid_twotower_seeds": 3,
   "fusion_weights": {
    "proteostasis": {
     "rna": 0.37440024668932204,
@@ -6829,5 +6832,56 @@
   "reproducible": 17,
   "unmeasurable": 3
  },
- "same_family_concordance_note": "Within-mechanism-family correlation on training specimens only; NOT a theoretical noise ceiling (unique-mechanism agents like Venetoclax, Dasatinib, Panobinostat routinely exceed it)."
+ "same_family_concordance_note": "Within-mechanism-family correlation on training specimens only; NOT a theoretical noise ceiling (unique-mechanism agents like Venetoclax, Dasatinib, Panobinostat routinely exceed it).",
+ "external_cohort_validation": {
+  "cohort": "FIMM AML (Malani et al., Cancer Discovery 2022, Zenodo 7370747)",
+  "refit": "zero_model_refit_cohort_rank_z_only",
+  "n_samples": 132,
+  "gene_overlap_fraction": 0.9393,
+  "n_drugs_scored": 68,
+  "n_pairs": 8043,
+  "mean_spearman": 0.2771,
+  "mean_auroc": 0.7064,
+  "interaction_mean_spearman": 0.1802,
+  "interaction_mean_auroc": 0.6396,
+  "patient_mean_spearman": 0.1772,
+  "approved_aml_drugs": {
+   "Venetoclax": {
+    "auroc": 0.84,
+    "spearman": 0.572,
+    "inter_auroc": 0.82,
+    "inter_spearman": 0.4455
+   },
+   "Midostaurin": {
+    "auroc": 0.8688,
+    "spearman": 0.5082,
+    "inter_auroc": 0.768,
+    "inter_spearman": 0.379
+   },
+   "Quizartinib (AC220)": {
+    "auroc": 0.9309,
+    "spearman": 0.5774,
+    "inter_auroc": 0.7791,
+    "inter_spearman": 0.2578
+   },
+   "Sorafenib": {
+    "auroc": 0.7725,
+    "spearman": 0.4609,
+    "inter_auroc": 0.561,
+    "inter_spearman": -0.0053
+   },
+   "Dasatinib": {
+    "auroc": 0.8916,
+    "spearman": 0.5009,
+    "inter_auroc": 0.9451,
+    "inter_spearman": 0.4652
+   },
+   "Cytarabine": {
+    "auroc": 0.7222,
+    "spearman": 0.3081,
+    "inter_auroc": 0.6543,
+    "inter_spearman": 0.1786
+   }
+  }
+ }
 }

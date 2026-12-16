@@ -6,7 +6,7 @@ const api = window.mosaic;
 export default function AddPatient({ onClose, onStarted }) {
   const [f, setF] = useState({
     name: "", kind: "sc", input: "", bulkColumn: "", mutations: "", age: "", eln: "",
-    sex: "", wbc: "", blasts_bm: "", blasts_pb: "", induction: "",
+    sex: "", wbc: "", blasts_bm: "", blasts_pb: "", induction: "", vcf: "", fusions: "",
   });
   const [bulkCols, setBulkCols] = useState([]);
   const [moreClin, setMoreClin] = useState(false);
@@ -85,7 +85,7 @@ export default function AddPatient({ onClose, onStarted }) {
         </div>
 
         <button type="button" className="btn ghost small" onClick={() => setMoreClin((v) => !v)}>
-          {moreClin ? "Hide extra clinical details" : "More clinical details (WBC, blasts, sex, induction)…"}
+          {moreClin ? "Hide extra clinical & sequencing details" : "More clinical & sequencing details (WBC, blasts, sex, induction, VCF/fusions)…"}
         </button>
 
         {moreClin && (
@@ -109,6 +109,22 @@ export default function AddPatient({ onClose, onStarted }) {
                 <input type="number" step="1" min="0" max="100" value={f.blasts_bm} onChange={set("blasts_bm")} placeholder="0–100" /></label>
               <label className="field"><span>PB blasts (%)</span>
                 <input type="number" step="1" min="0" max="100" value={f.blasts_pb} onChange={set("blasts_pb")} placeholder="0–100" /></label>
+            </div>
+            <div className="row2">
+              <div className="field"><span>Somatic VCF / MAF <em>(optional)</em></span>
+                <div className="pick">
+                  <button type="button" className="btn small" onClick={async () => { const p = await api.pickInput("vcf"); if (p) setF((x) => ({ ...x, vcf: p })); }}><FileUp size={13} /> Choose VCF/MAF</button>
+                  {f.vcf && <button type="button" className="btn ghost small" onClick={() => setF((x) => ({ ...x, vcf: "" }))}>Clear</button>}
+                </div>
+                {f.vcf && <code className="path" title={f.vcf}>{f.vcf.split(/[\\/]/).pop()}</code>}
+              </div>
+              <div className="field"><span>RNA Fusions TSV <em>(Arriba / STAR-Fusion)</em></span>
+                <div className="pick">
+                  <button type="button" className="btn small" onClick={async () => { const p = await api.pickInput("fusions"); if (p) setF((x) => ({ ...x, fusions: p })); }}><FileUp size={13} /> Choose fusions</button>
+                  {f.fusions && <button type="button" className="btn ghost small" onClick={() => setF((x) => ({ ...x, fusions: "" }))}>Clear</button>}
+                </div>
+                {f.fusions && <code className="path" title={f.fusions}>{f.fusions.split(/[\\/]/).pop()}</code>}
+              </div>
             </div>
           </div>
         )}

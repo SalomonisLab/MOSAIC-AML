@@ -80,7 +80,167 @@ def interaction_metrics(long_df, pred):
     return out
 
 
-def fit_predict(long_tr, long_te, Z, row_of, drugs, fs, sym2ens, blocks, meta_all, mut_all, tail):
+def _build_drug_chem(drugs):
+    """Build (X_drug, drug_index) Morgan+physchem+family matrix for hybrid Two-Tower training."""
+    try:
+        import torch  # noqa: F401
+        from rdkit import Chem, RDLogger
+        from rdkit.Chem import Descriptors, rdFingerprintGenerator
+        RDLogger.DisableLog("rdApp.*")
+        sys.path.insert(0, os.path.join(HERE, "nn_bakeoff"))
+        from fetch_drug_smiles import fetch_smiles_map
+    except Exception:
+        return None
+    cache_p = os.path.join(os.path.dirname(ROOT), "mosaic-external-data", "beataml_smiles_cache.json")
+    smiles = fetch_smiles_map(drugs, cache_p)
+    mfg = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=1024)
+    ann = TG.annotation()
+    fams = sorted({str(v.get("family", "other")) for v in ann.values()} | {"other"})
+    fidx = {f: i for i, f in enumerate(fams)}
+    fps = np.zeros((len(drugs), 1024), dtype=np.float32)
+    phy = np.zeros((len(drugs), 6), dtype=np.float32)
+    fam = np.zeros((len(drugs), len(fams)), dtype=np.float32)
+    has_smi = np.zeros((len(drugs), 1), dtype=np.float32)
+    for i, dr in enumerate(drugs):
+        smi = smiles.get(dr)
+        if smi:
+            mol = Chem.MolFromSmiles(smi)
+            if mol is not None:
+                fps[i] = mfg.GetFingerprintAsNumPy(mol).astype(np.float32)
+                phy[i] = np.array([
+                    Descriptors.MolWt(mol) / 500.0,
+                    Descriptors.MolLogP(mol) / 5.0,
+                    Descriptors.TPSA(mol) / 150.0,
+                    Descriptors.NumHDonors(mol) / 5.0,
+                    Descriptors.NumHAcceptors(mol) / 10.0,
+                    Descriptors.NumRotatableBonds(mol) / 10.0,
+                ], dtype=np.float32)
+                has_smi[i, 0] = 1.0
+        fam[i, fidx.get(str(ann.get(dr, {}).get("family", "other")), fidx["other"])] = 1.0
+    X_drug = np.hstack([fps, np.clip(phy, -5.0, 5.0), fam, has_smi]).astype(np.float32)
+    return X_drug, {dr: i for i, dr in enumerate(drugs)}
+
+
+def _eval_fimm_external(mod, drugs, genes, mut_cols, sym2ens):
+    """Zero-refit external validation on FIMM AML (Malani et al. 2022, Zenodo 7370747)."""
+    import re
+    fimm_dir = os.path.join(os.path.dirname(ROOT), "mosaic-external-data", "fimm_aml",
+                            "Functional_Precision_Medicine_Tumor_Board_AML")
+    if not os.path.isdir(fimm_dir):
+        return None
+    try:
+        rna_df = pd.read_csv(os.path.join(fimm_dir, "File_7_RNA_seq_CPM_163S_4Healthy.csv"), index_col=0)
+        sdss_df = pd.read_excel(os.path.join(fimm_dir, "File_3.1_Drug_response_sDSS_164S_17Healthy.xlsx"))
+        mut_df = pd.read_excel(os.path.join(fimm_dir, "File_6_Binary_mutation_225S_57G.xlsx"), index_col=0)
+    except Exception:
+        return None
+
+    def _dk(s):
+        return re.sub(r"[^a-z0-9]+", "", re.sub(r"\s*\([^)]*\)", "", str(s or "")).strip().lower())
+
+    shared = sorted({c for c in rna_df.columns if str(c).startswith("AML_")} &
+                    {c for c in sdss_df.columns if str(c).startswith("AML_")})
+    if len(shared) < 20:
+        return None
+    gpos = {g: i for i, g in enumerate(genes)}
+    X_lin = np.zeros((len(shared), len(genes)), dtype=np.float64)
+    rna_sub = rna_df[shared]
+    matched_g = 0
+    for gid, vals in zip(rna_sub.index.astype(str), rna_sub.values):
+        j = gpos.get(gid.split(".")[0])
+        if j is not None:
+            X_lin[:, j] = np.maximum(np.power(2.0, vals.astype(np.float64)) - 1.0, 0.0)
+            matched_g += 1
+
+    # Deep copy feature space so we don't pollute shipped `mod.fs.refs` with an external test ref
+    fs_ext = pickle.loads(pickle.dumps(mod.fs))
+    fs_ext.add_reference("fimm_ext", X_lin)
+    Z_ext = fs_ext.z(X_lin, "fimm_ext")
+
+    mut_ext = pd.DataFrame(np.nan, index=shared, columns=mut_cols)
+    mg = {str(g).upper(): g for g in mut_df.index}
+    for col in mut_cols:
+        bg = col.split("_")[0].upper()
+        if bg in mg:
+            sr = mut_df.loc[mg[bg]]
+            for s in shared:
+                if s in sr.index:
+                    v = pd.to_numeric(sr[s], errors="coerce")
+                    if np.isfinite(v):
+                        mut_ext.loc[s, col] = float(v)
+    meta_ext = pd.DataFrame({"specimen": shared})
+    Xp_ext, _, _ = fs_ext.transform(Z_ext, meta=meta_ext, mut=mut_ext, blocks=mod.blocks)
+    row_ext = {s: i for i, s in enumerate(shared)}
+
+    ba_map = {_dk(dr): dr for dr in drugs}
+    for k, v in [("abt199", "Venetoclax"), ("ac220", "Quizartinib (AC220)"), ("pkc412", "Midostaurin"),
+                 ("asp2215", "Gilteritinib"), ("gsk1120212", "Trametinib (GSK1120212)"),
+                 ("azd6244", "Selumetinib (AZD6244)"), ("plx4720", "Vemurafenib (PLX-4720)"),
+                 ("mln8237", "Alisertib (MLN8237)"), ("abt263", "Navitoclax (ABT-263)"),
+                 ("bms354825", "Dasatinib"), ("sti571", "Imatinib")]:
+        if v in drugs:
+            ba_map.setdefault(k, v)
+
+    rows = []
+    for _, r in sdss_df.iterrows():
+        ba_dr = ba_map.get(_dk(r.get("Drug_name")))
+        if not ba_dr:
+            continue
+        for s in shared:
+            v = pd.to_numeric(r.get(s), errors="coerce")
+            if np.isfinite(v):
+                rows.append({"specimen": s, "subject": "_".join(s.split("_")[:2]), "inhibitor": ba_dr, "sdss": float(v)})
+    fl = pd.DataFrame(rows)
+    fl["sens"] = np.nan; fl["y_sens"] = np.nan
+    for dr, idxs in fl.groupby("inhibitor").groups.items():
+        vals = fl.loc[idxs, "sdss"].values
+        if len(vals) >= 20 and np.nanstd(vals) > 1e-6:
+            fl.loc[idxs, "sens"] = (vals - np.nanmean(vals)) / np.nanstd(vals)
+            lo, hi = np.nanquantile(vals, 0.20), np.nanquantile(vals, 0.80)
+            ys = np.full(len(vals), np.nan); ys[vals <= lo] = 0.0; ys[vals >= hi] = 1.0
+            fl.loc[idxs, "y_sens"] = ys
+    fl = fl.dropna(subset=["sens"]).reset_index(drop=True)
+
+    # Temporarily swap targets on a shallow copy so shipped mod._tgt stays BeatAML-only
+    old_tgt = getattr(mod, "_tgt", None)
+    mod.prepare_targets(Z_ext, sym2ens)
+    pred_ext = mod.predict_rows(fl, Xp_ext, row_ext)
+    if old_tgt is not None:
+        mod._tgt = old_tgt
+
+    per_d = {dr: metrics(sub, pred_ext.loc[sub.index]) for dr, sub in fl.groupby("inhibitor")}
+    inter_d = interaction_metrics(fl, pred_ext)
+    sp = [v["spearman"] for v in per_d.values() if "spearman" in v]
+    au = [v["auroc"] for v in per_d.values() if "auroc" in v]
+    isp = [v["spearman"] for v in inter_d.values() if "spearman" in v]
+    iau = [v["auroc"] for v in inter_d.values() if "auroc" in v]
+    dfp = fl[["specimen", "sens"]].copy(); dfp["pred"] = pred_ext.values
+    psp = [float(spearmanr(g["sens"], g["pred"]).statistic) for _, g in dfp.groupby("specimen")
+           if len(g) >= 15 and g["sens"].std() > 0 and g["pred"].std() > 0]
+    psp = [x for x in psp if np.isfinite(x)]
+    approved = {dr: {"auroc": per_d[dr].get("auroc"), "spearman": per_d[dr].get("spearman"),
+                     "inter_auroc": inter_d.get(dr, {}).get("auroc"),
+                     "inter_spearman": inter_d.get(dr, {}).get("spearman")}
+                for dr in ("Venetoclax", "Midostaurin", "Quizartinib (AC220)", "Sorafenib", "Dasatinib", "Cytarabine")
+                if dr in per_d}
+    return {
+        "cohort": "FIMM AML (Malani et al., Cancer Discovery 2022, Zenodo 7370747)",
+        "refit": "zero_model_refit_cohort_rank_z_only",
+        "n_samples": len(shared),
+        "gene_overlap_fraction": round(matched_g / len(genes), 4),
+        "n_drugs_scored": len(per_d),
+        "n_pairs": int(len(fl)),
+        "mean_spearman": round(float(np.mean(sp)), 4) if sp else None,
+        "mean_auroc": round(float(np.mean(au)), 4) if au else None,
+        "interaction_mean_spearman": round(float(np.mean(isp)), 4) if isp else None,
+        "interaction_mean_auroc": round(float(np.mean(iau)), 4) if iau else None,
+        "patient_mean_spearman": round(float(np.mean(psp)), 4) if psp else None,
+        "approved_aml_drugs": approved,
+    }
+
+
+def fit_predict(long_tr, long_te, Z, row_of, drugs, fs, sym2ens, blocks, meta_all, mut_all, tail,
+                drug_chem=None, tt_weight=0.50, tt_seeds=(0, 1, 2)):
     """One (train -> test) pass: normalise on train, build features, fit, predict test rows."""
     norm = M.fit_norm(long_tr, np.ones(len(long_tr), bool), tail=tail)
     ltr = M.apply_norm(long_tr, norm)
@@ -89,7 +249,7 @@ def fit_predict(long_tr, long_te, Z, row_of, drugs, fs, sym2ens, blocks, meta_al
     mod = M.DrugResponseModel(fs).prepare_targets(Z, sym2ens)
     mod.norm = norm
     mod.sym2ens = sym2ens
-    mod.fit(ltr, Xp, row_of, drugs, sl)
+    mod.fit(ltr, Xp, row_of, drugs, sl, drug_chem=drug_chem, tt_weight=tt_weight, tt_seeds=tt_seeds)
     return mod, ltr, lte, mod.predict_rows(lte, Xp, row_of), Xp
 
 
@@ -126,6 +286,8 @@ def main():
     ap.add_argument("--blocks", default="rna,state,mut,clin")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--norm-mode", default="rank_z", choices=["clog", "rank_z"])
+    ap.add_argument("--no-hybrid-nn", action="store_true", help="Disable 50/50 Two-Tower NN hybrid")
+    ap.add_argument("--tt-weight", type=float, default=0.50)
     ap.add_argument("--tag", default="")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args()
@@ -158,7 +320,8 @@ def main():
     train_subs = set(subs[perm[n_hold:]])
     is_hold = long["subject"].isin(hold_subs)
 
-    print("COMPASS-AML Model A  |  blocks=%s" % ",".join(blocks))
+    drug_chem = None if a.no_hybrid_nn else _build_drug_chem(drugs)
+    print("COMPASS-AML Model A  |  blocks=%s  |  hybrid_twotower=%s" % (",".join(blocks), bool(drug_chem is not None)))
     print("  drugs %d | specimens %d | subjects %d | measurements %d"
           % (len(drugs), long["specimen"].nunique(), len(subs), len(long)))
     print("  sealed hold-out: %d subjects (%.1f%%), %d specimens, %d measurements"
@@ -176,13 +339,14 @@ def main():
         rows_tr = sorted({row_of[s] for s in f_tr["specimen"]})
         fs, Z = build_space(X_lin, rows_tr, meta_all, mut_all, a.n_pc, a.var_genes, genes, norm_mode=a.norm_mode)
         mod, ltr, lte, pred, _ = fit_predict(f_tr, f_te, Z, row_of, drugs, fs, sym2ens,
-                                             blocks, meta_all, mut_all, a.tail)
+                                             blocks, meta_all, mut_all, a.tail,
+                                             drug_chem=drug_chem, tt_weight=a.tt_weight, tt_seeds=(0, 1))
         oof.iloc[tei] = pred.values
         oof_y.iloc[tei] = lte["y_sens"].values
         oof_sens.iloc[tei] = lte["sens"].values
         if not a.quiet:
             print("   fold %d/%d  train %d specimens  test %d rows  (%.0fs)"
-                  % (k + 1, a.folds, len(rows_tr), len(f_te), time.time() - t0))
+                  % (k + 1, a.folds, len(rows_tr), len(f_te), time.time() - t0), flush=True)
     tr_long["y_sens"], tr_long["sens"] = oof_y, oof_sens
 
     # ---------------- deployed model: all training subjects ----------------
@@ -190,7 +354,8 @@ def main():
     fs, Z = build_space(X_lin, rows_tr, meta_all, mut_all, a.n_pc, a.var_genes, genes, norm_mode=a.norm_mode)
     ho_long = long[is_hold].reset_index(drop=True)
     mod, ltr_full, lho, pred_ho, Xp = fit_predict(tr_long, ho_long, Z, row_of, drugs, fs, sym2ens,
-                                                  blocks, meta_all, mut_all, a.tail)
+                                                  blocks, meta_all, mut_all, a.tail,
+                                                  drug_chem=drug_chem, tt_weight=a.tt_weight, tt_seeds=(0, 1, 2))
     mod.fit_calibration(tr_long, oof)                      # calibrate on OOF, never on the hold-out
     # Use OOF scores for beataml score_ref so percentiles match OOF Platt calibration (zero in-sample shift).
     mod.set_score_reference(tr_long, oof, name="beataml")
@@ -286,6 +451,14 @@ def main():
             return int(obj)
         return obj
 
+    # External zero-refit validation on FIMM AML (Malani et al. 2022) if available locally
+    fimm_ext = _eval_fimm_external(mod, drugs, genes, list(mut_all.columns), sym2ens)
+    if fimm_ext:
+        card["external_cohort_validation"] = fimm_ext
+        print("  external FIMM AML (zero-refit): n=%d samples, %d drugs, AUROC=%s, IntAUROC=%s, PatSp=%s"
+              % (fimm_ext["n_samples"], fimm_ext["n_drugs_scored"], fimm_ext["mean_auroc"],
+                 fimm_ext["interaction_mean_auroc"], fimm_ext["patient_mean_spearman"]), flush=True)
+
     tagged = CARD if not a.tag else CARD.replace(".json", "_%s.json" % a.tag)
     json.dump(_clean_json(card), open(tagged, "w"), indent=1, allow_nan=False)
     if not a.tag:
@@ -373,8 +546,13 @@ def main():
                 "n_specimens_total": int(long["specimen"].nunique()),
                 "n_subjects_total": int(len(subs)),
                 "n_measurements_total": int(len(long)),
-                "external_cohort_validation": None,
-                "external_cohort_note": "All metrics below are BeatAML2-internal (donor-grouped OOF and 15% sealed hold-out); no external primary-AML ex-vivo screen has been evaluated yet.",
+                "external_cohort_validation": fimm_ext,
+                "external_cohort_note": (
+                    "Externally validated zero-refit on FIMM AML (Malani et al., Cancer Discovery 2022, n=%d, %d overlapping drugs; AUROC=%s, PatSp=%s)."
+                    % (fimm_ext["n_samples"], fimm_ext["n_drugs_scored"], fimm_ext["mean_auroc"], fimm_ext["patient_mean_spearman"])
+                    if fimm_ext else
+                    "All metrics below are BeatAML2-internal (donor-grouped OOF and 15% sealed hold-out); no external primary-AML ex-vivo screen has been evaluated yet."
+                ),
                 "per_drug": {
                     "n_drugs_scored": len(per_drug_rows),
                     "oof_mean_spearman": round(float(np.mean(oof_sp)), 4),

@@ -387,6 +387,44 @@ def _preserve_sequenced_variants(tokens, present_genes):
     return out
 
 
+def _load_sequencing_files(args):
+    """Parse optional --vcf, --maf, and --fusions files via Track 2D `amlmm.modalities.vcf_fusion_ingest`.
+
+    Returns `(extra_tokens, eln_override, seq_witness_result_or_None, seq_summary_or_None)`.
+    """
+    vcf_p = getattr(args, "vcf", None)
+    maf_p = getattr(args, "maf", None)
+    fus_p = getattr(args, "fusions", None)
+    if not any((vcf_p, maf_p, fus_p)):
+        return [], None, None, None
+    from amlmm.modalities import (
+        parse_vcf_variants, parse_maf_variants, parse_fusions_tsv, build_genetic_witness_result,
+    )
+    variants, fusions = [], []
+    if vcf_p:
+        variants.extend(parse_vcf_variants(vcf_p))
+    if maf_p:
+        variants.extend(parse_maf_variants(maf_p))
+    if fus_p:
+        fusions.extend(parse_fusions_tsv(fus_p))
+    wit = build_genetic_witness_result(variants=variants, fusions=fusions)
+    extra_tokens = list(wit.evidence.get("present_tokens") or [])
+    eln_hint = (wit.evidence.get("eln_2022_hint") or {}).get("eln_2022")
+    eln_clean = None
+    if eln_hint:
+        for tier in ("Favorable", "Intermediate", "Adverse"):
+            if eln_hint.startswith(tier):
+                eln_clean = tier
+                break
+    summary = {
+        "vcf": vcf_p, "maf": maf_p, "fusions_file": fus_p,
+        "n_variants": len(variants), "n_fusions": len(fusions),
+        "variants": variants, "fusions": fusions,
+        "eln_2022_hint": wit.evidence.get("eln_2022_hint"),
+    }
+    return extra_tokens, eln_clean, wit, summary
+
+
 def bulk_equiv_from_adata(adata):
     """Collapse a single-cell sample to a whole-sample bulk-equivalent: sum linear counts across all
     cells per gene -> CP10k (linear). Automatically linearises pre-log1p-normalised .h5ad matrices
@@ -636,7 +674,10 @@ def main_bulk(args, cfg, run_dir, sample_key):
                           % (len(bulk_cols), ", ".join(bulk_cols[:5]), "…" if len(bulk_cols) > 5 else "", col))
 
         _status(run_dir, "running", "genetic", "applying genetic anchor")
-        raw_mut_tokens = args.mutations.split(",")
+        seq_tokens, seq_eln, seq_wit, seq_summary = _load_sequencing_files(args)
+        if seq_eln and not args.eln:
+            args.eln = seq_eln
+        raw_mut_tokens = [t for t in args.mutations.split(",") if t.strip()] + seq_tokens
         present, unknown = normalize_mutations(raw_mut_tokens)
         sequenced_all = _preserve_sequenced_variants(raw_mut_tokens, present)
         gen_res = genetic_result(present, unknown, args.eln)
@@ -688,12 +729,18 @@ def main_bulk(args, cfg, run_dir, sample_key):
         }
         prov = {"layout": "bulk", "ingested": True, "source": args.bulk, "input_kind": "bulk_rna",
                 "deferred_witnesses": ["composition/subtype", "cytogenetics", "control-gate"] + DEFERRED}
+        bulk_panel_entries = [{"witness": gen_res.name, "grounding": gen_res.grounding,
+                               "independence": gen_res.independence, "evidence": gen_res.evidence,
+                               "opinion": gen_res.opinion}]
+        if seq_wit is not None:
+            bulk_panel_entries.append({"witness": seq_wit.name, "grounding": seq_wit.grounding,
+                                       "independence": seq_wit.independence, "evidence": seq_wit.evidence,
+                                       "opinion": seq_wit.opinion})
         report = {
             "mode": "bulk_panel", "sample_key": sample_key, "annotation": None, "dataset": args.dataset,
             "provenance": prov, "specimen_class": None, "control_gate": None,
-            "panel": [{"witness": gen_res.name, "grounding": gen_res.grounding,
-                       "independence": gen_res.independence, "evidence": gen_res.evidence,
-                       "opinion": gen_res.opinion}],
+            "panel": bulk_panel_entries,
+            "sequencing_ingest": seq_summary,
             "mutation_predictions": mut_preds, "mutation_caller": mut_caller,
             "treatment_panel": panels.get("treatments"),           # therapy hypotheses (research decision support)
             "tests_panel": panels.get("tests"),                    # what to sequence/order to close the loop
@@ -742,6 +789,9 @@ def main():
                     help="sample column name to read when a bulk table has multiple sample columns")
     ap.add_argument("--name", required=True, help="patient/sample display name")
     ap.add_argument("--mutations", default="", help="comma-separated observed drivers, e.g. 'TP53,FLT3'")
+    ap.add_argument("--vcf", default=None, help="optional somatic DNA variant file (.vcf / .vcf.gz)")
+    ap.add_argument("--maf", default=None, help="optional somatic DNA variant file (.maf / .tsv)")
+    ap.add_argument("--fusions", default=None, help="optional RNA-seq fusion TSV (Arriba or STAR-Fusion)")
     ap.add_argument("--eln", default=None, help="optional ELN risk label")
     ap.add_argument("--age", type=float, default=None, help="optional age at diagnosis (years), used by the survival layer")
     ap.add_argument("--sex", default=None, help="optional sex (Male/Female), used by the survival layer")
@@ -785,7 +835,10 @@ def main():
         meta["sc_scale_detected"] = "pre_log1p_linearized" if sc_pre_log else "raw_counts"
 
         _status(run_dir, "running", "genetic", "applying genetic anchor")
-        raw_mut_tokens = args.mutations.split(",")
+        seq_tokens, seq_eln, seq_wit, seq_summary = _load_sequencing_files(args)
+        if seq_eln and not args.eln:
+            args.eln = seq_eln
+        raw_mut_tokens = [t for t in args.mutations.split(",") if t.strip()] + seq_tokens
         present, unknown = normalize_mutations(raw_mut_tokens)
         sequenced_all = _preserve_sequenced_variants(raw_mut_tokens, present)
         gen_res = genetic_result(present, unknown, args.eln)
@@ -820,6 +873,8 @@ def main():
         ctx.ledger = led
         led.append(comp_res, round=0)
         led.append(gen_res, round=0)
+        if seq_wit is not None:
+            led.append(seq_wit, round=0)
         if mut_res is not None:
             led.append(mut_res, round=0)
         led.persist(ctx)
@@ -877,6 +932,7 @@ def main():
             "panel": [{"witness": e["witness"], "grounding": e["grounding"],
                        "independence": e["independence"], "evidence": e["evidence"],
                        "opinion": e["opinion"]} for e in led.current_entries()],
+            "sequencing_ingest": seq_summary,
             "mutation_predictions": mut_preds,        # PRIMARY variant-level mutation caller (bulk-equivalent)
             "mutation_caller": mut_caller,
             "treatment_panel": (panels or {}).get("treatments"),   # therapy hypotheses (research decision support)

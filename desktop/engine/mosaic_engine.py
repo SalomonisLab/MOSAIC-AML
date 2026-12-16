@@ -149,6 +149,12 @@ def ingest_cmd(a, python):
         cmd += ["--bulk-column", a.bulk_column]
     if a.mutations:
         cmd += ["--mutations", a.mutations]
+    if getattr(a, "vcf", None):
+        cmd += ["--vcf", a.vcf]
+    if getattr(a, "maf", None):
+        cmd += ["--maf", a.maf]
+    if getattr(a, "fusions", None):
+        cmd += ["--fusions", a.fusions]
     if a.eln:
         cmd += ["--eln", a.eln]
     if a.age is not None:
@@ -220,6 +226,7 @@ def main(argv=None):
     g.add_argument("--name", required=True); g.add_argument("--out-root", required=True); g.add_argument("--run-id", default="run")
     g.add_argument("--bulk-column", default=None)
     g.add_argument("--mutations", default=""); g.add_argument("--age", type=float, default=None); g.add_argument("--eln", default=None)
+    g.add_argument("--vcf", default=None); g.add_argument("--maf", default=None); g.add_argument("--fusions", default=None)
     g.add_argument("--sex", default=None); g.add_argument("--wbc", type=float, default=None)
     g.add_argument("--blasts-bm", type=float, default=None); g.add_argument("--blasts-pb", type=float, default=None)
     g.add_argument("--induction", default=None)
