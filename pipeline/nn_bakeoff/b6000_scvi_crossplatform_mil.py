@@ -115,7 +115,7 @@ def load_all_single_cell(n_hvg: int = 2000, max_cells_sw: int = 1500, max_cells_
         cnt = np.maximum(dem.values.T.astype(np.float32), 0.0)
         pr = anno["PredictionRefined"].astype(str).values if "PredictionRefined" in anno.columns else np.full(len(cells), "unknown")
         ct = anno["CellType"].astype(str).values if "CellType" in anno.columns else np.full(len(cells), "unknown")
-        mal = np.array([1 if s.lower() == "malignant" else (0 if s.lower() == "normal" else -1) for s in pr], dtype=np.int8)
+        mal = np.array([1 if str(s).lower() == "malignant" else (0 if str(s).lower() == "normal" else -1) for s in pr], dtype=np.int8)
         sw_raw.append({"sample_id": skey, "donor_id": donor, "platform": "seq_well", "is_aml": is_aml,
                        "counts": cnt, "malignant": mal, "cell_type": ct})
 

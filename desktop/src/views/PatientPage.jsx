@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FileDown, Trash2, RotateCcw, Loader2, AlertTriangle } from "lucide-react";
-import { Summary, Mutations, Treatment, Survival, Evidence } from "../sections/Sections.jsx";
+import { Summary, Sequencing, Mutations, Treatment, Survival, Evidence } from "../sections/Sections.jsx";
 import { go } from "../App.jsx";
 
 const api = window.mosaic;
@@ -68,6 +68,7 @@ export default function PatientPage({ id, live, onChanged }) {
         <div className="disclaimer">Research decision support, not medical advice. Predicted mutations are hypotheses until sequenced.</div>
         <nav className="tabs">{TABS.map((t) => <button key={t} onClick={() => refs.current[t]?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t}</button>)}</nav>
         <div ref={(e) => (refs.current.Summary = e)}><Summary report={report} /></div>
+        <Sequencing report={report} />
         <div ref={(e) => (refs.current.Mutations = e)}><Mutations report={report} /></div>
         <div ref={(e) => (refs.current.Treatment = e)}><Treatment report={report} /></div>
         <div ref={(e) => (refs.current.Survival = e)}><Survival report={report} /></div>

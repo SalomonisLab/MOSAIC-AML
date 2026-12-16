@@ -162,6 +162,84 @@ class TestModalitiesTrack2D(unittest.TestCase):
             led = Ledger("SYNTH_P1", "AML")
             led.append(res)
             self.assertEqual(len(led.current_entries()), 1)
+            # M4: Uncalibrated prototype DeepSets must NOT emit a fake probability
+            self.assertIsNone(res.evidence["deepsets"]["deepsets_aml_prob"])
+
+    def test_round2_clinical_vcf_fusion_arbiter_and_flow_regressions(self):
+        """Regression tests for Round 2 Hostile Peer Review findings (C4, M4)."""
+        from amlmm import arbiter
+        from amlmm.agent import AgentResult
+        from types import SimpleNamespace
+
+        with tempfile.TemporaryDirectory() as td:
+            # 1. Paired NORMAL+TUMOR VCF with VEP CSQ (HGVSp at col 11), gnomAD INFO/AF, synonymous filter,
+            #    multi-allelic ALT, and codon boundary (G120 != G12).
+            vcf_p = os.path.join(td, "paired_vep.vcf")
+            with open(vcf_p, "w", encoding="utf-8") as f:
+                f.write("##fileformat=VCFv4.2\n")
+                f.write('##INFO=<ID=CSQ,Number=.,Type=String,Description="Consequence annotations from Ensembl VEP. Format: Allele|Consequence|IMPACT|SYMBOL|Gene|Feature_type|Feature|BIOTYPE|EXON|INTRON|HGVSc|HGVSp">\n')
+                f.write("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tNORMAL_BM\tTUMOR_BM\n")
+                # VEP CSQ with first transcript non-coding/synonymous, second transcript IDH2 R140Q (col 11!)
+                # INFO/AF=0.0001 (gnomAD!) must NOT override FORMAT/AD (30/100 = 0.30) in TUMOR_BM (col 10)!
+                f.write("chr15\t90088702\t.\tC\tT\t100\tPASS\tAF=0.0001;CSQ=T|synonymous_variant|LOW|IDH2|G|T|F|PC|4/11||c.1A>G|p.Lys1=,T|missense_variant|MODERATE|IDH2|G|T|F|PC|4/11||c.419G>A|p.Arg140Gln\tGT:AD:DP\t0/0:100,0:100\t0/1:70,30:100\n")
+                # Synonymous TP53 variant MUST be rejected
+                f.write("chr17\t7675088\t.\tC\tT\t99\tPASS\tCSQ=T|synonymous_variant|LOW|TP53|G|T|F|PC|4/11||c.215C>G|p.Pro72=\tGT:AD:DP\t0/0:100,0:100\t0/1:50,50:100\n")
+                # NRAS G120V must NOT match NRAS_G12!
+                f.write("chr1\t114713909\t.\tC\tA\t99\tPASS\tGENE=NRAS;HGVSP=p.G120V;CONSEQUENCE=missense_variant\tGT:AD:DP\t0/0:100,0:100\t0/1:60,40:100\n")
+            vs = parse_vcf_variants(vcf_p)
+            self.assertEqual([v["token"] for v in vs], ["IDH2_R140", "NRAS"])
+            self.assertAlmostEqual(vs[0]["vaf"], 0.30, places=3)
+
+            # 2. Non-MLLT3 KMT2A fusion (KMT2A::AFDN) -> Adverse (never Intermediate!), and overrides NPM1!
+            #    Also: low-support PML::RARA (2 reads, low conf) is NEVER silently dropped!
+            #    Also: NaN in discordant_mates does NOT crash!
+            fus_k = os.path.join(td, "kmt2a_adv.tsv")
+            with open(fus_k, "w", encoding="utf-8") as f:
+                f.write("#gene1\tgene2\tsplit_reads1\tsplit_reads2\tdiscordant_mates\tconfidence\n")
+                f.write("KMT2A\tAFDN\t8\t5\t\thigh\n")
+            fk = parse_fusions_tsv(fus_k)
+            self.assertEqual(len(fk), 1)
+            self.assertEqual(fk[0]["eln_tier"], "Adverse")
+            res_k = build_genetic_witness_result(
+                variants=[{"gene": "NPM1", "token": "NPM1", "vaf": 0.4, "clonality": "dominant"}],
+                fusions=fk,
+            )
+            self.assertEqual(res_k.evidence["eln_2022_hint"]["eln_2022"], "Adverse")
+            # therapy_biomarkers must be empty so arbiter never misclassifies DNA mutations as surface_therapies
+            self.assertEqual(res_k.evidence["therapy_biomarkers"], [])
+
+            fus_apl = os.path.join(td, "apl_low.tsv")
+            with open(fus_apl, "w", encoding="utf-8") as f:
+                f.write("#gene1\tgene2\tsplit_reads1\tsplit_reads2\tdiscordant_mates\tconfidence\n")
+                f.write("PML\tRARA\t2\t0\t0\tlow\n")
+            fa = parse_fusions_tsv(fus_apl)
+            self.assertEqual(len(fa), 1)
+            self.assertTrue(fa[0]["emergency"])
+            self.assertTrue(fa[0]["low_confidence_urgent_confirm"])
+
+            # 3. Empty VCF/fusion ELN hint must set definite=False (never fabricate Intermediate)
+            empty_res = build_genetic_witness_result([], [])
+            self.assertFalse(empty_res.evidence["eln_2022_hint"]["definite"])
+
+            # 4. Arbiter merges multiple genetic witnesses without overwriting earlier --mutations
+            led = Ledger("SYNTH_MERGE", "subtype")
+            led.append(AgentResult("genetics", "genetic", "deterministic_fact", "independent", status="ok",
+                                   evidence={"present": ["TP53"], "targetable": {"TP53": True}},
+                                   opinion={"reliability_weight": 1.0}), round=0)
+            led.append(empty_res, round=0)
+            cons = arbiter.reconcile_patient(None, SimpleNamespace(knowledge=None), led)
+            self.assertEqual(cons["leading_hypothesis"], "TP53")
+            self.assertTrue(cons["leading_confirmed_by_genetics"])
+
+            # 5. M4: CD34-/CD117- classic hypergranular APL still triggers APL immunophenotype screen!
+            channels = ["CD34", "CD117", "CD33", "HLA-DR", "MPO"]
+            ev = np.zeros((200, 5), dtype=np.float32)
+            ev[:120, 2] = 3.5  # CD33+
+            ev[:120, 4] = 3.5  # MPO+
+            # CD34=0, CD117=0, HLA-DR=0 -> blast_mask (CD34+|CD117+) has 0 events, yet APL screen MUST fire!
+            flow_res = run_flow_witness(ev, channels, calibrated=False)
+            self.assertGreaterEqual(flow_res.evidence["gating"]["apl_like_fraction"], 0.55)
+            self.assertIsNone(flow_res.evidence["deepsets"]["deepsets_aml_prob"])
 
 
 if __name__ == "__main__":

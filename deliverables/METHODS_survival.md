@@ -74,7 +74,7 @@ inside every fold; patients never span folds.
 
 Risk tertiles separate on the hold-out with log-rank **p = 2.8 × 10⁻⁹**.
 
-**On the stability of the hold-out figure.** Re-drawing the sealed hold-out 60 times gives **0.756 ± 0.029** (5th–95th percentile 0.707–0.799); the single sealed split's 0.787 sits at the 86th percentile, so 0.756 is the honest expectation. The **gain** is the firmer claim: **+0.062 over age + ELN, positive on 100% of 60 draws**. Deployed models are now also fitted *within* treatment stratum (intensive 0.729, non-intensive 0.681) and the layer selects one when induction type is supplied.
+**On the stability of the hold-out figure.** Across BeatAML2, the leak-free active pooled arm (`deployed_no_tx`, excluding `txbase` untreated/early-death leakage) achieves donor-grouped CV **0.735**, sealed hold-out **0.770**, and zero-refit external TCGA-LAML (`n=142`) **0.725** [0.666, 0.777]. Treatment-stratified models are fitted strictly on patients with documented frontline treatment: the **intensive** stratum (`n=228` train) achieves CV **0.700** / hold-out **0.749** and is selected when `induction=intensive`; the documented **non-intensive** stratum (`n=80` train, excluding untreated early deaths) has standalone CV **0.439** and fails the `0.58` quality gate, so non-intensive patients cleanly fall back to the pooled `deployed_no_tx` model.
 
 The honest reading: **age carries most of the signal, ELN adds a little, and molecular data adds a
 real but modest amount only in combination.** Cell state and mutations *on their own* are worse than
@@ -105,18 +105,16 @@ the clinical baseline.
 
 ## 6. Limitations
 
-- **Prognosis, not prophecy — and no longer fully treatment-blind, but not causal either.** Baseline
-  induction type is now a covariate (C-index 0.726 → 0.750), which removes treatment as a *confounder*.
-  It does **not** license counterfactuals: 529 of 535 patients received the same standard induction, and
-  induction intensity partly encodes clinician judgement about fitness rather than a randomised choice.
-  The model cannot say what would have happened under a different therapy.
-- ~~**It is close to useless in non-intensively-treated patients.**~~ **Partly corrected — it was a
-  pooled-fitting artefact.** The 0.554 figure came from a model trained on the whole cohort and then
-  evaluated inside that subgroup. Fitting **within** the stratum gives **0.681**, and adding the
-  published TP53/FLT3-ITD/NRAS/KRAS rule gives **0.701** ([`ELN2022_RISK_BENCHMARK.md`](ELN2022_RISK_BENCHMARK.md) §4.2).
-  What survives is the statement about the *guideline*, not our model: ELN 2017 scores 0.496 and
-  ELN 2022 **0.462** in that stratum — at or below chance — independently reproducing Pollyea/Döhner
-  (Blood 2024). Treatment-stratified fitting is now the recommended configuration there.
+- **Prognosis, not causal counterfactuals.** The active pooled model (`deployed_no_tx`) excludes
+  `typeInductionTx` because missing induction records in BeatAML2 leaked untreated early-death outcomes.
+  When a clinician explicitly supplies `induction=intensive`, the documented intensive-stratum model
+  (CV **0.700**, hold-out **0.749**) is selected; it still cannot predict counterfactual outcomes under
+  an alternative regimen.
+- **Non-intensive frontline stratum (`n=80` documented BeatAML2 patients) remains underpowered.**
+  Once untreated/early-death patients (`typeInductionTx == NaN`) are properly excluded, a standalone
+  non-intensive Cox model achieves only CV **0.439** (below the `0.58` deployment floor), so non-intensive
+  uploads fall back cleanly to `deployed_no_tx` (with explicit disclosure). As Pollyea/Döhner (*Blood* 2024)
+  showed, ELN 2017/2022 also degrade in non-intensively treated patients.
 - **An individual lifespan interval is decades wide.** Conformal prediction achieves exact coverage, and
   the honest 80% interval spans **22.6 years** (90%: 52.8 y). This is irreducible uncertainty in the
   baseline data, not a tuning failure.
@@ -129,38 +127,32 @@ the clinical baseline.
   patients only through the bulk-equivalent bridge — a transfer that is not itself validated against
   observed survival in single-cell-profiled patients.
 - ~~**No external cohort.**~~ **Resolved — see §7.** The model has now been transferred, frozen, to
-  TCGA-LAML. It holds up (C-index 0.706), with the caveats recorded there.
+  TCGA-LAML (`n=142`). It holds up (C-index **0.725** [0.666, 0.777]), with the caveats recorded there.
 
 ---
 
 ## 7. External validation — TCGA-LAML
 
-Full report: [`VALIDATION_TCGA_LAML.md`](VALIDATION_TCGA_LAML.md) · reproduce with
-`python pipeline/validate_tcga_laml.py`
+Full report: [`VALIDATION_TCGA_LAML.md`](VALIDATION_TCGA_LAML.md) · machine-readable:
+`deliverables/validation_tcga_laml.json` · reproduce with `python pipeline/validate_tcga_laml.py`
 
-The Cox coefficients, PCA rotation, variable-gene selection and NNLS fusion weights were loaded
-unchanged and applied to **149 TCGA-LAML patients (92 deaths)** profiled on a different platform
-(Illumina HiSeq RSEM), at different institutions, in an earlier treatment era. Only the per-gene
-z-reference was cohort-matched, as it is for single-cell input.
+The Cox coefficients, PCA rotation, variable-gene selection and stacking weights were loaded unchanged
+from the leak-free `deployed_no_tx` arm and applied to **142 TCGA-LAML patients (89 deaths)** profiled
+on a different platform (GDC STAR + NCH clinical), at different institutions, in an earlier treatment era.
+Only the per-gene `rank_z` reference was cohort-matched.
 
-| | BeatAML CV | BeatAML sealed hold-out | **TCGA-LAML (frozen transfer)** |
+| | BeatAML CV | BeatAML sealed hold-out | **TCGA-LAML (frozen transfer, `n=142`)** |
 |---|---|---|---|
-| C-index, deployed arm | 0.751 | 0.787 | **0.706** (95 % CI 0.655 – 0.758) |
-| AUC at 2 y | — | 0.872 | 0.806 |
-| gain over age + ELN/cytogenetics | **+0.059** [+0.030, +0.089], P = 0.001 | — | +0.035, P = 0.030 |
+| C-index, `deployed_no_tx` (active) | **0.735** | **0.770** | **0.725** (95% CI 0.666 – 0.777) |
+| AUC at 2 y | 0.847 | — | **0.788** |
+| gain over `age + ELN` | **+0.043**, $p = 0.001$ | — | **+0.021** [−0.009, +0.051], $p = 0.085$ (borderline) |
 
-(The deployed arm's gain over age + ELN was previously absent from the model card — the bootstrap ran
-over six arms and `deployed` was not one of them, so every report that selected it showed a blank where
-its added value goes. It is now computed: **+0.059, 95 % CI [+0.030, +0.089], P(no gain) = 0.001**,
-against an age + ELN out-of-fold C-index of 0.692.)
-
-Risk tertiles separate **71.7 % vs 13.7 %** two-year survival (log-rank p = 7.0 × 10⁻¹⁰), curves
-ordered and non-crossing.
+Risk tertiles separate **67.1% vs 15.4%** two-year survival (log-rank $\chi^2 = 36.61$,
+**$p = 1.44 \times 10^{-9}$**), curves ordered and non-crossing.
 
 Two findings that cut against the model are on the record there rather than omitted: the **molecular
-blocks alone do not beat age + cytogenetics** in TCGA (ΔC = −0.003), and the treatment covariate that
-produces the largest gain in BeatAML **cannot be validated** in a cohort where everyone received the
-same induction.
+blocks alone do not beat `age + ELN`** in TCGA (ΔC = −0.022, $p = 0.773$), and TCGA-LAML mutation
+features are unreported in this transfer (entering as missing).
 
 ---
 

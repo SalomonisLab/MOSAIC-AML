@@ -36,20 +36,31 @@ def _state_pseudobulks(adata):
     labels = np.asarray(labels)
     genes = [str(g) for g in adata.var_names]
     X = adata.X
+    pre_log = scrna.is_pre_log_normalized(X)
     rows, ncells = {}, {}
     for st in pd.unique(labels):
         m = labels == st
         if m.sum() < 20:                      # too few cells for a usable pseudobulk
             continue
         sub = X[m]
-        v = np.asarray(sub.sum(axis=0)).ravel() if sp.issparse(sub) else np.asarray(sub).sum(axis=0).ravel()
+        if pre_log:
+            if sp.issparse(sub):
+                sub_lin = sub.astype(np.float64).copy()
+                sub_lin.data = np.expm1(np.clip(sub_lin.data, 0.0, 20.0))
+                v = np.asarray(sub_lin.sum(axis=0)).ravel()
+            else:
+                v = np.expm1(np.clip(np.asarray(sub, dtype=np.float64), 0.0, 20.0)).sum(axis=0).ravel()
+        else:
+            v = np.asarray(sub.sum(axis=0)).ravel() if sp.issparse(sub) else np.asarray(sub).sum(axis=0).ravel()
         rows[str(st)] = v
         ncells[str(st)] = int(m.sum())
     if not rows:
-        return None, None, {"n_shared_markers": int(n_shared), "mean_cosine": float(np.mean(scores))}
+        return None, None, {"n_shared_markers": int(n_shared), "mean_cosine": float(np.mean(scores)),
+                            "pre_log_linearized": bool(pre_log)}
     return (pd.DataFrame(rows, index=genes).T, pd.Series(ncells),
             {"n_shared_markers": int(n_shared), "mean_cosine": float(np.mean(scores)),
-             "n_states": len(rows), "n_cells_assigned": int(sum(ncells.values()))})
+             "n_states": len(rows), "n_cells_assigned": int(sum(ncells.values())),
+             "pre_log_linearized": bool(pre_log)})
 
 
 def _mutations_for_drug_layer(mut_preds, observed):
@@ -103,7 +114,11 @@ def _summary(rep):
                       "mechanistic_flags": r.get("mechanistic_flags", 0),
                       "contraindications": r.get("contraindications") or [],
                       "n_challenges": len(r.get("challenges") or []),
-                      "challenges": [c.get("kind") or c.get("reason") for c in (r.get("challenges") or [])[:3]]}
+                      "challenges": [
+                          ("%s: %s" % (c.get("challenge"), c.get("detail"))) if c.get("challenge") and c.get("detail")
+                          else (c.get("challenge") or c.get("detail") or "")
+                          for c in (r.get("challenges") or [])[:3]
+                      ]}
                      for r in blk["ranked"][:6]]
     ref_b = rep.get("reference_bundle")
     return {"available": True, "n_drugs_modelled": rep.get("n_drugs_modelled"),
@@ -112,8 +127,9 @@ def _summary(rep):
             "reference_bundle": ref_b,
             "mechanism_available": ref_b == "present",
             "ranking_policy": "Ranked purely by empirical Model A (+ Model B on scRNA); Model C shown as separate mechanistic/contraindication badges.",
-            "caveat": ("predicted EX-VIVO sensitivity from BeatAML2 (no external cohort validation; "
-                       "only 4 rankable AML-approved drugs after excluding ex-vivo-discordant Cytarabine/Azacytidine). "
+            "caveat": ("predicted EX-VIVO sensitivity trained on BeatAML2 and externally validated "
+                       "zero-refit on FIMM AML (Malani et al. 2022, n=132, 68 overlapping drugs); "
+                       "4 rankable AML-approved drugs after excluding ex-vivo-discordant Cytarabine/Azacytidine. "
                        "For trial matching or lab validation, not a treatment recommendation.")}
 
 

@@ -132,7 +132,7 @@ class StateResponse:
         return fs.z(A, use), len(src)
 
     def predict(self, state_counts, n_cells, mut=None, meta=None, drugs=None,
-                min_frac=MIN_FRAC, prob_cut=0.5, state_ref="sc_state", bulk_ref="sc_sample"):
+                min_frac=MIN_FRAC, prob_cut=0.35, state_ref="sc_state", bulk_ref="sc_sample"):
         """state_counts: (state x gene) RAW summed counts. n_cells: cells per state.
 
         Returns {'per_state': {state: {drug: sens}}, 'per_drug': {drug: {...aggregates...}}}.
@@ -185,7 +185,9 @@ class StateResponse:
             Tb, _ = self.mod.fs.target_features(Zb, _targets(drug), self.sym2ens)
             sb = float(self.mod._predict_drug_vec(gm, dm, Xb, np.array([0]), Tb, drug)[0])
 
-            p = np.array([self.mod.calibrated(drug, x, state_ref) or np.nan for x in s])
+            score_refs = getattr(self.mod, "score_refs", {}) or {}
+            use_state_ref = state_ref if state_ref in score_refs else bulk_ref
+            p = np.array([self.mod.calibrated(drug, x, use_state_ref) or np.nan for x in s])
             sens_state = {st: round(float(x), 4) for st, x in zip(states, s)}
             w_all = float(np.nansum(frac_all * s))
             hit = np.nan_to_num(p, nan=0.0) >= prob_cut

@@ -44,6 +44,7 @@ class TwoTowerEnsembleNumpy:
         self.t_mean = np.asarray(t_mean, dtype=np.float32)
         self.t_scale = np.where(np.asarray(t_scale, dtype=np.float32) == 0, 1.0, np.asarray(t_scale, dtype=np.float32))
         self.weight = float(weight)
+        self._pat_cache = None
         self._precompute_drug_latents()
 
     def _precompute_drug_latents(self) -> None:
@@ -63,38 +64,83 @@ class TwoTowerEnsembleNumpy:
             self._drug_lat.append(d.astype(np.float32))
             self._drug_bias.append(db)
 
-    def __setstate__(self, state):
-        self.__dict__.update(state)
+    def __getstate__(self):
+        """Strip static drug-tower weights & raw Morgan fingerprint matrix once `_drug_lat` and
+        `_drug_bias` are precomputed, saving ~4 MB in the shipped desktop pickle with zero loss."""
         if not hasattr(self, "_drug_lat") or len(self._drug_lat) != len(self.seeds):
             self._precompute_drug_latents()
+        slim_seeds = [
+            {k: v for k, v in sd.items()
+             if not k.startswith("drug_chem_tower.") and not k.startswith("drug_id_emb.") and not k.startswith("drug_bias.")}
+            for sd in self.seeds
+        ]
+        return {
+            "seeds": slim_seeds,
+            "drug_index": self.drug_index,
+            "p_mean": self.p_mean,
+            "p_scale": self.p_scale,
+            "t_mean": self.t_mean,
+            "t_scale": self.t_scale,
+            "weight": self.weight,
+            "_drug_lat": self._drug_lat,
+            "_drug_bias": self._drug_bias,
+        }
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self._pat_cache = None
+        if not hasattr(self, "_drug_lat") or len(self._drug_lat) != len(self.seeds):
+            self._precompute_drug_latents()
+
+    def _patient_latents(self, Xp: np.ndarray, rows: np.ndarray):
+        """Compute (and cache for the current matrix/rows) per-seed patient latents & patient biases."""
+        rows_arr = np.asarray(rows, dtype=np.int64)
+        cache_key = (id(Xp), Xp.shape, rows_arr.shape, rows_arr.tobytes())
+        cache = getattr(self, "_pat_cache", None)
+        if cache is not None and cache[0] == cache_key:
+            return cache[1]
+        xp_raw = np.nan_to_num(np.asarray(Xp[rows_arr], dtype=np.float32), nan=0.0, posinf=0.0, neginf=0.0)
+        if xp_raw.shape[1] != self.p_mean.shape[0]:
+            import warnings
+            warnings.warn(
+                "TwoTowerEnsembleNumpy feature dimension mismatch: got %d, expected %d; falling back to linear."
+                % (xp_raw.shape[1], self.p_mean.shape[0]),
+                RuntimeWarning,
+            )
+            return None
+        xp = np.clip((xp_raw - self.p_mean) / self.p_scale, -5.0, 5.0)
+        latents = []
+        for sd in self.seeds:
+            p = xp @ sd["pat_tower.0.weight"].T + sd["pat_tower.0.bias"]
+            p = _gelu(_ln(p, sd["pat_tower.1.weight"], sd["pat_tower.1.bias"]))
+            p = p @ sd["pat_tower.4.weight"].T + sd["pat_tower.4.bias"]
+            p = _gelu(_ln(p, sd["pat_tower.5.weight"], sd["pat_tower.5.bias"]))
+            pb = (p @ sd["pat_bias.weight"].T + sd["pat_bias.bias"]).ravel().astype(np.float32)
+            latents.append((p.astype(np.float32), pb))
+        self._pat_cache = (cache_key, latents)
+        return latents
 
     def predict_drug(self, Xp: np.ndarray, rows: np.ndarray, T: np.ndarray, drug: str) -> np.ndarray | None:
         """Predict sensitivity scores for `drug` on patient rows `rows` with target features `T` (n x 3)."""
         d_idx = self.drug_index.get(drug)
         if d_idx is None:
             return None
-        xp_raw = np.nan_to_num(np.asarray(Xp[rows], dtype=np.float32), nan=0.0, posinf=0.0, neginf=0.0)
-        if xp_raw.shape[1] != self.p_mean.shape[0]:
+        pat_latents = self._patient_latents(Xp, rows)
+        if pat_latents is None:
             return None
-        xp = np.clip((xp_raw - self.p_mean) / self.p_scale, -5.0, 5.0)
         xt_raw = np.nan_to_num(np.asarray(T, dtype=np.float32), nan=0.0, posinf=0.0, neginf=0.0)
         xt = np.clip((xt_raw - self.t_mean) / self.t_scale, -5.0, 5.0)
 
         out = np.zeros(len(rows), dtype=np.float64)
         n_s = len(self.seeds)
         for s_i, sd in enumerate(self.seeds):
-            p = xp @ sd["pat_tower.0.weight"].T + sd["pat_tower.0.bias"]
-            p = _gelu(_ln(p, sd["pat_tower.1.weight"], sd["pat_tower.1.bias"]))
-            p = p @ sd["pat_tower.4.weight"].T + sd["pat_tower.4.bias"]
-            p = _gelu(_ln(p, sd["pat_tower.5.weight"], sd["pat_tower.5.bias"]))
-
+            p, pb = pat_latents[s_i]
             d_vec = self._drug_lat[s_i][d_idx]
             db = self._drug_bias[s_i][d_idx]
             had = np.concatenate([p * d_vec[None, :], xt], axis=-1)
             h = had @ sd["inter_head.0.weight"].T + sd["inter_head.0.bias"]
             h = _gelu(_ln(h, sd["inter_head.1.weight"], sd["inter_head.1.bias"]))
             inter = (h @ sd["inter_head.4.weight"].T + sd["inter_head.4.bias"]).ravel()
-            pb = (p @ sd["pat_bias.weight"].T + sd["pat_bias.bias"]).ravel()
             out += (inter + pb + db) / n_s
         return out
 
@@ -157,25 +203,7 @@ def fit_two_tower_numpy(
     if len(sub) < 500:
         return None
 
-    tr_spec_rows = sorted({row_of[s] for s in sub["specimen"].unique()})
-    Xp_clean = np.nan_to_num(np.asarray(Xp, dtype=np.float32), nan=0.0, posinf=0.0, neginf=0.0)
-    p_sc = StandardScaler().fit(Xp_clean[tr_spec_rows])
-    Xp_s = np.clip(p_sc.transform(Xp_clean), -5.0, 5.0).astype(np.float32)
-
-    p_rows = np.array([row_of[s] for s in sub["specimen"]], dtype=np.int64)
-    d_ids = np.array([drug_index[dr] for dr in sub["inhibitor"]], dtype=np.int64)
-    y_all = sub["sens"].values.astype(np.float32)
-
-    Xtgt = np.zeros((len(sub), 3), dtype=np.float32)
-    for dr, idxs in sub.groupby("inhibitor").groups.items():
-        T = tgt_map.get(dr)
-        if T is not None:
-            pos = np.asarray(idxs, dtype=int)
-            Xtgt[pos] = np.nan_to_num(T[p_rows[pos]], nan=0.0, posinf=0.0, neginf=0.0)
-    t_sc = StandardScaler().fit(Xtgt)
-    Xtgt_s = np.clip(t_sc.transform(Xtgt), -5.0, 5.0).astype(np.float32)
-
-    # Internal donor-grouped 85/15 early stopping strictly inside `long_tr`
+    # Internal donor-grouped 85/15 early stopping strictly inside `long_tr` BEFORE fitting scalers (zero val leak)
     subs = np.array(sorted(sub["subject"].unique()))
     rng = np.random.RandomState(42)
     perm = rng.permutation(len(subs))
@@ -183,6 +211,24 @@ def fit_two_tower_numpy(
     is_val = sub["subject"].isin(val_subs).values
     tr_i = np.where(~is_val)[0]
     va_i = np.where(is_val)[0]
+
+    p_rows = np.array([row_of[s] for s in sub["specimen"]], dtype=np.int64)
+    d_ids = np.array([drug_index[dr] for dr in sub["inhibitor"]], dtype=np.int64)
+    y_all = sub["sens"].values.astype(np.float32)
+
+    tr_spec_rows = sorted({int(p_rows[k]) for k in tr_i})
+    Xp_clean = np.nan_to_num(np.asarray(Xp, dtype=np.float32), nan=0.0, posinf=0.0, neginf=0.0)
+    p_sc = StandardScaler().fit(Xp_clean[tr_spec_rows])
+    Xp_s = np.clip(p_sc.transform(Xp_clean), -5.0, 5.0).astype(np.float32)
+
+    Xtgt = np.zeros((len(sub), 3), dtype=np.float32)
+    for dr, idxs in sub.groupby("inhibitor").groups.items():
+        T = tgt_map.get(dr)
+        if T is not None:
+            pos = np.asarray(idxs, dtype=int)
+            Xtgt[pos] = np.nan_to_num(T[p_rows[pos]], nan=0.0, posinf=0.0, neginf=0.0)
+    t_sc = StandardScaler().fit(Xtgt[tr_i])
+    Xtgt_s = np.clip(t_sc.transform(Xtgt), -5.0, 5.0).astype(np.float32)
 
     Xp_t = torch.from_numpy(Xp_s).to(device)
     Xd_t = torch.from_numpy(np.asarray(X_drug, dtype=np.float32)).to(device)

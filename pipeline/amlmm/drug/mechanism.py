@@ -155,11 +155,12 @@ class MechanismModel:
                 out.append(self.gidx[e])
         return out
 
-    def _pct(self, x_lin, cols):
-        """Percentile of this sample's CP10k-normalised expression against the training cohort, averaged."""
+    def _pct(self, x_lin, cols, already_cp10k=False):
+        """Percentile of this sample's full-transcriptome CP10k-normalised expression against the training cohort."""
         if not cols:
             return None
-        L = np.log2(_cp10k_1d(x_lin) + 1.0)
+        xv = np.clip(np.asarray(x_lin, float), 0, None) if already_cp10k else _cp10k_1d(x_lin)
+        L = np.log2(xv + 1.0)
         ps = []
         n = self.ref_sorted.shape[0]
         for c in cols:
@@ -167,21 +168,24 @@ class MechanismModel:
         return float(np.mean(ps))
 
     # ------------------------------------------------------------ scoring ----
-    def evaluate(self, drug, x_lin, mutations=None, state_scores=None):
+    def evaluate(self, drug, x_lin, mutations=None, state_scores=None, already_cp10k=False):
         """mutations: {category -> 0/1/probability} plus optional '__observed__' set naming which
-        categories came from a real genotype rather than the caller."""
+        categories came from a real genotype rather than the caller.
+        Set `already_cp10k=True` when `x_lin` is a subset of genes already normalised to CP10k over
+        the full transcriptome (preventing subset-denominator inflation)."""
         ann = TG.get(drug)
         fam = ann["family_group"]
         ev = {"inhibitor": drug, "family_group": fam, "targets": ann["targets"]}
 
-        ev["target_expression_pct"] = self._pct(x_lin, self._cols(ann["targets"]))
-        ev["pathway_readout_pct"] = self._pct(x_lin, self._cols(PATHWAY_READOUT.get(fam, [])))
+        ev["target_expression_pct"] = self._pct(x_lin, self._cols(ann["targets"]), already_cp10k=already_cp10k)
+        ev["pathway_readout_pct"] = self._pct(x_lin, self._cols(PATHWAY_READOUT.get(fam, [])), already_cp10k=already_cp10k)
 
-        # anti-apoptotic balance -- scale-normalised to CP10k so bulk (CPM) and scRNA (CP10k)
+        # anti-apoptotic balance -- scale-normalised to full-transcriptome CP10k so bulk (CPM) and scRNA (CP10k)
         # yield comparable log2(x + 1) ratios regardless of library-size scale.
         bcl2 = self._cols(["BCL2"]); comp = self._cols(["MCL1", "BCL2L1", "BCL2A1"])
         if bcl2 and comp:
-            L = np.log2(_cp10k_1d(x_lin) + 1.0)
+            xv = np.clip(np.asarray(x_lin, float), 0, None) if already_cp10k else _cp10k_1d(x_lin)
+            L = np.log2(xv + 1.0)
             num = float(L[bcl2[0]]); den = num + float(np.sum(L[comp]))
             ev["bcl2_dependency"] = round(num / den, 4) if den > 0 else None
         else:
@@ -210,7 +214,7 @@ class MechanismModel:
                 continue
             kind, keys, direction = spec
             if kind == "expr":
-                p = self._pct(x_lin, self._cols(keys))
+                p = self._pct(x_lin, self._cols(keys), already_cp10k=already_cp10k)
                 if p is None:
                     res.append({"mechanism": r, "measurable": False}); continue
                 hit = (p >= 0.75) if direction == "high" else (p <= 0.25)

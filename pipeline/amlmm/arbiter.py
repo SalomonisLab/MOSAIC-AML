@@ -28,17 +28,20 @@ ANCHOR_MAP = {"NPM1": "NPM1", "FLT3": "FLT3", "TP53": "TP53", "IDH1": "IDH1", "I
               "inv16": "Inv16", "del7": "DEL(7)", "TET2": "TET2", "SF3B1": "SF3B1",
               "SRSF2": "SRSF2", "KIT": "KIT", "NRAS": "NRAS", "KRAS": "KRAS", "WT1": "WT1",
               "CEBPA": "CEBPA", "DNMT3A": "DNMT3A", "ASXL1": "ASXL1", "RUNX1": "RUNX1",
-              "CBL": "CBL", "CSF3R": "CSF3R", "U2AF1": "U2AF1",
+              "CBL": "CBL", "CSF3R": "CSF3R", "U2AF1": "U2AF1", "BRAF": "BRAF",
               "t15_17": "APL", "t8_21": "t(8;21)", "kmt2a": "KMT2Ar", "del5": "DEL(5)",
-              "trisomy8": "Trisomy8", "complex": "Complex"}
+              "trisomy8": "Trisomy8", "complex": "Complex", "inv3": "inv(3)",
+              "t9_22": "BCR::ABL1", "t6_9": "t(6;9)", "nup98_rearranged": "NUP98r"}
 # APL/t(15;17) first: a therapy-defining emergency (ATRA/ATO) that must never be
 # overridden. Cytogenetic + molecular drivers interleaved by clinical weight.
-ANCHOR_PRIORITY = ["t15_17", "TP53", "FLT3", "NPM1", "kmt2a", "inv16", "t8_21", "IDH1", "IDH2",
-                   "KIT", "RUNX1", "TET2", "SF3B1", "SRSF2", "ASXL1", "DNMT3A", "NRAS", "KRAS",
-                   "WT1", "CEBPA", "complex", "del7", "del5", "trisomy8", "CBL", "CSF3R", "U2AF1"]
+ANCHOR_PRIORITY = ["t15_17", "TP53", "inv3", "t9_22", "t6_9", "nup98_rearranged", "FLT3", "NPM1",
+                   "kmt2a", "inv16", "t8_21", "IDH1", "IDH2", "KIT", "RUNX1", "TET2", "SF3B1",
+                   "SRSF2", "ASXL1", "DNMT3A", "NRAS", "KRAS", "BRAF", "WT1", "CEBPA", "complex",
+                   "del7", "del5", "trisomy8", "CBL", "CSF3R", "U2AF1"]
 # de-prefixed cytogenetic flags whose presence is itself a claim worth a tailored
 # validation (mirrors the claim_types built in reconcile_patient).
-CYTO_FLAGS = {"inv16", "del7", "del5", "trisomy8", "complex", "t8_21", "t15_17", "kmt2a"}
+CYTO_FLAGS = {"inv16", "del7", "del5", "trisomy8", "complex", "t8_21", "t15_17", "kmt2a",
+              "inv3", "t9_22", "t6_9", "nup98_rearranged"}
 # non-actionable / generic subtype tokens that must never be the leading hypothesis
 # when no driver anchors (e.g. the merged "multi" class from CANONICAL_DRIVER_MAP).
 GENERIC_SUBTYPES = {"multi", "AML", "Control", "Pediatric-AML", "nan", "", None}
@@ -70,21 +73,23 @@ def reconcile_patient(client, ctx, ledger) -> dict:
     entries = ledger.current_entries() if hasattr(ledger, "current_entries") else ledger.entries()
     signals = []                 # (witness, subtype, weight) -- ONLY genetic/predictive/cell_state vote
     present, targetable, anchor = [], {}, None
+    genetic_weights = []
+    genetic_witness_names = []
     extra_biomarkers, extra_claims, descriptive = [], [], []   # additive, non-voting harvest
 
     for e in entries:
         dom, ev = e.get("domain"), e.get("evidence", {}) or {}
         w = _eff_weight(e)
         if dom == "genetic":
-            present = ev.get("present", []) or []
-            targetable = ev.get("targetable", {}) or {}
-            for drv in sorted(present, key=lambda d: ANCHOR_PRIORITY.index(d)
-                              if d in ANCHOR_PRIORITY else 99):
-                if drv in ANCHOR_MAP:
-                    anchor = ANCHOR_MAP[drv]
-                    break
-            if anchor:
-                signals.append((e["witness"], anchor, w))
+            # Merge across all genetic witnesses (e.g., --mutations + VCF/MAF/fusions) without overwriting
+            # earlier genetic calls or double-counting the genetic anchor vote.
+            for d in (ev.get("present", []) or []):
+                if d not in present:
+                    present.append(d)
+            for k_t, v_t in (ev.get("targetable", {}) or {}).items():
+                targetable.setdefault(k_t, v_t)
+            genetic_weights.append(w)
+            genetic_witness_names.append(e.get("witness") or "genetic")
         elif dom == "predictive":
             pred = ev.get("patient_prediction")
             if not _above_chance(ev):
@@ -98,10 +103,23 @@ def reconcile_patient(client, ctx, ledger) -> dict:
 
         # generic additive harvest from EVERY entry (incl. the descriptive Phase B witnesses).
         # These feed therapies/validations/context but NEVER the subtype vote or the anchor.
-        extra_biomarkers += [str(b) for b in (ev.get("therapy_biomarkers") or [])]
+        if dom != "genetic":
+            extra_biomarkers += [str(b) for b in (ev.get("therapy_biomarkers") or [])]
         extra_claims += [str(c) for c in (ev.get("validation_claims") or [])]
         for s in (ev.get("descriptive_context") or []):
             descriptive.append({"witness": e.get("witness"), "domain": dom, "note": str(s)[:240]})
+
+    # Resolve single consolidated genetic anchor from merged `present` (prevents overwrite & double-voting)
+    if present:
+        for drv in sorted(present, key=lambda d: ANCHOR_PRIORITY.index(d)
+                          if d in ANCHOR_PRIORITY else 99):
+            if drv in ANCHOR_MAP:
+                anchor = ANCHOR_MAP[drv]
+                break
+        if anchor:
+            w_gen = max(genetic_weights) if genetic_weights else 1.0
+            gen_name = genetic_witness_names[0] if genetic_witness_names else "genetic"
+            signals.append((gen_name, anchor, w_gen))
 
     support = {}
     for _, st, w in signals:

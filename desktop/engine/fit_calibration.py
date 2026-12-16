@@ -74,7 +74,7 @@ def main(exp_scripts=None):
                     "label_granularity": gran}
     meta = {"fitted_on": "TCGA-LAML (151, bulk RNA-seq per million, ref beataml) + 32266596 (184, Rhapsody pseudobulk per 10,000, ref sc)",
             "model": "bulk_mutation_predictor.pkl (rank_z v2 shipped caller)",
-            "label": "variant-level for FLT3_ITD/FLT3_TKD; gene-level for other categories",
+            "label": "variant-level for FLT3_ITD (FLT3_TKD omitted if below external AUROC >= 0.60 gate); gene-level for other categories",
             "method": "Monotone Platt (a > 0, external AUROC >= 0.60): p = sigmoid(a * logit(percentile) + b)",
             "min_carriers": MIN_CARRIERS, "n_calibrated": len(cal)}
     json.dump({"meta": meta, "categories": cal}, open(HERE / "calibration.json", "w"), indent=1)

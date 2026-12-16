@@ -157,11 +157,23 @@ def _eval_fimm_external(mod, drugs, genes, mut_cols, sym2ens):
     fs_ext.add_reference("fimm_ext", X_lin)
     Z_ext = fs_ext.z(X_lin, "fimm_ext")
 
+    _PRIMARY_VAR = {
+        "FLT3": "FLT3_ITD", "NPM1": "NPM1_exon12_frameshift", "DNMT3A": "DNMT3A_R882",
+        "IDH2": "IDH2_R140", "IDH1": "IDH1_R132", "CEBPA": "CEBPA_bZIP",
+        "TP53": "TP53_hotspot_DBD", "KIT": "KIT_D816", "NRAS": "NRAS_G12",
+        "KRAS": "KRAS_G12", "RUNX1": "RUNX1_LOF", "WT1": "WT1_LOF",
+        "SF3B1": "SF3B1_K700", "U2AF1": "U2AF1_S34",
+    }
     mut_ext = pd.DataFrame(np.nan, index=shared, columns=mut_cols)
     mg = {str(g).upper(): g for g in mut_df.index}
     for col in mut_cols:
-        bg = col.split("_")[0].upper()
+        cu = str(col).upper()
+        bg = cu.split("_")[0]
         if bg in mg:
+            # Map gene-level binary WES calls ONLY to exact gene column or single primary allele
+            # (never broadcast 1.0 across mutually exclusive alleles like FLT3_ITD + FLT3_TKD).
+            if "_" in cu and cu != _PRIMARY_VAR.get(bg, "").upper():
+                continue
             sr = mut_df.loc[mg[bg]]
             for s in shared:
                 if s in sr.index:
@@ -214,28 +226,63 @@ def _eval_fimm_external(mod, drugs, genes, mut_cols, sym2ens):
     au = [v["auroc"] for v in per_d.values() if "auroc" in v]
     isp = [v["spearman"] for v in inter_d.values() if "spearman" in v]
     iau = [v["auroc"] for v in inter_d.values() if "auroc" in v]
-    dfp = fl[["specimen", "sens"]].copy(); dfp["pred"] = pred_ext.values
+    dfp = fl[["specimen", "subject", "sens"]].copy(); dfp["pred"] = pred_ext.values
     psp = [float(spearmanr(g["sens"], g["pred"]).statistic) for _, g in dfp.groupby("specimen")
            if len(g) >= 15 and g["sens"].std() > 0 and g["pred"].std() > 0]
     psp = [x for x in psp if np.isfinite(x)]
-    approved = {dr: {"auroc": per_d[dr].get("auroc"), "spearman": per_d[dr].get("spearman"),
-                     "inter_auroc": inter_d.get(dr, {}).get("auroc"),
-                     "inter_spearman": inter_d.get(dr, {}).get("spearman")}
-                for dr in ("Venetoclax", "Midostaurin", "Quizartinib (AC220)", "Sorafenib", "Dasatinib", "Cytarabine")
-                if dr in per_d}
+
+    # Subject-clustered bootstrap 95% CIs (respects longitudinal specimens from the same donor)
+    subj_list = sorted(fl["subject"].unique())
+    rng_b = np.random.RandomState(42)
+    boot_au, boot_psp = [], []
+    spec_to_r = {}
+    for spec, g in dfp.groupby("specimen"):
+        if len(g) >= 15 and g["sens"].std() > 0 and g["pred"].std() > 0:
+            rv = float(spearmanr(g["sens"], g["pred"]).statistic)
+            if np.isfinite(rv):
+                spec_to_r[spec] = rv
+    subj_specs = dfp.groupby("subject")["specimen"].unique().to_dict()
+    fl_with_p = fl.copy(); fl_with_p["pred"] = pred_ext.values
+    by_subj = {s: g for s, g in fl_with_p.groupby("subject")}
+    for _ in range(300):
+        draw = rng_b.choice(subj_list, size=len(subj_list), replace=True)
+        rs_b = [spec_to_r[sp_id] for su in draw for sp_id in subj_specs.get(su, ()) if sp_id in spec_to_r]
+        if rs_b:
+            boot_psp.append(float(np.mean(rs_b)))
+        bdf = pd.concat([by_subj[su] for su in draw], ignore_index=True)
+        aus_b = []
+        for _, g in bdf.groupby("inhibitor"):
+            k = g["y_sens"].notna()
+            if int(k.sum()) >= 10 and g.loc[k, "y_sens"].nunique() == 2:
+                aus_b.append(float(roc_auc_score(g.loc[k, "y_sens"].astype(int).values, g.loc[k, "pred"].values)))
+        if aus_b:
+            boot_au.append(float(np.mean(aus_b)))
+
+    highlighted = {dr: {"clinical_tier": TG.get(dr)["clinical_tier"],
+                        "auroc": per_d[dr].get("auroc"), "spearman": per_d[dr].get("spearman"),
+                        "inter_auroc": inter_d.get(dr, {}).get("auroc"),
+                        "inter_spearman": inter_d.get(dr, {}).get("spearman")}
+                   for dr in ("Venetoclax", "Midostaurin", "Quizartinib (AC220)", "Sorafenib", "Dasatinib", "Cytarabine")
+                   if dr in per_d}
     return {
         "cohort": "FIMM AML (Malani et al., Cancer Discovery 2022, Zenodo 7370747)",
         "refit": "zero_model_refit_cohort_rank_z_only",
+        "normalization_note": "Cohort-level rank_z uses FIMM's own gene-rank reference; zero model weights or calibrators are refit. Gene-level WES calls map only to primary alleles (no mutually exclusive allele broadcast).",
         "n_samples": len(shared),
+        "n_subjects": len(subj_list),
         "gene_overlap_fraction": round(matched_g / len(genes), 4),
         "n_drugs_scored": len(per_d),
         "n_pairs": int(len(fl)),
         "mean_spearman": round(float(np.mean(sp)), 4) if sp else None,
         "mean_auroc": round(float(np.mean(au)), 4) if au else None,
+        "mean_auroc_ci95_subject_boot": [round(float(np.percentile(boot_au, 2.5)), 4),
+                                         round(float(np.percentile(boot_au, 97.5)), 4)] if boot_au else None,
         "interaction_mean_spearman": round(float(np.mean(isp)), 4) if isp else None,
         "interaction_mean_auroc": round(float(np.mean(iau)), 4) if iau else None,
         "patient_mean_spearman": round(float(np.mean(psp)), 4) if psp else None,
-        "approved_aml_drugs": approved,
+        "patient_mean_spearman_ci95_subject_boot": [round(float(np.percentile(boot_psp, 2.5)), 4),
+                                                    round(float(np.percentile(boot_psp, 97.5)), 4)] if boot_psp else None,
+        "highlighted_clinical_drugs": highlighted,
     }
 
 
@@ -340,7 +387,7 @@ def main():
         fs, Z = build_space(X_lin, rows_tr, meta_all, mut_all, a.n_pc, a.var_genes, genes, norm_mode=a.norm_mode)
         mod, ltr, lte, pred, _ = fit_predict(f_tr, f_te, Z, row_of, drugs, fs, sym2ens,
                                              blocks, meta_all, mut_all, a.tail,
-                                             drug_chem=drug_chem, tt_weight=a.tt_weight, tt_seeds=(0, 1))
+                                             drug_chem=drug_chem, tt_weight=a.tt_weight, tt_seeds=(0, 1, 2))
         oof.iloc[tei] = pred.values
         oof_y.iloc[tei] = lte["y_sens"].values
         oof_sens.iloc[tei] = lte["sens"].values
@@ -491,38 +538,58 @@ def main():
             ho_sp = [r["holdout_spearman"] for r in per_drug_rows if r["holdout_spearman"] is not None]
             ho_au = [r["holdout_auroc"] for r in per_drug_rows if r["holdout_auroc"] is not None]
 
-            # 2. Full-cohort OOF abstention curve (predicting top-20% sensitivity across ALL OOF rows)
-            probs_oof, ys_oof = [], []
-            for idx_r, row_r in tr_long.iterrows():
-                sv = row_r.get("sens")
-                sc_v = oof.get(idx_r)
-                if pd.isna(sv) or pd.isna(sc_v):
-                    continue
-                dr_r = row_r["inhibitor"]
-                pr_r = mod.calibrated(dr_r, float(sc_v), "beataml")
-                if pr_r is None:
-                    continue
-                probs_oof.append(float(pr_r))
-                ys_oof.append(1 if row_r.get("y_sens") == 1 else 0)
-            probs_oof = np.asarray(probs_oof, float)
-            ys_oof = np.asarray(ys_oof, int)
-            # Confidence = distance from base rate (~0.20)
-            br = float(ys_oof.mean()) if len(ys_oof) else 0.2
-            conf = np.abs(probs_oof - br)
-            order = np.argsort(conf)[::-1]
-            ab_curve = []
-            for cov in (1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2):
-                k = max(20, int(round(cov * len(order))))
-                sel = order[:k]
-                p_s, y_s = probs_oof[sel], ys_oof[sel]
-                err = float(((p_s >= 0.5).astype(int) != y_s).mean())
-                brier = float(np.mean((p_s - y_s) ** 2))
-                auc_c = float(roc_auc_score(y_s, p_s)) if len(np.unique(y_s)) == 2 else None
-                ab_curve.append({
-                    "coverage": cov, "n": int(k),
-                    "error_rate": round(err, 4), "brier": round(brier, 4),
-                    "auroc": None if auc_c is None else round(auc_c, 4),
-                })
+            # 2. Sealed-holdout symmetric abstention curve using EXACTLY |predicted_percentile - 0.5|
+            #    (matching predict_drugs._apply_coverage and utility.uncertainty — keeps BOTH decisive
+            #    sensitive and decisive resistant calls while abstaining on ambiguous mid-cohort calls).
+            def _build_abstention(df_eval, pred_eval):
+                pcts, probs, y_tail, y_top20 = [], [], [], []
+                for idx_r, row_r in df_eval.iterrows():
+                    sv = row_r.get("sens")
+                    sc_v = pred_eval.get(idx_r)
+                    if pd.isna(sv) or pd.isna(sc_v):
+                        continue
+                    dr_r = row_r["inhibitor"]
+                    pct_r = mod.score_percentile(dr_r, float(sc_v), "beataml")
+                    pr_r = mod.calibrated(dr_r, float(sc_v), "beataml")
+                    if pct_r is None or pr_r is None:
+                        continue
+                    pcts.append(float(pct_r))
+                    probs.append(float(pr_r))
+                    ys_raw = row_r.get("y_sens")
+                    y_tail.append(np.nan if pd.isna(ys_raw) else int(ys_raw))
+                    y_top20.append(1 if ys_raw == 1 else 0)
+                pcts = np.asarray(pcts, float)
+                probs = np.asarray(probs, float)
+                y_tail = np.asarray(y_tail, float)
+                y_top20 = np.asarray(y_top20, int)
+                conf = np.abs(pcts - 0.5)
+                order = np.argsort(conf)[::-1]
+                curve = []
+                for cov in (1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2):
+                    k = max(20, int(round(cov * len(order))))
+                    sel = order[:k]
+                    q_s, p_s, yt_s, y20_s = pcts[sel], probs[sel], y_tail[sel], y_top20[sel]
+                    m_tail = np.isfinite(yt_s)
+                    if m_tail.sum() >= 10 and len(np.unique(yt_s[m_tail])) == 2:
+                        yt_v = yt_s[m_tail].astype(int)
+                        q_v = q_s[m_tail]
+                        tail_err = float(((q_v >= 0.5).astype(int) != yt_v).mean())
+                        tail_auc = float(roc_auc_score(yt_v, q_v))
+                    else:
+                        tail_err, tail_auc = None, None
+                    full_auc = float(roc_auc_score(y20_s, p_s)) if len(np.unique(y20_s)) == 2 else None
+                    brier = float(np.mean((p_s - y20_s) ** 2))
+                    curve.append({
+                        "coverage": cov, "n": int(k), "n_tail": int(m_tail.sum()),
+                        "error_rate": None if tail_err is None else round(tail_err, 4),
+                        "auroc": None if tail_auc is None else round(tail_auc, 4),
+                        "full_cohort_auroc": None if full_auc is None else round(full_auc, 4),
+                        "full_cohort_brier": round(brier, 4),
+                    })
+                return curve, len(y_top20)
+
+            ab_curve, n_ho_calls = _build_abstention(lho, pred_ho)
+            ab_curve_oof, n_oof_calls = _build_abstention(tr_long, oof)
 
             # 3. Within-patient ranking Spearman on OOF & sealed holdout
             from scipy.stats import spearmanr as _sp
@@ -567,10 +634,12 @@ def main():
                     "oof_mean_spearman": p_sp_oof, "oof_n_specimens": n_p_oof,
                     "holdout_mean_spearman": p_sp_ho, "holdout_n_specimens": n_p_ho,
                 },
+                "abstention_basis": "sealed holdout, confidence = |predicted_percentile - 0.50| (symmetric extremeness matching predict_drugs.py)",
                 "abstention": ab_curve,
+                "abstention_oof": ab_curve_oof,
             }
             json.dump(_clean_json(val_obj), open(val_path, "w"), indent=1, allow_nan=False)
-            print("  wrote fresh %s (%d full-cohort OOF calls, pat_sp_ho=%s)" % (val_path, len(ys_oof), p_sp_ho))
+            print("  wrote fresh %s (%d holdout / %d OOF calls, pat_sp_ho=%s)" % (val_path, n_ho_calls, n_oof_calls, p_sp_ho))
         except Exception as ex:
             print("  WARNING: failed to write drug_model_validation.json: %s" % ex)
 

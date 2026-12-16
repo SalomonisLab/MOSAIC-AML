@@ -5,16 +5,22 @@ Acute Myeloid Leukemia*). It answers a different question from the mutation call
 built as a **parallel** layer, not a downstream one: mutation calls enter as evidence, never as a drug
 look-up table.
 
-> **Current `rank_z` Model Summary & Honest Scope**: BeatAML2 donor-grouped OOF mean AUROC **0.774**
-> (interaction-only **0.735**, Spearman **0.369** / interaction **0.310**); sealed 15% hold-out mean AUROC
-> **0.777** (Spearman **0.359**, within-patient Spearman **0.317**). Top hold-out drugs include **Dasatinib**
-> (0.988) and **Venetoclax** (0.963); weaker hold-out drugs include **Ponatinib** (0.520), **Midostaurin**
-> (interaction 0.509), and **Azacytidine** (0.490, declined). Full-cohort Platt scaling reports honest
-> $P(\text{top-20\% sensitive})$ (base rate ~0.20). **Model C is strictly decoupled from numeric ranking**
-> (ranking weight = 0.0) and surfaced purely as factual mechanistic evidence and contraindication badges.
-> **Key limitations**: BeatAML2-internal validation only (zero external cohort validation yet), only **4
-> rankable `approved_AML` drugs** after excluding ex-vivo-discordant Cytarabine & Azacytidine, and Model B
-> cell-state coverage is experimental (not validated on single-cell drug-perturbation assays).
+> **Current COMPASS-AML 2.0 Summary (`2.0-hybrid-twotower`, `rank_z`, `10.1 MB` pure-NumPy)**:
+> BeatAML2 5-fold donor-grouped OOF mean AUROC **0.795** (interaction-only **0.748**, Spearman **0.395**
+> / interaction **0.328**); sealed 15% hold-out (`72` unseen subjects, `6,648` pairs) mean AUROC **0.797**
+> (Spearman **0.386**, interaction AUROC **0.746**, within-patient Spearman **0.348**). Symmetric
+> `|predicted_percentile - 0.50|` abstention reduces sealed-holdout tail error **27.5% → 18.5% (50% cov) →
+> 12.0% (20% cov)** while lifting tail AUROC **0.791 → 0.848 → 0.895**. **Zero-refit external validation
+> on FIMM AML** (Malani et al., *Cancer Discovery* 2022, `n=132` samples / `109` subjects, `68` drugs):
+> mean AUROC **0.705** (95% subject-clustered CI `[0.663, 0.740]`), interaction AUROC **0.635**,
+> within-patient Spearman **0.173** (`[0.130, 0.217]`) — Quizartinib **0.933**, Midostaurin **0.866**,
+> Venetoclax **0.833** (interaction **0.813**), Dasatinib **0.867** (interaction **0.918**). Full-cohort
+> Platt scaling reports honest $P(\text{top-20\% sensitive})$ (base rate ~0.20). **Model C is strictly
+> decoupled from numeric ranking** (ranking weight = 0.0) and surfaced purely as factual mechanistic
+> evidence and contraindication badges (computed on full-transcriptome CP10k before gene slicing).
+> **Key limitations**: only **4 rankable `approved_AML` drugs** after excluding ex-vivo-discordant
+> Cytarabine & Azacytidine, and Model B cell-state coverage is experimental (not validated on single-cell
+> drug-perturbation assays).
 
 ---
 
@@ -198,22 +204,16 @@ to this drug?") is what a biomarker paper reports. Per-patient across drugs ("wh
 patient?") is what the deployed system is actually asked, and it is harder — it requires predictions to
 be comparable *across* inhibitors.
 
-| | result |
+| | result (COMPASS-AML 2.0 `rank_z` Hybrid, `drug_model_validation.json`) |
 |---|---|
-| per-inhibitor mean AUROC (donor-grouped CV, 118 drugs) | **0.774** — but see below: **0.672** after removing the patient main effect |
-| per-inhibitor mean Spearman | 0.365 (median 0.362); 100% reach *p* < 0.05 |
-| per-inhibitor mean AUPRC | 0.748 (prevalence baseline 0.475) |
-| approved-agent subset (n = 42) | mean AUROC **0.809** |
-| sealed hold-out (72 patients, 74 specimens, 6,648 measurements) | mean AUROC 0.784, Spearman 0.371 |
-| per-patient top-1 retrieval | **34%** vs 10% matched chance (**3.4×**) |
-| per-patient top-5 retrieval | 76% vs 42% chance |
-| per-patient ranking concordance | mean Spearman 0.309 |
-| calibration | ECE **0.012**, Brier 0.185 (baseline 0.249) |
-| abstention | error 28% at full coverage → **4.7%** at 10% coverage; AUROC 0.795 → 0.963 |
-| leave-wave-out | AUROC 0.722 / 0.733 |
-| leave-centre-out (4 centres) | AUROC 0.731 – 0.890 |
-| differentiation-state strata | AUROC 0.721 – 0.762 in every stratum |
-| permutation null (specimen↔expression re-pointing, 100 shuffles) | observed 0.367 vs null 0.001 ± 0.019 — **19 null SDs**, *p* = 0.0099 |
+| per-inhibitor mean AUROC (donor-grouped OOF CV, 118 drugs) | **0.7950** — interaction-only **0.7477** |
+| per-inhibitor mean Spearman (OOF CV) | **0.3953** (median 0.3978); **98.3%** reach *p* < 0.05 |
+| per-inhibitor mean AUPRC (OOF CV) | **0.7732** |
+| sealed hold-out (`72` patients, `74` specimens, `6,648` pairs) | mean AUROC **0.7970** (`117/118`), Spearman **0.3864**, interaction AUROC **0.7463** |
+| per-patient ranking concordance (within-patient Spearman) | OOF **0.3491** (`n=435`), sealed hold-out **0.3477** (`n=71`) |
+| sealed-holdout symmetric abstention (`\|percentile - 0.50\|`) | tail error **27.5%** (100% cov) → **18.5%** (50% cov) → **12.0%** (20% cov); AUROC **0.791 → 0.848 → 0.895** |
+| **external zero-refit FIMM AML** (`n=132` / `109` subjects, `68` drugs) | mean AUROC **0.7052** `[0.6628, 0.7404]`, interaction AUROC **0.6349**, within-patient Spearman **0.1728** `[0.1300, 0.2167]` |
+| historical BeatAML-internal stress tests (Phase 1 linear) | leave-wave-out `0.722/0.733`, leave-centre-out `0.731–0.890`, permutation null `p = 0.0099` |
 
 > ### ⚠ Two results from `EXPERIMENT_RESULTS.md` that qualify the numbers above
 > **The headline AUROC is partly a patient main effect.** The response matrix is 15.4% patient / 45.9% drug /

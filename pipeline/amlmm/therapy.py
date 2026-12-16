@@ -135,6 +135,22 @@ BY_CATEGORY.update({
         "drugs": [_D("clinical trial", "—", "preferred", "no effective targeted agent")],
         "test": "karyotype + MECOM FISH", "why": "inv(3)/t(3;3) MECOM rearrangement is ELN adverse-risk",
     },
+    "t9_22": {
+        "drugs": [_D("dasatinib / ponatinib + AML therapy", "BCR-ABL1 TKI", "guideline · BCR::ABL1 AML")],
+        "test": "BCR::ABL1 FISH / RT-PCR", "why": "BCR::ABL1 AML is ELN-2022 adverse-risk and requires TKI addition",
+    },
+    "t6_9": {
+        "drugs": [_D("allogeneic transplant / clinical trial", "—", "consider · ELN adverse")],
+        "test": "karyotype + DEK::NUP214 FISH / RT-PCR", "why": "t(6;9) DEK::NUP214 is ELN-2022 adverse-risk (frequently co-occurs with FLT3-ITD)",
+    },
+    "nup98_rearranged": {
+        "drugs": [_D("revumenib / menin inhibitor (clinical trial)", "menin inhibitor", "investigational · NUP98-rearranged")],
+        "test": "NUP98 FISH / RNA fusion confirmation", "why": "NUP98 rearrangements are adverse-risk HOXA/MEIS1-driven AML sensitive to menin inhibition in trials",
+    },
+    "kmt2a": {
+        "drugs": [_D("revumenib", "menin inhibitor", "approved · R/R KMT2A-rearranged")],
+        "test": "karyotype + KMT2A FISH / fusion RNA panel", "why": "identifies the partner and confirms rearrangement",
+    },
 })
 
 # ---- gene-level fallback (variant doesn't change the answer) --------------------------------------
@@ -172,6 +188,15 @@ ABSTAIN_AUC = 0.65        # below this the model is unreliable for that category
 # Evidence grade of a PREDICTED (unsequenced) driver, from its model's held-out AUROC. A drug is suggested only for
 # strong or moderate predictions; a weak one (0.65 <= AUROC < 0.75) becomes a test to order instead of a therapy row.
 STRONG_AUC, MODERATE_AUC = 0.90, 0.75
+
+
+def _eff_auc(p):
+    """Explicit None-safe AUROC fallback: external_auroc -> heldout_auc -> cv_auroc."""
+    for key in ("external_auroc", "heldout_auc", "cv_auroc"):
+        v = p.get(key)
+        if v is not None:
+            return v
+    return None
 
 
 def evidence_grade(auc):
@@ -348,7 +373,7 @@ def build_panels(predictions, supplied=None, client=None, context=None, class_ca
         if key in seen_t:
             continue
         seen_t.add(key)
-        auc = p.get("heldout_auc", p.get("cv_auroc"))
+        auc = _eff_auc(p)
         if not _confirmed(cat) and evidence_grade(auc) == "weak":
             # too weak to suggest a drug from: order the confirmatory test instead
             t = rule.get("test")
@@ -391,7 +416,7 @@ def build_panels(predictions, supplied=None, client=None, context=None, class_ca
         if not rule:
             continue
         ho = c.get("held_out") or {}
-        cauc = ho.get("class_auroc", c.get("cv_auroc"))
+        cauc = ho.get("class_auroc") if ho.get("class_auroc") is not None else c.get("cv_auroc")
         if evidence_grade(cauc) == "weak":
             t = rule.get("test")
             if t and t not in seen_x:
@@ -464,7 +489,7 @@ def build_panels(predictions, supplied=None, client=None, context=None, class_ca
         cat = p.get("mutation")
         if _confirmed(cat):
             continue
-        auc = p.get("heldout_auc", p.get("cv_auroc"))
+        auc = _eff_auc(p)
         weak = (auc is None) or (isinstance(auc, (int, float)) and auc < ABSTAIN_AUC) \
             or str(p.get("confidence", "")).startswith("abstain")
         if not weak:

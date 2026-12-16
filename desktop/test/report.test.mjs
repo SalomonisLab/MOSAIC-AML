@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mutationRows, summaryFindings, survivalCurve, splitCategory, remission, drugsOf, likelihoodLabel, referenceMismatchOf, consensusOf } from "../src/lib/report.js";
+import { mutationRows, summaryFindings, survivalCurve, splitCategory, remission, drugsOf, likelihoodLabel, referenceMismatchOf, consensusOf, sequencingOf } from "../src/lib/report.js";
 
 const bulk = {
   mutation_predictions: [
@@ -106,4 +106,32 @@ test("referenceMismatchOf, consensusOf, and drugsOf mechanism flag", () => {
   assert.equal(consensusOf(rep).hypothesis, "Inv16");
   assert.equal(drugsOf(rep).mechanismAvailable, false);
   assert.equal(drugsOf(rep).trial.length, 1);
+});
+
+test("sequencingOf surfaces PML::RARA APL emergency and non-intensive CR is selected when induction=non_intensive", () => {
+  const rep = {
+    control_gate: { call: "control", p_diseased: 0.1 },
+    sequencing_ingest: {
+      vcf: "p.vcf", fusions_file: "f.tsv", emergency_apl: true,
+      variants: [{ gene: "FLT3", token: "FLT3_ITD", vaf: 0.35, dp: 200, clonality: "dominant" }],
+      fusions: [{ fusion: "PML::RARA", cyto_flag: "t15_17", emergency: true, support_reads: 30 }],
+      eln_2022_hint: { eln_2022: "Favorable (APL — Urgent ATRA/ATO)", emergency: true, definite: true, reasons: ["PML::RARA"] },
+    },
+    survival: { available: true, clinical_supplied: { induction: "non_intensive" } },
+    treatment_response: [
+      { name: "intensive_cr", available: true, probability: 0.72 },
+      { name: "non_intensive_cr", available: true, probability: 0.58 },
+    ],
+  };
+  const seq = sequencingOf(rep);
+  assert.equal(seq.emergencyApl, true);
+  assert.equal(seq.variants.length, 1);
+  assert.equal(seq.fusions.length, 1);
+  const findings = summaryFindings(rep);
+  assert.match(findings[0], /CLINICAL EMERGENCY/i);
+  assert.ok(!findings.some((s) => /healthy marrow/.test(s)));
+  const rem = remission(rep);
+  assert.equal(rem.name, "non_intensive_cr");
+  assert.equal(rem.probability, 0.58);
+  assert.equal(rem.others.length, 1);
 });

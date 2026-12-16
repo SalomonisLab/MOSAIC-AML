@@ -1,0 +1,40 @@
+{
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "seconds": 180.1,
+  "n_seqwell_aspirates": 41,
+  "n_10x_healthy_aspirates": 25,
+  "n_total_cells": 68463,
+  "n_hvg": 2000,
+  "results": {
+    "log_cp10k": {
+      "gse116256_donor_cv_auroc": 0.8429,
+      "gse116256_donor_cv_auprc": 0.9714,
+      "gse116256_donor_cv_brier": 0.1226,
+      "zero_cell_label_malignant_auroc": 0.5924,
+      "blast_vs_bystander_attn_ratio": 4.56,
+      "zero_shot_10x_healthy_specificity_at_0.5": 0.0,
+      "zero_shot_10x_healthy_mean_p_aml": 0.9615,
+      "cross_platform_10pct_mrd_auroc": 0.908
+    },
+    "rank_probit": {
+      "gse116256_donor_cv_auroc": 0.8476,
+      "gse116256_donor_cv_auprc": 0.9736,
+      "gse116256_donor_cv_brier": 0.1324,
+      "zero_cell_label_malignant_auroc": 0.5528,
+      "blast_vs_bystander_attn_ratio": 2.72,
+      "zero_shot_10x_healthy_specificity_at_0.5": 0.0,
+      "zero_shot_10x_healthy_mean_p_aml": 0.9896,
+      "cross_platform_10pct_mrd_auroc": 0.8698
+    },
+    "scvi_32d": {
+      "gse116256_donor_cv_auroc": 0.8571,
+      "gse116256_donor_cv_auprc": 0.9729,
+      "gse116256_donor_cv_brier": 0.1111,
+      "zero_cell_label_malignant_auroc": 0.6334,
+      "blast_vs_bystander_attn_ratio": 3.3,
+      "zero_shot_10x_healthy_specificity_at_0.5": 0.04,
+      "zero_shot_10x_healthy_mean_p_aml": 0.9058,
+      "cross_platform_10pct_mrd_auroc": 0.6319
+    }
+  }
+}

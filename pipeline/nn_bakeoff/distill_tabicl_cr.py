@@ -227,12 +227,16 @@ def main():
         p_teach_te = teacher.predict_proba(F_te)[:, 1]
         oof["tabicl_teacher"][te] = p_teach_te
 
-        # Query teacher on training manifold (mixup + jitter, ZERO held-out data!)
+        # Query teacher strictly on synthetic Mixup points (avoids querying TabICL on its own memorized training points!)
         F_syn = synthesize_mixup_manifold(F_tr, n_syn=3000, seed=0)
-        p_teach_tr = teacher.predict_proba(F_tr)[:, 1]
         p_teach_syn = teacher.predict_proba(F_syn)[:, 1]
-        z_tr = _logit(p_teach_tr)
         z_syn = _logit(p_teach_syn)
+        # 5-fold out-of-fold teacher logits on F_tr (never in-sample memorization!)
+        from sklearn.model_selection import StratifiedKFold
+        z_tr = np.zeros(len(F_tr), dtype=np.float32)
+        for fi, vi in StratifiedKFold(n_splits=5, shuffle=True, random_state=0).split(F_tr, y_int[tr]):
+            t_fold = TabICLClassifier(n_estimators=4, device=str(DEVICE), random_state=0).fit(F_tr[fi], y_int[tr][fi])
+            z_tr[vi] = _logit(t_fold.predict_proba(F_tr[vi])[:, 1])
 
         # Student A: 5-seed tiny pure-NumPy MLP distilled from teacher soft logits
         p_stu, exported, _ = train_student_mlp_ensemble(F_tr, y_int[tr], F_syn, z_syn, z_tr, F_te)

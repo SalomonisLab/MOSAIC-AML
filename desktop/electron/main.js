@@ -153,7 +153,7 @@ function registerIpc() {
     if (vcfPath && !fs.existsSync(vcfPath)) throw new Error("Selected VCF/MAF file does not exist.");
     if (mafPath && !fs.existsSync(mafPath)) throw new Error("Selected MAF file does not exist.");
     if (fusPath && !fs.existsSync(fusPath)) throw new Error("Selected fusion TSV does not exist.");
-    const isMaf = vcfPath && /\.(maf|tsv)$/i.test(vcfPath);
+    const isMaf = vcfPath && /\.(maf|tsv)(\.gz)?$/i.test(vcfPath);
     const meta = store.create({
       name, kind: f.kind, input: f.input, bulkColumn: f.bulkColumn ? String(f.bulkColumn).trim() : null,
       mutations: String(f.mutations || "").trim(), age, eln: f.eln || null,

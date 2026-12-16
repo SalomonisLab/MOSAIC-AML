@@ -48,12 +48,20 @@ BULK_PKL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bulk_mutati
 DEFERRED = ["surfaceome/ADT", "metabolic", "lipid", "GRN-regulon", "LSC",
             "cell-state/UDON", "cell-communication"]
 # accepted genetic tokens normalize to the arbiter's de-prefixed flag space (ANCHOR_MAP keys)
-SYN = {"NPM1C": "NPM1", "FLT3-ITD": "FLT3", "FLT3ITD": "FLT3", "CKIT": "KIT",
+SYN = {"NPM1C": "NPM1", "FLT3-ITD": "FLT3", "FLT3ITD": "FLT3", "FLT3_ITD": "FLT3",
+       "FLT3-TKD": "FLT3", "FLT3_TKD": "FLT3", "CKIT": "KIT", "KIT_D816": "KIT",
+       "IDH1_R132": "IDH1", "IDH2_R140": "IDH2", "IDH2_R172": "IDH2",
+       "DNMT3A_R882": "DNMT3A", "CEBPA_BZIP": "CEBPA",
+       "NRAS_G12": "NRAS", "NRAS_G13": "NRAS", "NRAS_Q61": "NRAS",
+       "KRAS_G12": "KRAS", "KRAS_G13": "KRAS", "KRAS_Q61": "KRAS",
+       "SRSF2_P95": "SRSF2", "SF3B1_K700": "SF3B1", "U2AF1_S34": "U2AF1", "BRAF_V600": "BRAF",
        "INV16": "inv16", "INV(16)": "inv16", "T(8;21)": "t8_21", "T8_21": "t8_21",
        "T(15;17)": "t15_17", "T15_17": "t15_17", "APL": "t15_17", "KMT2A": "kmt2a",
        "MLL": "kmt2a", "DEL7": "del7", "DEL(7)": "del7", "-7": "del7", "MONOSOMY7": "del7",
        "DEL5": "del5", "DEL(5)": "del5", "TRISOMY8": "trisomy8", "+8": "trisomy8",
-       "COMPLEX": "complex"}
+       "COMPLEX": "complex", "INV3": "inv3", "INV(3)": "inv3",
+       "T9_22": "t9_22", "T(9;22)": "t9_22", "BCR-ABL1": "t9_22",
+       "T6_9": "t6_9", "T(6;9)": "t6_9", "NUP98_REARRANGED": "nup98_rearranged"}
 
 
 def _clinical(args):
@@ -366,8 +374,16 @@ def _preserve_sequenced_variants(tokens, present_genes):
         "SF3B1-K700": "SF3B1_K700", "SF3B1_K700": "SF3B1_K700",
         "SF3B1-K666": "SF3B1_K666", "SF3B1_K666": "SF3B1_K666",
         "U2AF1-S34": "U2AF1_S34", "U2AF1_S34": "U2AF1_S34",
-        "NRAS-G12": "NRAS_G12", "NRAS-G13": "NRAS_G13", "NRAS-Q61": "NRAS_Q61",
-        "KRAS-G12": "KRAS_G12", "KRAS-G13": "KRAS_G13",
+        "NRAS-G12": "NRAS_G12", "NRAS_G12": "NRAS_G12",
+        "NRAS-G13": "NRAS_G13", "NRAS_G13": "NRAS_G13",
+        "NRAS-Q61": "NRAS_Q61", "NRAS_Q61": "NRAS_Q61",
+        "KRAS-G12": "KRAS_G12", "KRAS_G12": "KRAS_G12",
+        "KRAS-G13": "KRAS_G13", "KRAS_G13": "KRAS_G13",
+        "KRAS-Q61": "KRAS_Q61", "KRAS_Q61": "KRAS_Q61",
+        "SRSF2-P95": "SRSF2_P95", "SRSF2_P95": "SRSF2_P95",
+        "BRAF-V600": "BRAF_V600", "BRAF_V600": "BRAF_V600", "BRAF-V600E": "BRAF_V600",
+        "T15_17": "t15_17", "INV16": "inv16", "T8_21": "t8_21", "KMT2A": "kmt2a",
+        "INV3": "inv3", "T9_22": "t9_22", "T6_9": "t6_9", "NUP98_REARRANGED": "nup98_rearranged",
     }
     out = []
     seen = set()
@@ -409,9 +425,13 @@ def _load_sequencing_files(args):
         fusions.extend(parse_fusions_tsv(fus_p))
     wit = build_genetic_witness_result(variants=variants, fusions=fusions)
     extra_tokens = list(wit.evidence.get("present_tokens") or [])
-    eln_hint = (wit.evidence.get("eln_2022_hint") or {}).get("eln_2022")
+    eln_info = wit.evidence.get("eln_2022_hint") or {}
+    eln_hint = eln_info.get("eln_2022")
+    # Only propagate an ELN tier to downstream survival models when the sequencing files contain a
+    # definite ELN-2022 defining lesion (never fabricate "Intermediate" when karyotype is unknown,
+    # and never strip PML::RARA APL emergency into generic Favorable AML survival!).
     eln_clean = None
-    if eln_hint:
+    if eln_info.get("definite") and not eln_info.get("emergency") and eln_hint:
         for tier in ("Favorable", "Intermediate", "Adverse"):
             if eln_hint.startswith(tier):
                 eln_clean = tier
@@ -420,7 +440,8 @@ def _load_sequencing_files(args):
         "vcf": vcf_p, "maf": maf_p, "fusions_file": fus_p,
         "n_variants": len(variants), "n_fusions": len(fusions),
         "variants": variants, "fusions": fusions,
-        "eln_2022_hint": wit.evidence.get("eln_2022_hint"),
+        "eln_2022_hint": eln_info,
+        "emergency_apl": bool(eln_info.get("emergency")),
     }
     return extra_tokens, eln_clean, wit, summary
 
@@ -721,11 +742,23 @@ def main_bulk(args, cfg, run_dir, sample_key):
             print("WARN survival layer skipped: %s" % _e, file=sys.stderr)
             survival = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
 
+        is_apl_emergency = bool(seq_summary and seq_summary.get("emergency_apl")) or ("t15_17" in present)
+        if is_apl_emergency:
+            lead_bulk = "APL — PML::RARA fusion detected (CLINICAL EMERGENCY: initiate ATRA immediately)"
+        elif present:
+            lead_bulk = "confirmed drivers: " + ", ".join(sequenced_all[:5])
+        elif top_present:
+            lead_bulk = "predicted drivers: " + ", ".join(top_present[:4])
+        else:
+            lead_bulk = "no high-confidence drivers predicted"
         consensus = {
-            "leading_hypothesis": ("predicted drivers: " + ", ".join(top_present[:4])) if top_present
-                                  else "no high-confidence drivers predicted",
-            "overall_confidence": "mutation panel only — bulk RNA input has no subtype/cytogenetics witness",
+            "leading_hypothesis": lead_bulk,
+            "overall_confidence": ("high (sequenced PML::RARA APL emergency)" if is_apl_emergency
+                                   else ("genetic-anchored (bulk RNA + sequencing)" if present
+                                         else "mutation panel only — bulk RNA input has no subtype/cytogenetics witness")),
             "leading_confirmed_by_genetics": bool(present), "supplied_mutations": present,
+            "emergency_alert": ("CLINICAL EMERGENCY: PML::RARA fusion detected — initiate ATRA immediately and confirm by same-day FISH/RT-PCR."
+                                if is_apl_emergency else None),
         }
         prov = {"layout": "bulk", "ingested": True, "source": args.bulk, "input_kind": "bulk_rna",
                 "deferred_witnesses": ["composition/subtype", "cytogenetics", "control-gate"] + DEFERRED}
@@ -845,7 +878,14 @@ def main():
 
         client = make_client(args)                               # shared by the therapy agent + the arbiter
         gate_call = meta.get("control_gate")
-        is_healthy_gated = bool(gate_call and gate_call.get("call") == "control" and not getattr(args, "force_aml", False))
+        has_confirmed_aml_lesion = bool(present or (seq_summary and (seq_summary.get("variants") or seq_summary.get("fusions"))))
+        # Confirmed sequenced AML drivers/fusions (especially PML::RARA APL!) MUST override the
+        # expression-based healthy control gate so urgent therapy panels are never suppressed.
+        is_healthy_gated = bool(
+            gate_call and gate_call.get("call") == "control"
+            and not getattr(args, "force_aml", False)
+            and not has_confirmed_aml_lesion
+        )
         gate_reason = ("Control gate called this specimen healthy marrow; AML-specific models were suppressed "
                        "(re-run with --force-aml if confirmed AML).")
 
@@ -921,7 +961,12 @@ def main():
             print("WARN coarse bulk deconvolution skipped: %s" % _e, file=sys.stderr)
             coarse_comp = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
 
-        if gate_call and gate_call.get("call") == "control":
+        is_apl_sc = bool(seq_summary and seq_summary.get("emergency_apl")) or ("t15_17" in present)
+        if is_apl_sc:
+            consensus["emergency_alert"] = (
+                "CLINICAL EMERGENCY: PML::RARA fusion detected — initiate ATRA immediately and confirm by same-day FISH/RT-PCR."
+            )
+        if is_healthy_gated and gate_call and gate_call.get("call") == "control":
             consensus["subtype_if_diseased"] = consensus.get("leading_hypothesis")
             consensus["leading_hypothesis"] = "control / no mutation"
             consensus["specimen_class"] = "control"

@@ -1,18 +1,18 @@
-"""Direct DNA variant (.vcf / .vcf.gz / .maf) and RNA-seq fusion (Arriba / STAR-Fusion) ingest.
+"""Direct DNA variant (.vcf / .vcf.gz / .maf / .maf.gz) and RNA-seq fusion (Arriba / STAR-Fusion) ingest.
 
 Replaces manual comma-separated `--mutations` strings with structured, VAF-aware somatic
 variant and cytogenetic fusion parsing that produces:
   1. Exact MOSAIC mutation/cytogenetic tokens for `ingest_patient.py` and `therapy.py`
      (e.g., `FLT3_ITD`, `FLT3_TKD`, `IDH1_R132`, `KIT_D816`, `t15_17`, `inv16`, `t8_21`, `kmt2a`).
   2. VAF & clonality metadata (`dominant` >=0.20, `subclonal` 0.05-0.20, `low_vaf` <0.05).
-  3. An ELN-2022 risk hint derived from observed DNA + cytogenetic fusions.
+  3. An ELN-2022 risk hint derived from observed DNA + cytogenetic fusions (never misclassifying
+     non-MLLT3 KMT2A rearrangements or overriding unknown karyotype with fake Intermediate ELN).
   4. A compliant `amlmm.agent.AgentResult` (`domain="genetic"`, `grounding="deterministic_fact"`,
      `independence="independent"`) ready to append to `amlmm.ledger.Ledger`.
 """
 from __future__ import annotations
 
 import gzip
-import os
 import re
 from typing import Any
 
@@ -23,6 +23,15 @@ AML_DRIVER_GENES = {
     "RUNX1", "ASXL1", "SRSF2", "SF3B1", "U2AF1", "CEBPA", "KIT", "WT1", "PTPN11",
     "BCOR", "STAG2", "EZH2", "PHF6", "RAD21", "SMC1A", "SMC3", "CBL", "CSF3R",
     "JAK2", "BRAF", "ETV6", "GATA2", "DDX41", "ZRSR2", "KMT2A",
+}
+
+_BENIGN_CONSEQUENCES = {
+    "synonymous_variant", "intron_variant", "3_prime_utr_variant", "5_prime_utr_variant",
+    "intergenic_region", "intergenic_variant", "downstream_gene_variant", "upstream_gene_variant",
+    "non_coding_transcript_exon_variant", "non_coding_transcript_variant",
+    "regulatory_region_variant", "tf_binding_site_variant", "stop_retained_variant",
+    "start_retained_variant", "incomplete_terminal_codon_variant",
+    "silent", "intron", "3'utr", "5'utr", "igr", "rna", "3'flank", "5'flank",
 }
 
 # Canonical AML cytogenetic fusions -> (mosaic_cyto_flag, display_fusion, eln_tier, emergency)
@@ -44,6 +53,18 @@ def _open_text(path: str):
     return open(path, "r", encoding="utf-8", errors="replace")
 
 
+def _safe_int(val: Any, default: int = 0) -> int:
+    if val is None:
+        return default
+    try:
+        f = float(val)
+        if f != f:  # NaN
+            return default
+        return int(f)
+    except (TypeError, ValueError):
+        return default
+
+
 def _clonality(vaf: float | None) -> str:
     if vaf is None:
         return "unknown"
@@ -55,7 +76,31 @@ def _clonality(vaf: float | None) -> str:
 
 
 def _has_codon(p: str, *patterns: str) -> bool:
-    return any(pat in p for pat in patterns)
+    """Boundary-aware codon match (so 'G12' never false-matches 'G120')."""
+    if not p:
+        return False
+    for pat in patterns:
+        if re.search(r"(?<![A-Z0-9])" + re.escape(pat.upper()) + r"(?![0-9])", p):
+            return True
+    return False
+
+
+def _is_benign_consequence(consequence: str) -> bool:
+    """Return True if a variant has ONLY synonymous/intronic/UTR/non-coding consequences."""
+    if not consequence:
+        return False
+    toks = [t.strip().lower() for t in re.split(r"[&,;+/]", str(consequence)) if t.strip()]
+    return bool(toks) and all(t in _BENIGN_CONSEQUENCES for t in toks)
+
+
+def _is_cebpa_bzip(hgvsp: str) -> bool:
+    """ELN-2022 Favorable CEBPA requires an in-frame bZIP domain mutation (~codons 278-358)."""
+    if not hgvsp:
+        return False
+    if "BZIP" in hgvsp.upper():
+        return True
+    nums = [int(m) for m in re.findall(r"(?<=[A-Z])(\d{2,3})", hgvsp.upper())]
+    return any(275 <= n <= 358 for n in nums)
 
 
 def _canonical_token(gene: str, hgvsp: str = "", variant_type: str = "", ref: str = "", alt: str = "") -> str:
@@ -63,8 +108,10 @@ def _canonical_token(gene: str, hgvsp: str = "", variant_type: str = "", ref: st
     g = str(gene).strip().upper()
     p = str(hgvsp or "").upper()
     vt = str(variant_type or "").upper()
+    ref_s = str(ref or "").strip()
+    alt_s = str(alt or "").split(",")[0].strip()
     if g == "FLT3":
-        if "ITD" in p or "ITD" in vt or (len(alt) - len(ref) >= 9 and not _has_codon(p, "D835", "ASP835", "I836", "ILE836")):
+        if "ITD" in p or "ITD" in vt or (len(alt_s) - len(ref_s) >= 9 and not _has_codon(p, "D835", "ASP835", "I836", "ILE836")):
             return "FLT3_ITD"
         if _has_codon(p, "D835", "ASP835", "I836", "ILE836", "Y842", "TYR842", "TKD"):
             return "FLT3_TKD"
@@ -81,6 +128,11 @@ def _canonical_token(gene: str, hgvsp: str = "", variant_type: str = "", ref: st
         return "KIT_D816" if _has_codon(p, "D816", "ASP816") else "KIT"
     if g == "DNMT3A":
         return "DNMT3A_R882" if _has_codon(p, "R882", "ARG882") else "DNMT3A"
+    if g == "CEBPA":
+        is_inframe = ("INFRAME" in vt or "IN_FRAME" in vt or "INS" in p or "DEL" in p or "DUP" in p) and "FS" not in p and "FRAMESHIFT" not in vt
+        if _is_cebpa_bzip(p) and (is_inframe or "BZIP" in p):
+            return "CEBPA_bZIP"
+        return "CEBPA"
     if g == "NRAS":
         for tok, pats in (("G12", ("G12", "GLY12")), ("G13", ("G13", "GLY13")), ("Q61", ("Q61", "GLN61"))):
             if _has_codon(p, *pats):
@@ -113,96 +165,207 @@ def _extract_info(info_str: str) -> dict[str, str]:
     return out
 
 
-def _extract_vaf_dp(info: dict[str, str], fmt_keys: list[str], sample_vals: list[str]) -> tuple[float | None, int | None]:
+def _parse_header_format(header_line: str) -> list[str] | None:
+    """Parse `Format: Allele|Consequence|IMPACT|SYMBOL|...` from ##INFO=<ID=CSQ/ANN,...>."""
+    m = re.search(r"Format:\s*([^\"'>]+)", header_line, flags=re.IGNORECASE)
+    if not m:
+        return None
+    return [f.strip().strip("'\" ").upper() for f in m.group(1).split("|")]
+
+
+def _pick_tumor_sample_idx(sample_names: list[str]) -> int:
+    """Choose the tumor column in paired tumor-normal VCFs (defaults to 0 for single-sample VCFs)."""
+    if len(sample_names) <= 1:
+        return 0
+    for i, name in enumerate(sample_names):
+        u = name.upper()
+        if any(k in u for k in ("TUMOR", "TUMOUR", "TUM", "AML", "BLAST", "CASE", "DX", "DIAG", "RELAPSE")):
+            if not any(k in u for k in ("NORM", "GERM", "CTRL", "REMIS")):
+                return i
+    for i, name in enumerate(sample_names):
+        u = name.upper()
+        if not any(k in u for k in ("NORM", "GERM", "CTRL", "REMIS")):
+            return i
+    return 0
+
+
+def _extract_vaf_dp(
+    info: dict[str, str],
+    fmt_keys: list[str],
+    sample_vals: list[str],
+    alt_idx: int = 0,
+) -> tuple[float | None, int | None]:
+    """Extract somatic VAF & depth prioritizing sample FORMAT (AF/VAF/FA/AD) — never gnomAD INFO/AF."""
     fmap = dict(zip(fmt_keys, sample_vals)) if fmt_keys and sample_vals else {}
     dp = None
-    for k in ("DP",):
-        raw = fmap.get(k) or info.get(k)
-        if raw and raw != ".":
-            try:
-                dp = int(float(raw.split(",")[0]))
-                break
-            except ValueError:
-                pass
+    raw_dp = fmap.get("DP") or info.get("DP")
+    if raw_dp and raw_dp != ".":
+        try:
+            dp = int(float(raw_dp.split(",")[0]))
+        except ValueError:
+            pass
+
     vaf = None
+    # 1. Sample FORMAT allele frequency (somatic)
     for k in ("AF", "VAF", "FA"):
-        raw = fmap.get(k) or info.get(k)
+        raw = fmap.get(k)
         if raw and raw != ".":
+            parts = raw.split(",")
+            sel = parts[alt_idx] if alt_idx < len(parts) else parts[0]
             try:
-                vaf = float(raw.split(",")[0])
+                vaf = float(sel)
                 if vaf > 1.0:
                     vaf /= 100.0
                 break
             except ValueError:
                 pass
+
+    # 2. Sample FORMAT allelic depth (AD = ref, alt1, alt2, ...) BEFORE any INFO fallback
     if vaf is None and "AD" in fmap and fmap["AD"] != ".":
         parts = fmap["AD"].split(",")
         if len(parts) >= 2:
             try:
-                r0, r1 = float(parts[0]), float(parts[1])
-                tot = r0 + r1
-                if tot > 0:
-                    vaf = r1 / tot
-                    if dp is None:
-                        dp = int(tot)
+                counts = [float(x) for x in parts if x != "."]
+                if len(counts) >= 2:
+                    tot = sum(counts)
+                    a_pos = min(alt_idx + 1, len(counts) - 1)
+                    if tot > 0:
+                        vaf = counts[a_pos] / tot
+                        if dp is None:
+                            dp = int(tot)
             except ValueError:
                 pass
+
+    # 3. Somatic-only INFO fallback (explicitly EXCLUDES `INFO/AF` which is gnomAD population AF!)
+    if vaf is None:
+        for k in ("VAF", "TVAF", "TUMOR_VAF", "SOMATIC_VAF"):
+            raw = info.get(k)
+            if raw and raw != ".":
+                parts = raw.split(",")
+                sel = parts[alt_idx] if alt_idx < len(parts) else parts[0]
+                try:
+                    vaf = float(sel)
+                    if vaf > 1.0:
+                        vaf /= 100.0
+                    break
+                except ValueError:
+                    pass
     return vaf, dp
 
 
+def _select_best_annotation(
+    raw_entries: str,
+    fmt_fields: list[str] | None,
+    is_vep: bool,
+) -> tuple[str, str, str, str]:
+    """Iterate ALL comma-separated ANN/CSQ transcripts and pick the highest-impact AML driver transcript."""
+    if fmt_fields:
+        idx_allele = next((i for i, f in enumerate(fmt_fields) if f == "ALLELE"), 0)
+        idx_cons = next((i for i, f in enumerate(fmt_fields) if f in ("CONSEQUENCE", "ANNOTATION")), 1)
+        idx_imp = next((i for i, f in enumerate(fmt_fields) if f in ("IMPACT", "ANNOTATION_IMPACT")), 2)
+        idx_gene = next((i for i, f in enumerate(fmt_fields) if f in ("SYMBOL", "GENE_NAME", "GENE")), 3)
+        idx_hgvsp = next((i for i, f in enumerate(fmt_fields) if f in ("HGVSP", "HGVS.P")), 11 if is_vep else 10)
+    else:
+        idx_allele, idx_cons, idx_imp, idx_gene = 0, 1, 2, 3
+        idx_hgvsp = 11 if is_vep else 10
+
+    impact_rank = {"HIGH": 3, "MODERATE": 2, "LOW": 1, "MODIFIER": 0}
+    best = None
+    for entry in raw_entries.split(","):
+        parts = entry.split("|")
+        gene = parts[idx_gene].strip().upper() if idx_gene < len(parts) else ""
+        if gene not in AML_DRIVER_GENES:
+            continue
+        cons = parts[idx_cons].strip() if idx_cons < len(parts) else ""
+        if _is_benign_consequence(cons):
+            continue
+        imp = parts[idx_imp].strip().upper() if idx_imp < len(parts) else ""
+        hgvsp = parts[idx_hgvsp].strip() if idx_hgvsp < len(parts) else ""
+        allele = parts[idx_allele].strip() if idx_allele < len(parts) else ""
+        score = (impact_rank.get(imp, 1), 1 if hgvsp else 0)
+        if best is None or score > best[0]:
+            best = (score, gene, cons, hgvsp, allele)
+    if best is None:
+        return "", "", "", ""
+    return best[1], best[2], best[3], best[4]
+
+
 def parse_vcf_variants(path: str, min_vaf: float = 0.02, min_dp: int = 10, pass_only: bool = True) -> list[dict[str, Any]]:
-    """Parse annotated somatic VCF (.vcf / .vcf.gz) for AML driver variants (SnpEff ANN, VEP CSQ, or GENE/AA INFO)."""
+    """Parse annotated somatic VCF (.vcf / .vcf.gz) for protein-altering AML driver variants."""
     variants = []
+    csq_fmt: list[str] | None = None
+    ann_fmt: list[str] | None = None
+    tumor_sample_offset = 0
+
     with _open_text(path) as f:
         for line in f:
-            if not line or line.startswith("#"):
+            if not line:
                 continue
+            if line.startswith("##"):
+                if "ID=CSQ" in line:
+                    csq_fmt = _parse_header_format(line) or csq_fmt
+                elif "ID=ANN" in line:
+                    ann_fmt = _parse_header_format(line) or ann_fmt
+                continue
+            if line.startswith("#CHROM"):
+                hdr = line.rstrip("\r\n").split("\t")
+                if len(hdr) >= 10:
+                    tumor_sample_offset = _pick_tumor_sample_idx(hdr[9:])
+                continue
+            if line.startswith("#"):
+                continue
+
             cols = line.rstrip("\r\n").split("\t")
             if len(cols) < 8:
                 continue
-            chrom, pos, _vid, ref, alt, _qual, flt, info_s = cols[:8]
+            chrom, pos, _vid, ref, alt_raw, _qual, flt, info_s = cols[:8]
             if pass_only and flt not in ("PASS", ".", ""):
                 continue
             info = _extract_info(info_s)
             fmt_keys = cols[8].split(":") if len(cols) >= 10 else []
-            sample_vals = cols[9].split(":") if len(cols) >= 10 else []
+            s_col = 9 + tumor_sample_offset if (9 + tumor_sample_offset) < len(cols) else (9 if len(cols) >= 10 else -1)
+            sample_vals = cols[s_col].split(":") if s_col >= 0 else []
 
+            alts = [a.strip() for a in alt_raw.split(",") if a.strip()]
             gene = info.get("GENE") or info.get("SYMBOL") or ""
             hgvsp = info.get("HGVSP") or info.get("AA") or info.get("PROTEIN") or ""
             consequence = info.get("CONSEQUENCE") or info.get("TYPE") or ""
+            matched_allele = ""
 
-            if not gene and "ANN" in info:
-                ann_parts = info["ANN"].split(",")[0].split("|")
-                if len(ann_parts) >= 4:
-                    consequence = consequence or ann_parts[1]
-                    gene = ann_parts[3]
-                if len(ann_parts) >= 11:
-                    hgvsp = hgvsp or ann_parts[10]
-            if not gene and "CSQ" in info:
-                csq_parts = info["CSQ"].split(",")[0].split("|")
-                if len(csq_parts) >= 4:
-                    consequence = consequence or csq_parts[1]
-                    gene = csq_parts[3]
-                if len(csq_parts) >= 11:
-                    hgvsp = hgvsp or csq_parts[10]
+            if "CSQ" in info and (not gene or not hgvsp):
+                g_c, c_c, p_c, al_c = _select_best_annotation(info["CSQ"], csq_fmt, is_vep=True)
+                if g_c:
+                    gene, consequence, hgvsp, matched_allele = g_c, (c_c or consequence), (p_c or hgvsp), al_c
+            if "ANN" in info and (not gene or not hgvsp):
+                g_a, c_a, p_a, al_a = _select_best_annotation(info["ANN"], ann_fmt, is_vep=False)
+                if g_a:
+                    gene, consequence, hgvsp, matched_allele = g_a, (c_a or consequence), (p_a or hgvsp), al_a
 
             g_up = str(gene).strip().upper()
             if g_up not in AML_DRIVER_GENES:
                 continue
-            vaf, dp = _extract_vaf_dp(info, fmt_keys, sample_vals)
+            if _is_benign_consequence(consequence):
+                continue
+
+            alt_idx = 0
+            if matched_allele and matched_allele in alts:
+                alt_idx = alts.index(matched_allele)
+            alt_used = alts[alt_idx] if alt_idx < len(alts) else alt_raw
+
+            vaf, dp = _extract_vaf_dp(info, fmt_keys, sample_vals, alt_idx=alt_idx)
             if vaf is not None and vaf < min_vaf:
                 continue
             if dp is not None and dp < min_dp:
                 continue
 
-            tok = _canonical_token(g_up, hgvsp=hgvsp, variant_type=consequence, ref=ref, alt=alt)
+            tok = _canonical_token(g_up, hgvsp=hgvsp, variant_type=consequence, ref=ref, alt=alt_used)
             variants.append({
                 "gene": g_up,
                 "token": tok,
                 "chrom": chrom,
                 "pos": int(pos) if pos.isdigit() else pos,
                 "ref": ref,
-                "alt": alt,
+                "alt": alt_used,
                 "hgvsp": hgvsp or None,
                 "consequence": consequence or None,
                 "vaf": None if vaf is None else round(float(vaf), 4),
@@ -214,7 +377,7 @@ def parse_vcf_variants(path: str, min_vaf: float = 0.02, min_dp: int = 10, pass_
 
 
 def parse_maf_variants(path: str, min_vaf: float = 0.02) -> list[dict[str, Any]]:
-    """Parse standard somatic MAF (.maf / .tsv) for AML driver variants."""
+    """Parse standard somatic MAF (.maf / .maf.gz / .tsv) for AML driver variants."""
     import pandas as pd
     df = pd.read_csv(path, sep="\t", comment="#", low_memory=False)
     col_map = {c.lower(): c for c in df.columns}
@@ -223,6 +386,8 @@ def parse_maf_variants(path: str, min_vaf: float = 0.02) -> list[dict[str, Any]]
         raise ValueError(f"MAF {path} missing Hugo_Symbol/gene column")
     p_c = col_map.get("hgvsp_short") or col_map.get("hgvsp") or col_map.get("protein_change")
     vc_c = col_map.get("variant_classification") or col_map.get("consequence")
+    ref_c = col_map.get("reference_allele") or col_map.get("ref")
+    alt_c = col_map.get("tumor_seq_allele2") or col_map.get("alt")
     vaf_c = col_map.get("vaf") or col_map.get("t_vaf") or col_map.get("tumor_vaf")
     t_alt_c = col_map.get("t_alt_count")
     t_dp_c = col_map.get("t_depth")
@@ -233,34 +398,35 @@ def parse_maf_variants(path: str, min_vaf: float = 0.02) -> list[dict[str, Any]]
         if g not in AML_DRIVER_GENES:
             continue
         vc = str(row.get(vc_c) or "") if vc_c else ""
-        if vc.lower() in ("silent", "intron", "3'utr", "5'utr", "igr"):
+        if _is_benign_consequence(vc):
             continue
-        hgvsp = str(row.get(p_c) or "") if p_c else ""
+        hgvsp = "" if (not p_c or pd.isna(row.get(p_c))) else str(row.get(p_c))
+        ref = "" if (not ref_c or pd.isna(row.get(ref_c))) else str(row.get(ref_c))
+        alt = "" if (not alt_c or pd.isna(row.get(alt_c))) else str(row.get(alt_c))
         vaf = None
         dp = None
-        if vaf_c and row.get(vaf_c) is not None:
+        if vaf_c and not pd.isna(row.get(vaf_c)):
             try:
                 vaf = float(row[vaf_c])
                 if vaf > 1.0:
                     vaf /= 100.0
             except (TypeError, ValueError):
                 pass
-        if t_dp_c and row.get(t_dp_c) is not None:
-            try:
-                dp = int(float(row[t_dp_c]))
-            except (TypeError, ValueError):
-                pass
-        if vaf is None and t_alt_c and dp and dp > 0:
+        if t_dp_c and not pd.isna(row.get(t_dp_c)):
+            dp = _safe_int(row[t_dp_c], default=0) or None
+        if vaf is None and t_alt_c and dp and dp > 0 and not pd.isna(row.get(t_alt_c)):
             try:
                 vaf = float(row[t_alt_c]) / float(dp)
             except (TypeError, ValueError):
                 pass
         if vaf is not None and vaf < min_vaf:
             continue
-        tok = _canonical_token(g, hgvsp=hgvsp, variant_type=vc)
+        tok = _canonical_token(g, hgvsp=hgvsp, variant_type=vc, ref=ref, alt=alt)
         out.append({
             "gene": g,
             "token": tok,
+            "ref": ref or None,
+            "alt": alt or None,
             "hgvsp": hgvsp or None,
             "consequence": vc or None,
             "vaf": None if vaf is None else round(float(vaf), 4),
@@ -287,11 +453,12 @@ def parse_fusions_tsv(path: str, min_support_reads: int = 3) -> list[dict[str, A
         if is_arriba:
             g1 = re.split(r"[,(]", str(row[cols["gene1"]]))[0].strip().upper()
             g2 = re.split(r"[,(]", str(row[cols["gene2"]]))[0].strip().upper()
-            sr1 = int(float(row.get(cols.get("split_reads1", ""), 0) or 0))
-            sr2 = int(float(row.get(cols.get("split_reads2", ""), 0) or 0))
-            disc = int(float(row.get(cols.get("discordant_mates", ""), 0) or 0))
+            sr1 = _safe_int(row.get(cols.get("split_reads1", "")))
+            sr2 = _safe_int(row.get(cols.get("split_reads2", "")))
+            disc = _safe_int(row.get(cols.get("discordant_mates", "")))
             support = sr1 + sr2 + disc
-            conf = str(row.get(cols.get("confidence", ""), "unknown")).lower()
+            conf_raw = row.get(cols.get("confidence", ""))
+            conf = "unknown" if pd.isna(conf_raw) else str(conf_raw).strip().lower()
             caller = "arriba"
         else:
             fn = str(row[cols.get("fusionname") or cols["fusion_name"]])
@@ -299,18 +466,20 @@ def parse_fusions_tsv(path: str, min_support_reads: int = 3) -> list[dict[str, A
             if len(parts) < 2:
                 continue
             g1, g2 = parts[0].strip().upper(), parts[1].strip().upper()
-            jr = int(float(row.get(cols.get("junctionreadcount", ""), 0) or 0))
-            sf = int(float(row.get(cols.get("spanningfragcount", ""), 0) or 0))
+            jr = _safe_int(row.get(cols.get("junctionreadcount", "")))
+            sf = _safe_int(row.get(cols.get("spanningfragcount", "")))
             support = jr + sf
             conf = "high" if support >= 10 else ("medium" if support >= 5 else "low")
             caller = "star_fusion"
 
-        if support < min_support_reads:
-            continue
-        if conf == "low":
+        pair = {g1, g2}
+        is_apl = (pair == {"PML", "RARA"})
+        low_conf_flag = (support < min_support_reads or conf == "low")
+        # Never silently discard a PML::RARA emergency fusion if any supporting read exists;
+        # flag for urgent same-day FISH/RT-PCR confirmation instead.
+        if low_conf_flag and not (is_apl and support >= 1):
             continue
 
-        pair = {g1, g2}
         cyto_flag, canonical, eln_tier, emergency = None, f"{g1}::{g2}", None, False
         for rule_genes, flag, disp, tier, emerg in FUSION_RULES:
             if pair == rule_genes:
@@ -332,6 +501,7 @@ def parse_fusions_tsv(path: str, min_support_reads: int = 3) -> list[dict[str, A
                 "cyto_flag": cyto_flag,
                 "eln_tier": eln_tier,
                 "emergency": emergency,
+                "low_confidence_urgent_confirm": bool(is_apl and low_conf_flag),
                 "support_reads": support,
                 "confidence": conf,
                 "caller": caller,
@@ -340,44 +510,82 @@ def parse_fusions_tsv(path: str, min_support_reads: int = 3) -> list[dict[str, A
 
 
 def infer_eln2022_hint(variants: list[dict[str, Any]], fusions: list[dict[str, Any]]) -> dict[str, Any]:
-    """Deterministic ELN-2022 risk hint from observed DNA variants + RNA-seq fusions."""
+    """Deterministic ELN-2022 risk hint from observed DNA variants + RNA-seq fusions.
+
+    Follows ELN-2022 hierarchy:
+      1. PML::RARA -> APL emergency (urgent ATRA/ATO).
+      2. Core-binding factor fusions (inv(16), t(8;21)) -> Favorable.
+      3. Adverse cytogenetics (inv(3), t(6;9), t(9;22), NUP98r, non-MLLT3 KMT2Ar) or TP53 -> Adverse
+         (checked BEFORE NPM1 favorable, per ELN-2022!).
+      4. NPM1 without FLT3-ITD, or in-frame CEBPA bZIP -> Favorable.
+      5. Myelodysplasia-related gene mutations (without favorable NPM1/CBF) -> Adverse.
+      6. FLT3-ITD or t(9;11) KMT2A::MLLT3 -> Intermediate (definite=True).
+      7. Otherwise -> Provisional / Karyotype required (definite=False; never fabricates Intermediate).
+    """
     tokens = {v["token"] for v in variants}
     genes = {v["gene"] for v in variants}
     flags = {f["cyto_flag"] for f in fusions}
     reasons = []
 
     if "t15_17" in flags:
-        return {"eln_2022": "Favorable (APL — Urgent ATRA/ATO)", "emergency": True,
+        return {"eln_2022": "Favorable (APL — Urgent ATRA/ATO)", "emergency": True, "definite": True,
                 "reasons": ["PML::RARA fusion detected (acute promyelocytic leukemia)"]}
 
     adverse_genes = {"TP53", "ASXL1", "BCOR", "EZH2", "RUNX1", "SF3B1", "SRSF2", "STAG2", "U2AF1", "ZRSR2"}
     adverse_flags = {"inv3", "t6_9", "t9_22", "nup98_rearranged"}
     has_cbf = bool(flags & {"inv16", "t8_21"})
     has_npm1 = "NPM1" in genes
+    has_cebpa_bzip = "CEBPA_bZIP" in tokens
     has_flt3_itd = "FLT3_ITD" in tokens
     adv_muts = sorted(genes & adverse_genes)
-    adv_cyto = sorted(flags & adverse_flags)
+    adv_fusions = [f["fusion"] for f in fusions if f.get("eln_tier") == "Adverse" or f.get("cyto_flag") in adverse_flags]
+    kmt2a_mllt3 = any(f.get("fusion") == "KMT2A::MLLT3" for f in fusions)
 
     if has_cbf:
         reasons.append("Core-binding factor fusion (" + ", ".join(sorted(flags & {"inv16", "t8_21"})) + ")")
         if "KIT_D816" in tokens:
             reasons.append("Co-occurring KIT D816 mutation (increased relapse risk)")
-        return {"eln_2022": "Favorable", "emergency": False, "reasons": reasons}
-    if has_npm1 and not has_flt3_itd and "TP53" not in genes:
-        return {"eln_2022": "Favorable", "emergency": False, "reasons": ["NPM1 mutated without FLT3-ITD"]}
-    if "TP53" in genes or adv_cyto or (adv_muts and not has_npm1):
-        if "TP53" in genes:
-            reasons.append("TP53 mutation")
-        if adv_cyto:
-            reasons.append("Adverse fusion: " + ", ".join(adv_cyto))
+        return {"eln_2022": "Favorable", "emergency": False, "definite": True, "reasons": reasons}
+
+    # ELN-2022: TP53 (VAF >= 10% criterion noted) and adverse cytogenetics override NPM1!
+    tp53_vars = [v for v in variants if v["gene"] == "TP53"]
+    tp53_high_vaf = any(v.get("vaf") is None or v["vaf"] >= 0.10 for v in tp53_vars)
+    if tp53_vars or adv_fusions:
+        if tp53_vars:
+            if tp53_high_vaf:
+                reasons.append("TP53 mutation (ELN-2022 Adverse)")
+            else:
+                reasons.append("TP53 mutation detected at VAF < 10% (ELN-2022 Adverse criterion specifies VAF >= 10%; confirm clonality)")
+        if adv_fusions:
+            reasons.append("Adverse-risk fusion(s): " + ", ".join(sorted(set(adv_fusions))))
         if adv_muts:
-            reasons.append("Myelodysplasia-related gene mutation(s): " + ", ".join(adv_muts))
-        return {"eln_2022": "Adverse", "emergency": False, "reasons": reasons}
-    if has_flt3_itd or "kmt2a" in flags:
-        reasons.append("FLT3-ITD or KMT2A::MLLT3 (ELN-2022 Intermediate)")
-        return {"eln_2022": "Intermediate", "emergency": False, "reasons": reasons}
-    return {"eln_2022": "Intermediate", "emergency": False,
-            "reasons": ["No defining favorable or adverse lesion detected in panel"]}
+            other_adv = [g for g in adv_muts if g != "TP53"]
+            if other_adv:
+                reasons.append("Myelodysplasia-related gene mutation(s): " + ", ".join(other_adv))
+        if tp53_high_vaf or adv_fusions:
+            return {"eln_2022": "Adverse", "emergency": False, "definite": True, "reasons": reasons}
+
+    if has_npm1 and not has_flt3_itd:
+        return {"eln_2022": "Favorable", "emergency": False, "definite": True,
+                "reasons": ["NPM1 mutated without FLT3-ITD or adverse-risk fusion/TP53 (confirm normal karyotype)"]}
+    if has_cebpa_bzip:
+        return {"eln_2022": "Favorable", "emergency": False, "definite": True,
+                "reasons": ["CEBPA in-frame bZIP mutation (ELN-2022 Favorable)"]}
+    if adv_muts and not has_npm1:
+        reasons.append("Myelodysplasia-related gene mutation(s): " + ", ".join(adv_muts))
+        return {"eln_2022": "Adverse", "emergency": False, "definite": True, "reasons": reasons}
+    if has_flt3_itd or kmt2a_mllt3:
+        if has_flt3_itd:
+            reasons.append("FLT3-ITD (ELN-2022 Intermediate irrespective of allelic ratio/NPM1)")
+        if kmt2a_mllt3:
+            reasons.append("t(9;11) KMT2A::MLLT3 (ELN-2022 Intermediate)")
+        return {"eln_2022": "Intermediate", "emergency": False, "definite": True, "reasons": reasons}
+    return {
+        "eln_2022": "Indeterminate (karyotype required)",
+        "emergency": False,
+        "definite": False,
+        "reasons": ["No ELN-2022 defining lesion detected in supplied sequencing files; conventional karyotype/FISH required"],
+    }
 
 
 def build_genetic_witness_result(
@@ -398,7 +606,7 @@ def build_genetic_witness_result(
         if v["gene"] in {"FLT3", "IDH1", "IDH2", "NPM1", "KIT", "TP53", "BRAF", "KMT2A"}:
             targetable[v["token"]] = {"vaf": v.get("vaf"), "clonality": v.get("clonality"), "hgvsp": v.get("hgvsp")}
     for f in fusions:
-        if f["cyto_flag"] in {"t15_17", "inv16", "t8_21", "kmt2a", "t9_22"}:
+        if f["cyto_flag"] in {"t15_17", "inv16", "t8_21", "kmt2a", "t9_22", "nup98_rearranged"}:
             targetable[f["cyto_flag"]] = {"fusion": f["fusion"], "support_reads": f["support_reads"]}
 
     notes = []
@@ -408,7 +616,8 @@ def build_genetic_witness_result(
         vaf_s = f" (VAF {v['vaf']:.1%}, {v['clonality']})" if v.get("vaf") is not None else ""
         notes.append(f"Sequenced {v['token']}{vaf_s}")
     for f in fusions:
-        notes.append(f"RNA fusion {f['fusion']} ({f['cyto_flag']}, {f['support_reads']} reads, {f['caller']})")
+        low_s = " [LOW SUPPORT — URGENT CONFIRM]" if f.get("low_confidence_urgent_confirm") else ""
+        notes.append(f"RNA fusion {f['fusion']} ({f['cyto_flag']}, {f['support_reads']} reads, {f['caller']}){low_s}")
 
     evidence = {
         "status": "ok",
@@ -418,7 +627,9 @@ def build_genetic_witness_result(
         "fusions": fusions,
         "targetable": targetable,
         "eln_2022_hint": eln,
-        "therapy_biomarkers": present_tokens,
+        # Leave therapy_biomarkers empty: arbiter harvests therapy_biomarkers as surface-marker
+        # flow-pending therapies; genetic therapies are routed via `present` + `therapy.py`.
+        "therapy_biomarkers": [],
         "validation_claims": (["cytogenetics"] if fusions else []),
         "descriptive_context": notes[:12],
     }

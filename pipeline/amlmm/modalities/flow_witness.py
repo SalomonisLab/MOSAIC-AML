@@ -181,18 +181,21 @@ def _immunophenotype_gate(events: np.ndarray, channel_names: list[str], pos_thre
         "control_gate_flow": ("healthy_like" if blast_frac < 0.05 else ("borderline_mds_or_mrd" if blast_frac < 0.20 else "aml_blast_expanded")),
     }
 
+    # Screen for CD34-/HLA-DR-/CD33+ APL-like immunophenotype across ALL events BEFORE requiring
+    # CD34+/CD117+ blasts (classic hypergranular APL is CD34- and often CD117 dim/negative!).
+    if hladr is not None and cd33 is not None:
+        apl_mask = (
+            (hladr < pos_threshold * 0.6)
+            & (cd33 >= pos_threshold)
+            & ((cd34 < pos_threshold * 0.6) if cd34 is not None else True)
+            & ((mpo >= pos_threshold) if mpo is not None else True)
+        )
+        out["apl_like_fraction"] = round(float(apl_mask.mean()), 4)
+
     if blast_mask.sum() >= 10:
         if cd38 is not None and cd34 is not None:
             lsc = (cd34 >= pos_threshold) & (cd38 < pos_threshold * 0.6)
             out["lsc_cd34pos_cd38neg_pct"] = round(float(lsc.mean() * 100.0), 2)
-        if hladr is not None and cd33 is not None:
-            apl_mask = (
-                (hladr < pos_threshold * 0.6)
-                & (cd33 >= pos_threshold)
-                & ((cd34 < pos_threshold * 0.6) if cd34 is not None else True)
-                & ((mpo >= pos_threshold) if mpo is not None else True)
-            )
-            out["apl_like_fraction"] = round(float(apl_mask.mean()), 4)
         laips = []
         if cd7 is not None and float((cd7[blast_mask] >= pos_threshold).mean()) >= 0.20:
             laips.append("CD7+")
@@ -220,6 +223,9 @@ class FlowCytometryWitness:
                  pos_threshold: float = 1.5) -> AgentResult:
         gate = _immunophenotype_gate(events, channel_names, pos_threshold=pos_threshold)
         enc = self.encoder.encode_and_score(events, channel_names)
+        if not self.calibrated:
+            enc["deepsets_aml_prob"] = None
+            enc["calibration_note"] = "Uncalibrated prototype encoder — probability withheld; deterministic gating reported."
 
         programs = []
         notes = [

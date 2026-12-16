@@ -45,7 +45,7 @@ def drug_response_agent(mod, preds, neighbours=None, top=15):
                "n_train": p.get("n_train"),
                "model_oof_auroc": m.get("auroc"), "model_oof_spearman": m.get("spearman"),
                "uncertainty": round(U.uncertainty(p.get("prob_sensitive"), m.get("auroc"),
-                                                  p.get("n_train")), 4)}
+                                                  p.get("n_train"), percentile=p.get("percentile")), 4)}
         if neighbours and mod.nn is not None and drug in mod.nn["auc"].columns:
             v = mod.nn["auc"].loc[neighbours["specimens"], drug].dropna()
             if len(v) >= 5:
@@ -150,7 +150,7 @@ def clinical_evidence_agent(drugs, clinical=None):
 
 
 # --------------------------------------------------------- 6. combination ----
-def combination_agent(state_result, scored, max_pairs=8, min_gain=0.15):
+def combination_agent(state_result, scored, max_pairs=8, min_gain=0.15, prob_cut=0.35):
     """Complementary-coverage hypotheses ONLY.
 
     BeatAML measured single agents. Adding two single-agent sensitivity scores is not evidence of
@@ -177,7 +177,7 @@ def combination_agent(state_result, scored, max_pairs=8, min_gain=0.15):
         ps = state_result["per_state"].get(d) or {}
         probs = (state_result.get("per_drug", {}).get(d) or {}).get("state_probabilities") or {}
         if probs:
-            cov[d] = np.array([1.0 if (probs.get(s) is not None and probs[s] >= 0.5) else 0.0 for s in blast])
+            cov[d] = np.array([1.0 if (probs.get(s) is not None and probs[s] >= prob_cut) else 0.0 for s in blast])
         else:
             cov[d] = np.array([1.0 if (ps.get(s) is not None and ps[s] > 0) else 0.0 for s in blast])
     pairs = []

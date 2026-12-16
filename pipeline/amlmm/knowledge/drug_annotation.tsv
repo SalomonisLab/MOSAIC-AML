@@ -69,7 +69,7 @@ NF-kB Activation Inhibitor	NFKB1|RELA	NF-kB	NF-kB transcriptional activation inh
 NVP-ADW742	IGF1R	IGF1R	selective IGF1R inhibitor	research	—	not_established	INSR compensation
 NVP-TAE684	ALK	ALK	selective ALK inhibitor	research	Alectinib	not_established	ALK-independent signalling
 Neratinib (HKI-272)	EGFR|ERBB2|ERBB4	ERBB	irreversible pan-ERBB inhibitor	approved_other	—	clinically_achievable	ERBB3/PI3K bypass
-Nilotinib	ABL1|KIT|PDGFRA|DDR1	ABL/KIT	ATP-competitive ABL/KIT inhibitor	approved_other	—	clinically_achievable	BCR-ABL1 T315I
+Nilotinib	ABL1|KIT|PDGFRA|DDR1	ABL/KIT	ATP-competitive ABL/KIT inhibitor	approved_other	—	clinically_achievable	BCR-ABL1 T315I|KIT D816V
 OTX-015	BRD4|BRD2|BRD3	BET	BET bromodomain inhibitor (birabresib)	trial	—	clinically_achievable	WNT activation|BRD4 phosphorylation
 PD173955	ABL1|SRC	ABL/SRC	ATP-competitive ABL/SRC inhibitor	research	Dasatinib	not_established	BCR-ABL1 T315I
 PHA-665752	MET	MET	selective MET inhibitor	research	Capmatinib	not_established	MET amplification

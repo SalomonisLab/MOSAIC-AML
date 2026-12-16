@@ -133,8 +133,9 @@ def atlas_sample(name):
 
 
 # ------------------------------------------------------------------- run ----
-# Coverage the report is scored at. 0.50 is the measured knee: error 0.283 -> 0.167, AUROC
-# 0.794 -> 0.880 on 18,919 held-out calls. Set to 1.0 to score every modelled agent.
+# Coverage the report is scored at. Keeps the most decisive 50% of calls symmetrically by
+# |predicted_percentile - 0.5| (retaining both strongly sensitive AND strongly resistant calls
+# while abstaining on ambiguous mid-cohort calls). Set to 1.0 to score every modelled agent.
 DEFAULT_COVERAGE = 0.50
 # Ex-vivo predictive-skill floor: decline inhibitors whose OOF predictive skill is near chance
 # (replacing the legacy family-correlation heuristic that falsely banned Dasatinib, 17-AAG,
@@ -201,7 +202,7 @@ def _mut_frame(mutations, mut_cols):
 
 
 def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=None,
-        model_path=MODEL, top=10, prob_cut=0.5, coverage=DEFAULT_COVERAGE, rank_unreliable=False):
+        model_path=MODEL, top=10, prob_cut=0.35, coverage=DEFAULT_COVERAGE, rank_unreliable=False):
     with open(model_path, "rb") as f:
         mod = pickle.load(f)
     fs = mod.fs
@@ -253,9 +254,12 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
         ref_source = "missing"
 
     if mech_model is not None:
+        # Normalise to full-transcriptome CP10k BEFORE slicing to the ~180 Model C genes so the
+        # subset denominator does not inflate every gene percentile ~50-100x toward 1.00.
+        v_full_cp10k = MC._cp10k_1d(vec.values[0])
         x_lin = np.zeros(len(mech_model.genes))
         gidx = mech_model.gidx
-        for g, v in zip(vec.columns, vec.values[0]):
+        for g, v in zip(vec.columns, v_full_cp10k):
             g = str(g); k = g if g in gidx else mod.sym2ens.get(g)
             if k in gidx:
                 x_lin[gidx[k]] = v
@@ -267,7 +271,10 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
     state_scores = {}
     if "state_monocytic" in snames:
         state_scores["monocytic"] = float(Sb[0, snames.index("state_monocytic")])
-    mech = {} if mech_model is None else {dr: mech_model.evaluate(dr, x_lin, mutations, state_scores or None) for dr in drugs}
+    mech = {} if mech_model is None else {
+        dr: mech_model.evaluate(dr, x_lin, mutations, state_scores or None, already_cp10k=True)
+        for dr in drugs
+    }
 
     # ---- OOD + differentiation-state percentile, both against the MATCHED cohort ----
     nb = mod.neighbours(Zb, k=20, cohort=("sc" if is_sc else "beataml"))
@@ -330,7 +337,7 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
         s = U.score(dr, p.get("prob_sensitive"), auc_oof, p.get("n_train"),
                     mech_evidence=mech.get(dr), state_metrics=sm_, clinical=clinical,
                     ood_distance=ood_dist, ood_reference=ood_ref,
-                    assay_reliability=None)
+                    assay_reliability=None, percentile=p.get("percentile"), prob_cut=prob_cut)
         s["same_family_concordance"] = rel.get(dr)
         s["same_family_concordance_tier"] = rel_tier.get(dr)
         s["model_oof_auroc"] = auc_oof
@@ -344,8 +351,14 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
             abstained.append({"inhibitor": dr, "reason": "uncertainty %.2f above the abstention "
                                                          "threshold" % s["components"]["uncertainty"]})
             continue
+        pct = p.get("percentile")
         pr = p.get("prob_sensitive")
-        s["_confidence"] = None if pr is None else abs(float(pr) - 0.5)
+        if pct is not None:
+            s["_confidence"] = abs(float(pct) - 0.5)
+        elif pr is not None:
+            s["_confidence"] = abs(float(pr) - 0.20)
+        else:
+            s["_confidence"] = None
         scored[dr] = s
         per_ev[dr] = {"response": resp_by_drug.get(dr), "state": sm_, "mechanism": mech.get(dr),
                       "challenges": ch}
@@ -376,8 +389,9 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
             "coverage": {"target": coverage, "n_scored": len(scored), "n_declined": len(abstained),
                          "expected": _expected_error_at(coverage),
                          "note": ("the least-confident agents are declined rather than ranked badly; "
-                                  "confidence is |P(sensitive) - 0.5|, the same measure the published "
-                                  "abstention curve uses")},
+                                  "confidence is |predicted_percentile - 0.50| (symmetric extremeness: "
+                                  "keeps both strongly sensitive and strongly resistant calls, matching "
+                                  "the published abstention curve)")},
             "accuracy_by_tier": _tier_accuracy(mod, drugs),
             "patient": {"genes_shared_with_model": int(n_shared),
                         "ood_distance": ood_dist, "ood_percentile": ood_q,

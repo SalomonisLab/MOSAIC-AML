@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { CheckCircle2, CircleAlert, FlaskConical, Info, AlertTriangle } from "lucide-react";
-import { mutationRows, summaryFindings, remission, drugsOf, survivalCurve, compositionOf, referenceMismatchOf, consensusOf, pct, num, splitCategory } from "../lib/report.js";
+import { mutationRows, summaryFindings, remission, drugsOf, survivalCurve, compositionOf, referenceMismatchOf, consensusOf, sequencingOf, pct, num, splitCategory } from "../lib/report.js";
 import { LikelihoodBar, SurvivalChart, FractionBars } from "../components/Charts.jsx";
 
 export function Unavailable({ children }) {
@@ -10,10 +10,17 @@ export function Unavailable({ children }) {
 export function Summary({ report }) {
   const f = summaryFindings(report);
   const cons = consensusOf(report);
+  const seq = sequencingOf(report);
   const tests = (report.tests_panel || []).filter((t) => t.priority === "confirm").slice(0, 4);
   return (
     <section className="card">
       <h2>Summary</h2>
+      {seq && seq.emergencyApl && (
+        <div className="warn-box" role="alert" style={{ borderColor: "#dc2626", background: "rgba(220, 38, 38, 0.12)", marginBottom: 12 }}>
+          <AlertTriangle size={16} color="#dc2626" />
+          <span><b style={{ color: "#dc2626" }}>CLINICAL EMERGENCY (APL):</b> {seq.emergencyAlert}</span>
+        </div>
+      )}
       {cons && (
         <div className="consensus">
           <span className="muted small">Leading hypothesis:</span> <b>{cons.hypothesis}</b>
@@ -27,6 +34,72 @@ export function Summary({ report }) {
         <h3>Confirm first</h3>
         <ul className="tests">{tests.map((t, i) => <li key={i}><FlaskConical size={14} /> <b>{t.test}</b> <span className="muted">{t.why}</span></li>)}</ul>
       </>)}
+    </section>
+  );
+}
+
+export function Sequencing({ report }) {
+  const seq = sequencingOf(report);
+  if (!seq || !seq.available) return null;
+  const eln = seq.elnHint;
+  return (
+    <section className="card">
+      <h2>Sequencing &amp; fusion findings (observed)</h2>
+      {eln && (
+        <div className="consensus" style={{ marginBottom: 10 }}>
+          <span className="muted small">ELN-2022 risk hint:</span>{" "}
+          <b>{eln.eln_2022}</b>
+          {eln.emergency && <span className="chip warn" style={{ marginLeft: 6 }}>URGENT APL</span>}
+          {eln.definite === false && <span className="chip" style={{ marginLeft: 6 }}>karyotype required</span>}
+          {(eln.reasons || []).length > 0 && <div className="muted small">{eln.reasons.join(" · ")}</div>}
+        </div>
+      )}
+      {seq.variants.length > 0 && (
+        <>
+          <h3>Somatic DNA variants ({seq.variants.length})</h3>
+          <table className="mut">
+            <thead><tr><th>Gene</th><th>Token</th><th>Protein change</th><th>VAF</th><th>Depth</th><th>Clonality</th></tr></thead>
+            <tbody>
+              {seq.variants.map((v, i) => (
+                <tr key={i} className="present">
+                  <td><b>{v.gene}</b></td>
+                  <td><span className="chip seq">{v.token}</span></td>
+                  <td className="muted">{v.hgvsp || v.consequence || "–"}</td>
+                  <td>{v.vaf != null ? pct(v.vaf, 1) : "–"}</td>
+                  <td className="muted">{v.dp != null ? `${v.dp}x` : "–"}</td>
+                  <td className="muted">{v.clonality || "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      {seq.fusions.length > 0 && (
+        <>
+          <h3>RNA-seq cytogenetic fusions ({seq.fusions.length})</h3>
+          <table className="mut">
+            <thead><tr><th>Fusion</th><th>Flag</th><th>ELN tier</th><th>Support reads</th><th>Caller</th></tr></thead>
+            <tbody>
+              {seq.fusions.map((f, i) => (
+                <tr key={i} className="present">
+                  <td>
+                    <b>{f.fusion}</b>
+                    {f.emergency && <span className="chip warn" style={{ marginLeft: 6 }}>APL emergency</span>}
+                    {f.low_confidence_urgent_confirm && <span className="chip warn" style={{ marginLeft: 6 }}>low support · confirm STAT</span>}
+                  </td>
+                  <td><span className="chip seq">{f.cyto_flag}</span></td>
+                  <td className="muted">{f.eln_tier || "–"}</td>
+                  <td>{f.support_reads != null ? f.support_reads : "–"}</td>
+                  <td className="muted">{f.caller || "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      {seq.variants.length === 0 && seq.fusions.length === 0 && (
+        <Unavailable>Sequencing files were parsed, and no protein-altering AML driver variants or canonical fusions passed quality filters.</Unavailable>
+      )}
     </section>
   );
 }
@@ -102,10 +175,18 @@ export function Treatment({ report, printMode = false }) {
   return (
     <section className="card">
       <h2>Treatment</h2>
-      <h3>Chance of remission after intensive induction</h3>
+      <h3>Chance of complete remission ({rem.available && /non[_-]?intensive/i.test(String(rem.name || "")) ? "non-intensive induction" : "intensive induction"})</h3>
       {rem.available ? (
-        <div className="bigstat"><span className="big">{pct(rem.probability)}</span>
-          <span className="muted small">{rem.held_out && (rem.held_out.auroc ?? rem.held_out.mean_loco_auroc) ? `Model AUROC ${(rem.held_out.auroc ?? rem.held_out.mean_loco_auroc)} on held-out patients` : ""}{rem.applies_to ? ` · for ${rem.applies_to}` : ""}</span></div>
+        <>
+          <div className="bigstat"><span className="big">{pct(rem.probability)}</span>
+            <span className="muted small">{rem.held_out && (rem.held_out.auroc ?? rem.held_out.mean_loco_auroc) ? `Model AUROC ${(rem.held_out.auroc ?? rem.held_out.mean_loco_auroc)} on held-out patients` : ""}{rem.applies_to ? ` · for ${rem.applies_to}` : ""}</span></div>
+          {(rem.others || []).map((o, idx) => (
+            <div key={idx} className="muted small" style={{ marginTop: 4 }}>
+              Also estimated ({String(o.name || "alternative regimen").replace(/_/g, " ")}): <b>{pct(o.probability)}</b>
+              {o.applies_to ? ` · ${o.applies_to}` : ""}
+            </div>
+          ))}
+        </>
       ) : <Unavailable>{rem.reason}</Unavailable>}
 
       <h3>Drugs linked to the predicted mutations</h3>
@@ -135,27 +216,43 @@ export function Treatment({ report, printMode = false }) {
               ))}
             </div>
           )}
-          {tiersToShow.length ? tiersToShow.map(([k, label]) => (
-            <div key={k} className="drug-tier-block">
-              {(printMode || activeTiers.length === 1) && <div className="muted small" style={{ margin: "6px 0 4px", fontWeight: 600 }}>{label}</div>}
-              <table className="drugs">
-                <thead><tr><th>Drug</th><th>Utility</th><th title="Full-cohort P(top-20% ex-vivo sensitivity)">P(top-20% sens)</th><th>OOF AUROC</th><th>Flags / Model C</th></tr></thead>
-                <tbody>{d[k].map((x, i) => (
-                  <tr key={i}>
-                    <td><b>{x.inhibitor}</b></td>
-                    <td className="muted">{num(x.utility) !== null ? x.utility.toFixed(2) : "–"}</td>
-                    <td><LikelihoodBar value={num(x.prob_sensitive)} /></td>
-                    <td className="muted">{num(x.model_oof_auroc) !== null ? x.model_oof_auroc.toFixed(2) : "–"}</td>
-                    <td className="muted small">
-                      {(x.contraindications || []).length > 0 && <span className="chip warn" title={x.contraindications.join("; ")}>contraindicated</span>}
-                      {num(x.mechanistic_score) !== null && <span>mech {x.mechanistic_score.toFixed(2)}</span>}
-                      {(x.n_challenges || 0) > 0 && <span className="chip" title={(x.challenges || []).join("; ")}>{x.n_challenges} caution{x.n_challenges > 1 ? "s" : ""}</span>}
-                    </td>
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
-          )) : <Unavailable>No drug passed the model's reliability checks for this sample.</Unavailable>}
+          {tiersToShow.length ? tiersToShow.map(([k, label]) => {
+            const clean = (d[k] || []).filter((x) => !(x.contraindications || []).length);
+            const contra = (d[k] || []).filter((x) => (x.contraindications || []).length > 0);
+            const renderRow = (x, i, isContra) => (
+              <tr key={`${isContra ? "c" : "ok"}-${i}`} style={isContra ? { background: "rgba(220, 38, 38, 0.08)" } : undefined}>
+                <td><b>{x.inhibitor}</b></td>
+                <td className="muted">{num(x.utility) !== null ? x.utility.toFixed(2) : "–"}</td>
+                <td><LikelihoodBar value={num(x.prob_sensitive)} /></td>
+                <td className="muted">{num(x.model_oof_auroc) !== null ? x.model_oof_auroc.toFixed(2) : "–"}</td>
+                <td className="muted small">
+                  {isContra && (
+                    <div style={{ color: "#dc2626", fontWeight: 600 }}>
+                      <span className="chip warn" style={{ marginRight: 4 }}>CONTRAINDICATED</span>
+                      {x.contraindications.join("; ")}
+                    </div>
+                  )}
+                  {num(x.mechanistic_score) !== null && <span>mech {x.mechanistic_score.toFixed(2)}</span>}
+                  {(x.n_challenges || 0) > 0 && <span className="chip" title={(x.challenges || []).join("; ")}>{x.n_challenges} caution{x.n_challenges > 1 ? "s" : ""}</span>}
+                </td>
+              </tr>
+            );
+            return (
+              <div key={k} className="drug-tier-block">
+                {(printMode || activeTiers.length === 1) && <div className="muted small" style={{ margin: "6px 0 4px", fontWeight: 600 }}>{label}</div>}
+                <table className="drugs">
+                  <thead><tr><th>Drug</th><th>Utility</th><th title="Full-cohort P(top-20% ex-vivo sensitivity)">P(top-20% sens)</th><th>OOF AUROC</th><th>Flags / Model C</th></tr></thead>
+                  <tbody>
+                    {clean.map((x, i) => renderRow(x, i, false))}
+                    {contra.length > 0 && (
+                      <tr><td colSpan={5} className="small" style={{ color: "#dc2626", fontWeight: 600, paddingTop: 8 }}>Mechanistically contraindicated for this genotype (shown separately for safety):</td></tr>
+                    )}
+                    {contra.map((x, i) => renderRow(x, i, true))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          }) : <Unavailable>No drug passed the model's reliability checks for this sample.</Unavailable>}
         </>
       ) : <Unavailable>{d.reason}</Unavailable>}
       {d.available && d.note && <p className="muted small">{d.note}</p>}

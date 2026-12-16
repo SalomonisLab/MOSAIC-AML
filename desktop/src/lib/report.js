@@ -43,6 +43,27 @@ export function referenceMismatchOf(report) {
   return hit ? hit.reference_mismatch : null;
 }
 
+export function sequencingOf(report) {
+  const s = report && report.sequencing_ingest;
+  const emerg = Boolean(
+    (s && (s.emergency_apl || (s.eln_2022_hint && s.eln_2022_hint.emergency)))
+    || (report && report.consensus && report.consensus.emergency_alert)
+  );
+  if (!s && !emerg) return null;
+  return {
+    available: Boolean(s),
+    vcf: s && s.vcf ? String(s.vcf) : null,
+    maf: s && s.maf ? String(s.maf) : null,
+    fusionsFile: s && s.fusions_file ? String(s.fusions_file) : null,
+    variants: (s && Array.isArray(s.variants)) ? s.variants : [],
+    fusions: (s && Array.isArray(s.fusions)) ? s.fusions : [],
+    elnHint: (s && s.eln_2022_hint) ? s.eln_2022_hint : null,
+    emergencyApl: emerg,
+    emergencyAlert: (report && report.consensus && report.consensus.emergency_alert)
+      || (emerg ? "CLINICAL EMERGENCY: PML::RARA fusion detected — initiate ATRA immediately and confirm by same-day FISH/RT-PCR." : null),
+  };
+}
+
 export function consensusOf(report) {
   const c = report && report.consensus;
   if (!c || !c.leading_hypothesis) return null;
@@ -51,6 +72,7 @@ export function consensusOf(report) {
     confidence: c.overall_confidence ? String(c.overall_confidence) : "",
     confirmed: Boolean(c.leading_confirmed_by_genetics),
     rationale: c.rationale ? String(c.rationale) : "",
+    emergencyAlert: c.emergency_alert ? String(c.emergency_alert) : null,
   };
 }
 
@@ -94,8 +116,15 @@ export function compositionOf(report) {
 export function remission(report) {
   const tr = report && report.treatment_response;
   const list = Array.isArray(tr) ? tr : tr ? [tr] : [];
-  const m = list.find((x) => x && x.available !== false && num(x.probability) !== null);
-  if (m) return { available: true, ...m };
+  const induction = (report && report.survival && report.survival.clinical_supplied && report.survival.clinical_supplied.induction) || null;
+  const avail = list.filter((x) => x && x.available !== false && num(x.probability) !== null);
+  const preferred = (induction === "non_intensive"
+    ? avail.find((x) => /non[_-]?intensive|venetoclax|hma/i.test(String(x.name || "")))
+    : avail.find((x) => /intensive_cr|^intensive$/i.test(String(x.name || "")))) || avail[0];
+  if (preferred) {
+    const others = avail.filter((x) => x !== preferred);
+    return { available: true, ...preferred, others };
+  }
   const refused = list.find((x) => x && x.available === false);
   const m2 = refused && /correlates ([\d.]+) .*limit ([\d.]+)/.exec(refused.reason || "");
   if (m2) return { available: false, reason: `This sample's expression profile differs too strongly from the remission model's training distribution (similarity ${m2[1]}; requires ${m2[2]}), so no estimate is given.` };
@@ -125,10 +154,23 @@ export function drugsOf(report) {
 
 export function summaryFindings(report) {
   const out = [];
+  const seq = sequencingOf(report);
+  if (seq && seq.emergencyApl) {
+    out.push(seq.emergencyAlert);
+  }
   const gate = report && report.control_gate;
-  if (gate && gate.call === "control") {
+  const hasSequencedFindings = Boolean(seq && (seq.variants.length || seq.fusions.length));
+  if (gate && gate.call === "control" && !hasSequencedFindings) {
     out.push("The healthy-vs-AML check calls this sample healthy marrow; AML-specific mutation, drug, remission, and survival models were suppressed. Verify the specimen before reading further.");
     return out;
+  }
+  if (hasSequencedFindings) {
+    const toks = [
+      ...seq.variants.slice(0, 4).map((v) => `${v.token}${v.vaf != null ? ` (${pct(v.vaf)})` : ""}`),
+      ...seq.fusions.slice(0, 2).map((f) => f.fusion),
+    ];
+    const elnStr = seq.elnHint && seq.elnHint.eln_2022 ? ` · ELN-2022: ${seq.elnHint.eln_2022}` : "";
+    out.push(`Confirmed sequencing findings: ${toks.join(", ")}${elnStr}.`);
   }
   const allRows = mutationRows(report);
   const confident = allRows.filter((r) => r.confidentPresent);
@@ -150,7 +192,10 @@ export function summaryFindings(report) {
   const comp = compositionOf(report);
   if (comp && comp.subtype) out.push(`Cell makeup most resembles ${comp.subtype} AML (${pct(comp.probability)}; this classifier is right ${pct(comp.accuracy)} of the time on average).`);
   const rem = remission(report);
-  if (rem.available) out.push(`Estimated chance of complete remission after intensive induction: ${pct(rem.probability)}.`);
+  if (rem.available) {
+    const reg = /non[_-]?intensive/i.test(String(rem.name || "")) ? "non-intensive induction" : "intensive induction";
+    out.push(`Estimated chance of complete remission after ${reg}: ${pct(rem.probability)}.`);
+  }
   const s = (report && report.survival) || {};
   if (s.available && s.risk_group) {
     const two = num(s.survival_probability && s.survival_probability["2y"]);

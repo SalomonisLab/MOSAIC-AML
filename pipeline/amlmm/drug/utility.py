@@ -32,16 +32,22 @@ WEIGHTS = {"sensitivity": 0.45, "coverage_blast": 0.15, "coverage_lsc": 0.15,
            "uncertainty": 0.15, "resistance": 0.15, "infeasibility": 0.10, "ood": 0.20}
 
 
-def uncertainty(prob, oof_auroc, n_train, spread=None, assay_reliability=None):
-    """Four independent reasons to be unsure: can this drug be predicted at all, is this particular
-    call decisive, how much data stands behind it — and does the underlying ASSAY even reproduce.
+def uncertainty(prob, oof_auroc, n_train, spread=None, assay_reliability=None, percentile=None):
+    """Uncertainty combines model skill, symmetric call decisiveness, sample size, and (when scRNA
+    is supplied) across-state dispersion.
 
-    The last one was added after measuring it: 19 of 79 inhibitors have a same-mechanism reliability
-    below 0.15, and for those the model already sits at the achievable ceiling. A confident-looking
-    recommendation for an inhibitor whose own measurement does not reproduce is the most misleading
-    output this layer can produce, so low reliability now raises uncertainty directly."""
+    Because full-cohort calibrated P(top-20% sensitive) has a ~0.20 base rate, using |prob - 0.5|
+    inverts uncertainty on the patient's most sensitive drugs (p ~ 0.45-0.55). We therefore measure
+    decisiveness symmetrically via `|percentile - 0.5|` (0.0 at the 0th/100th percentile, 1.0 at the
+    ambiguous cohort median), falling back to distance from the 0.20 base rate only if percentile is
+    unavailable."""
     u_model = 1.0 - max(0.0, min(1.0, ((oof_auroc or 0.5) - 0.5) * 2.0))
-    u_point = 1.0 if prob is None else 1.0 - 2.0 * abs(float(prob) - 0.5)
+    if percentile is not None and percentile == percentile:
+        u_point = 1.0 - 2.0 * abs(float(percentile) - 0.5)
+    elif prob is not None and prob == prob:
+        u_point = max(0.0, 1.0 - min(1.0, abs(float(prob) - 0.20) / 0.20))
+    else:
+        u_point = 1.0
     u_data = 1.0 / (1.0 + (n_train or 0) / 200.0)
     parts = [u_model, u_point, u_data]
     w = [0.45, 0.35, 0.20]
@@ -53,7 +59,7 @@ def uncertainty(prob, oof_auroc, n_train, spread=None, assay_reliability=None):
     return float(np.average(parts, weights=w[:len(parts)]))
 
 
-def resistance_burden(mech_evidence, state_metrics=None, prob_cut=0.5):
+def resistance_burden(mech_evidence, state_metrics=None, prob_cut=0.35):
     """Empirical subclone-escape term from Model B (bulk sensitive while primitive compartment is resistant).
     Curated Model C resistance flags & contraindications are reported cleanly in detail/badges without
     altering the empirical numeric utility ranking."""
@@ -100,15 +106,16 @@ def ood_penalty(distance, ref_distances):
 
 def score(drug, prob_sensitive, oof_auroc, n_train, mech_evidence=None, state_metrics=None,
           clinical=None, ood_distance=None, ood_reference=None, weights=None,
-          assay_reliability=None):
+          assay_reliability=None, percentile=None, prob_cut=0.35):
     w = dict(WEIGHTS); w.update(weights or {})
     sm = state_metrics or {}
     cov_b = sm.get("coverage_blast")
     cov_l = sm.get("coverage_LSC_like")
     mech = (mech_evidence or {}).get("mechanistic_score")
     clin_s = TG.clinical_score(drug)
-    u = uncertainty(prob_sensitive, oof_auroc, n_train, sm.get("dispersion"), assay_reliability)
-    r, r_detail = resistance_burden(mech_evidence, sm)
+    u = uncertainty(prob_sensitive, oof_auroc, n_train, sm.get("dispersion"),
+                    assay_reliability, percentile=percentile)
+    r, r_detail = resistance_burden(mech_evidence, sm, prob_cut=prob_cut)
     f, f_detail = infeasibility(drug, clinical)
     o = ood_penalty(ood_distance, ood_reference)
 

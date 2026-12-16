@@ -487,9 +487,9 @@ def run_survival_bakeoff() -> dict:
     RP_sc32 = rank_probit_rows(d["sc32_X"].astype(np.float64))
 
     top2k = np.argsort(RP_ba_tr.var(0))[::-1][:2000]
-    # Pool UNLABELED expression across platforms (BeatAML train + 10x scRNA + BD Rhapsody scRNA + TCGA expr)
-    X_pool = np.vstack([RP_ba_tr[:, top2k], RP_sc[:, top2k], RP_sc32[:, top2k], RP_tcga[:, top2k]])
-    print(f"  Pan-cohort DAE unlabeled corpus: {X_pool.shape} (BeatAML_tr + 10x_sc + BD_sc + TCGA_expr)")
+    # Pool UNLABELED training-side expression strictly EXCLUDING BeatAML holdout AND external TCGA-LAML!
+    X_pool = np.vstack([RP_ba_tr[:, top2k], RP_sc[:, top2k], RP_sc32[:, top2k]])
+    print(f"  Pan-cohort DAE unlabeled corpus (strictly zero test-cohort leakage): {X_pool.shape} (BeatAML_tr + 10x_sc + BD_sc)")
     dae, dae_sc = train_pan_cohort_dae(X_pool, d_lat=64, epochs=120, batch_size=64, seed=0)
     Z_dae_tr = encode_dae(dae, dae_sc, RP_ba_tr[:, top2k])
     Z_dae_ho = encode_dae(dae, dae_sc, RP_ba_ho[:, top2k])
@@ -654,8 +654,9 @@ def run_clinical_cr_bakeoff() -> dict:
         gbm.fit(F_tr, y_int[tr])
         oof["lightgbm_compact_gbdt"][te] = gbm.predict_proba(F_te)[:, 1]
 
-        # 3. Unsupervised Pan-Cohort DAE (trained on unlabeled rank-probit of sel_idx, zero CR labels!)
-        R_pool_sel = rank_probit_rows(X_pool_raw[:, sel_idx])
+        # 3. Unsupervised Pan-Cohort DAE strictly EXCLUDING the held-out LOCO cohort (zero transductive leakage!)
+        m_pool_tr = (cl_all["cohort"].values != held)
+        R_pool_sel = rank_probit_rows(X_pool_raw[m_pool_tr][:, sel_idx])
         dae, dae_sc = train_pan_cohort_dae(R_pool_sel, d_lat=64, epochs=100, batch_size=64, seed=0)
         Z_tr = np.hstack([encode_dae(dae, dae_sc, R_tr), cur_tr])
         Z_te = np.hstack([encode_dae(dae, dae_sc, R_te), cur_te])

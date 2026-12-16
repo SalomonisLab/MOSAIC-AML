@@ -242,21 +242,15 @@ if __name__ == "__main__":
 
 # ---------------------------------------------------------- assay reliability ----
 def drug_reliability(d, min_overlap=100, min_jaccard=0.5):
-    """How reproducible is each inhibitor's response, measured from the data itself?
+    """Measure within-mechanism-family concordance across inhibitors screened on the same specimens.
 
-    A model cannot predict a measurement more accurately than that measurement agrees with itself. Two
-    inhibitors of the same target, screened on the SAME specimens, measure approximately the same
-    biology with independent assay noise, so their observed correlation IS the reliability — and
-    sqrt(reliability) is the best Spearman any model could achieve against it.
-
-    Measured on this cohort: the median inhibitor's reliability is 0.30, but 19 of 79 fall below 0.15,
-    and for those the deployed model already sits AT the ceiling (Spearman 0.164 vs a 0.183 bound).
-    Predictability tracks reliability at Spearman 0.457 (p = 2e-5). Reporting a recommendation for an
-    inhibitor whose own assay does not reproduce is not a modelling problem to be tuned away — it is a
-    measurement that should carry a warning.
+    Two inhibitors with overlapping targets tend to correlate across patients; however, this is a
+    same-family concordance heuristic, NOT a hard theoretical upper bound or noise ceiling on model
+    accuracy (unique-mechanism inhibitors such as Venetoclax, Dasatinib, and Panobinostat routinely
+    achieve higher predictive correlation than their family-partner correlation).
 
     Returns a frame with `reliability` (best same-mechanism partner correlation), a family-mean
-    fallback for inhibitors with no partner, and a tier.
+    fallback for inhibitors with no partner, `sqrt_same_family_r`, and a descriptive tier.
     """
     from scipy.stats import spearmanr
     from . import targets as TG
@@ -295,7 +289,7 @@ def drug_reliability(d, min_overlap=100, min_jaccard=0.5):
                      ("same_mechanism:" + partner) if best == best else
                      ("family_mean" if famr == famr else "unmeasurable"),
                      "family_mean_r": famr,
-                     "ceiling_spearman": float(np.sqrt(rel)) if (rel == rel and rel > 0) else 0.0})
+                     "sqrt_same_family_r": float(np.sqrt(rel)) if (rel == rel and rel > 0) else 0.0})
     t = pd.DataFrame(rows)
     def tier(r):
         if r != r:

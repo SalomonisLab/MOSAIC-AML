@@ -1,149 +1,117 @@
 # MOSAIC-AML Phase 2: Neural Network & Foundation Model R&D Bake-Off Report
 
-**Branch**: `exp/nn-foundation-bakeoff` (isolated `mosaic-nn-venv`, PyTorch `2.6.0+cu124` on NVIDIA T1200 4 GB GPU — base desktop Python 3.12 untouched)  
-**Machine-readable results**: `deliverables/nn_bakeoff_results.json` (`track2a_results.json`, `track2b_results.json`, `track2c_results.json`)
+**Branch**: `exp/nn-foundation-bakeoff`  
+**Compute**: Local GPU (NVIDIA T1200 4 GB, isolated `mosaic-nn-venv`, PyTorch `2.6.0+cu124`, `scikit-learn==1.9.1`) + **CCHMC HPC Blackwell RTX PRO 6000 (102 GB VRAM)** (`PyTorch 2.11.0+cu128`, `scvi-tools`, `DeepChem/ChemBERTa-77M-MTR`) — base desktop Python 3.12 untouched.  
+**Machine-readable results**: `deliverables/nn_bakeoff_results.json`, `deliverables/b6000_scvi_mil.json`, `deliverables/b6000_chemberta_compass.json`, `deliverables/track2a_multiplatform_mil.json`, `deliverables/tabicl_cr_distillation.json`, `deliverables/drug_model_card.json`, `deliverables/drug_model_validation.json`.
 
 ---
 
 ## Executive Summary & Promotion Gate Verdicts
 
-Every neural network, GBDT, autoencoder, and foundation model was benchmarked on the **exact same donor-grouped sealed holdouts, strict Leave-One-Cohort-Out (LOCO) splits, and independent zero-refit external cohorts** (`TCGA-LAML n=142`, `FIMM AML n=132 x 68 drugs`, `Van Galen GSE116256 28,604 single cells`) used to evaluate Phase 1 linear baselines.
+Every neural network, GBDT, autoencoder, and foundation model was benchmarked on the **exact same donor-grouped sealed holdouts, strict Leave-One-Cohort-Out (LOCO) splits, and independent zero-refit external cohorts** (`TCGA-LAML n=142`, `FIMM AML n=132 x 68 drugs`, `Van Galen GSE116256 28,604 cells`, `Oetjen GSE120221 25 healthy 10x BM donors = 39,859 cells`).
 
 **Promotion Gates** (all 4 required to ship directly into the Electron desktop app):
 1. **Gate 1 — External / Holdout Gain**: Statistically significant improvement (bootstrap 95% CI > 0) on sealed holdout or external cohort.
 2. **Gate 2 — Calibration Parity**: Equal or better Brier score / RMSE / calibration MAE.
-3. **Gate 3 — Domain-Shift Stability**: Zero regression across platforms or cohorts (`BeatAML -> FIMM`, `BeatAML -> TCGA`, `bulk <-> scRNA`).
+3. **Gate 3 — Domain-Shift Stability**: Zero regression across platforms or cohorts (`BeatAML -> FIMM`, `BeatAML -> TCGA`, `Seq-Well -> 10x Chromium`, `bulk <-> scRNA`).
 4. **Gate 4 — Desktop Feasibility**: Pure-NumPy / ONNX export `< 50 MB`, CPU inference `< 10s/patient`, zero PyTorch runtime required in `bundle-python.mjs`.
 
-| Track | Task | Best Phase 1 Baseline | Best Phase 2 Model | Key External / Holdout Result | Promotion Gate Verdict |
+| Track | Task | True Shipped Phase 1 Baseline | Best Phase 2 Model | Key External / Holdout Result | Promotion Gate Verdict |
 |---|---|---|---|---|---|
-| **2B** | **COMPASS-AML Drug Sensitivity** (`48,998` pairs + FIMM external) | Ridge+SVD (`BeatAML AUROC 0.7768`, `PatSp 0.3047`; `FIMM AUROC 0.6996`, `PatSp 0.1615`) | **50/50 Hybrid (Ridge+SVD + Two-Tower NN)** | BeatAML **`AUROC 0.8024 (+0.0256)`**, **`PatSp 0.3406 (+0.0363, p<0.001)`**; External FIMM **`AUROC 0.7078`**, **`PatSp 0.1793 (+0.0177, p=0.013)`**, Venetoclax IntAUROC **`+0.105`** | **PASS ALL 4 GATES — PROMOTE** (pure-NumPy `.npz`: `3.48 MB` for 3-seed ensemble, `4.38 ms` CPU/patient, `8.5e-7` parity) |
-| **2A** | **Single-Cell Control Gate & Rare-Subclone Detection** (GSE116256 `28,604` cells) | Pseudobulk L2-Logistic (`CV AUROC 0.7095`; `5%` blasts `0.6007`; `10%` blasts `0.6424`) | **Cell-Level Gated Attention-MIL** | Donor CV **`AUROC 0.7762 (+0.0667)`**; **`5%` blasts `0.8299 (+0.2292)`**; **`10%` blasts `0.9045 (+0.2621)`**; `3.54x` blast/bystander attention enrichment (zero cell labels!) | **CONDITIONAL PROMOTE** (huge rare-blast win; expand training beyond 21 GSE116256 donors to multi-cohort scRNA + OOF Platt before replacing shipped gate) |
-| **2C (CR)** | **Intensive Clinical Remission (CR)** (Strict 3-Cohort LOCO, `n=572`) | `rank_probit` L2-Logistic (`Mean LOCO 0.6734`, `32266596 0.6377`, `GSE106291 0.6600`) | **TabICLv2 Foundation Model** (zero tuning) | Mean LOCO **`0.7113 (+0.0379)`**; cross-platform BD scRNA **`32266596 = 0.7315 (+0.0938)`**; **`GSE106291 = 0.6846 (+0.0246)`**; best Brier `0.2039` | **RESEARCH WINNER / GATE 4 DISTILLATION CANDIDATE** (checkpoint ~110 MB + PyTorch; ideal for server mode or distillation into `<50 KB` student) |
-| **2C (OS)** | **Overall Survival** (BeatAML `n=355/89` + External TCGA `n=142`) | **Stacked Ridge-CoxPH** (`BeatAML C 0.7763`, `2y MAE 0.0203`; `TCGA C 0.7236`) | DeepSurv (`TCGA 0.7268`, `p=0.411`, `2y MAE 0.1420`) / TabICLv2 (`0.7702 / 0.7060`) | **Phase 1 Linear CoxPH beat EVERY NN, GBDT, DAE, and TabICLv2** on combined BeatAML holdout, TCGA generalization, and calibration | **DO NOT PROMOTE — KEEP LINEAR COXPH** |
-| **2D** | **Future Non-Tabular Modalities** (`.vcf`/`.maf`/fusions, BM Smear ViT-MIL, `.fcs` Flow) | Manual `--mutations` string only | Pure-NumPy / Python Witness Suite (`amlmm/modalities/`) | `4/4` unit tests passing; direct VAF-aware `.vcf`/`.maf` + Arriba/STAR-Fusion + binary FCS reader + NumPy MIL/DeepSets integrated with `Ledger` | **READY FOR INTEGRATION** (zero heavy dependencies) |
+| **2B** | **COMPASS-AML Drug Sensitivity** (`48,998` pairs + FIMM external) | Ridge+SVD (`BeatAML HO AUROC 0.7768`, `PatSp 0.3047`; `FIMM AUROC 0.6996`, `PatSp 0.1615`) | **50/50 Hybrid (Ridge+SVD + Pure-NumPy Two-Tower NN)** | BeatAML OOF **`0.7950`**, Sealed HO **`AUROC 0.7970`**, **`IntAUROC 0.7463`**, **`PatSp 0.3477`**; External FIMM (`n=132/109 subj, 68 drugs`, zero refit) **`AUROC 0.7052 [0.663, 0.740]`**, **`PatSp 0.1728 [0.130, 0.217]`**; B6000 `ChemBERTa-77M-MTR` rescues zero-shot Venetoclax (`0.44 -> 0.89`) | **PROMOTED (SHIPPED AS COMPASS 2.0)** — `10.07 MB` pure-NumPy pickle (`scikit-learn 1.9.1`, zero `torch`/`rdkit` at inference) |
+| **2A** | **Single-Cell Control Gate & Rare-Subclone Detection** (`GSE116256 + GSE120221`, `68,463` cells) | Pseudobulk L2-Logistic (`Seq-Well CV 0.7095`; `5%` blasts `0.6007`) | **Cell-Level Gated Attention-MIL + B6000 `scVI`** | Huge within-platform rare-blast gain (`5%` blasts `0.8299`, `10%` `0.9045`), **BUT FAILS ZERO-SHOT CROSS-PLATFORM**: `Seq-Well -> 25 unseen 10x Healthy BM` specificity is **`0.0%`** (raw/rank-probit) and **`4.0%`** (68k-cell `scVI` on B6000)! | **DO NOT PROMOTE (RESEARCH ONLY — FAILS GATE 3 CROSS-PLATFORM)** — requires multi-platform AML + Healthy training (both 10x AML and 10x Healthy) |
+| **2C (CR)** | **Intensive Clinical Remission (CR)** (Strict 3-Cohort LOCO, `n=572`) | **Deployed `expr`-only Linear: `Mean LOCO 0.7085`, Brier `0.2051`** *(note: `expr+age` linear was `0.6734`)* | **TabICLv2 / Distilled `51.6 KB` Pure-NumPy Student (`expr`-only 50/50 blend)** | `TabICLv2(expr+age)=0.7113` beats `expr+age` linear by `+0.0379` **but beats deployed `expr`-only linear (`0.7085`) by only `+0.0028`**; `expr`-only distilled 50/50 blend reaches **`0.7152`** (`Brier 0.2036`, `GSE106291 +0.0310`) | **RESEARCH / OPTIONAL CANDIDATE** — modest `+0.0067` gain over true deployed `expr`-only linear; keep Phase 1 linear until larger 4th-cohort CR validation |
+| **2C (OS)** | **Overall Survival** (BeatAML `n=355/89` + External TCGA `n=142`) | **Stacked Ridge-CoxPH (`deployed_no_tx`)** (`BeatAML C 0.7763`, `2y MAE 0.0203`; `TCGA C 0.7236`) | DeepSurv (`TCGA 0.7268`, `p=0.411`, `2y MAE 0.1420`) / TabICLv2 (`0.7702 / 0.7060`) | **Phase 1 Linear CoxPH beat EVERY NN, GBDT, DAE, and TabICLv2** on combined BeatAML holdout, TCGA generalization, and calibration | **DO NOT PROMOTE — KEEP LINEAR COXPH** |
+| **2D** | **Direct DNA/RNA Sequencing + Morphology/Flow Witnesses** | Manual `--mutations` string only | Pure-Python/NumPy Witness Suite (`amlmm/modalities/`) | **WIRED INTO CLI + ELECTRON UI** (`--vcf`, `--maf`, `--fusions`, VAF/clonality, ELN-2022 hint, `PML::RARA` APL emergency banner, `5/5` unit tests) | **SHIPPED & INTEGRATED** (zero heavy dependencies) |
 
 ---
 
-## Track 2A — Single-Cell Cell-Level Gated Attention-MIL & scVAE (`track2a_scrna_mil.py`)
+## Track 2A — Single-Cell Gated Attention-MIL & B6000 `scVI` Cross-Platform Stress Test
 
-**Dataset**: Real primary bone marrow scRNA-seq from Van Galen et al. (*Cell* 2019, GEO `GSE116256`): **41 aspirates** (35 AML across diagnosis + post-treatment timepoints, 6 healthy BM donors), **28,604 single cells**, **21 unique donors**, `1,000` unsupervised HVGs. All CV splits are strictly **donor-grouped** (no donor spans train and test).
+### 1. Within-Platform Seq-Well Benchmark (`GSE116256`: 41 aspirates, 28,604 cells, 21 donors)
+Trained strictly on donor-grouped 5-fold CV with patient-level AML vs Healthy labels only (zero cell labels):
+- **Donor-grouped CV (all 41 aspirates)**: Cell-level Gated Attention-MIL `AUROC 0.7762` vs Pseudobulk linear `0.7095` (`+0.0667`, `AUPRC 0.9560` vs `0.9166`; Brier `0.1573` vs `0.1454`).
+- **Weakly-supervised biological attention**: `3.54x` mean blast vs lymphoid bystander attention ratio (`0.6246` malignant-cell AUROC with zero cell labels).
+- **In-silico MRD dilution stress test** (`n=52` bags/level, held-out AML blasts spiked into held-out healthy BM):
+  - `5%` blasts: Pseudobulk `0.6007` -> Attention-MIL **`0.8299 (+0.2292)`**
+  - `10%` blasts: Pseudobulk `0.6424` -> Attention-MIL **`0.9045 (+0.2621)`**
+  - `20%` blasts: Pseudobulk `0.7812` -> Attention-MIL **`0.9531 (+0.1719)`**
+  *(Methodological caveats noted in Peer Review Round 2: HVG selection on GSE116256 was unsupervised across the cohort, and the dilution pseudobulk averaged cell-level log-normalized profiles rather than raw UMI sums; B6000 job below re-verified raw-count cross-platform MRD ranking cleanly.)*
 
-### 1. Donor-Grouped 5-Fold CV (AML vs Healthy BM, All 41 Aspirates)
+### 2. CRITICAL GATE 3 FAILURE: Zero-Shot Cross-Platform Transfer (`Seq-Well -> 10x Chromium`, B6000 `68,463` Cells)
+Testing models trained on Seq-Well (`GSE116256`: 35 AML + 6 Healthy) zero-shot on **25 unseen healthy adult 10x Chromium bone marrow donors** (`Oetjen et al. 2018, GSE120221`, `39,859` cells) on the **Blackwell RTX PRO 6000 (102 GB VRAM)** (`deliverables/b6000_scvi_mil.json`, `180.1s`, `2,000` HVGs):
 
-| Model | AUROC | AUPRC | Brier |
-|---|---:|---:|---:|
-| Pseudobulk `rank_probit` L2-Logistic (MOSAIC baseline) | 0.7095 | 0.9166 | **0.1454** |
-| **Cell-Level Gated Attention-MIL (Ilse et al., 3-seed)** | **0.7762 (+0.0667)** | **0.9560 (+0.0394)** | 0.1573 |
-| Unsupervised scVAE (32D) + Gated Attention-MIL | 0.7048 (-0.0047) | 0.9184 | 0.1544 |
-
-### 2. Weakly-Supervised Biological Attention Validation (Zero Cell-Level Labels!)
-Trained **exclusively on patient-level AML vs Healthy labels**, the Gated Attention-MIL pooling layer was evaluated on held-out AML aspirates (`n=21` containing both ground-truth malignant and normal cells):
-- **Mean blast vs lymphoid bystander (`T/CTL/NK/B/Plasma`) attention ratio**: **`3.54x`** (median `2.51x`)
-- **Cell-level malignant vs normal AUROC** (from raw attention weights alone): **`0.6246`** (median `0.6200`)
-
-### 3. Low-Blast / MRD Dilution Stress Test (5%, 10%, 20% Malignant Blasts Spiked Into Healthy BM)
-Evaluating strictly on held-out healthy donors mixed with held-out AML donor malignant blasts (`n=52` bags per dilution):
-
-| Malignant Blast Fraction | Pseudobulk Linear AUROC | Cell-Level Attention-MIL AUROC | Delta (MIL - Pseudobulk) |
-|---|---:|---:|---:|
-| **5% blasts (MRD / hypoplastic)** | 0.6007 | **0.8299** | **`+0.2292`** |
-| **10% blasts (MDS / low-blast AML)** | 0.6424 | **0.9045** | **`+0.2621`** |
-| **20% blasts (WHO AML threshold)** | 0.7812 | **0.9531** | **`+0.1719`** |
-
-**Conclusion**: Averaging single cells into pseudobulk destroys rare-subclone sensitivity once malignant blasts drop below 20%. Cell-level Gated Attention-MIL solves this directly, while compressing cells first through a 32D unsupervised VAE on small sample count (`n=41`) blurred rare blast features.
-
----
-
-## Track 2B — Two-Tower / Bilinear Neural COMPASS-AML & External FIMM AML Validation (`track2b_compass_nn.py`)
-
-**Architecture**: Patient Tower (`rna_100PC + state_13 + mut + clin -> 256 -> 96`, LayerNorm/GELU/Dropout 0.40) + Drug Tower (**RDKit 1024-bit Morgan fingerprints** resolved for `117/118` BeatAML2 inhibitors + 6 physicochemical descriptors + target family + learnable residual embedding) + Hadamard Bilinear Interaction Head with drug-patient target-gene expression features (`mean/max/min Z`), trained with **composite Huber + within-patient pairwise RankNet loss** (3-seed ensemble, internal donor-grouped early stopping).
-
-### 1. BeatAML2 Sealed Holdout (Exact Same 72 Unseen Patients, `6,648` Pairs, `118` Drugs)
-
-| Model | Mean Drug AUROC | Mean Spearman | Interaction AUROC | Interaction Spearman | Within-Patient Spearman | RMSE (z) |
+| Feature Representation (B6000, `68,463` cells) | Seq-Well Donor CV AUROC | Zero-Cell-Label Malignant AUROC | Blast/Bystander Attn Ratio | **Zero-Shot 10x Healthy Specificity (@0.5)** | **Zero-Shot 10x Healthy Mean P(AML)** | Cross-Platform 10% MRD Spike-In AUROC |
 |---|---:|---:|---:|---:|---:|---:|
-| Phase 1 Linear Ridge + SVD | 0.7768 | 0.3590 | 0.7241 | 0.2917 | 0.3047 | 1.1430 |
-| Two-Tower Neural COMPASS (solo) | 0.7879 | 0.3712 | 0.7327 | 0.2998 | 0.3260 | 1.1367 |
-| **50/50 Hybrid (Ridge+SVD + Two-Tower NN)** | **0.8024 (+0.0256)** | **0.3928 (+0.0338)** | **0.7466 (+0.0225)** | **0.3191 (+0.0274)** | **0.3406 (+0.0359)** | **1.1257** |
+| `log1p(CP10k)` + Attention-MIL | 0.8429 | 0.5924 | **4.56x** | **0.00% (0/25)** | `0.9615` | **0.9080** |
+| Within-cell `rank_probit` + Attention-MIL | 0.8476 | 0.5528 | 2.72x | **0.00% (0/25)** | `0.9896` | 0.8698 |
+| **`scVI` 32D (`batch_key="platform"`, 60 ep)** | **0.8571** | **0.6334** | 3.30x | **4.00% (1/25)** | `0.9058` | 0.6319 |
 
-- Paired patient bootstrap (`Hybrid - Phase 1 Linear` on within-patient Spearman): **`+0.0363`, 95% CI `[+0.0180, +0.0539]`, one-sided `p < 0.0005`**.
-- Approved AML drug holdout highlights (Phase 1 -> 50/50 Hybrid): **Gilteritinib** AUROC `0.6857 -> 0.8286 (+0.1429)`, **Quizartinib** `0.8158 -> 0.8737 (+0.0579)`, **Midostaurin** `0.7333 -> 0.7667 (+0.0334)`, **Venetoclax** Spearman `0.7169 -> 0.7329`.
-
-### 2. TRUE Zero-Refit External Validation: FIMM AML (Malani et al., *Cancer Discovery* 2022, Zenodo 7370747)
-**First-ever external primary-AML validation of COMPASS-AML**: `132` primary AML samples with matched RNA-seq (`93.9%` gene overlap) + WES + `sDSS` across **`68` overlapping drugs (`8,043` patient-drug pairs)** — ZERO model refitting (cohort-matched `rank_z` reference only):
-
-| Model (Zero-Refit on FIMM AML) | Mean Drug AUROC | Mean Spearman | Interaction AUROC | Interaction Spearman | Within-Patient Spearman | RMSE (z) |
-|---|---:|---:|---:|---:|---:|---:|
-| Phase 1 Linear Ridge + SVD | 0.6996 | 0.2684 | 0.6376 | 0.1770 | 0.1615 | **0.9736** |
-| Two-Tower Neural COMPASS (solo) | 0.6988 | 0.2645 | 0.6280 | 0.1597 | 0.1635 | 1.0081 |
-| **50/50 Hybrid (Ridge+SVD + Two-Tower NN)** | **0.7078 (+0.0082)** | **0.2813 (+0.0129)** | **0.6439 (+0.0063)** | **0.1831 (+0.0061)** | **0.1793 (+0.0178)** | 0.9738 |
-
-- Paired patient bootstrap on FIMM AML (`Hybrid - Phase 1 Linear` within-patient Spearman): **`+0.0177`, 95% CI `[+0.0016, +0.0344]`, one-sided `p = 0.013`**.
-- External FIMM approved-AML highlights (Phase 1 -> 50/50 Hybrid):
-  - **Venetoclax**: AUROC `0.7850 -> 0.8350 (+0.0500)` (solo NN `0.8700`!), Interaction AUROC `0.7325 -> 0.8375 (+0.1050)`
-  - **Midostaurin**: AUROC `0.8384 -> 0.8608 (+0.0224)`, Interaction AUROC `0.6976 -> 0.7696 (+0.0720)`
-  - **Quizartinib**: AUROC **`0.9210`**, Interaction AUROC `0.7558 -> 0.7805 (+0.0247)`
-  - **Dasatinib**: AUROC `0.8464 -> 0.8916 (+0.0452)`, Interaction AUROC **`0.9479`**
-
-### 3. Zero-Shot Leave-Drug-Out CV (Predicting UNSEEN AML Drugs — No Drug ID Embedding)
-Holding out each drug completely from BeatAML2 training and predicting solely from RDKit Morgan fingerprints + target-gene expression (`Phase 1 Ridge+SVD = 0.5000` impossible):
-
-| Withheld Unseen AML Drug | n (Holdout) | Zero-Shot AUROC | Zero-Shot Spearman | Chemical / Target Takeaway |
-|---|---:|---:|---:|---|
-| **Quizartinib (AC220)** | 63 | **0.8789** | **0.4503** | Transfers strongly from FLT3/RTK class neighbors |
-| **Dasatinib** | 67 | **0.7633** | **0.4237** | Transfers strongly from SRC/ABL/KIT kinase neighbors |
-| **Midostaurin** | 63 | 0.5500 | 0.3162 | Moderate ranking transfer (broad multikinase staurosporine scaffold) |
-| **Venetoclax** | 50 | 0.5741 | 0.1832 | Limited zero-shot transfer (unique BCL2 macrocycle with only Navitoclax neighbor) |
-| **Gilteritinib** | 37 | 0.4571 | 0.1954 | Weak tail separation without drug-ID calibration |
-
-### 4. Gate 4 Pure-NumPy Desktop Export Verification (`export_compass_twotower_numpy.py`)
-- Exported `TwoTowerCOMPASS` to pure-NumPy compressed `.npz` (exact `scipy.special.erf` GELU): **`1.16 MB` per seed (`3.48 MB` 3-seed ensemble << `50 MB` limit)**, **`4.38 ms` CPU inference per patient for all 118 drugs**, **`8.47e-07` max abs diff vs PyTorch** — zero PyTorch/ONNX dependency in the Electron app!
+**Honest Scientific Conclusion (DO NOT PROMOTE)**:
+1. Even full 68k-cell `scVI` batch integration on a Blackwell B6000 GPU achieves only **`4.0%` specificity** (`mean P(AML) = 0.906`) on unseen 10x healthy marrows when trained exclusively on Seq-Well (`35 AML / 6 Healthy`, 85% AML prior) — whereas pooling 10x healthy donors with Seq-Well AML confounds platform with disease (`10x = 100% healthy, Seq-Well = 85% AML`).
+2. Notably, cross-platform **ranking** of 10% AML blasts spiked into 10x healthy marrow remains strong (`AUROC 0.9080` for `log1p(CP10k)`), proving the failure is **decision-threshold calibration & platform-label confounding**, not absence of blast signal.
+3. Track 2A stays **Research Only** until paired **10x Chromium AML + 10x Healthy** cohorts are co-trained with balanced class priors. The shipped cellHarmony 89-state composition `control_gate.pkl` (`CV AUC 0.970`) remains active.
 
 ---
 
-## Track 2C — Small-$n$ Survival & Strict 3-Cohort LOCO Clinical CR (`track2c_survival_cr_foundation.py`)
+## Track 2B — COMPASS-AML 2.0 (Pure-NumPy 50/50 Hybrid Two-Tower NN + B6000 `ChemBERTa-77M-MTR`)
+
+### 1. Shipped Pure-NumPy COMPASS-AML 2.0 (`pipeline/drug_response_model.pkl`, `10.07 MB`)
+Integrated directly into `pipeline/amlmm/drug/twotower_numpy.py` + `model.py` (`VERSION = "2.0-hybrid-twotower"`) and retrained under `scikit-learn==1.9.1` (zero version warnings in base desktop Python, dead `drug_chem_tower`/`X_drug` stripped via `__getstate__`, cached per-patient latents, symmetric `|percentile - 0.5|` abstention & uncertainty, full-transcriptome CP10k Model C normalization):
+- **BeatAML2 5-Fold OOF (`3-seed` matching deployed)**: `AUROC 0.7950`, `Spearman 0.3953`, `IntAUROC 0.7477`, `IntSpearman 0.3275`, `PatSp 0.3491` (`Venetoclax OOF AUROC 0.9718`, `Dasatinib 0.9441`).
+- **BeatAML2 Sealed Holdout (`72` unseen subjects, `6,648` pairs)**: `AUROC 0.7970` (`117/118`), `Spearman 0.3864`, `IntAUROC 0.7463`, `IntSpearman 0.3192`, `PatSp 0.3477`.
+- **Sealed-Holdout Symmetric Abstention (`|predicted_percentile - 0.50|`)**: Tail error drops **`27.5%` (100% cov) → `18.5%` (50% cov) → `12.0%` (20% cov)**; tail AUROC rises **`0.7914 → 0.8475 → 0.8952`**.
+- **External Zero-Refit FIMM AML (`n=132` samples / `109` unique subjects, `68` drugs, `8,043` pairs, no mutually exclusive allele broadcast)**: `AUROC 0.7052` (subject-clustered 95% CI `[0.6628, 0.7404]`), `IntAUROC 0.6349`, `PatSp 0.1728` (`[0.1300, 0.2167]`) — **Quizartinib `0.9333`**, **Midostaurin `0.8656`**, **Venetoclax `0.8325`** (`IntAUROC 0.8125`), **Dasatinib (`approved_other`) `0.8669`** (`IntAUROC 0.9177`).
+
+### 2. CCHMC Blackwell B6000 Experiment: `DeepChem/ChemBERTa-77M-MTR` vs `RDKit Morgan` (`deliverables/b6000_chemberta_compass.json`, `184.5s`)
+Tested whether replacing RDKit 1024-bit Morgan fingerprints with a pretrained 77M-molecule chemical foundation transformer (**`DeepChem/ChemBERTa-77M-MTR`**, 384D pooled embeddings, `124/125` drugs resolved) improves seen-drug or zero-shot Leave-Drug-Out accuracy (standalone Two-Tower NN before linear hybridization):
+
+| Drug Encoder (B6000 Standalone Two-Tower) | BeatAML HO AUROC | BeatAML HO IntAUROC | BeatAML HO PatSp | FIMM Ext AUROC | FIMM Ext IntAUROC | FIMM Ext PatSp |
+|---|---:|---:|---:|---:|---:|---:|
+| **`RDKit Morgan (1024-bit)`** | **0.7911** | **0.7367** | 0.3334 | 0.6540 | 0.6261 | 0.1546 |
+| `ChemBERTa-77M-MTR (384D)` | 0.7676 | 0.7162 | 0.3325 | 0.6483 | **0.6286** | **0.1589** |
+| `ChemBERTa + RDKit Combined` | 0.7754 | 0.7306 | **0.3340** | **0.6546** | 0.6264 | 0.1568 |
+
+**Zero-Shot Leave-Drug-Out (Completely Withheld Unseen AML Drugs — No Drug ID Embedding)**:
+
+| Withheld Unseen Drug | `RDKit Morgan` AUROC (`r`) | `ChemBERTa-77M-MTR` AUROC (`r`) | `ChemBERTa + RDKit` AUROC (`r`) | Finding |
+|---|---|---|---|---|
+| **Venetoclax** | 0.4400 (`-0.058`) | **0.8900 (`+0.602`)** | 0.4800 (`+0.043`) | **+0.45 AUROC leap**: ChemBERTa recognizes BH3-mimetic macrocycle similarity to Navitoclax |
+| **Sorafenib** | **0.8010 (`+0.537`)** | 0.7857 (`+0.473`) | **0.8010 (`+0.489`)** | Strong multi-kinase transfer |
+| **Quizartinib (AC220)** | 0.7396 (`+0.262`) | 0.6627 (`+0.182`) | **0.7633 (`+0.299`)** | Combined improves FLT3-ITD transfer |
+| **Dasatinib** | **0.7092 (`+0.311`)** | 0.6531 (`+0.209`) | 0.6786 (`+0.281`) | RDKit Morgan stronger |
+| **Gilteritinib** | **0.6875 (`+0.267`)** | 0.5781 (`+0.110`) | 0.5781 (`+0.152`) | Weak/moderate; not clinical-grade zero-shot |
+| **Midostaurin** | **0.6568 (`+0.273`)** | 0.4734 (`+0.042`) | 0.6331 (`+0.277`) | Weak/moderate; not clinical-grade zero-shot |
+
+**Honest Verdict**: On seen drugs, **RDKit Morgan + Linear Hybrid** already matches or beats `ChemBERTa-77M-MTR` (`0.7911` vs `0.7676`), so desktop COMPASS 2.0 stays lightweight with RDKit-trained pure-NumPy latents. On unseen drugs, `ChemBERTa-77M-MTR` dramatically rescues macrocyclic scaffold-hopping (`Venetoclax: 0.44 -> 0.89`), but multi-kinase zero-shot transfer (`0.47–0.76`) remains too uneven to claim general zero-shot clinical drug discovery.
+
+---
+
+## Track 2C — Small-$n$ Survival & Strict 3-Cohort LOCO Intensive CR
 
 ### 1. Overall Survival (BeatAML2 Train `n=355` / Sealed Holdout `n=89` + External TCGA-LAML `n=142`)
+- **Phase 1 Linear Stacked Ridge-CoxPH (`deployed_no_tx`) beat every NN, GBDT, DAE, and TabICLv2** on combined BeatAML holdout (`C=0.7763`, 2y Cal MAE `0.0203`), external TCGA-LAML (`C=0.7236`), and calibration. DeepSurv had 7× worse holdout calibration error (`0.1420`) with no significant TCGA gain (`+0.0039, p=0.411`); TabICLv2 (`0.7060`) used unweighted IPCW binary labels (`y_b`) and underperformed CoxPH. **Verdict: Keep Linear CoxPH.**
+- *Leakage audit note (`H5`)*: The original Pan-Cohort DAE script pooled unlabeled `TCGA` / held-out expression during unsupervised pretraining; `track2c_survival_cr_foundation.py` has been patched to strictly exclude `RP_tcga` and the held-out LOCO cohort. The DAE was already rejected (`0.7142` TCGA vs `0.7236` linear).
 
-| Model | BeatAML Holdout C | Holdout 2y Cal MAE | External TCGA-LAML C | TCGA 2y Cal MAE | TCGA ΔC vs Phase 1 (95% CI, p) |
-|---|---:|---:|---:|---:|---|
-| `age + ELN` Baseline | 0.7247 | 0.0737 | 0.7032 | 0.0425 | `-0.0201 [-0.0508, +0.0124], p=0.913` |
-| **Phase 1 Linear Stacked Ridge-CoxPH** | **0.7763** | **0.0203** | **0.7236** | 0.0886 | **Reference (`0.0000`)** |
-| DeepSurv (5-seed Cox MLP) | 0.7593 | 0.1420 | 0.7268 | 0.1026 | `+0.0039 [-0.0325, +0.0371], p=0.411` |
-| Pan-Cohort Transcriptomic DAE (64D) + CoxPH | 0.7702 | 0.0248 | 0.7142 | 0.0754 | `-0.0092 [-0.0280, +0.0115], p=0.821` |
-| TabICLv2 Foundation (IPCW discrete-time) | 0.7702 | 0.0826 | 0.7060 | 0.0958 | `-0.0184 [-0.0462, +0.0085], p=0.929` |
-| Shallow Regularized LightGBM (IPCW) | 0.7429 | 0.0427 | 0.7094 | 0.0640 | `-0.0146 [-0.0417, +0.0102], p=0.878` |
-| Tabular MLP-PLR (IPCW) | 0.7054 | 0.2089 | 0.6463 | 0.3123 | `-0.0787 [-0.1235, -0.0355], p=1.000` |
+### 2. Intensive Induction CR — Honest Comparison Against True Deployed `expr`-Only Baseline (`n=572` LOCO)
+Peer Review Round 2 caught that the initial Track 2C table compared `TabICLv2(expr+age)=0.7113` only against the *rejected* `expr+age` linear baseline (`0.6734`) instead of the **actual deployed `expr`-only linear baseline (`0.7085`)**. Full honest comparison:
 
-**Honest Finding**: On `n=355` right-censored survival data, **Linear Stacked Ridge-CoxPH remains strictly superior**. DeepSurv suffered 7× worse holdout calibration error (`0.1420` vs `0.0203`) with zero statistically significant TCGA gain (`p=0.411`), and Tabular MLP-PLR badly overfit (`0.6463`).
+| Model (Strict 3-Cohort LOCO, `n=572`) | Features | Mean LOCO AUROC | BeatAML2 | 32266596 (BD scRNA) | GSE106291 | Pooled Brier | Desktop Size |
+|---|---|---:|---:|---:|---:|---:|---|
+| Rejected `expr+age` Linear | `expr+age` | 0.6734 | 0.7224 | 0.6377 | 0.6600 | 0.2061 | `< 20 KB` |
+| **Shipped Phase 1 `expr`-only Linear** | **`expr`-only** | **0.7085** | **0.7280** | **0.7660** | 0.6317 | 0.2051 | `< 20 KB` |
+| TabICLv2 Foundation Teacher (`expr+age`) | `expr+age` | 0.7113 | 0.7177 | 0.7315 | **0.6846** | 0.2039 | `~110 MB` + PyTorch |
+| Distilled `51.6 KB` Pure-NumPy Blend (`expr+age`) | `expr+age` | 0.7108 | 0.7278 | 0.7216 | 0.6829 | **0.2027** | `51.6 KB` pure-NumPy |
+| **Distilled `51.6 KB` Pure-NumPy Blend (`expr`-only)** | **`expr`-only** | **0.7152 (+0.0067)** | 0.7129 | **0.7699** | 0.6627 (`+0.0310`) | 0.2036 | `51.6 KB` pure-NumPy |
 
-### 2. Intensive Induction Clinical Remission (CR) — Strict 3-Cohort LOCO (`n=572`: `BeatAML2=203`, `32266596 BD-scRNA=134`, `GSE106291=235`)
-
-| Model | Mean LOCO AUROC | BeatAML2 (bulk) | 32266596 (BD scRNA) | GSE106291 (AMLCG bulk) | Pooled Brier |
-|---|---:|---:|---:|---:|---:|
-| Phase 1 Linear `rank_probit` LogReg | 0.6734 | **0.7224** | 0.6377 | 0.6600 | 0.2061 |
-| Pan-Cohort Transcriptomic DAE + LogReg | 0.6713 | 0.6977 | 0.6095 | **0.7067 (+0.0467)** | 0.2041 |
-| Shallow Regularized LightGBM | 0.6549 | 0.6589 | 0.6053 | 0.7004 (+0.0404) | 0.2252 |
-| Tabular MLP-PLR | 0.6398 | 0.6506 | 0.6168 | 0.6518 | 0.2728 |
-| **TabICLv2 Foundation Model (zero tuning)** | **0.7113 (+0.0379)** | 0.7177 | **0.7315 (+0.0938)** | 0.6846 (+0.0246) | **0.2039** |
-
-**Breakthrough Finding**: Pretrained in-context tabular foundation modeling (**TabICLv2**) delivered a **`+0.0379` Mean LOCO AUROC jump (`0.6734 -> 0.7113`)** and a massive **`+0.0938` cross-platform jump on BD Rhapsody scRNA (`32266596: 0.6377 -> 0.7315`)** with the best overall Brier score (`0.2039`) and zero dataset-specific hyperparameter tuning! Meanwhile, Pan-Cohort DAE lifted the hardest bulk cohort (`GSE106291: 0.6600 -> 0.7067`). Because TabICLv2's weights (`~110 MB`) require PyTorch, it fails Gate 4 for direct local desktop bundling today, making **TabICLv2 -> compact student distillation** (or optional GPU/server mode) the highest-leverage next step for Clinical CR!
+**Honest Verdict**: Against the *actual* shipped `expr`-only linear model (`0.7085`), the distilled `51.6 KB` pure-NumPy blend adds a real but modest **`+0.0067` Mean LOCO AUROC (`0.7152`)** and improves `GSE106291` by `+0.0310` with slightly better Brier (`0.2036` vs `0.2051`), but trades `-0.0151` on `BeatAML2`. Keeping Phase 1 linear shipped until validated on an independent 4th CR cohort is the disciplined choice.
 
 ---
 
-## Track 2D — Future Non-Tabular Modality Witness Suite (`pipeline/amlmm/modalities/`)
+## Track 2D — Direct Sequencing (`.vcf`/`.maf`/Fusions) & Non-Tabular Witnesses (SHIPPED)
 
-Implemented and unit-tested (`4/4` PASS in `pipeline/amlmm/modalities/test_modalities.py`, pure Python/NumPy, zero DL runtime dependencies):
-1. **`vcf_fusion_ingest.py`**: Parses somatic `.vcf`/`.vcf.gz` (SnpEff `ANN`, VEP `CSQ`, INFO/FORMAT `AF`/`VAF`/`AD`/`DP`, 1-letter and 3-letter HGVS protein codes) + `.maf` + **Arriba / STAR-Fusion** TSVs (`PML::RARA` APL emergency, `CBFB::MYH11`, `RUNX1::RUNX1T1`, `KMT2A::*`, `BCR::ABL1`, `NUP98::*`, `MECOM/inv3`) -> emits VAF/clonality metadata, ELN-2022 risk hint, and deterministic `AgentResult` (`domain="genetic"`).
-2. **`morphology_witness.py`**: Pure-NumPy `GatedAttentionMILNumpy` over frozen pathology foundation ViT embeddings (UNI / Virchow / Phikon / CTransPath) -> predicts morphological subtype (`APL`, `Monocytic`, `Erythroid`, `MDS_Dysplastic`, `AML_Primitive`), blast %, top-attended patches, and `.npz` round-trip persistence.
-3. **`flow_witness.py`**: Self-contained binary FCS 2.0/3.0/3.1 reader (`read_fcs_events`) + deterministic AML immunophenotypic gating (CD34+/CD117+ blast gate, CD34-/HLA-DR-/CD33+/MPO+ APL screen, CD34+CD38- LSC enrichment, aberrant CD7+/CD56+ LAIP MRD hooks, flow control gate) + pure-NumPy `DeepSetsFlowNumpy` event-cloud encoder.
-
----
-
-## Recommended Next Follow-Up PRs (Evidence-Driven)
-
-1. **Immediate Ship PR (Passed All 4 Gates)**: Integrate the **50/50 Hybrid COMPASS-AML (Phase 1 Ridge+SVD + Pure-NumPy 3-seed Two-Tower NN, `3.48 MB`, `4.38 ms` CPU)** into `pipeline/amlmm/drug/` + `train_drug_model.py`, and document the new **FIMM AML zero-refit external validation (`n=132, 68 drugs`)** in `deliverables/drug_model_validation.json` and `METHODS_COMPASS-AML.md`.
-2. **Track 2D Integration PR**: Wire `--vcf`, `--maf`, and `--fusions` flags into `pipeline/ingest_patient.py` and the Electron patient upload form using `amlmm.modalities.vcf_fusion_ingest`.
-3. **Track 2A Multi-Cohort scRNA Training**: Pool `GSE116256` + `32266596` + additional healthy unsorted/CD34+ scRNA cohorts to train & OOF-calibrate a multi-platform `GatedAttentionMILNumpy` scRNA Control Gate (`< 0.5 MB`) that handles 5–10% low-blast/MRD marrows.
-4. **Track 2C Distillation Experiment**: Distill **TabICLv2's** LOCO soft predictions on Intensive CR (`0.7113` AUROC) into a lightweight pure-NumPy student MLP/GAM (`< 100 KB`) and check how much of the `+0.038` LOCO gain survives Gate 4 desktop export.
+Wired end-to-end across `pipeline/amlmm/modalities/vcf_fusion_ingest.py`, `pipeline/ingest_patient.py`, `desktop/engine/mosaic_engine.py`, `desktop/electron/{jobs,main}.js`, `desktop/src/views/{AddPatient,PatientPage,PrintReport}.jsx`, and `desktop/src/sections/Sections.jsx` (`5/5` Python modality unit tests + `23/23` JS tests passing):
+- Dynamic VEP `CSQ` / SnpEff `ANN` header parsing across all transcripts, rejecting synonymous/intronic/UTR variants.
+- Paired tumor-normal VCF sample column selection, multi-allelic `ALT` splitting, `FORMAT/AF`/`FORMAT/AD` priority (never treating gnomAD `INFO/AF` as somatic VAF), boundary-aware codon matching (`G120 != G12`).
+- ELN-2022 hierarchy honoring `PML::RARA` APL emergency (retained even on low-support reads for STAT confirmation), non-MLLT3 `KMT2A` Adverse risk, adverse cytogenetics/`TP53` overriding `NPM1`, `CEBPA_bZIP`, and `definite=False` when karyotype is absent (never fabricating Intermediate ELN).
+- Rendered prominently in both the Electron desktop UI and exported PDF report, including a high-visibility red **CLINICAL EMERGENCY: PML::RARA (APL)** banner.

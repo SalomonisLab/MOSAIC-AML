@@ -341,6 +341,70 @@ def test_models_universal_fixes_smoke():
     assert cc and cc["available"] and abs(sum(cc["lineages"].values()) - 1.0) < 0.02
 
 
+def test_round2_peer_review_regressions():
+    """Verify Round 2 Hostile Peer Review fixes: C1, C2, C3, H3, H4 (zero sklearn warning), M1, M3."""
+    import pickle, warnings
+    import numpy as np, pandas as pd
+    sys.path.insert(0, str(M.PIPELINE))
+    import predict_drugs as PD, drug_layer as DL
+    from amlmm import therapy
+    from amlmm.drug import utility as U, targets as TG
+    from amlmm.bulk_predictor import BulkMutationPredictor
+
+    # 1. C1: Symmetric uncertainty — 95th percentile sensitive drug (p=0.50) must have LOWER uncertainty
+    #    than a 50th percentile ambiguous drug (p=0.18)!
+    u_sens = U.uncertainty(0.50, oof_auroc=0.85, n_train=400, percentile=0.95)
+    u_ambig = U.uncertainty(0.18, oof_auroc=0.85, n_train=400, percentile=0.50)
+    assert u_sens < u_ambig - 0.20, f"C1 inverted uncertainty: sens={u_sens}, ambig={u_ambig}"
+
+    # 2. C2: Model C percentiles must NOT saturate to 1.00 (full-transcriptome CP10k before slicing)
+    bp = BulkMutationPredictor.load(str(M.PIPELINE / "bulk_mutation_predictor.pkl"))
+    rng = np.random.RandomState(7)
+    ser = pd.Series(rng.lognormal(mean=1.5, sigma=1.5, size=len(bp.genes)), index=bp.genes)
+    drep = PD.run(bulk=ser, clinical={"age": 55}, coverage=0.50)
+    pcts = [v["mechanism"]["target_expression_pct"] for v in drep["per_drug"].values()
+            if (v.get("mechanism") or {}).get("target_expression_pct") is not None]
+    assert pcts and float(np.mean(pcts)) < 0.90, f"C2 Model C percentiles saturated: mean={np.mean(pcts)}"
+
+    # 3. M1: Skeptic challenges in drug_layer._summary must contain real strings (never None)
+    summ = DL._summary(drep)
+    for rows in summ["top_by_tier"].values():
+        for r in rows:
+            for ch in r.get("challenges") or []:
+                assert isinstance(ch, str) and len(ch) > 0, f"M1 empty/None challenge string: {ch!r}"
+
+    # 4. C3: therapy.build_panels must NOT treat explicit heldout_auc=None as AUROC n/a when cv_auroc exists
+    preds_c3 = [
+        {"mutation": "NPM1_exon12_frameshift", "call": "present", "probability": 0.95,
+         "confidence": "ok", "heldout_auc": None, "cv_auroc": 0.96},
+        {"mutation": "KIT_D816", "call": "present", "probability": 0.90,
+         "confidence": "ok", "heldout_auc": None, "cv_auroc": 0.68},
+    ]
+    pan_c3 = therapy.build_panels(preds_c3, [])
+    t_drvs = {t["driver"] for t in pan_c3["treatments"]}
+    assert "NPM1_exon12_frameshift" in t_drvs, "Strong CV AUROC 0.96 driver must surface"
+    assert "KIT_D816" not in t_drvs, "Weak CV AUROC 0.68 driver must be routed to tests_panel, not treatments"
+    npm1_t = next(t for t in pan_c3["treatments"] if t["driver"] == "NPM1_exon12_frameshift")
+    assert npm1_t["reliability_auc"] == 0.96 and npm1_t["evidence"] == "strong"
+    assert not any("AUROC n/a" in x.get("reason", "") for x in pan_c3["tests"])
+
+    # 5. M3: Nilotinib has KIT D816V resistance annotation
+    assert "KIT D816V" in TG.get("Nilotinib")["resistance"]
+
+    # 6. H4: Loading drug_response_model.pkl emits ZERO scikit-learn InconsistentVersionWarning
+    #    and strips dead drug_chem_tower weights from TwoTowerEnsembleNumpy
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        with open(M.PIPELINE / "drug_response_model.pkl", "rb") as f:
+            mod = pickle.load(f)
+    sk_warns = [w for w in caught if "InconsistentVersionWarning" in type(w.message).__name__]
+    assert not sk_warns, f"H4 sklearn version mismatch warnings on load: {[str(w.message) for w in sk_warns]}"
+    tt = getattr(mod, "twotower", None)
+    if tt is not None:
+        assert not hasattr(tt, "X_drug"), "H4 dead X_drug should be stripped in __getstate__"
+        assert not any(k.startswith("drug_chem_tower.") for k in tt.seeds[0]), "H4 dead drug_chem_tower weights should be stripped"
+
+
 if __name__ == "__main__":       # no pytest on this machine: a minimal runner with the same test functions
     import inspect, tempfile, traceback
     failed = 0
