@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Automated metric-regression & artifact-integrity gate for MOSAIC-AML.
+
+Run after any model retrain or in CI so a refactor can NEVER silently regress external validation
+benchmarks, introduce NaN/Infinity JSON tokens, ship version-mismatched pickles, or break schema
+contracts.
+
+Usage:
+    python pipeline/check_metric_gates.py
+"""
+from __future__ import annotations
+
+import json
+import os
+import pickle
+import sys
+import warnings
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+DELIV = os.path.join(ROOT, "deliverables")
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+
+def _load_strict_json(path: str) -> dict:
+    def _reject(tok: str):
+        raise ValueError(f"Invalid JSON token {tok!r} in {path}")
+    with open(path, encoding="utf-8") as f:
+        return json.load(f, parse_constant=_reject)
+
+
+def run_gates() -> list[str]:
+    errs: list[str] = []
+
+    # 1. Strict JSON validity across key deliverables
+    req_jsons = [
+        "bulk_fusion_and_gate_validation.json",
+        "drug_model_card.json",
+        "drug_model_validation.json",
+        "validation_tcga_laml.json",
+        "nonintensive_multicohort_validation.json",
+        "b6000_multiplatform_10x_mil_v5.json",
+        "survival_model_card.json",
+        "survival_time_validation.json",
+    ]
+    loaded: dict[str, dict] = {}
+    for name in req_jsons:
+        p = os.path.join(DELIV, name)
+        if not os.path.exists(p):
+            errs.append(f"Missing required deliverable JSON: {name}")
+            continue
+        try:
+            loaded[name] = _load_strict_json(p)
+        except Exception as e:
+            errs.append(f"Invalid JSON {name}: {e}")
+
+    # 2. Bulk fusion caller + universe-locked bulk control gate regression floors
+    bf = loaded.get("bulk_fusion_and_gate_validation.json") or {}
+    gate = bf.get("bulk_control_gate") or {}
+    g114 = gate.get("external_gse114868") or {}
+    if (gate.get("cv_auroc") or 0) < 0.99:
+        errs.append(f"bulk_control_gate CV AUROC regressed: {gate.get('cv_auroc')}")
+    if (g114.get("auroc") or 0) < 0.92:
+        errs.append(f"bulk_control_gate GSE114868 AUROC regressed: {g114.get('auroc')}")
+    if (g114.get("healthy_spec_at_0.35") or 0) < 0.50:
+        errs.append(f"bulk_control_gate GSE114868 Spec@0.35 regressed (<50%): {g114.get('healthy_spec_at_0.35')}")
+    if (g114.get("healthy_false_aml_ge_0.65") or 1.0) > 0.25:
+        errs.append(f"bulk_control_gate GSE114868 FalseAML>=0.65 regressed (>25%): {g114.get('healthy_false_aml_ge_0.65')}")
+    if (g114.get("aml_not_excluded_at_t_control") or 0) < 0.95:
+        errs.append(f"bulk_control_gate GSE114868 AML sens@0.35 regressed (<95%): {g114.get('aml_not_excluded_at_t_control')}")
+
+    fcats = (bf.get("bulk_fusion_caller") or {}).get("categories") or {}
+    for cat, min_cv, min_ext in [
+        ("inv16", 0.95, 0.98),
+        ("t8_21", 0.78, 0.98),
+        ("kmt2a", 0.94, 0.95),
+        ("complex_or_del7", 0.88, 0.84),
+    ]:
+        row = fcats.get(cat) or {}
+        if (row.get("cv_auroc") or 0) < min_cv:
+            errs.append(f"bulk_fusion {cat} CV AUROC regressed: {row.get('cv_auroc')} < {min_cv}")
+        ext_a = (row.get("external_fimm") or {}).get("auroc")
+        if ext_a is None or ext_a < min_ext:
+            errs.append(f"bulk_fusion {cat} FIMM external AUROC regressed: {ext_a} < {min_ext}")
+    t15_fimm = (fcats.get("t15_17") or {}).get("external_fimm") or {}
+    t15_fpr = t15_fimm.get("fpr_at_threshold")
+    if t15_fpr is None or t15_fpr > 0.02:
+        errs.append(f"bulk_fusion t15_17 FIMM FPR regressed: {t15_fpr}")
+
+    # 3. COMPASS-AML 2.5 regression floors (BeatAML sealed holdout + true n=1 FIMM & Lee 2018)
+    dmc = loaded.get("drug_model_card.json") or {}
+    summ = dmc.get("summary") or {}
+    ho_auroc = (summ.get("holdout_mean_auroc") or [0])[0]
+    ho_sp = (summ.get("holdout_mean_spearman") or [0])[0]
+    if ho_auroc < 0.80:
+        errs.append(f"COMPASS BeatAML holdout AUROC regressed: {ho_auroc} < 0.80")
+    if ho_sp < 0.39:
+        errs.append(f"COMPASS BeatAML holdout Spearman regressed: {ho_sp} < 0.39")
+    fho = dmc.get("fimm_sealed_holdout_validation") or {}
+    if "true_n1_zero_refit" not in str(fho.get("normalization_regime") or ""):
+        errs.append("COMPASS FIMM sealed holdout must report true_n1_zero_refit as primary")
+    if (fho.get("mean_auroc") or 0) < 0.76:
+        errs.append(f"COMPASS FIMM sealed holdout AUROC regressed: {fho.get('mean_auroc')} < 0.76")
+    lee_d = (dmc.get("external_cohort_validation") or {}).get("discovery_microarray_n29") or {}
+    if "true_n1_zero_refit" not in str(lee_d.get("normalization_regime") or ""):
+        errs.append("COMPASS Lee 2018 Disc must report true_n1_zero_refit as primary")
+    if (lee_d.get("mean_auroc") or 0) < 0.64:
+        errs.append(f"COMPASS Lee 2018 Disc true n=1 AUROC regressed: {lee_d.get('mean_auroc')} < 0.64")
+
+    # 4. Survival regression floors (BeatAML sealed holdout + TCGA-LAML true n=1)
+    smc = loaded.get("survival_model_card.json") or {}
+    ba_surv_c = ((smc.get("holdout") or {}).get("deployed_no_tx") or {}).get("c_index") or 0
+    if ba_surv_c < 0.765:
+        errs.append(f"Survival BeatAML holdout C-index regressed: {ba_surv_c} < 0.765")
+    tcga = loaded.get("validation_tcga_laml.json") or {}
+    n1_tcga_c = ((tcga.get("true_n1_zero_refit_arms") or {}).get("deployed_no_tx") or {}).get("c_index") or 0
+    if n1_tcga_c < 0.725:
+        errs.append(f"Survival TCGA-LAML true n=1 C-index regressed: {n1_tcga_c} < 0.725")
+
+    # 5. Safety-gate integrity checks
+    mil = loaded.get("b6000_multiplatform_10x_mil_v5.json") or {}
+    if mil.get("gate3_pass") is not False:
+        errs.append("MIL v5 gate3_pass must remain False until cross-platform criteria are actually met")
+    ni = loaded.get("nonintensive_multicohort_validation.json") or {}
+    ni_loco = ((ni.get("non_intensive_cr") or {}).get("best_candidate") or {}).get("mean_loco_auroc")
+    if ni_loco is None:
+        errs.append("nonintensive_multicohort_validation.json missing best_candidate.mean_loco_auroc")
+
+    # 6. Shipped pickle integrity (zero InconsistentVersionWarning, universe-locked gate, COMPASS 2.5)
+    for pkl_name in (
+        "bulk_mutation_predictor.pkl",
+        "drug_response_model.pkl",
+        "survival_model.pkl",
+        "clinical_response_model.pkl",
+        "bulk_control_gate.pkl",
+        "bulk_fusion_caller.pkl",
+        "coarse_deconv.pkl",
+        "control_gate.pkl",
+    ):
+        pp = os.path.join(HERE, pkl_name)
+        if not os.path.exists(pp):
+            errs.append(f"Missing shipped pickle: {pkl_name}")
+            continue
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            with open(pp, "rb") as f:
+                obj = pickle.load(f)
+            bad_w = [str(w.message) for w in caught if "InconsistentVersionWarning" in str(w.category)]
+            if bad_w:
+                errs.append(f"{pkl_name} raised InconsistentVersionWarning: {bad_w[0]}")
+            if pkl_name == "bulk_control_gate.pkl":
+                if not obj.get("universe_ens") or not obj.get("universe_sym"):
+                    errs.append("bulk_control_gate.pkl missing universe_ens / universe_sym")
+            if pkl_name == "drug_response_model.pkl":
+                if not str(getattr(obj, "VERSION", "")).startswith("2.5"):
+                    errs.append(f"drug_response_model.pkl unexpected version: {getattr(obj, 'VERSION', None)}")
+
+    # 7. Canonical driver token contracts across all layers
+    from amlmm import report_schema
+    errs.extend(report_schema.validate_token_contracts())
+
+    return errs
+
+
+def main() -> int:
+    errs = run_gates()
+    if errs:
+        print("METRIC / CONTRACT GATE FAILURES (%d):" % len(errs), file=sys.stderr)
+        for e in errs:
+            print("  - " + e, file=sys.stderr)
+        return 1
+    print("ALL METRIC, PICKLE-INTEGRITY, AND TOKEN-CONTRACT GATES PASSED.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -87,6 +87,11 @@ BY_CATEGORY = {
                      "VIALE-A showed no OS gain for AZA+Ven over AZA alone in TP53-mutant AML")],
         "test": "TP53 NGS + karyotype/FISH (allelic state)", "why": "adverse risk; commonly with complex karyotype",
     },
+    "CEBPA_bZIP": {
+        "drugs": [_D("intensive 7+3 + HiDAC consolidation", "standard chemotherapy", "guideline · ELN-2022 favorable",
+                     "in-frame bZIP CEBPA mutations confer favorable risk in fit patients without adverse cytogenetics")],
+        "test": "CEBPA full-exon NGS (confirm in-frame bZIP domain)", "why": "ELN-2022 favorable-risk marker (confirm karyotype)",
+    },
 }
 
 # splicing factors — investigational repositioning target (note: first-gen H3B-8800 discontinued after Phase 1)

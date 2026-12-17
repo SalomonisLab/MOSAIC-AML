@@ -90,6 +90,8 @@ jobs:
           (cd desktop && npm test)
           (cd desktop/engine && python test_engine.py)
           python pipeline/amlmm/modalities/test_modalities.py
+          python pipeline/check_metric_gates.py
+          python desktop/engine/test_e2e_invariants.py
       - name: Stamp the version
         working-directory: desktop
         run: npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
