@@ -1,7 +1,7 @@
 {
   "name": "mosaic-aml-desktop",
   "productName": "MOSAIC-AML",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MOSAIC-AML on your own computer: add a patient, run the analysis locally, read the report.",
   "main": "electron/main.js",
   "private": true,

@@ -1,6 +1,9 @@
 {
   "files": [
+    "deliverables/b6000_multiplatform_10x_mil_v5.json",
+    "deliverables/bulk_fusion_and_gate_validation.json",
     "deliverables/drug_model_validation.json",
+    "deliverables/nonintensive_multicohort_validation.json",
     "deliverables/survival_time_validation.json",
     "deliverables/validation_tcga_laml.json",
     "desktop/engine/calibration.json",

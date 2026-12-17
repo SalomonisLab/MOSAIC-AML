@@ -43,7 +43,7 @@ def _align_rank(bundle, expr_series):
     """Compute within-sample rank-probit STRICTLY over matched genes (never zero-filling missing
     genes before ranking, which would distort every expressed gene's rank!). Missing genes are set
     to cohort mean (0.0 in rank-probit space) AFTER ranking."""
-    from train_clinical_response import rank_probit_rows, curated_scores
+    from amlmm.clinical_features import rank_probit_rows, curated_scores
     genes = bundle["genes"]
     ens2sym = bundle.get("ens2sym") or {}
     gpos = {g: i for i, g in enumerate(genes)}

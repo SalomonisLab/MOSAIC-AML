@@ -43,9 +43,19 @@ test("summaryFromReport: present calls by calibrated strength, skips weak abstai
   assert.equal(s.remission, 0.42); assert.equal(s.risk, "high");
 });
 
-test("summaryFromReport tolerates missing sections", () => {
+test("summaryFromReport tolerates missing sections and never shows intensive CR for abstained non-intensive patients", () => {
   const s = summaryFromReport({ survival: { available: false } });
   assert.deepEqual(s, { mutations: [], remission: null, risk: null });
+  const ni = summaryFromReport({
+    clinical_supplied: { induction: "non_intensive" },
+    treatment_response: [
+      { name: "intensive_cr", available: true, probability: 0.72 },
+      { name: "non_intensive_cr", available: false, abstained: true },
+    ],
+    survival: { available: true, risk_group: "intermediate" },
+  });
+  assert.equal(ni.remission, null);
+  assert.equal(ni.risk, "intermediate");
 });
 
 test("staleRunningBecomesFailed", () => {

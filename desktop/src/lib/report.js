@@ -197,9 +197,14 @@ export function summaryFindings(report) {
   }
   const gate = report && report.control_gate;
   const hasSequencedFindings = Boolean(seq && (seq.variants.length || seq.fusions.length));
-  if (gate && gate.call === "control" && !hasSequencedFindings) {
+  const hasTextMutations = Boolean(report && report.ingest && Array.isArray(report.ingest.mutations_supplied) && report.ingest.mutations_supplied.length > 0);
+  const forceAml = Boolean(report && report.clinical_supplied && report.clinical_supplied.force_aml);
+  if (gate && gate.call === "control" && !hasSequencedFindings && !hasTextMutations && !forceAml) {
     out.push("The healthy-vs-AML check calls this sample healthy marrow; AML-specific mutation, drug, remission, and survival models were suppressed. Verify the specimen before reading further.");
     return out;
+  }
+  if (gate && gate.call === "control" && forceAml) {
+    out.push("Control gate called this sample healthy marrow, but AML models were run because --force-aml was enabled.");
   }
   if (bf && bf.called.length) {
     const nonApl = bf.called.filter((p) => !(p.fusion === "t15_17" && bf.suspectedApl));

@@ -26,7 +26,17 @@ function callStrength(r) {
 function remissionOf(report) {
   const tr = report && report.treatment_response;
   const list = Array.isArray(tr) ? tr : tr ? [tr] : [];
-  const ok = list.find((m) => m && m.available !== false && num(m.probability) !== null);
+  const induction =
+    (report && report.clinical_supplied && report.clinical_supplied.induction) ||
+    (report && report.survival && report.survival.clinical_supplied && report.survival.clinical_supplied.induction) ||
+    null;
+  const isNonInt = typeof induction === "string" && /non[_-]?intensive|palliat|hma|ven|ldac/i.test(induction);
+  if (isNonInt) {
+    const ni = list.find((m) => m && /non[_-]?intensive|venetoclax|hma/i.test(String(m.name || "")));
+    return (ni && ni.available !== false && num(ni.probability) !== null) ? ni.probability : null;
+  }
+  const ok = list.find((m) => m && m.available !== false && num(m.probability) !== null && /intensive_cr|^intensive$/i.test(String(m.name || "")))
+    || list.find((m) => m && m.available !== false && num(m.probability) !== null);
   return ok ? ok.probability : null;
 }
 

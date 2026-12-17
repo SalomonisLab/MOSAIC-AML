@@ -172,3 +172,29 @@ test("bulkFusionsOf surfaces suspected APL warning and predicted fusion signatur
   assert.match(findings[0], /Suspected PML::RARA/i);
   assert.match(findings[0], /not sequenced/i);
 });
+
+test("summaryFindings does not hide AML findings when --force-aml or text --mutations override control gate", () => {
+  const forced = {
+    control_gate: { call: "control", p_diseased: 0.12 },
+    clinical_supplied: { force_aml: true },
+    mutation_predictions: [
+      { mutation: "NPM1_exon12_frameshift", call: "present", calibrated_probability: 0.91, confidence: "ok" },
+    ],
+    survival: { available: true, risk_group: "intermediate", survival_probability: { "2y": 0.55 } },
+  };
+  const f1 = summaryFindings(forced);
+  assert.ok(f1.some((s) => /--force-aml/i.test(s)));
+  assert.ok(f1.some((s) => /NPM1/i.test(s)));
+  assert.ok(!f1.some((s) => /suppressed/i.test(s)));
+
+  const textMut = {
+    control_gate: { call: "control", p_diseased: 0.12 },
+    ingest: { mutations_supplied: ["NPM1"] },
+    mutation_predictions: [
+      { mutation: "NPM1_exon12_frameshift", call: "present", calibrated_probability: 0.91, confidence: "ok" },
+    ],
+  };
+  const f2 = summaryFindings(textMut);
+  assert.ok(f2.some((s) => /NPM1/i.test(s)));
+  assert.ok(!f2.some((s) => /suppressed/i.test(s)));
+});
