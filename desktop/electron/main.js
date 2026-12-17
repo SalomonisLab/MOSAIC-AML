@@ -59,14 +59,16 @@ function createWindow() {
 
 function startJob(meta) {
   const p = enginePaths();
+  let lastPct = meta.pct || 0;
   const handle = runIngest({ ...p, outRoot: store.runRoot(meta.id), runId: "run", job: meta }, (ev) => {
     if (ev.event === "progress") {
+      if (typeof ev.pct === "number") lastPct = ev.pct;
       store.update(meta.id, { stage: ev.stage, message: ev.message, pct: ev.pct });
       send("job", { id: meta.id, state: "running", stage: ev.stage, message: ev.message, pct: ev.pct });
     } else {
       jobs.delete(meta.id);
       const done = ev.event === "done";
-      store.update(meta.id, { state: done ? "done" : "failed", pct: done ? 100 : meta.pct, message: done ? "" : ev.message,
+      store.update(meta.id, { state: done ? "done" : "failed", pct: done ? 100 : lastPct, message: done ? "" : ev.message,
                               finished: new Date().toISOString() });
       send("job", { id: meta.id, state: done ? "done" : "failed", message: ev.message || "" });
       if (updater && jobs.size === 0 && updater.state().status === "waiting") updater.checkOnce();   // a deferred update can go now
@@ -93,20 +95,21 @@ function optionalNum(v, label, min, max) {
 function readBulkColumns(filePath) {
   try {
     let raw;
+    const SNIFF_BYTES = 262144;
     if (String(filePath).toLowerCase().endsWith(".gz")) {
-      // Read only the first 64 KB compressed chunk so huge .gz matrices never freeze the main UI thread
+      // Read only the first 256 KB compressed chunk so huge .gz matrices never freeze the main UI thread
       const fd = fs.openSync(filePath, "r");
-      const cbuf = Buffer.alloc(65536);
+      const cbuf = Buffer.alloc(SNIFF_BYTES);
       const n = fs.readSync(fd, cbuf, 0, cbuf.length, 0);
       fs.closeSync(fd);
       try {
-        raw = zlib.gunzipSync(cbuf.subarray(0, n), { finishFlush: zlib.constants.Z_SYNC_FLUSH }).toString("utf8", 0, 65536);
+        raw = zlib.gunzipSync(cbuf.subarray(0, n), { finishFlush: zlib.constants.Z_SYNC_FLUSH }).toString("utf8", 0, SNIFF_BYTES);
       } catch {
-        raw = zlib.gunzipSync(fs.readFileSync(filePath)).toString("utf8", 0, 65536);
+        raw = zlib.gunzipSync(fs.readFileSync(filePath)).toString("utf8", 0, SNIFF_BYTES);
       }
     } else {
       const fd = fs.openSync(filePath, "r");
-      const buf = Buffer.alloc(65536);
+      const buf = Buffer.alloc(SNIFF_BYTES);
       const n = fs.readSync(fd, buf, 0, buf.length, 0);
       fs.closeSync(fd);
       raw = buf.toString("utf8", 0, n);
@@ -128,8 +131,10 @@ function readBulkColumns(filePath) {
     };
     const headers = splitRow(lines[0]);
     const sampleRows = lines.slice(1, 100).map(splitRow);
-    if (headers.length < 2) return [];
-    const offset = sampleRows[0] && sampleRows[0].length === headers.length + 1 ? 0 : 1;
+    // Support 1-sample R write.table where header has 1 column and data rows have 2 (rowname + value; Round 7 L4)
+    const rStyle = Boolean(sampleRows[0] && sampleRows[0].length === headers.length + 1);
+    if (headers.length < 1 || (!rStyle && headers.length < 2)) return [];
+    const offset = rStyle ? 0 : 1;
     const cols = [];
     for (let i = offset; i < headers.length; i++) {
       const colIdx = offset === 0 ? i + 1 : i;
@@ -170,6 +175,7 @@ function registerIpc() {
       name, kind: f.kind, input: f.input, bulkColumn: f.bulkColumn ? String(f.bulkColumn).trim() : null,
       mutations: String(f.mutations || "").trim(), age, eln: f.eln || null,
       sex: f.sex || null, wbc, blasts_bm, blasts_pb, induction: f.induction || null,
+      diseaseStage: f.diseaseStage ? String(f.diseaseStage).trim() : null,
       vcf: isMaf ? null : vcfPath, maf: mafPath || (isMaf ? vcfPath : null), fusions: fusPath,
       forceAml: Boolean(f.forceAml),
     });
@@ -200,14 +206,23 @@ async function exportPdf(id, fixedPath = null) {
   const pw = new BrowserWindow({ show: false, width: 900, height: 1200,
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   lockDown(pw);
-  const ready = new Promise((resolve) => {
-    const h = (e) => { if (e.sender === pw.webContents) { ipcMain.removeListener("print:ready", h); resolve(); } };
-    ipcMain.on("print:ready", h); setTimeout(resolve, 15000);
-  });
-  await loadApp(pw, `/print/${id}`);
-  await ready;
-  const pdf = await pw.webContents.printToPDF({ pageSize: "Letter", printBackground: true, margins: { marginType: "default" } });
-  pw.destroy();
+  let readyHandler = null;
+  let readyTimer = null;
+  let pdf;
+  try {
+    const ready = new Promise((resolve) => {
+      readyHandler = (e) => { if (!pw.isDestroyed() && e.sender === pw.webContents) resolve(); };
+      ipcMain.on("print:ready", readyHandler);
+      readyTimer = setTimeout(resolve, 15000);
+    });
+    await loadApp(pw, `/print/${id}`);
+    await ready;
+    pdf = await pw.webContents.printToPDF({ pageSize: "Letter", printBackground: true, margins: { marginType: "default" } });
+  } finally {
+    if (readyHandler) ipcMain.removeListener("print:ready", readyHandler);
+    if (readyTimer) clearTimeout(readyTimer);
+    if (!pw.isDestroyed()) pw.destroy();
+  }
   if (fixedPath) { fs.writeFileSync(fixedPath, pdf); return fixedPath; }
   const r = await dialog.showSaveDialog(win, { title: "Save report", defaultPath: `${meta.name.replace(/[^\w.-]+/g, "_")}_MOSAIC_report.pdf`,
                                                filters: [{ name: "PDF", extensions: ["pdf"] }] });

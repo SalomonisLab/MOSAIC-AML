@@ -8,9 +8,9 @@ name: Build & release MOSAIC-AML desktop
 
 on:
   push:
-    paths: ["desktop/**", "pipeline/**", "labels/**", ".github/workflows/desktop-release.yml"]
+    paths: ["desktop/**", "pipeline/**", "deliverables/**", "labels/**", ".github/workflows/desktop-release.yml"]
   pull_request:
-    paths: ["desktop/**", "pipeline/**", "labels/**", ".github/workflows/desktop-release.yml"]
+    paths: ["desktop/**", "pipeline/**", "deliverables/**", "labels/**", ".github/workflows/desktop-release.yml"]
   workflow_dispatch:
     inputs:
       version:

@@ -28,6 +28,7 @@ export default function PrintReport({ id }) {
             {meta.blasts_pb != null ? ` · PB blasts ${meta.blasts_pb}%` : ""}
             {meta.diseaseStage ? ` · ${meta.diseaseStage}` : ""}
             {meta.vcf ? ` · VCF ${String(meta.vcf).split(/[\\/]/).pop()}` : ""}
+            {meta.maf ? ` · MAF ${String(meta.maf).split(/[\\/]/).pop()}` : ""}
             {meta.fusions ? ` · fusions ${String(meta.fusions).split(/[\\/]/).pop()}` : ""}
             {meta.forceAml ? " · control gate overridden (--force-aml)" : ""}
           </div></div>

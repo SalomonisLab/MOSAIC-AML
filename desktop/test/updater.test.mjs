@@ -91,3 +91,31 @@ test("no release yet or same version: nothing happens", async () => {
     assert.equal(up.state().status, "current");
   }
 });
+
+test("Round 7 H6: re-checks isBusy() AFTER download/signature to close TOCTOU race", async () => {
+  const bin = Buffer.from("installer bytes");
+  const good = Buffer.from(`${sha256(bin)}  ${ASSET}\n`);
+  let busyNow = false;
+  const { fetchImpl } = fakeGitHub(rel("v0.2.0"), { "u/inst": bin, "u/sums": good });
+  let spawned = false, quitCalled = false;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mu-toctou-"));
+  const up = createUpdater({
+    currentVersion: "0.1.0",
+    isPackaged: true,
+    isBusy: () => busyNow,
+    quit: () => { quitCalled = true; },
+    fetchImpl,
+    tmpdir: tmp,
+    spawnImpl: () => { spawned = true; return { unref() {} }; },
+    verifySignatureImpl: async () => {
+      // Simulate user starting a patient analysis while update was downloading/verifying
+      busyNow = true;
+      return true;
+    },
+  });
+  assert.equal(await up.checkOnce(), "busy");
+  assert.equal(spawned, false);
+  assert.equal(quitCalled, false);
+  assert.equal(up.state().status, "waiting");
+  assert.equal(fs.readdirSync(tmp).length, 0);
+});

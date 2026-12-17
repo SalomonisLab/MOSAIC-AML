@@ -6,7 +6,7 @@ const api = window.mosaic;
 export default function AddPatient({ onClose, onStarted }) {
   const [f, setF] = useState({
     name: "", kind: "sc", input: "", bulkColumn: "", mutations: "", age: "", eln: "",
-    sex: "", wbc: "", blasts_bm: "", blasts_pb: "", induction: "", diseaseStage: "", vcf: "", fusions: "", forceAml: false,
+    sex: "", wbc: "", blasts_bm: "", blasts_pb: "", induction: "", diseaseStage: "", vcf: "", maf: "", fusions: "", forceAml: false,
   });
   const [bulkCols, setBulkCols] = useState([]);
   const [moreClin, setMoreClin] = useState(false);
@@ -117,15 +117,22 @@ export default function AddPatient({ onClose, onStarted }) {
               <label className="field"><span>PB blasts (%)</span>
                 <input type="number" step="1" min="0" max="100" value={f.blasts_pb} onChange={set("blasts_pb")} placeholder="0–100" /></label>
             </div>
-            <div className="row2">
-              <div className="field"><span>Somatic VCF / MAF <em>(optional)</em></span>
+            <div className="row3">
+              <div className="field"><span>Somatic VCF <em>(optional)</em></span>
                 <div className="pick">
-                  <button type="button" className="btn small" onClick={async () => { const p = await api.pickInput("vcf"); if (p) setF((x) => ({ ...x, vcf: p })); }}><FileUp size={13} /> Choose VCF/MAF</button>
+                  <button type="button" className="btn small" onClick={async () => { const p = await api.pickInput("vcf"); if (p) setF((x) => ({ ...x, vcf: p })); }}><FileUp size={13} /> Choose VCF</button>
                   {f.vcf && <button type="button" className="btn ghost small" onClick={() => setF((x) => ({ ...x, vcf: "" }))}>Clear</button>}
                 </div>
                 {f.vcf && <code className="path" title={f.vcf}>{f.vcf.split(/[\\/]/).pop()}</code>}
               </div>
-              <div className="field"><span>RNA Fusions TSV <em>(Arriba / STAR-Fusion)</em></span>
+              <div className="field"><span>Somatic MAF <em>(optional)</em></span>
+                <div className="pick">
+                  <button type="button" className="btn small" onClick={async () => { const p = await api.pickInput("vcf"); if (p) setF((x) => ({ ...x, maf: p })); }}><FileUp size={13} /> Choose MAF</button>
+                  {f.maf && <button type="button" className="btn ghost small" onClick={() => setF((x) => ({ ...x, maf: "" }))}>Clear</button>}
+                </div>
+                {f.maf && <code className="path" title={f.maf}>{f.maf.split(/[\\/]/).pop()}</code>}
+              </div>
+              <div className="field"><span>RNA Fusions TSV <em>(Arriba / STAR)</em></span>
                 <div className="pick">
                   <button type="button" className="btn small" onClick={async () => { const p = await api.pickInput("fusions"); if (p) setF((x) => ({ ...x, fusions: p })); }}><FileUp size={13} /> Choose fusions</button>
                   {f.fusions && <button type="button" className="btn ghost small" onClick={() => setF((x) => ({ ...x, fusions: "" }))}>Clear</button>}

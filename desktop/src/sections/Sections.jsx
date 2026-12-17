@@ -346,7 +346,9 @@ export function Survival({ report }) {
           <div>
             <span className="muted small">Median survival (point estimate)</span>
             <div className="small">{num(s.median_survival_years) !== null ? `${s.median_survival_years.toFixed(1)} years` : "not reached"}</div>
-            {num(s.median_survival_years) !== null && p10p90 && <div className="muted small">Observed 10th–90th pct in {s.risk_group}-risk deaths: {p10p90[0].toFixed(2)}–{p10p90[1].toFixed(2)} yrs (n={spread.n_deaths})</div>}
+            {num(s.median_survival_years) !== null && Array.isArray(p10p90) && p10p90.length >= 2 && num(p10p90[0]) !== null && num(p10p90[1]) !== null && (
+              <div className="muted small">Observed 10th–90th pct in {s.risk_group}-risk deaths: {p10p90[0].toFixed(2)}–{p10p90[1].toFixed(2)} yrs (n={spread.n_deaths})</div>
+            )}
           </div>
         </div>
         <SurvivalChart points={pts} />
@@ -432,7 +434,7 @@ export function Evidence({ report }) {
         {ing.bulk_column && (<><dt>Sample column</dt><dd><code>{ing.bulk_column}</code></dd></>)}
         {ing.n_genes && (<><dt>Genes read</dt><dd>{ing.n_genes}</dd></>)}
         {ing.bulk_scale_detected && (<><dt>Scale detected</dt><dd>{ing.bulk_scale_detected}</dd></>)}
-        <dt>Mutation caller</dt><dd>{(report.mutation_caller || {}).caller} · {((report.mutation_caller || {}).predictor || {}).trained_on}</dd>
+        <dt>Mutation caller</dt><dd>{[(report.mutation_caller || {}).caller, ((report.mutation_caller || {}).predictor || {}).trained_on].filter(Boolean).join(" · ") || "–"}</dd>
       </dl>
     </section>
   );

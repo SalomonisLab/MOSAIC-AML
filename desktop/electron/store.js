@@ -50,8 +50,15 @@ function summaryFromReport(report) {
     .filter((r) => r.call === "present" && !isWeakCall(r))
     .sort((a, b) => callStrength(b) - callStrength(a));
   const surv = (report && report.survival) || {};
+  const seq = (report && report.sequencing_ingest) || {};
+  const supplied = ((report && report.ingest && report.ingest.mutations_supplied) || []).filter(Boolean);
+  const gated = Boolean(report && report.mutation_caller && report.mutation_caller.gated);
+  const emergencyApl = Boolean(seq.emergency_apl || supplied.includes("t15_17"));
   return {
     mutations: present.slice(0, 4).map((r) => r.mutation),
+    sequenced: supplied.slice(0, 4),
+    gated,
+    emergencyApl,
     remission: remissionOf(report),
     risk: surv.available === false ? null : surv.risk_group || null,
   };
@@ -68,9 +75,16 @@ function writeJSON(p, obj) {
   fs.renameSync(tmp, p);
 }
 
+function assertSafeId(id) {
+  if (typeof id !== "string" || !/^[a-z0-9-]+$/.test(id)) {
+    throw new Error("bad id");
+  }
+  return id;
+}
+
 function createStore(root) {
   fs.mkdirSync(root, { recursive: true });
-  const dir = (id) => path.join(root, id);
+  const dir = (id) => path.join(root, assertSafeId(id));
   const metaPath = (id) => path.join(dir(id), "meta.json");
   const reportPath = (id) => path.join(dir(id), "run", "patient_report.json");
 
@@ -95,7 +109,7 @@ function createStore(root) {
     report: (id) => readJSON(reportPath(id)),
     list() {
       if (!fs.existsSync(root)) return [];
-      return fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory())
+      return fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && /^[a-z0-9-]+$/.test(d.name))
         .map((d) => readJSON(metaPath(d.name))).filter(Boolean)
         .map((m) => {
           const rep = m.state === "done" ? readJSON(reportPath(m.id)) : null;
@@ -112,7 +126,6 @@ function createStore(root) {
       }
     },
     remove(id) {
-      if (!/^[a-z0-9-]+$/.test(id)) throw new Error("bad id");
       fs.rmSync(dir(id), { recursive: true, force: true });
     },
   };

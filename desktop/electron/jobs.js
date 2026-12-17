@@ -1,5 +1,5 @@
 // Runs the Python engine for one patient and turns its JSON-line output into events.
-const { spawn } = require("child_process");
+const { spawn, execFileSync } = require("child_process");
 
 function parseLines(buffer, onLine) {
   const parts = buffer.split(/\r?\n/);
@@ -8,23 +8,39 @@ function parseLines(buffer, onLine) {
   return rest;
 }
 
+function killProcessTree(child) {
+  if (!child || !child.pid) return;
+  if (process.platform === "win32") {
+    try {
+      execFileSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, timeout: 4000, stdio: "ignore" });
+      return;
+    } catch {}
+  }
+  try { child.kill("SIGTERM"); } catch {}
+}
+
 // python: {cmd, args} ; engine: path to mosaic_engine.py ; job: {kind, input, name, mutations, age, eln, ...}
 function runIngest({ python, engine, pipeline, outRoot, runId = "run", job }, onEvent) {
-  const args = [...python.args, engine, "ingest", "--kind", job.kind, "--input", job.input, "--name", job.name,
-    "--out-root", outRoot, "--run-id", runId];
-  if (job.bulkColumn && job.kind === "bulk") args.push("--bulk-column", String(job.bulkColumn));
-  if (job.mutations) args.push("--mutations", job.mutations);
-  if (job.vcf) args.push("--vcf", String(job.vcf));
-  if (job.maf) args.push("--maf", String(job.maf));
-  if (job.fusions) args.push("--fusions", String(job.fusions));
-  if (job.age !== undefined && job.age !== null && job.age !== "") args.push("--age", String(job.age));
-  if (job.eln) args.push("--eln", job.eln);
-  if (job.sex) args.push("--sex", String(job.sex));
-  if (job.wbc !== undefined && job.wbc !== null && job.wbc !== "") args.push("--wbc", String(job.wbc));
-  if (job.blasts_bm !== undefined && job.blasts_bm !== null && job.blasts_bm !== "") args.push("--blasts-bm", String(job.blasts_bm));
-  if (job.blasts_pb !== undefined && job.blasts_pb !== null && job.blasts_pb !== "") args.push("--blasts-pb", String(job.blasts_pb));
-  if (job.induction) args.push("--induction", String(job.induction));
-  if (job.diseaseStage) args.push("--disease-stage", String(job.diseaseStage));
+  // Use `--flag=value` for free-text arguments so hyphen-prefixed names/columns (e.g. "-1", "--foo")
+  // never crash Python argparse (Round 7 M7).
+  const args = [
+    ...python.args, engine, "ingest",
+    `--kind=${job.kind}`, `--input=${job.input}`, `--name=${job.name}`,
+    `--out-root=${outRoot}`, `--run-id=${runId}`,
+  ];
+  if (job.bulkColumn && job.kind === "bulk") args.push(`--bulk-column=${String(job.bulkColumn)}`);
+  if (job.mutations) args.push(`--mutations=${job.mutations}`);
+  if (job.vcf) args.push(`--vcf=${String(job.vcf)}`);
+  if (job.maf) args.push(`--maf=${String(job.maf)}`);
+  if (job.fusions) args.push(`--fusions=${String(job.fusions)}`);
+  if (job.age !== undefined && job.age !== null && job.age !== "") args.push(`--age=${String(job.age)}`);
+  if (job.eln) args.push(`--eln=${job.eln}`);
+  if (job.sex) args.push(`--sex=${String(job.sex)}`);
+  if (job.wbc !== undefined && job.wbc !== null && job.wbc !== "") args.push(`--wbc=${String(job.wbc)}`);
+  if (job.blasts_bm !== undefined && job.blasts_bm !== null && job.blasts_bm !== "") args.push(`--blasts-bm=${String(job.blasts_bm)}`);
+  if (job.blasts_pb !== undefined && job.blasts_pb !== null && job.blasts_pb !== "") args.push(`--blasts-pb=${String(job.blasts_pb)}`);
+  if (job.induction) args.push(`--induction=${String(job.induction)}`);
+  if (job.diseaseStage) args.push(`--disease-stage=${String(job.diseaseStage)}`);
   if (job.forceAml) args.push("--force-aml");
   const env = { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONNOUSERSITE: "1" };
   delete env.PYTHONPATH; delete env.PYTHONHOME;
@@ -51,7 +67,7 @@ function runIngest({ python, engine, pipeline, outRoot, runId = "run", job }, on
     if (code === 0) finish({ event: "error", message: "the analysis ended without a result" });
     else finish({ event: "error", message: (err.trim().split(/\r?\n/).pop() || `the analysis stopped (exit code ${code})`) });
   });
-  return { kill: () => { try { child.kill(); } catch {} }, pid: child.pid };
+  return { kill: () => killProcessTree(child), pid: child.pid };
 }
 
-module.exports = { runIngest, parseLines };
+module.exports = { runIngest, parseLines, killProcessTree };

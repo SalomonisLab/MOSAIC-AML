@@ -45,7 +45,12 @@ test("summaryFromReport: present calls by calibrated strength, skips weak abstai
 
 test("summaryFromReport tolerates missing sections and never shows intensive CR for abstained non-intensive patients", () => {
   const s = summaryFromReport({ survival: { available: false } });
-  assert.deepEqual(s, { mutations: [], remission: null, risk: null });
+  assert.deepEqual(s, { mutations: [], sequenced: [], gated: false, emergencyApl: false, remission: null, risk: null });
+  const gated = summaryFromReport({ mutation_caller: { gated: true }, survival: { available: false } });
+  assert.equal(gated.gated, true);
+  const apl = summaryFromReport({ sequencing_ingest: { emergency_apl: true }, ingest: { mutations_supplied: ["t15_17"] } });
+  assert.equal(apl.emergencyApl, true);
+  assert.deepEqual(apl.sequenced, ["t15_17"]);
   const ni = summaryFromReport({
     clinical_supplied: { induction: "non_intensive" },
     treatment_response: [
@@ -66,7 +71,13 @@ test("staleRunningBecomesFailed", () => {
   assert.equal(s.meta(b.id).state, "running");
 });
 
-test("remove refuses path tricks", () => {
+test("store refuses path traversal on remove, meta, report, update, and runRoot (Round 7 H7)", () => {
   const s = createStore(tmp());
-  assert.throws(() => s.remove("../x"));
+  for (const bad of ["../x", "..\\x", "a/b", "BAD_ID", ""]) {
+    assert.throws(() => s.remove(bad));
+    assert.throws(() => s.meta(bad));
+    assert.throws(() => s.report(bad));
+    assert.throws(() => s.update(bad, { state: "done" }));
+    assert.throws(() => s.runRoot(bad));
+  }
 });

@@ -8,19 +8,28 @@ const BASE_TABS = ["Summary", "Mutations", "Treatment", "Survival", "Evidence"];
 
 export default function PatientPage({ id, live, onChanged }) {
   const [meta, setMeta] = useState(null);
+  const [loaded, setLoaded] = useState(false);
   const [report, setReport] = useState(null);
   const [saved, setSaved] = useState("");
   const refs = useRef({});
 
   async function load() {
-    const m = await api.getMeta(id); setMeta(m);
-    if (m && m.state === "done") setReport(await api.getReport(id));
+    setLoaded(false);
+    const m = await api.getMeta(id);
+    setMeta(m);
+    if (m && m.state === "done") {
+      setReport(await api.getReport(id));
+    } else {
+      setReport(null);
+    }
+    setLoaded(true);
   }
   useEffect(() => { load(); }, [id]);
   useEffect(() => { if (live && live.state !== "running") load(); }, [live && live.state]);
 
-  if (!meta) return <div className="page"><p className="muted">Loading…</p></div>;
-  const state = live ? live.state : meta.state;
+  if (!loaded) return <div className="page"><p className="muted">Loading…</p></div>;
+  if (!meta) return <div className="page"><div className="card failed"><AlertTriangle size={18} /><div><b>Patient not found.</b><div className="small muted">This patient record may have been deleted.</div></div></div></div>;
+  const state = (live && live.state === "running") ? "running" : (meta.state === "running" ? "running" : (live ? live.state : meta.state));
 
   async function del() {
     if (!window.confirm(`Delete ${meta.name} and its report from this computer?`)) return;
@@ -28,8 +37,12 @@ export default function PatientPage({ id, live, onChanged }) {
   }
   async function pdf() {
     setSaved("Preparing PDF…");
-    const p = await api.exportPdf(id);
-    setSaved(p ? `Saved to ${p}` : "");
+    try {
+      const p = await api.exportPdf(id);
+      setSaved(p ? `Saved to ${p}` : "");
+    } catch (e) {
+      setSaved(`PDF export failed: ${String(e.message || e)}`);
+    }
   }
 
   return (
@@ -48,16 +61,18 @@ export default function PatientPage({ id, live, onChanged }) {
             {meta.blasts_pb != null ? ` · PB blasts ${meta.blasts_pb}%` : ""}
             {meta.diseaseStage ? ` · ${meta.diseaseStage}` : ""}
             {meta.vcf ? ` · VCF ${String(meta.vcf).split(/[\\/]/).pop()}` : ""}
-            {meta.fusions ? ` · fusions ${String(meta.fusions).split(/[\\/]/).pop()}` : ""}</div>
+            {meta.maf ? ` · MAF ${String(meta.maf).split(/[\\/]/).pop()}` : ""}
+            {meta.fusions ? ` · fusions ${String(meta.fusions).split(/[\\/]/).pop()}` : ""}
+            {meta.forceAml ? " · control gate overridden (--force-aml)" : ""}</div>
         </div>
         <div className="actions">
           {state === "done" && report && report.control_gate && report.control_gate.call === "control" && !meta.forceAml && (
-            <button className="btn" onClick={async () => { await api.retryPatient(id, { forceAml: true }); onChanged(); load(); }} title="Re-run with --force-aml if this is a clinically confirmed AML sample">
+            <button className="btn" onClick={async () => { setReport(null); await api.retryPatient(id, { forceAml: true }); onChanged(); await load(); }} title="Re-run with --force-aml if this is a clinically confirmed AML sample">
               <RotateCcw size={15} /> Re-run as confirmed AML
             </button>
           )}
-          {state === "done" && <button className="btn" onClick={pdf}><FileDown size={15} /> Export PDF</button>}
-          {state === "failed" && <button className="btn" onClick={async () => { await api.retryPatient(id); onChanged(); load(); }}><RotateCcw size={15} /> Run again</button>}
+          {state === "done" && report && <button className="btn" onClick={pdf}><FileDown size={15} /> Export PDF</button>}
+          {state === "failed" && <button className="btn" onClick={async () => { setReport(null); await api.retryPatient(id); onChanged(); await load(); }}><RotateCcw size={15} /> Run again</button>}
           <button className="btn ghost danger" onClick={del} aria-label="Delete patient"><Trash2 size={15} /></button>
         </div>
       </header>
@@ -71,6 +86,10 @@ export default function PatientPage({ id, live, onChanged }) {
       {state === "failed" && (
         <div className="card failed"><AlertTriangle size={18} />
           <div><b>The analysis did not finish.</b><div className="small">{(live && live.message) || meta.message}</div></div></div>)}
+
+      {state === "done" && !report && (
+        <div className="card failed"><AlertTriangle size={18} />
+          <div><b>Report file could not be read.</b><div className="small muted">The saved patient_report.json is missing or corrupted. Try running the analysis again.</div></div></div>)}
 
       {state === "done" && report && (<>
         <div className="disclaimer">Research decision support, not medical advice. Predicted mutations are hypotheses until sequenced.</div>

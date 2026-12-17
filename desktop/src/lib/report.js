@@ -197,6 +197,14 @@ export function summaryFindings(report) {
   if (seq && seq.emergencyApl) {
     out.push(seq.emergencyAlert);
   }
+  const urgentConfirm = (report && report.consensus && report.consensus.urgent_confirm_alert) || (
+    seq && Array.isArray(seq.fusions) && seq.fusions.some((f) => f && f.low_confidence_urgent_confirm) && !(seq && seq.emergencyApl)
+      ? "URGENT CONFIRMATION: Low-support PML::RARA RNA fusion read detected — order SAME-DAY PML::RARA FISH / RT-PCR to exclude hypocellular APL."
+      : null
+  );
+  if (urgentConfirm && !(seq && seq.emergencyApl)) {
+    out.push(urgentConfirm);
+  }
   const bf = bulkFusionsOf(report);
   if (bf && bf.suspectedApl && !(seq && seq.emergencyApl)) {
     const apl = bf.predictions.find((p) => p.fusion === "t15_17");
@@ -259,6 +267,9 @@ export function summaryFindings(report) {
     out.push(`Survival risk group: ${s.risk_group}${two !== null ? ` (estimated 2-year survival ${pct(two)})` : ""}.`);
   }
   const d = drugsOf(report);
-  if (out.length < 5 && d.available && d.approved.length) out.push(`Strongest predicted ex-vivo response among approved AML drugs: ${d.approved[0].inhibitor}.`);
+  const safeApproved = (d.approved || []).filter((x) => !(x.contraindications && x.contraindications.length));
+  if (out.length < 5 && d.available && safeApproved.length) {
+    out.push(`Strongest predicted ex-vivo response among approved AML drugs: ${safeApproved[0].inhibitor}.`);
+  }
   return out.slice(0, 5);
 }

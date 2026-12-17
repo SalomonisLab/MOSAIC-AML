@@ -219,3 +219,37 @@ test("summaryFindings does not hide AML findings when --force-aml or text --muta
   assert.ok(f2.some((s) => /NPM1/i.test(s)));
   assert.ok(!f2.some((s) => /suppressed/i.test(s)));
 });
+
+test("Round 6 C4 & H1: low-conf PML::RARA surfaces even when gated, and contraindicated drugs never headline", () => {
+  const hypocellularApl = {
+    control_gate: { call: "control", p_diseased: 0.08 },
+    mutation_caller: { gated: true },
+    sequencing_ingest: {
+      emergency_apl: false,
+      variants: [],
+      fusions: [{ fusion: "PML::RARA", cyto_flag: "t15_17", low_confidence_urgent_confirm: true, support_reads: 1 }],
+    },
+    consensus: {
+      urgent_confirm_alert: "URGENT CONFIRMATION: Low-support PML::RARA RNA fusion read detected — order SAME-DAY PML::RARA FISH / RT-PCR to exclude hypocellular APL.",
+    },
+  };
+  const fApl = summaryFindings(hypocellularApl);
+  assert.ok(fApl.some((s) => /URGENT CONFIRMATION.*PML::RARA/i.test(s)));
+  assert.ok(fApl.some((s) => /healthy marrow/i.test(s)));
+
+  const contraRep = {
+    mutation_predictions: [],
+    drug_response: {
+      available: true,
+      top_by_tier: {
+        approved_AML: [
+          { inhibitor: "Quizartinib", prob_sensitive: 0.88, contraindications: ["Type-II FLT3i inactive on FLT3-TKD"] },
+          { inhibitor: "Gilteritinib", prob_sensitive: 0.75, contraindications: [] },
+        ],
+      },
+    },
+  };
+  const fDrug = summaryFindings(contraRep);
+  assert.ok(fDrug.some((s) => /Gilteritinib/.test(s)));
+  assert.ok(!fDrug.some((s) => /Quizartinib/.test(s)));
+});

@@ -188,7 +188,26 @@ def main() -> int:
         assert js5["bf"]["experimentalOnScRNA"] is True and js5["bf"]["suspectedApl"] is False
         print("PASS E2E 5: scRNA Model B warning surfaced to JS + experimental scRNA fusion screen")
 
-    print("\nALL 5 CROSS-LAYER PYTHON->SCHEMA->JS E2E INVARIANT SCENARIOS PASSED.")
+        # 6. Round 6 C2 + C4: (a) --force-aml on healthy-gated specimen MUST run survival;
+        #    (b) low-conf PML::RARA in healthy-gated hypocellular specimen MUST still emit urgent FISH test + JS alert!
+        rep6a, _, js6a = _run_ingest(td, "r6a_force_aml", [
+            "--kind", "bulk", "--input", str(p_hlth), "--name", "P_ForceAML",
+            "--age", "68", "--eln", "Intermediate", "--force-aml",
+        ])
+        assert rep6a["control_gate"]["call"] == "control"
+        assert rep6a["survival"]["available"] is True, f"R6-C2 survival stayed suppressed under --force-aml: {rep6a['survival']}"
+        assert any("--force-aml" in s for s in js6a["findings"])
+
+        rep6b, _, js6b = _run_ingest(td, "r6b_hypo_apl", [
+            "--kind", "bulk", "--input", str(p_hlth), "--fusions", str(f_low),
+            "--name", "P_HypoAPL", "--age", "55",
+        ])
+        assert rep6b["mutation_caller"]["gated"] is True
+        assert any("PML::RARA" in str(t.get("test", "")) for t in (rep6b.get("tests_panel") or [])), "R6-C4 missing urgent PML::RARA test when gated"
+        assert any("URGENT CONFIRMATION" in s and "PML::RARA" in s for s in js6b["findings"]), f"R6-C4 missing JS alert: {js6b['findings']}"
+        print("PASS E2E 6: --force-aml runs Survival (R6-C2) + gated low-conf PML::RARA surfaces urgent FISH test & JS alert (R6-C4)")
+
+    print("\nALL 6 CROSS-LAYER PYTHON->SCHEMA->JS E2E INVARIANT SCENARIOS PASSED.")
     return 0
 
 

@@ -131,7 +131,8 @@ def _has_aml_defining_lesion(present, seq_summary, manual_tokens=None):
             if vaf is None or float(vaf) >= 0.10:
                 return True, None
             continue
-        if tok in _AML_DEFINING_VARIANT_TOKENS and (vaf is None or float(vaf) >= 0.05):
+        is_aml_tok = (tok in _AML_DEFINING_VARIANT_TOKENS) if tok else (g in _AML_DEFINING_MANUAL_TOKENS)
+        if is_aml_tok and (vaf is None or float(vaf) >= 0.05):
             return True, None
     # Check manually supplied `--mutations` tokens (not derived from VCF/MAF VUS/CHIP variants)
     seq_tok_set = {str(v.get("token") or "").upper() for v in seq_vars}

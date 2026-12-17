@@ -8,27 +8,33 @@ const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { spawn, execFileSync } = require("child_process");
+const { spawn, execFile } = require("child_process");
 
 const REPO = process.env.MOSAIC_UPDATE_REPO || "SalomonisLab/MOSAIC-AML";
 const API = process.env.MOSAIC_UPDATE_API || "https://api.github.com";   // test hook: a stand-in for GitHub
 const ASSET = "MOSAIC-AML-Setup-x64.exe";
 const CHECK_EVERY_MS = 10 * 60 * 1000;          // GitHub allows 60 unauthenticated requests an hour; this uses 6
 
+// Asynchronous Authenticode check (never blocks Electron main thread) with optional publisher thumbprint pin (Round 7 H6)
 function defaultVerifySignature(filePath) {
-  if (process.env.MOSAIC_ALLOW_UNSIGNED_AUTOUPDATE === "1") return true;
-  if (process.platform !== "win32") return false;
-  try {
-    const out = execFileSync(
+  if (process.env.MOSAIC_ALLOW_UNSIGNED_AUTOUPDATE === "1") return Promise.resolve(true);
+  if (process.platform !== "win32") return Promise.resolve(false);
+  const wantThumb = String(process.env.MOSAIC_UPDATE_CERT_THUMBPRINT || "").trim().toUpperCase();
+  const ps = `$sig = Get-AuthenticodeSignature -LiteralPath '${String(filePath).replace(/'/g, "''")}'; Write-Output "$($sig.Status)|$($sig.SignerCertificate.Thumbprint)"`;
+  return new Promise((resolve) => {
+    execFile(
       "powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-Command",
-       `(Get-AuthenticodeSignature -LiteralPath '${String(filePath).replace(/'/g, "''")}').Status.ToString()`],
-      { encoding: "utf8", timeout: 10000, windowsHide: true }
-    ).trim();
-    return out === "Valid";
-  } catch {
-    return false;
-  }
+      ["-NoProfile", "-NonInteractive", "-Command", ps],
+      { encoding: "utf8", timeout: 10000, windowsHide: true },
+      (err, stdout) => {
+        if (err) return resolve(false);
+        const [status, thumb] = String(stdout || "").trim().split("|");
+        if (status !== "Valid") return resolve(false);
+        if (wantThumb && String(thumb || "").trim().toUpperCase() !== wantThumb) return resolve(false);
+        return resolve(true);
+      }
+    );
+  });
 }
 
 function parseVer(v) {
@@ -57,7 +63,7 @@ const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 function createUpdater({ currentVersion, isPackaged, isBusy, quit, notify, fetchImpl = globalThis.fetch, tmpdir = os.tmpdir(),
                          spawnImpl = spawn, verifySignatureImpl = defaultVerifySignature }) {
   let etag = null, latest = null, unsignedSkipTag = null;
-  let state = { status: "idle", version: currentVersion, latest: null, message: "" }, timer = null, running = false;
+  let state = { status: "idle", version: currentVersion, latest: null, message: "" }, timer = null, initTimer = null, running = false;
   const set = (patch) => { state = { ...state, ...patch }; notify && notify(state); };
 
   async function latestRelease() {
@@ -107,11 +113,19 @@ function createUpdater({ currentVersion, isPackaged, isBusy, quit, notify, fetch
       fs.writeFileSync(file, bytes);
       // Never silently execute an unsigned Windows installer without valid Authenticode signature
       // (unless explicit opt-in MOSAIC_ALLOW_UNSIGNED_AUTOUPDATE=1; fixes Round 4 M4 & Round 5 H1).
-      if (!verifySignatureImpl(file)) {
+      const sigOk = await Promise.resolve(verifySignatureImpl(file));
+      if (!sigOk) {
         try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
         unsignedSkipTag = tag;
         set({ status: "available", message: `${tag} verified by SHA-256 but installer is unsigned; install manually from GitHub Releases` });
         return "unsigned";
+      }
+      // Close TOCTOU race: re-check isBusy() right BEFORE spawning installer + quitting so an analysis
+      // started during download/verification is NEVER killed mid-run (Round 7 H6).
+      if (isBusy()) {
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+        set({ status: "waiting", message: `v${parseVer(tag).join(".")} will install when the running analysis finishes` });
+        return "busy";
       }
       set({ status: "installing", message: `installing ${tag}; MOSAIC-AML will restart` });
       // NSIS: /S = silent; --updated keeps the install location; --force-run starts the app again afterwards
@@ -132,10 +146,13 @@ function createUpdater({ currentVersion, isPackaged, isBusy, quit, notify, fetch
     state: () => state,
     start() {
       if (process.env.MOSAIC_NO_AUTOUPDATE) { set({ status: "off" }); return; }
-      setTimeout(checkOnce, 5000);
+      initTimer = setTimeout(checkOnce, 5000);
       timer = setInterval(checkOnce, CHECK_EVERY_MS);
     },
-    stop() { if (timer) clearInterval(timer); },
+    stop() {
+      if (initTimer) { clearTimeout(initTimer); initTimer = null; }
+      if (timer) { clearInterval(timer); timer = null; }
+    },
   };
 }
 

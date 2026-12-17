@@ -82,63 +82,97 @@ def calibrate_report(report, cal, units=None):
     return report
 
 
+def _opt(flag, val):
+    s = str(val)
+    return [f"{flag}={s}"] if s.startswith("-") else [flag, s]
+
+
 def ingest_cmd(a, python):
-    cmd = [python, str(PIPELINE / "ingest_patient.py"), "--name", a.name, "--out-root", a.out_root, "--run-id", a.run_id,
+    cmd = [python, str(PIPELINE / "ingest_patient.py"), *_opt("--name", a.name),
+           *_opt("--out-root", a.out_root), *_opt("--run-id", a.run_id),
            "--no-llm", "--dataset", "desktop"]
-    cmd += ["--bulk", a.input] if a.kind == "bulk" else ["--sample", a.input]
+    cmd += _opt("--bulk", a.input) if a.kind == "bulk" else _opt("--sample", a.input)
     if getattr(a, "bulk_column", None) and a.kind == "bulk":
-        cmd += ["--bulk-column", a.bulk_column]
+        cmd += _opt("--bulk-column", a.bulk_column)
     if a.mutations:
-        cmd += ["--mutations", a.mutations]
+        cmd += _opt("--mutations", a.mutations)
     if getattr(a, "vcf", None):
-        cmd += ["--vcf", a.vcf]
+        cmd += _opt("--vcf", a.vcf)
     if getattr(a, "maf", None):
-        cmd += ["--maf", a.maf]
+        cmd += _opt("--maf", a.maf)
     if getattr(a, "fusions", None):
-        cmd += ["--fusions", a.fusions]
+        cmd += _opt("--fusions", a.fusions)
     if a.eln:
-        cmd += ["--eln", a.eln]
+        cmd += _opt("--eln", a.eln)
     if a.age is not None:
-        cmd += ["--age", str(a.age)]
+        cmd += _opt("--age", a.age)
     if getattr(a, "sex", None):
-        cmd += ["--sex", a.sex]
+        cmd += _opt("--sex", a.sex)
     if getattr(a, "wbc", None) is not None:
-        cmd += ["--wbc", str(a.wbc)]
+        cmd += _opt("--wbc", a.wbc)
     if getattr(a, "blasts_bm", None) is not None:
-        cmd += ["--blasts-bm", str(a.blasts_bm)]
+        cmd += _opt("--blasts-bm", a.blasts_bm)
     if getattr(a, "blasts_pb", None) is not None:
-        cmd += ["--blasts-pb", str(a.blasts_pb)]
+        cmd += _opt("--blasts-pb", a.blasts_pb)
     if getattr(a, "induction", None):
-        cmd += ["--induction", a.induction]
+        cmd += _opt("--induction", a.induction)
     if getattr(a, "disease_stage", None):
-        cmd += ["--disease-stage", a.disease_stage]
+        cmd += _opt("--disease-stage", a.disease_stage)
     if getattr(a, "force_aml", False):
         cmd += ["--force-aml"]
     if getattr(a, "cohort_adapter", None):
-        cmd += ["--cohort-adapter", a.cohort_adapter]
+        cmd += _opt("--cohort-adapter", a.cohort_adapter)
     return cmd
 
 
 def ingest(a):
+    import signal
     if not os.path.exists(a.input):
         emit(event="error", message="input not found: %s" % a.input); return 1
     run_dir = Path(a.out_root) / a.run_id
     run_dir.mkdir(parents=True, exist_ok=True)
-    status = run_dir / "status.json"; log = open(run_dir / "engine.log", "w", encoding="utf-8")
+    status = run_dir / "status.json"
     env = dict(os.environ, PYTHONIOENCODING="utf-8", MPLBACKEND="Agg")
-    proc = subprocess.Popen(ingest_cmd(a, sys.executable), cwd=str(PIPELINE), stdout=log, stderr=subprocess.STDOUT, env=env)
-    emit(event="progress", stage="starting", message="starting analysis", pct=2)
-    last = None
-    while proc.poll() is None:
-        time.sleep(0.4)
+    proc = None
+    def _terminate_child(*_args):
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=3)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+        sys.exit(143)
+    prev_term = signal.signal(signal.SIGTERM, _terminate_child)
+    prev_int = signal.signal(signal.SIGINT, _terminate_child)
+    with open(run_dir / "engine.log", "w", encoding="utf-8") as log:
         try:
-            s = json.loads(status.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        key = (s.get("step"), s.get("message"))
-        if key != last and s.get("state") == "running":
-            last = key; emit(event="progress", stage=s.get("step"), message=s.get("message", ""), pct=STAGES.get(s.get("step"), 50))
-    log.close()
+            proc = subprocess.Popen(ingest_cmd(a, sys.executable), cwd=str(PIPELINE), stdout=log, stderr=subprocess.STDOUT, env=env)
+            emit(event="progress", stage="starting", message="starting analysis", pct=2)
+            last = None
+            while proc.poll() is None:
+                time.sleep(0.4)
+                try:
+                    s = json.loads(status.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                key = (s.get("step"), s.get("message"))
+                if key != last and s.get("state") == "running":
+                    last = key; emit(event="progress", stage=s.get("step"), message=s.get("message", ""), pct=STAGES.get(s.get("step"), 50))
+        finally:
+            signal.signal(signal.SIGTERM, prev_term)
+            signal.signal(signal.SIGINT, prev_int)
+            if proc is not None and proc.poll() is None:
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=3)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
     rep = run_dir / "patient_report.json"
     if proc.returncode != 0 or not rep.exists():
         msg = None
