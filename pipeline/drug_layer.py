@@ -94,8 +94,10 @@ def _write(rep, run_dir):
     import predict_drugs as PD
     os.makedirs(run_dir, exist_ok=True)
     j = os.path.join(run_dir, "drug_report.json")
-    json.dump(rep, open(j, "w"), indent=1, default=str)
-    open(os.path.join(run_dir, "DRUG_REPORT.md"), "w", encoding="utf-8").write(PD.markdown(rep))
+    with open(j, "w", encoding="utf-8") as fh:
+        json.dump(rep, fh, indent=1, default=str)
+    with open(os.path.join(run_dir, "DRUG_REPORT.md"), "w", encoding="utf-8") as fh:
+        fh.write(PD.markdown(rep))
     return j
 
 
@@ -150,15 +152,26 @@ def _summary(rep):
                        "and cross-assay-inverted Panobinostat. For trial matching or lab validation, not a treatment recommendation.")}
 
 
-def run_for_adata(adata, run_dir, mut_preds=None, observed=None, clinical=None):
+def run_for_adata(adata, run_dir, mut_preds=None, observed=None, clinical=None, full_bulk=None):
     import predict_drugs as PD
     if not available():
         return {"available": False, "reason": "drug_response_model.pkl not built "
                                               "(run train_drug_model.py + build_drug_score_refs.py)"}
     counts, ncells, qc = _state_pseudobulks(adata)
+    # Build full all-cell bulk-equivalent so Model A never drops <20-cell states and still runs
+    # even if no single cell state reaches the 20-cell Model B floor (Round 6 M2).
+    if full_bulk is None:
+        import ingest_patient as _IP
+        full_bulk = _IP.bulk_equiv_from_adata(adata)
     if counts is None:
-        return {"available": False, "reason": "no cell state reached the 20-cell floor", "qc": qc}
-    rep = PD.run(state_counts=counts, n_cells=ncells,
+        rep = PD.run(bulk=full_bulk, mutations=_mutations_for_drug_layer(mut_preds, observed),
+                     clinical=clinical)
+        rep["input"] = {"kind": "single-cell (Model A whole-sample; no state reached 20-cell floor for Model B)", **qc}
+        _write(rep, run_dir)
+        s = _summary(rep)
+        s["note"] = "no cell state reached the 20-cell floor for Model B; Model A scored on full all-cell pseudobulk"
+        return s
+    rep = PD.run(state_counts=counts, n_cells=ncells, bulk=full_bulk,
                  mutations=_mutations_for_drug_layer(mut_preds, observed), clinical=clinical)
     rep["input"] = {"kind": "single-cell", **qc}
     _write(rep, run_dir)

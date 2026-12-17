@@ -62,10 +62,11 @@ def _align_rank(bundle, expr_series):
             vec[j] = float(v)
     present_idx = np.where(np.isfinite(vec))[0]
     R = np.zeros((1, len(genes)), dtype=np.float64)
-    if len(present_idx):
+    has_variance = bool(len(present_idx) > 1 and float(np.nanstd(vec[present_idx])) >= 1e-12)
+    if has_variance:
         R[0, present_idx] = rank_probit_rows(vec[present_idx].reshape(1, -1))[0]
     bio, _ = curated_scores(R, gpos)
-    return R, bio, matched
+    return R, bio, matched, has_variance
 
 
 def predict(expr_series, age=None):
@@ -73,10 +74,14 @@ def predict(expr_series, age=None):
     if not available():
         return {"treatment_response": [], "multicohort_survival": None}
     b = _load()
-    R, bio, matched = _align_rank(b, expr_series)
+    R, bio, matched, has_variance = _align_rank(b, expr_series)
     cov = matched / max(1, len(b["genes"]))
-    if cov < 0.75:
-        reason = "only %.0f%% of the clinical response model's genes matched (need >=75%%)" % (100 * cov)
+    if cov < 0.75 or not has_variance:
+        reason = (
+            "constant or all-zero expression matrix (zero variance across genes)"
+            if not has_variance else
+            "only %.0f%% of the clinical response model's genes matched (need >=75%%)" % (100 * cov)
+        )
         return {
             "treatment_response": [{"name": "intensive_cr", "endpoint": "complete_remission",
                                     "applies_to": "intensive induction (7+3 / anthracycline + cytarabine)",

@@ -107,8 +107,8 @@ class StateResponse:
         # Column->column index map, cached per input gene list. Building this as a DataFrame and
         # assigning 14,237 columns is ~100x slower than one numpy gather, and this runs once per cell
         # state per patient.
-        cols_ = expr_lin_df.columns
-        key = (len(cols_), str(cols_[0]), str(cols_[-1]))     # id() would be reused after GC
+        cols_ = tuple(str(c) for c in expr_lin_df.columns)
+        key = (len(cols_), hash(cols_))
         cache = getattr(self, "_align_cache", None)
         if cache is None:
             cache = self._align_cache = {}
@@ -118,9 +118,9 @@ class StateResponse:
             gpos = {g: i for i, g in enumerate(fs.genes)}
             src, dst = [], []
             seen = set()
-            for j, g in enumerate(expr_lin_df.columns):
-                g = str(g)
-                e = g if g in gset else self.sym2ens.get(g)
+            for j, g in enumerate(cols_):
+                g0 = g.split(".")[0] if g.startswith("ENSG") else g
+                e = g0 if g0 in gset else self.sym2ens.get(g)
                 if e in gpos and e not in seen:
                     seen.add(e); src.append(j); dst.append(gpos[e])
             plan = cache[key] = (np.asarray(src), np.asarray(dst))

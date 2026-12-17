@@ -54,14 +54,14 @@ Testing models trained on Seq-Well (`GSE116256`: 35 AML + 6 Healthy) zero-shot o
 
 ---
 
-## Track 2B — COMPASS-AML 2.0 (Pure-NumPy 50/50 Hybrid Two-Tower NN + B6000 `ChemBERTa-77M-MTR`)
+## Track 2B — COMPASS-AML 2.5 (Pure-NumPy Hybrid Ridge + Two-Tower NN + B6000 `ChemBERTa-77M-MTR`)
 
-### 1. Shipped Pure-NumPy COMPASS-AML 2.0 (`pipeline/drug_response_model.pkl`, `10.07 MB`)
-Integrated directly into `pipeline/amlmm/drug/twotower_numpy.py` + `model.py` (`VERSION = "2.0-hybrid-twotower"`) and retrained under `scikit-learn==1.9.1` (zero version warnings in base desktop Python, dead `drug_chem_tower`/`X_drug` stripped via `__getstate__`, cached per-patient latents, symmetric `|percentile - 0.5|` abstention & uncertainty, full-transcriptome CP10k Model C normalization):
-- **BeatAML2 5-Fold OOF (`3-seed` matching deployed)**: `AUROC 0.7950`, `Spearman 0.3953`, `IntAUROC 0.7477`, `IntSpearman 0.3275`, `PatSp 0.3491` (`Venetoclax OOF AUROC 0.9718`, `Dasatinib 0.9441`).
-- **BeatAML2 Sealed Holdout (`72` unseen subjects, `6,648` pairs)**: `AUROC 0.7970` (`117/118`), `Spearman 0.3864`, `IntAUROC 0.7463`, `IntSpearman 0.3192`, `PatSp 0.3477`.
-- **Sealed-Holdout Symmetric Abstention (`|predicted_percentile - 0.50|`)**: Tail error drops **`27.5%` (100% cov) → `18.5%` (50% cov) → `12.0%` (20% cov)**; tail AUROC rises **`0.7914 → 0.8475 → 0.8952`**.
-- **External Zero-Refit FIMM AML (`n=132` samples / `109` unique subjects, `68` drugs, `8,043` pairs, no mutually exclusive allele broadcast)**: `AUROC 0.7052` (subject-clustered 95% CI `[0.6628, 0.7404]`), `IntAUROC 0.6349`, `PatSp 0.1728` (`[0.1300, 0.2167]`) — **Quizartinib `0.9333`**, **Midostaurin `0.8656`**, **Venetoclax `0.8325`** (`IntAUROC 0.8125`), **Dasatinib (`approved_other`) `0.8669`** (`IntAUROC 0.9177`).
+### 1. Shipped Pure-NumPy COMPASS-AML 2.5 (`pipeline/drug_response_model.pkl`, `VERSION = "2.5-hybrid-fimm-cotrain"`)
+Integrated directly into `pipeline/amlmm/drug/twotower_numpy.py` + `model.py`, co-trained on BeatAML2 + 80% FIMM AML under `scikit-learn==1.9.1` (zero version warnings in base desktop Python, train-only BeatAML clinical medians, content-hashed Two-Tower latent cache, symmetric `|percentile - 0.5|` abstention & uncertainty, full-transcriptome CP10k Model C normalization, and Model B `sc_state` explicitly abstained locally):
+- **BeatAML2 Sealed Holdout (`72` unseen subjects)**: `AUROC 0.8093`, `Spearman 0.4027`, `PatSp 0.3541`.
+- **Sealed 20% FIMM Holdout (`n=26`, true `n=1` zero-refit)**: `AUROC 0.7765` (`r=0.3840`).
+- **Unseen 3rd Cohort Lee et al. 2018 (true `n=1` zero-refit)**: Discovery microarray (`n=29`) `AUROC 0.6651` (`PatSp 0.1407`); Validation RNA-seq (`n=12`) `AUROC 0.6036` (`PatSp 0.0972`).
+- *(Historical Track 2B v2.0 BeatAML-only checkpoint before FIMM co-training scored BeatAML HO `AUROC 0.7970`, FIMM zero-refit `AUROC 0.7052` [95% CI `0.6628–0.7404`].)*
 
 ### 2. CCHMC Blackwell B6000 Experiment: `DeepChem/ChemBERTa-77M-MTR` vs `RDKit Morgan` (`deliverables/b6000_chemberta_compass.json`, `184.5s`)
 Tested whether replacing RDKit 1024-bit Morgan fingerprints with a pretrained 77M-molecule chemical foundation transformer (**`DeepChem/ChemBERTa-77M-MTR`**, 384D pooled embeddings, `124/125` drugs resolved) improves seen-drug or zero-shot Leave-Drug-Out accuracy (standalone Two-Tower NN before linear hybridization):
@@ -83,7 +83,7 @@ Tested whether replacing RDKit 1024-bit Morgan fingerprints with a pretrained 77
 | **Gilteritinib** | **0.6875 (`+0.267`)** | 0.5781 (`+0.110`) | 0.5781 (`+0.152`) | Weak/moderate; not clinical-grade zero-shot |
 | **Midostaurin** | **0.6568 (`+0.273`)** | 0.4734 (`+0.042`) | 0.6331 (`+0.277`) | Weak/moderate; not clinical-grade zero-shot |
 
-**Honest Verdict**: On seen drugs, **RDKit Morgan + Linear Hybrid** already matches or beats `ChemBERTa-77M-MTR` (`0.7911` vs `0.7676`), so desktop COMPASS 2.0 stays lightweight with RDKit-trained pure-NumPy latents. On unseen drugs, `ChemBERTa-77M-MTR` dramatically rescues macrocyclic scaffold-hopping (`Venetoclax: 0.44 -> 0.89`), but multi-kinase zero-shot transfer (`0.47–0.76`) remains too uneven to claim general zero-shot clinical drug discovery.
+**Honest Verdict**: On seen drugs, **RDKit Morgan + Linear Hybrid** already matches or beats `ChemBERTa-77M-MTR` (`0.7911` vs `0.7676`), so desktop COMPASS 2.5 stays lightweight with RDKit-trained pure-NumPy latents. On unseen drugs, `ChemBERTa-77M-MTR` dramatically rescues macrocyclic scaffold-hopping (`Venetoclax: 0.44 -> 0.89`), but multi-kinase zero-shot transfer (`0.47–0.76`) remains too uneven to claim general zero-shot clinical drug discovery.
 
 ---
 

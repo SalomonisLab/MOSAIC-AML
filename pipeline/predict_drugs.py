@@ -182,6 +182,13 @@ def _clinical_frame(clinical):
     """Map patient clinical dict onto BeatAML clinical schema for Model A's clin block."""
     if not clinical:
         return None
+    stage_str = None
+    if clinical.get("is_relapse"):
+        stage_str = "Relapse"
+    elif clinical.get("is_transformed") or clinical.get("prior_mds"):
+        stage_str = "Transformed"
+    elif clinical.get("is_denovo"):
+        stage_str = "Initial Diagnosis"
     row = {
         "ageAtSpecimenAcquisition": clinical.get("age"),
         "%.Blasts.in.BM": clinical.get("blasts_bm"),
@@ -189,6 +196,7 @@ def _clinical_frame(clinical):
         "wbcCount": clinical.get("wbc"),
         "consensus_sex": clinical.get("sex"),
         "ELN2017": clinical.get("eln"),
+        "diseaseStageAtSpecimenCollection": stage_str,
         "isRelapse": "TRUE" if clinical.get("is_relapse") else None,
         "isDenovo": "TRUE" if clinical.get("is_denovo") else None,
         "isTransformed": "TRUE" if clinical.get("is_transformed") else None,
@@ -246,11 +254,13 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
     bundle = np.load(BUNDLE, allow_pickle=True) if os.path.exists(BUNDLE) else None
 
     # ---- the whole-sample expression vector, however it arrived ----
-    if state_counts is not None:
+    # When BOTH bulk (all-cell pseudobulk) and state_counts (>=20-cell states) are provided,
+    # use the full all-cell bulk for Model A so <20-cell states are never dropped (Round 6 M2).
+    if bulk is not None:
+        vec = pd.DataFrame([bulk.values], index=["bulk"], columns=bulk.index)
+    elif state_counts is not None:
         lin = SM.cp10k(state_counts.values.sum(0, keepdims=True))
         vec = pd.DataFrame(lin, index=["bulk"], columns=state_counts.columns)
-    elif bulk is not None:
-        vec = pd.DataFrame([bulk.values], index=["bulk"], columns=bulk.index)
     else:
         raise SystemExit("need --pseudobulk / --atlas-sample or --bulk")
     is_sc = state_counts is not None
@@ -259,6 +269,17 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
 
     sr = SM.StateResponse(mod)
     Zb, n_shared = sr._z(vec, ref=expr_ref)
+
+    # Refuse to emit 52 ranked drugs from a 0-gene-overlap or constant/all-zero upload (Round 6 H4 / Round 7 H8)
+    min_genes = max(500, int(0.10 * len(fs.genes)))
+    if int(n_shared) < min_genes:
+        raise ValueError(
+            "COMPASS-AML requires >=%d matched model genes (got %d/%d — check gene identifiers)"
+            % (min_genes, int(n_shared), len(fs.genes))
+        )
+    v_arr = np.asarray(vec.values, dtype=np.float64)
+    if not np.isfinite(v_arr).any() or float(np.nanstd(v_arr)) < 1e-12:
+        raise ValueError("COMPASS-AML refused constant or all-zero expression input (zero variance across genes)")
 
     # Wire clinical metadata & calibrated mutation posteriors into Model A (previously hardcoded None).
     meta_df = _clinical_frame(clinical)

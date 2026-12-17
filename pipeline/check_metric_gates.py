@@ -160,6 +160,74 @@ def run_gates() -> list[str]:
     from amlmm import report_schema
     errs.extend(report_schema.validate_token_contracts())
 
+    # 8. Mathematical & numerical safety invariants (Round 7 C1, C4, H4, H8, M2)
+    import numpy as np
+    import pandas as pd
+    import scipy.sparse as sp
+    import survival_layer as SL
+    import bulk_fusion_gate_layer as BFG
+    import clinical_response_layer as CRL
+    from amlmm import scrna
+    from amlmm.survival import coxph as CX
+
+    # 8a. R7-C1: Survival risk MUST be monotonically non-decreasing across age 20..120 (no cubic tail inversion!)
+    sb = SL._load()
+    z0 = np.zeros((1, len(sb["feature_space"].genes)))
+    z0[0, ::2] = 0.5; z0[0, 1::2] = -0.5
+    prev_r = -1e9
+    for age in (20, 40, 60, 70, 80, 85, 90, 100, 110, 120):
+        sr = SL.run_for_expression(z0, clinical={"age": age, "eln": "Intermediate"})
+        if not sr.get("available"):
+            errs.append(f"Survival unavailable at age={age}: {sr.get('reason')}")
+            break
+        if sr["risk_score"] < prev_r - 1e-6:
+            errs.append(f"R7-C1 Survival age-spline inversion at age={age}: {sr['risk_score']} < {prev_r}")
+        prev_r = sr["risk_score"]
+
+    # 8b. R7-C4: TwoTowerEnsembleNumpy must NOT poison cache across distinct patient arrays at same memory address
+    with open(os.path.join(HERE, "drug_response_model.pkl"), "rb") as _df:
+        dmod = pickle.load(_df)
+    tt = getattr(dmod, "two_tower", None)
+    if tt is not None:
+        d0 = next(iter(tt.drug_index))
+        dim_p = int(tt.p_mean.shape[0])
+        T0 = np.zeros((1, int(tt.t_mean.shape[0])), dtype=np.float32)
+        Xp_a = np.full((1, dim_p), 1.5, dtype=np.float32)
+        p_a = float(tt.predict_drug(Xp_a, np.array([0]), T0, d0)[0])
+        del Xp_a
+        Xp_b = np.full((1, dim_p), -1.5, dtype=np.float32)
+        p_b = float(tt.predict_drug(Xp_b, np.array([0]), T0, d0)[0])
+        if abs(p_a - p_b) < 1e-5:
+            errs.append(f"R7-C4 TwoTowerEnsembleNumpy cache poisoning detected (p_a={p_a}, p_b={p_b})")
+
+    # 8c. R7-H4: Dense vs sparse log1p(CP10k) parity in scrna.is_pre_log_normalized
+    rng = np.random.RandomState(0)
+    dense_log = np.zeros((50, 200), dtype=np.float32)
+    mask = rng.rand(50, 200) < 0.08
+    dense_log[mask] = np.log1p(rng.uniform(1.0, 50.0, size=int(mask.sum()))).astype(np.float32)
+    if scrna.is_pre_log_normalized(dense_log) != scrna.is_pre_log_normalized(sp.csr_matrix(dense_log)):
+        errs.append("R7-H4 scrna.is_pre_log_normalized dense vs sparse log1p(CP10k) mismatch")
+
+    # 8d. R7-H8: All-zero bulk vector MUST be refused by bulk_control_gate & clinical_response_layer
+    z_genes = list(sb["feature_space"].genes)[:2000]
+    zero_ser = pd.Series(0.0, index=z_genes)
+    if (BFG.score_bulk_control_gate(zero_ser) or {}).get("available") is True:
+        errs.append("R7-H8 bulk_control_gate accepted an all-zero bulk matrix as available=True")
+    crl_z = CRL.predict(zero_ser)
+    if any(r.get("available") is True for r in (crl_z.get("treatment_response") or [])):
+        errs.append("R7-H8 clinical_response_layer accepted an all-zero bulk matrix as available=True")
+
+    # 8e. R7-M2: CoxPH Breslow likelihood & gradient MUST be invariant to swapping tied deaths
+    X_tie = np.array([[1.0, 0.2], [-0.5, 1.3], [0.3, -0.8], [0.0, 0.1]])
+    t_tie = np.array([1.0, 1.0, 2.0, 3.0])
+    e_tie = np.array([1, 1, 1, 0])
+    beta_t = np.array([0.4, -0.3])
+    ll1, g1 = CX.cox_neg_loglik(beta_t, X_tie, t_tie, e_tie, 0.1)
+    swap = [1, 0, 2, 3]
+    ll2, g2 = CX.cox_neg_loglik(beta_t, X_tie[swap], t_tie[swap], e_tie[swap], 0.1)
+    if abs(ll1 - ll2) > 1e-12 or float(np.max(np.abs(g1 - g2))) > 1e-12:
+        errs.append(f"R7-M2 CoxPH Breslow tie handling is order-dependent: dll={abs(ll1 - ll2)}")
+
     return errs
 
 

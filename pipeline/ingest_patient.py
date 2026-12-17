@@ -30,10 +30,27 @@ Run on an LSF COMPUTE node (head node OOM-kills the CV step):
     [--dataset uploaded] [--run-id <id>] [--out-root <runs dir>] [--no-llm]
 """
 from __future__ import annotations
-import argparse, json, os, sys, time
+import argparse, json, math, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import pandas as pd
+
+
+def _sanitize_json_obj(obj):
+    """Recursively replace non-finite floats (NaN/Inf) with None so patient_report.json is ALWAYS
+    strict RFC-8259 JSON matching mosaic_engine.py's allow_nan=False (Round 7 M8)."""
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, (np.floating,)):
+        fv = float(obj)
+        return fv if math.isfinite(fv) else None
+    if isinstance(obj, dict):
+        return {k: _sanitize_json_obj(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize_json_obj(v) for v in obj]
+    if isinstance(obj, tuple):
+        return [_sanitize_json_obj(v) for v in obj]
+    return obj
 
 from amlmm.context import Config, build_context
 from amlmm import scrna, genetics, arbiter, therapy
@@ -600,12 +617,12 @@ def parse_bulk_expression(path, scale="auto", column=None, return_columns=False)
           * log2(TPM+1) / BeatAML log2 (min < -0.01 OR max in (11.5, 30]) -> 2^x - 1 (or 2^x when negative)
           * natural log1p(CP10k) (min >= 0 and max <= 11.5) -> expm1(x)
           * linear counts / TPM / FPKM (max > 30) -> as-is."""
-    df = pd.read_csv(path, sep=None, engine="python", index_col=0)
+    df = pd.read_csv(path, sep=None, engine="python", index_col=0, comment="#")
     # Detect headerless 2-column table where the first row's value became the column name
     if df.shape[1] == 1 and column is None:
         try:
             float(str(df.columns[0]).strip())
-            df = pd.read_csv(path, sep=None, engine="python", header=None, index_col=0)
+            df = pd.read_csv(path, sep=None, engine="python", header=None, index_col=0, comment="#")
             df.columns = ["sample"]
         except Exception:
             pass
@@ -625,15 +642,22 @@ def parse_bulk_expression(path, scale="auto", column=None, return_columns=False)
     vmin, vmax = float(np.nanmin(v_raw)), float(np.nanmax(v_raw))
     vmean, vsd = float(np.nanmean(v_raw)), float(np.nanstd(v_raw))
     if scale == "auto":
-        # Note: natural log1p(CP10k) is bounded above by ln(10001) = 9.2104 and contains exact zeros
-        # (vmin ~ 0). RMA microarray (vmin >= 0.5, vmax <= 20) and log2(TPM+1) with max in (9.3, 30]
-        # are log2-scale and MUST NOT be exponentiated with exp(x)-1 (fixes H5 up to 29x distortion).
-        if vmin < -1.0 and abs(vmean) < 0.5 and 0.5 <= vsd <= 2.5:
+        # Guard against ComBat/batch-corrected linear counts with small negative entries (`vmin < 0` AND
+        # `vmax > 30`): NEVER pass linear values into `2**x` (overflows to inf/NaN; Round 7 H3).
+        if vmin < -1.0 and abs(vmean) < 0.5 and 0.5 <= vsd <= 2.5 and vmax <= 20.0:
             scale = "z_scored"
-        elif vmin < -0.01:
+        elif vmin < -0.01 and vmax <= 30.0:
             scale = "log2"
+        elif vmin < -0.01 and vmax > 30.0:
+            scale = "linear_clipped"
         elif vmax <= 9.3 and vmin < 0.05:
-            scale = "log1p"
+            # Distinguish natural log1p(CP10k) (sum(expm1) ~ 1e4) from low-max log2(TPM+1) (sum(2**x-1) ~ 1e5-1e6)
+            sum_expm1 = float(np.nansum(np.expm1(np.clip(v_raw, 0.0, 20.0))))
+            sum_pow2 = float(np.nansum(np.clip(np.power(2.0, np.clip(v_raw, 0.0, 30.0)) - 1.0, 0.0, None)))
+            if sum_expm1 > 0 and abs(np.log10(sum_expm1) - 4.0) <= 0.65 and abs(np.log10(sum_expm1) - 4.0) <= abs(np.log10(max(sum_pow2, 1.0)) - 6.0):
+                scale = "log1p"
+            else:
+                scale = "log2p1"
         elif vmax <= 30.0:
             scale = "log2p1"
         else:
@@ -643,15 +667,19 @@ def parse_bulk_expression(path, scale="auto", column=None, return_columns=False)
         ser = np.exp(np.clip(ser, -6.0, 6.0))
         ser = ser.groupby(ser.index).max()
     elif scale == "log2":
-        ser = np.power(2.0, ser)                              # BeatAML norm_exp is log2 -> linearize
+        ser = np.power(2.0, np.clip(ser, -20.0, 30.0))        # BeatAML norm_exp is log2 -> linearize safely
         ser = ser.groupby(ser.index).sum()
     elif scale == "log2p1":
-        ser = np.clip(np.power(2.0, ser) - 1.0, 0.0, None)    # UCSC Xena / GDC / RMA log2 -> linear
+        ser = np.clip(np.power(2.0, np.clip(ser, -20.0, 30.0)) - 1.0, 0.0, None)
         ser = ser.groupby(ser.index).sum()
     elif scale == "log1p":
-        ser = np.clip(np.expm1(ser), 0.0, None)               # natural log1p(CP10k) -> linear
+        ser = np.clip(np.expm1(np.clip(ser, 0.0, 20.0)), 0.0, None)
+        ser = ser.groupby(ser.index).sum()
+    elif scale == "linear_clipped":
+        ser = np.clip(ser, 0.0, None)
         ser = ser.groupby(ser.index).sum()
     else:
+        ser = np.clip(ser, 0.0, None)
         ser = ser.groupby(ser.index).sum()                    # linear counts / TPM: sum duplicate isoforms/symbols
     if return_columns:
         return ser, col, scale, cols
@@ -980,9 +1008,12 @@ def main_bulk(args, cfg, run_dir, sample_key):
             _status(run_dir, "running", "survival", "estimating prognosis")
             try:
                 import survival_layer
+                # When --force-aml or an AML-defining lesion overrode the expression control gate,
+                # pass 'forced_aml' so survival_layer actually runs instead of staying suppressed (Round 6 C2).
+                eff_spec_class = ("forced_aml" if specimen_class == "control" else specimen_class)
                 survival = survival_layer.run_for_sample(ser, cohort="beataml", mut_preds=mut_preds,
                                                          observed=sequenced_all, clinical=_clinical(args),
-                                                         specimen_class=specimen_class)
+                                                         specimen_class=eff_spec_class)
             except Exception as _e:
                 print("WARN survival layer skipped: %s" % _e, file=sys.stderr)
                 survival = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
@@ -1059,7 +1090,8 @@ def main_bulk(args, cfg, run_dir, sample_key):
                                "subtype classification require single-cell input."},
         }
         os.makedirs(run_dir, exist_ok=True)
-        json.dump(report, open(os.path.join(run_dir, "patient_report.json"), "w"), default=str, indent=1)
+        with open(os.path.join(run_dir, "patient_report.json"), "w", encoding="utf-8") as _rf:
+            json.dump(_sanitize_json_obj(report), _rf, default=str, indent=1, allow_nan=False)
         _status(run_dir, "done", "done",
                 f"{sample_key}: {mut_caller['n_confident_present']} drivers predicted (bulk RNA)")
         print("OK %s\n  sample_key: %s\n  input: bulk RNA (%d genes, scale=%s, ref=%s)\n  drivers present: %s"
@@ -1312,12 +1344,13 @@ def main():
             try:
                 import drug_layer
                 drug_summary = drug_layer.run_for_adata(adata, run_dir, mut_preds=mut_preds,
-                                                        observed=sequenced_all, clinical=_clinical(args))
+                                                        observed=sequenced_all, clinical=_clinical(args),
+                                                        full_bulk=pb_equiv)
             except Exception as _e:
                 print("WARN COMPASS-AML drug layer skipped: %s" % _e, file=sys.stderr)
                 drug_summary = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
 
-        # Survival layer: suppressed on healthy control calls.
+        # Survival layer: suppressed on healthy control calls (runs under --force-aml / confirmed AML; Round 6 C2).
         _status(run_dir, "running", "survival", "estimating prognosis")
         survival = None
         if is_healthy_gated:
@@ -1325,9 +1358,11 @@ def main():
         else:
             try:
                 import survival_layer
+                raw_sc_class = (gate_call or {}).get("call")
+                eff_sc_class = ("forced_aml" if raw_sc_class == "control" else raw_sc_class)
                 survival = survival_layer.run_for_sample(
-                    bulk_equiv_from_adata(adata), cohort="sc", mut_preds=mut_preds, observed=sequenced_all,
-                    clinical=_clinical(args), specimen_class=(gate_call or {}).get("call"))
+                    pb_equiv, cohort="sc", mut_preds=mut_preds, observed=sequenced_all,
+                    clinical=_clinical(args), specimen_class=eff_sc_class)
             except Exception as _e:
                 print("WARN survival layer skipped: %s" % _e, file=sys.stderr)
                 survival = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
@@ -1335,7 +1370,7 @@ def main():
         coarse_comp = None
         try:
             from amlmm import bulk as _bulk
-            coarse_comp = _bulk.deconvolve_coarse(bulk_equiv_from_adata(adata))
+            coarse_comp = _bulk.deconvolve_coarse(pb_equiv)
         except Exception as _e:
             print("WARN coarse bulk deconvolution skipped: %s" % _e, file=sys.stderr)
             coarse_comp = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
@@ -1380,7 +1415,7 @@ def main():
                        "mutations_supplied": present, "unrecognized_mutations": unknown,
                        "composition_quality": meta, "deferred_witnesses": DEFERRED},
         }
-        ctx.save_json(report, "patient_report.json")
+        ctx.save_json(_sanitize_json_obj(report), "patient_report.json")
         _write_patient_md(ctx, report)
         _status(run_dir, "done", "done",
                 f"{sample_key}: leading {consensus.get('leading_hypothesis')} "

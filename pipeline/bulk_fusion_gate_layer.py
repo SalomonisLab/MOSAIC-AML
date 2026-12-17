@@ -219,8 +219,11 @@ def score_bulk_control_gate(ser: pd.Series, model_path: str = GATE_PKL) -> dict:
             if os.path.exists(bmp):
                 with open(bmp, "rb") as _f:
                     bp = pickle.load(_f)
-                for ge, gs in (bp.get("ens2sym") or {}).items():
-                    ens2sym.setdefault(str(ge).split(".")[0], str(gs))
+                # BulkMutationPredictor exposes sym2ens (dict[sym -> ens]); invert it cleanly (Round 6 M8)
+                s2e = getattr(bp, "sym2ens", None) or (bp.get("sym2ens") if isinstance(bp, dict) else None) or {}
+                for gs, ge in s2e.items():
+                    if ge and gs:
+                        ens2sym.setdefault(str(ge).split(".")[0], str(gs))
         except Exception:
             pass
     # Restrict rank_probit strictly to the stored 14,237 protein-coding training gene universe
@@ -252,15 +255,21 @@ def score_bulk_control_gate(ser: pd.Series, model_path: str = GATE_PKL) -> dict:
                 matched_syms.append(gs)
                 matched_vals.append(val)
         if len(matched_vals) >= 1000:
-            rp_sub = _rank_probit_1d(np.asarray(matched_vals, dtype=np.float64))
+            mv_arr = np.asarray(matched_vals, dtype=np.float64)
+            if not np.isfinite(mv_arr).any() or float(np.nanstd(mv_arr)) < 1e-12:
+                return {"available": False, "reason": "constant or all-zero expression matrix (zero variance across genes)"}
+            rp_sub = _rank_probit_1d(mv_arr)
             rp_map = {}
             for gs, rv in zip(matched_syms, rp_sub):
                 fv = float(rv)
                 rp_map[gs] = fv
                 rp_map.setdefault(gs.upper(), fv)
         else:
+            raw_arr = np.asarray(ser.values, dtype=np.float64)
+            if not np.isfinite(raw_arr).any() or float(np.nanstd(raw_arr)) < 1e-12:
+                return {"available": False, "reason": "constant or all-zero expression matrix (zero variance across genes)"}
             idx_names = [str(g).strip() for g in ser.index]
-            rp_all = _rank_probit_1d(ser.values)
+            rp_all = _rank_probit_1d(raw_arr)
             rp_map = {}
             for g, v in zip(idx_names, rp_all):
                 fv = float(v)
@@ -272,8 +281,11 @@ def score_bulk_control_gate(ser: pd.Series, model_path: str = GATE_PKL) -> dict:
                     rp_map.setdefault(sym, fv)
                     rp_map.setdefault(sym.upper(), fv)
     else:
+        raw_arr = np.asarray(ser.values, dtype=np.float64)
+        if not np.isfinite(raw_arr).any() or float(np.nanstd(raw_arr)) < 1e-12:
+            return {"available": False, "reason": "constant or all-zero expression matrix (zero variance across genes)"}
         idx_names = [str(g).strip() for g in ser.index]
-        rp_all = _rank_probit_1d(ser.values)
+        rp_all = _rank_probit_1d(raw_arr)
         rp_map = {}
         for g, v in zip(idx_names, rp_all):
             fv = float(v)

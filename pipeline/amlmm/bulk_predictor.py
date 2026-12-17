@@ -65,8 +65,8 @@ class BulkMutationPredictor:
             return self._rank_probit(x_lin)
         return self._clog(x_lin)
 
-    def _align(self, sample):
-        """sample: dict / pandas Series keyed by ENSG or gene symbol -> linear vector over self.genes."""
+    def _align_with_count(self, sample):
+        """sample: dict / pandas Series keyed by ENSG or gene symbol -> (linear vector, n_matched_genes)."""
         if not hasattr(self, "_gidx"):
             self._gidx = set(self.genes)
         if hasattr(sample, "to_dict"):
@@ -81,7 +81,12 @@ class BulkMutationPredictor:
                 e = self.sym2ens.get(k)
                 if e in self._gidx:
                     g2v[e] = v
-        return np.array([float(g2v.get(g, 0.0)) for g in self.genes], float)
+        return np.array([float(g2v.get(g, 0.0)) for g in self.genes], float), len(g2v)
+
+    def _align(self, sample):
+        """sample: dict / pandas Series keyed by ENSG or gene symbol -> linear vector over self.genes."""
+        vec, _ = self._align_with_count(sample)
+        return vec
 
     def _z(self, scaled, ref):
         mu, sd = self.refs[ref]
@@ -147,7 +152,30 @@ class BulkMutationPredictor:
             self._gidx = set(self.genes)
         if ref not in self.refs:
             ref = next(iter(self.refs))
-        scaled = self._scale(self._align(sample))
+        vec, n_matched = self._align_with_count(sample)
+        min_genes = max(500, int(0.10 * len(self.genes)))
+        is_empty_or_const = (n_matched < min_genes) or (not np.isfinite(vec).any()) or (float(np.nanstd(vec)) < 1e-12)
+        if is_empty_or_const:
+            reason = (
+                "abstain: insufficient genes matched (%d/%d, floor %d)" % (n_matched, len(self.genes), min_genes)
+                if n_matched < min_genes else
+                "abstain: constant or all-zero expression input"
+            )
+            return {
+                cat: {
+                    "probability": 0.0,
+                    "cohort_percentile": 0.0,
+                    "calibrated_probability": None,
+                    "calibration_basis": None,
+                    "call": "absent",
+                    "threshold": round(float(self.models[cat]["threshold"]), 3),
+                    "cv_auroc": self.models[cat]["cv_auroc"],
+                    "n_pos_train": self.models[cat]["n_pos"],
+                    "confidence": reason,
+                }
+                for cat in self.categories
+            }
+        scaled = self._scale(vec)
         z = self._z(scaled, ref)
         out = {}
         for cat in self.categories:

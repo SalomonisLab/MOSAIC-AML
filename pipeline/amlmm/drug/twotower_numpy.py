@@ -7,6 +7,7 @@ Design goal (Promotion Gate 4):
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import numpy as np
 from scipy.special import erf
@@ -93,12 +94,9 @@ class TwoTowerEnsembleNumpy:
             self._precompute_drug_latents()
 
     def _patient_latents(self, Xp: np.ndarray, rows: np.ndarray):
-        """Compute (and cache for the current matrix/rows) per-seed patient latents & patient biases."""
+        """Compute (and cache by content digest — NEVER id(Xp)) per-seed patient latents & biases.
+        Eliminates CPython address-reuse cross-patient cache poisoning (Round 7 C4)."""
         rows_arr = np.asarray(rows, dtype=np.int64)
-        cache_key = (id(Xp), Xp.shape, rows_arr.shape, rows_arr.tobytes())
-        cache = getattr(self, "_pat_cache", None)
-        if cache is not None and cache[0] == cache_key:
-            return cache[1]
         xp_raw = np.nan_to_num(np.asarray(Xp[rows_arr], dtype=np.float32), nan=0.0, posinf=0.0, neginf=0.0)
         if xp_raw.shape[1] != self.p_mean.shape[0]:
             import warnings
@@ -108,6 +106,10 @@ class TwoTowerEnsembleNumpy:
                 RuntimeWarning,
             )
             return None
+        cache_key = (xp_raw.shape, hashlib.blake2b(xp_raw.tobytes(), digest_size=16).digest())
+        cache = getattr(self, "_pat_cache", None)
+        if cache is not None and cache[0] == cache_key:
+            return cache[1]
         xp = np.clip((xp_raw - self.p_mean) / self.p_scale, -5.0, 5.0)
         latents = []
         for sd in self.seeds:
