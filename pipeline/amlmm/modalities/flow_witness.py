@@ -15,6 +15,7 @@ Supports:
 """
 from __future__ import annotations
 
+import re
 import struct
 from typing import Any
 import numpy as np
@@ -25,24 +26,62 @@ CANONICAL_MARKERS = [
     "FSC", "SSC", "CD45", "CD34", "CD117", "CD33", "CD13",
     "HLA-DR", "CD14", "CD64", "CD11B", "CD38", "CD7", "CD56", "MPO",
 ]
+_CANON_SORTED = sorted(CANONICAL_MARKERS, key=len, reverse=True)
 
 _MARKER_ALIASES = {
     "FSC-A": "FSC", "FSC-H": "FSC", "FS": "FSC",
     "SSC-A": "SSC", "SSC-H": "SSC", "SS": "SSC",
     "HLADR": "HLA-DR", "HLA_DR": "HLA-DR", "DR": "HLA-DR",
-    "CD11b": "CD11B", "CD11B": "CD11B",
+    "CD11B": "CD11B",
     "C-MPO": "MPO", "CMPO": "MPO", "CYMPO": "MPO",
 }
 
 
 def _norm_channel(name: str) -> str:
+    """Normalize flow channel names with token/digit boundary awareness so CD71/CD79a never
+    collide with CD7, CD138 never collides with CD13, and CD141 never collides with CD14 (Round 7 M1)."""
     s = str(name or "").strip().upper().replace(" ", "")
     if s in _MARKER_ALIASES:
         return _MARKER_ALIASES[s]
-    for canon in CANONICAL_MARKERS:
-        if canon in s:
+    # Check HLADR / CMPO alias tokens with boundaries before substring fallback
+    for alias, canon in (("HLADR", "HLA-DR"), ("HLA_DR", "HLA-DR"), ("CYMPO", "MPO"), ("CMPO", "MPO")):
+        if re.search(r"(?<![A-Z0-9])" + re.escape(alias) + r"(?![A-Z0-9])", s):
+            return canon
+    for canon in _CANON_SORTED:
+        if re.search(r"(?<![A-Z0-9])" + re.escape(canon) + r"(?![0-9])", s):
             return canon
     return s
+
+
+def _parse_fcs_text(text_raw: str) -> dict[str, str]:
+    """Parse FCS 2.0/3.0/3.1 TEXT segment respecting doubled-delimiter escaping (Round 7 M1)."""
+    if not text_raw:
+        return {}
+    delim = text_raw[0]
+    tokens: list[str] = []
+    cur: list[str] = []
+    i = 1
+    n = len(text_raw)
+    while i < n:
+        ch = text_raw[i]
+        if ch == delim:
+            if i + 1 < n and text_raw[i + 1] == delim:
+                cur.append(delim)
+                i += 2
+                continue
+            tokens.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    if cur:
+        tokens.append("".join(cur))
+    kv: dict[str, str] = {}
+    for j in range(0, len(tokens) - 1, 2):
+        k = tokens[j].strip().upper()
+        if k:
+            kv[k] = tokens[j + 1].strip()
+    return kv
 
 
 def read_fcs_events(path: str, arcsinh_cofactor: float = 150.0) -> tuple[np.ndarray, list[str]]:
@@ -61,16 +100,16 @@ def read_fcs_events(path: str, arcsinh_cofactor: float = 150.0) -> tuple[np.ndar
 
         f.seek(text_start)
         text_raw = f.read(text_end - text_start + 1).decode("latin1")
-        delim = text_raw[0]
-        parts = text_raw[1:].split(delim)
-        kv = {}
-        for i in range(0, len(parts) - 1, 2):
-            k = parts[i].strip().upper()
-            if k:
-                kv[k] = parts[i + 1].strip()
+        kv = _parse_fcs_text(text_raw)
+
+        mode = kv.get("$MODE", "L").upper()
+        if mode != "L":
+            raise ValueError(f"Unsupported FCS $MODE={mode!r}; only list-mode ('L') FCS files are supported")
 
         n_par = int(kv["$PAR"])
         n_tot = int(kv["$TOT"])
+        if n_tot <= 0 or n_par <= 0:
+            raise ValueError(f"FCS file {path} contains invalid dimensions ($TOT={n_tot}, $PAR={n_par})")
         dtype_flag = kv.get("$DATATYPE", "F").upper()
         byteord = kv.get("$BYTEORD", "1,2,3,4")
         endian = "<" if byteord.startswith("1") else ">"
@@ -89,6 +128,8 @@ def read_fcs_events(path: str, arcsinh_cofactor: float = 150.0) -> tuple[np.ndar
         f.seek(data_start)
         n_floats = n_tot * n_par
         raw = f.read(n_floats * 4)
+        if len(raw) < n_floats * 4:
+            raise ValueError(f"Truncated FCS DATA segment in {path}: expected {n_floats * 4} bytes, got {len(raw)}")
         arr = np.frombuffer(raw, dtype=f"{endian}f4").reshape(n_tot, n_par).astype(np.float32)
 
     if arcsinh_cofactor and arcsinh_cofactor > 0:
@@ -155,6 +196,13 @@ class DeepSetsFlowNumpy:
 def _immunophenotype_gate(events: np.ndarray, channel_names: list[str], pos_threshold: float = 1.5) -> dict[str, Any]:
     """Deterministic arcsinh-scale AML immunophenotypic gating summary."""
     E = np.asarray(events, dtype=np.float32)
+    if E.ndim != 2 or E.shape[0] == 0:
+        return {
+            "n_events": 0,
+            "blast_fraction": 0.0,
+            "blast_pct": 0.0,
+            "control_gate_flow": "empty_no_events",
+        }
     cmap = {_norm_channel(c): i for i, c in enumerate(channel_names)}
     n = E.shape[0]
 
@@ -182,17 +230,14 @@ def _immunophenotype_gate(events: np.ndarray, channel_names: list[str], pos_thre
     }
 
     # Screen for CD34-/HLA-DR-/CD33+ APL-like immunophenotype across ALL events BEFORE requiring
-    # CD34+/CD117+ blasts (classic hypergranular APL is CD34- and often CD117 dim/negative!),
-    # while excluding mature CD45-bright / SSC-high granulocytes when CD45/SSC channels exist (Round 5 M2).
+    # CD34+/CD117+ blasts (classic hypergranular APL is CD34- and often CD117 dim/negative, with
+    # high SSC and CD45-dim/intermediate), while excluding mature CD45-bright granulocytes (Round 6 M7).
     if hladr is not None and cd33 is not None:
-        cd45, ssc = col("CD45"), col("SSC-A")
+        cd45, ssc = col("CD45"), col("SSC")
         gran_excl = np.ones(n, dtype=bool)
         if cd45 is not None:
             # Mature granulocytes are CD45-bright; blasts/promyelocytes are CD45-dim/intermediate
             gran_excl &= (cd45 < pos_threshold * 1.6)
-        if ssc is not None and float(np.percentile(ssc, 90)) > 0:
-            # Guard against extreme mature granulocyte SSC tail only if SSC is populated
-            pass
         apl_mask = (
             gran_excl
             & (hladr < pos_threshold * 0.6)
@@ -202,6 +247,8 @@ def _immunophenotype_gate(events: np.ndarray, channel_names: list[str], pos_thre
         )
         out["apl_like_fraction"] = round(float(apl_mask.mean()), 4)
         out["apl_granulocyte_cd45_filtered"] = bool(cd45 is not None)
+        if ssc is not None and apl_mask.any():
+            out["apl_median_ssc"] = round(float(np.median(ssc[apl_mask])), 3)
 
     if blast_mask.sum() >= 10:
         if cd38 is not None and cd34 is not None:

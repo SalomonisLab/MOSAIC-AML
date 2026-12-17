@@ -92,10 +92,15 @@ BY_CATEGORY = {
                      "in-frame bZIP CEBPA mutations confer favorable risk in fit patients without adverse cytogenetics")],
         "test": "CEBPA full-exon NGS (confirm in-frame bZIP domain)", "why": "ELN-2022 favorable-risk marker (confirm karyotype)",
     },
+    "BRAF_V600": {
+        "drugs": [_D("vemurafenib / dabrafenib + trametinib", "BRAF / MEK inhibitor", "investigational · BRAF V600 AML",
+                     "BRAF V600-specific only; BRAF inhibitors are contraindicated in RAS-mutant / BRAF-wild-type AML")],
+        "test": "BRAF V600 hotspot NGS", "why": "rare targetable BRAF V600 driver; confirm exact V600 residue before considering BRAF inhibition",
+    },
 }
 
 # splicing factors — investigational repositioning target (note: first-gen H3B-8800 discontinued after Phase 1)
-for _c in ("SF3B1_K700", "SF3B1_K666", "U2AF1_S34", "U2AF1_Q157/R156", "SRSF2", "ZRSR2"):
+for _c in ("SF3B1_K700", "SF3B1_K666", "U2AF1_S34", "U2AF1_Q157/R156", "SRSF2", "SRSF2_P95", "ZRSR2"):
     BY_CATEGORY[_c] = {
         "drugs": [_D("clinical trial (next-gen spliceosome / RBM39 / PRMT5)", "splicing-targeted", "investigational",
                      "preclinical/early-phase repositioning target in spliceosome-mutant AML")],
@@ -366,27 +371,46 @@ def build_panels(predictions, supplied=None, client=None, context=None, class_ca
     supplied = [str(s).upper() for s in (supplied or [])]
     sup_set = set(supplied)
 
-    def _exact(cat):                          # the exact variant category was supplied
-        return str(cat).upper() in sup_set
+    def _is_non_actionable_tok(t):
+        tu = str(t).upper()
+        return tu.endswith("_OTHER") or tu.endswith("_SNV")
 
-    def _gene_sup(cat):                       # the GENE was supplied, but not which variant class
+    def _exact(cat):
+        """True if exact variant category was supplied, OR `cat` is a whole-gene category
+        (no variant suffix, e.g. SRSF2/DNMT3A/ASXL1) and a canonical variant of that gene
+        (e.g. SRSF2_P95) was sequenced (Round 6 H3)."""
+        cu = str(cat).upper()
+        if cu in sup_set:
+            return True
+        if "_" not in cu and "/" not in cu:
+            return any(
+                s.startswith(cu + "_") and not _is_non_actionable_tok(s)
+                for s in sup_set
+            )
+        return False
+
+    def _bare_gene_sup(cat):
+        """True ONLY when the bare gene token (e.g. 'FLT3') was supplied without specifying the variant."""
         return _gene_of(cat) in sup_set
 
-    def _confirmed(cat):                      # this driver's gene was actually sequenced
-        return _exact(cat) or _gene_sup(cat)
+    def _confirmed_for_rule(cat):
+        """Variant-level categories require exact variant confirmation; whole-gene categories accept gene supply."""
+        if _exact(cat):
+            return True
+        return ("_" not in str(cat) and "/" not in str(cat)) and _bare_gene_sup(cat)
 
     treatments, tests, seen_t, seen_x = [], [], set(), set()
 
     # 1) drivers the model CALLS PRESENT (confident), or whose exact variant was SUPPLIED -> therapy
-    #    NB a GENE-level supply (e.g. "TP53") must NOT conjure a row for a variant class the model
-    #    never called - sequencing the gene tells you it's mutated, not that every class of it is.
+    #    NB a bare GENE-level supply (e.g. "FLT3") must NOT bypass the <40% calibrated filter on a
+    #    specific variant class (e.g. FLT3_TKD) or mark variant-specific sequencing as "done" (Round 7 M4).
     for p in preds:
         cat = p.get("mutation")
         conf_ok = str(p.get("confidence", "")) == "ok"
         called = p.get("call") == "present"
         if not ((called and conf_ok) or _exact(cat)):
             continue
-        if not _confirmed(cat) and _governed(cat):
+        if not _confirmed_for_rule(cat) and _governed(cat):
             continue
         rule, level = _rule_for(cat)
         if not rule:
@@ -397,8 +421,9 @@ def build_panels(predictions, supplied=None, client=None, context=None, class_ca
         seen_t.add(key)
         auc, auc_src = _eff_auc_with_source(p)
         cal_p = p.get("calibrated_probability")
-        low_cal_prob = (not _confirmed(cat) and isinstance(cal_p, (int, float)) and float(cal_p) < MIN_THERAPY_CAL_PROB)
-        if not _confirmed(cat) and (evidence_grade(auc) == "weak" or low_cal_prob):
+        exact_confirmed = _confirmed_for_rule(cat)
+        low_cal_prob = (not exact_confirmed and isinstance(cal_p, (int, float)) and float(cal_p) < MIN_THERAPY_CAL_PROB)
+        if not exact_confirmed and (evidence_grade(auc) == "weak" or low_cal_prob):
             # Too weak or low calibrated probability (<40%) to suggest a drug: order confirmatory NGS instead
             t = rule.get("test")
             if t and t not in seen_x:
@@ -413,15 +438,15 @@ def build_panels(predictions, supplied=None, client=None, context=None, class_ca
                 tests.append({"test": t, "why": rule.get("why", ""), "driver": cat, "priority": "confirm",
                               "reason": why_demote})
             continue
-        if _exact(cat):
+        if exact_confirmed:
             status = "confirmed (sequenced)"
-        elif _gene_sup(cat):
+        elif _bare_gene_sup(cat):
             status = "gene confirmed · variant predicted"
         else:
             status = _predicted_status(auc, auc_src)
         treatments.append({
             "driver": cat, "match": level, "status": status,
-            "predicted": not _exact(cat), "evidence": "sequenced" if _confirmed(cat) else evidence_grade(auc),
+            "predicted": not exact_confirmed, "evidence": "sequenced" if exact_confirmed else evidence_grade(auc),
             "confidence": p.get("probability"),
             "calibrated_probability": cal_p,
             "reliability_auc": auc, "reliability_auc_source": auc_src,
@@ -432,9 +457,9 @@ def build_panels(predictions, supplied=None, client=None, context=None, class_ca
         if t and t not in seen_x:
             seen_x.add(t)
             tests.append({"test": t, "why": rule.get("why", ""), "driver": cat,
-                          "priority": "confirm" if not _confirmed(cat) else "done",
-                          "reason": ("confirm the predicted driver before any targeted decision"
-                                     if not _confirmed(cat) else "already sequenced — no action")})
+                          "priority": "done" if exact_confirmed else "confirm",
+                          "reason": ("already sequenced — no action" if exact_confirmed
+                                     else "confirm the exact predicted variant before any targeted decision")})
 
     # 1b) drug classes called present by a class model -> one row per class, named after the trigger
     #     the per-mutation models rank highest (the class model says "one of these", not which one)
@@ -472,16 +497,19 @@ def build_panels(predictions, supplied=None, client=None, context=None, class_ca
                           "reason": "confirm which of %s is present before any targeted decision" % " / ".join(c.get("triggers", []))})
 
     # 1c) Sequenced drivers that were NOT called present by RNA (never drop confirmed genetics!).
-    #     Handles both exact sequenced variants (e.g. FLT3_ITD) AND bare gene-level supplies (e.g. FLT3,
-    #     NPM1, IDH1, IDH2, TP53, KIT) via a single canonical gene-level entry rather than dropping them.
+    #     Non-hotspot VUS / SNV tokens (`*_other`, `KMT2A_SNV`) are NEVER promoted to hotspot drugs
+    #     via `_CANON_FOR_GENE` (Round 6 C3, Round 7 C2/C3).
     _CANON_FOR_GENE = {
         "FLT3": "FLT3_ITD", "NPM1": "NPM1_exon12_frameshift", "IDH1": "IDH1_R132",
         "IDH2": "IDH2_R140", "TP53": "TP53_hotspot_DBD", "KIT": "KIT_D816",
-        "JAK2": "JAK2_V617F", "KMT2A": "KMT2A_fusion", "SF3B1": "SF3B1_K700",
+        "JAK2": "JAK2_V617F", "SF3B1": "SF3B1_K700",
         "U2AF1": "U2AF1_S34", "SRSF2": "SRSF2", "CEBPA": "CEBPA_bZIP",
     }
     covered_genes = {_gene_of(t["driver"]) for t in treatments}
     for tok in supplied:
+        # Never promote non-hotspot VUS / non-rearrangement DNA SNVs to hotspot therapies
+        if _is_non_actionable_tok(tok):
+            continue
         # Try exact BY_CATEGORY match (case-insensitive) first
         exact_cat = next((k for k in BY_CATEGORY if k.upper() == tok), None)
         if exact_cat and (exact_cat,) not in seen_t:
@@ -502,7 +530,8 @@ def build_panels(predictions, supplied=None, client=None, context=None, class_ca
         rule = BY_GENE.get(g_up) or BY_CATEGORY.get(g_up)
         level = "variant" if (g_up in BY_CATEGORY and "_" in tok) else "gene"
         drv_name = tok if (g_up in BY_CATEGORY and "_" in tok) else g_up
-        if rule is None and g_up in _CANON_FOR_GENE:
+        # Only use _CANON_FOR_GENE when the user explicitly supplied a BARE gene name (not an unknown variant suffix)
+        if rule is None and "_" not in tok and g_up in _CANON_FOR_GENE:
             c_cat = _CANON_FOR_GENE[g_up]
             rule = BY_CATEGORY.get(c_cat)
             level = "gene_to_canonical"
@@ -521,7 +550,7 @@ def build_panels(predictions, supplied=None, client=None, context=None, class_ca
     # 2) actionable drivers the model is UNRELIABLE about -> sequence them anyway (this is the point)
     for p in preds:
         cat = p.get("mutation")
-        if _confirmed(cat):
+        if _confirmed_for_rule(cat):
             continue
         auc = _eff_auc(p)
         weak = (auc is None) or (isinstance(auc, (int, float)) and auc < ABSTAIN_AUC) \

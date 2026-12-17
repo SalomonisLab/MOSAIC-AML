@@ -482,15 +482,25 @@ def markdown(rep, title="COMPASS-AML drug prioritisation"):
         if not blk["ranked"]:
             continue
         L += ["## %s  (%d considered)" % (blk["label"], blk["n"]), "",
-              "| # | inhibitor | utility | P(sensitive) | model AUROC | blast cov. | LSC cov. | mech | challenges |",
-              "|---|---|---|---|---|---|---|---|---|"]
+              "| # | inhibitor | utility | P(sensitive) | model AUROC | blast cov. | LSC cov. | mech | challenges | contraindications |",
+              "|---|---|---|---|---|---|---|---|---|---|"]
+        tier_contras = []
         for i, r in enumerate(blk["ranked"][:10], 1):
             c = r["components"]
-            L.append("| %d | %s | %.3f | %s | %s | %s | %s | %s | %d |"
-                     % (i, r["inhibitor"], r["utility"],
+            contras = r.get("contraindications") or []
+            name_disp = ("%s **[CONTRAINDICATED]**" % r["inhibitor"]) if contras else r["inhibitor"]
+            contra_cell = "; ".join(str(x) for x in contras) if contras else "—"
+            if contras:
+                tier_contras.append((r["inhibitor"], contra_cell))
+            L.append("| %d | %s | %.3f | %s | %s | %s | %s | %s | %d | %s |"
+                     % (i, name_disp, r["utility"],
                         _f(c["sensitivity"]), _f((rep["per_drug"].get(r["inhibitor"], {}).get("response") or {}).get("model_oof_auroc")),
                         _f(c["coverage_blast"]), _f(c["coverage_LSC_like"]), _f(c["mechanistic"]),
-                        len(r.get("challenges") or [])))
+                        len(r.get("challenges") or []), contra_cell))
+        if tier_contras:
+            L.append("")
+            for inh, msg in tier_contras:
+                L.append("> **CONTRAINDICATION — %s:** %s" % (inh, msg))
         L.append("")
     comb = next((a for a in rep["agents"] if a["name"] == "combination"), None)
     if comb and comb["evidence"].get("pairs"):

@@ -162,6 +162,10 @@ def combination_agent(state_result, scored, max_pairs=8, min_gain=0.15, prob_cut
         return _res("combination", "descriptive_aggregate", "rna_derived",
                     {"available": False, "reason": "combination reasoning requires per-cell-state "
                                                    "response, which needs single-cell input"})
+    if state_result.get("state_ref_calibrated") is False:
+        return _res("combination", "descriptive_aggregate", "rna_derived",
+                    {"available": False, "reason": "Model B sc_state reference bundle is uncalibrated/abstained; "
+                                                   "combination cell-state coverage hypotheses are withheld (Round 6 M1)."})
     info = {s["state"]: s for s in state_result["states"]}
     blast = [s for s, v in info.items() if v["blast_compartment"] and v["fraction"] >= SM.MIN_FRAC]
     if len(blast) < 3:
@@ -169,17 +173,21 @@ def combination_agent(state_result, scored, max_pairs=8, min_gain=0.15, prob_cut
                     {"available": False, "reason": "too few blast-compartment states to reason about coverage"})
     w = np.array([info[s]["fraction"] for s in blast]); w = w / w.sum()
 
+    # Never propose a mechanistically contraindicated drug inside a combination pair (Round 6 M1)
     cand = [d for d, v in scored.items()
             if TG.get(d)["clinical_tier"] in ("approved_AML", "approved_other")
-            and v["utility"] > 0][:25]
+            and v["utility"] > 0
+            and not (v.get("contraindications") or [])][:25]
     cov = {}
+    valid_cand = []
     for d in cand:
-        ps = state_result["per_state"].get(d) or {}
         probs = (state_result.get("per_drug", {}).get(d) or {}).get("state_probabilities") or {}
-        if probs:
-            cov[d] = np.array([1.0 if (probs.get(s) is not None and probs[s] >= prob_cut) else 0.0 for s in blast])
-        else:
-            cov[d] = np.array([1.0 if (ps.get(s) is not None and ps[s] > 0) else 0.0 for s in blast])
+        if not probs:
+            # Never bypass calibrated state probabilities with raw uncalibrated sens > 0
+            continue
+        cov[d] = np.array([1.0 if (probs.get(s) is not None and probs[s] >= prob_cut) else 0.0 for s in blast])
+        valid_cand.append(d)
+    cand = valid_cand
     pairs = []
     for i, a in enumerate(cand):
         for b in cand[i + 1:]:
@@ -227,6 +235,10 @@ def skeptic_agent(mod, drug, pred, mech, state_metrics, state_result, ood_q, dru
                              "waves; only leave-wave-out validation is meaningful for it"})
     ms = (mech or {}).get("mechanistic_score")
     ps = pred.get("prob_sensitive")
+    contras = (mech or {}).get("contraindications") or []
+    if contras:
+        ch.append({"challenge": "mechanistic_contraindication", "severity": "critical",
+                   "detail": "; ".join(str(c) for c in contras)})
     if ms is not None and ps is not None and abs(ms - ps) >= 0.4:
         ch.append({"challenge": "modality_conflict", "severity": "medium",
                    "detail": "empirical P(sensitive)=%.2f but mechanistic score=%.2f; the two lines of "
@@ -291,7 +303,9 @@ def reporting_agent(ranked, per_drug_evidence, abstained, patient_meta=None, top
                              "escape_state": (ev.get("state") or {}).get("worst_state")},
                 "mechanism": {"score": (ev.get("mechanism") or {}).get("mechanistic_score"),
                               "target_expression_pct": (ev.get("mechanism") or {}).get("target_expression_pct"),
-                              "genetic_activation": (ev.get("mechanism") or {}).get("genetic_activation")},
+                              "genetic_activation": (ev.get("mechanism") or {}).get("genetic_activation"),
+                              "contraindications": r.get("contraindications") or (ev.get("mechanism") or {}).get("contraindications") or []},
+                "contraindications": r.get("contraindications") or (ev.get("mechanism") or {}).get("contraindications") or [],
                 "clinical_status": TG.TIER_LABEL[TG.get(d)["clinical_tier"]],
                 "challenges": ev.get("challenges") or [],
                 "interpretation": ("candidate for trial matching or laboratory validation, "

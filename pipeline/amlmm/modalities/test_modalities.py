@@ -110,7 +110,7 @@ class TestModalitiesTrack2D(unittest.TestCase):
 
             vs = parse_maf_variants(maf_p)
             fs = parse_fusions_tsv(star_p)
-            self.assertEqual([v["token"] for v in vs], ["NPM1", "KIT_D816"])
+            self.assertEqual([v["token"] for v in vs], ["NPM1_exon12_frameshift", "KIT_D816"])
             self.assertEqual(fs[0]["cyto_flag"], "inv16")
             res = build_genetic_witness_result(vs, fs)
             self.assertEqual(res.evidence["eln_2022_hint"]["eln_2022"], "Favorable")
@@ -279,6 +279,149 @@ class TestModalitiesTrack2D(unittest.TestCase):
             flow_res = run_flow_witness(ev, channels, calibrated=False)
             self.assertGreaterEqual(flow_res.evidence["gating"]["apl_like_fraction"], 0.55)
             self.assertIsNone(flow_res.evidence["deepsets"]["deepsets_aml_prob"])
+
+    def test_round6_and_7_clinical_safety_regressions(self):
+        """Regression tests for Round 6 & 7 clinical VCF/MAF/Fusion/Flow/ELN/Therapy/Gate findings."""
+        from amlmm import therapy
+        from amlmm.modalities.flow_witness import _norm_channel
+        from amlmm.drug import agents as AG
+        import ingest_patient as IP
+
+        with tempfile.TemporaryDirectory() as td:
+            # R6-C3 + R7-C2 + R7-C3 + R7-C5 + R7-M3:
+            # VCF with GT=0/0 (must skip), NPM1 missense VUS (must be NPM1_other, not NPM1),
+            # FLT3 N676K (must be FLT3_other_TKD_or_JM, never quizartinib), KMT2A SNV (KMT2A_SNV, never kmt2a),
+            # VEP anchor-stripped multi-allelic indel (must select alt_idx=1 VAF 0.40, not alt_idx=0 VAF 0.01).
+            vcf_p = os.path.join(td, "r7_safety.vcf")
+            with open(vcf_p, "w", encoding="utf-8") as f:
+                f.write("##fileformat=VCFv4.2\n")
+                f.write('##INFO=<ID=CSQ,Number=.,Type=String,Description="Format: Allele|Consequence|IMPACT|SYMBOL|Gene|Feature_type|Feature|BIOTYPE|EXON|INTRON|HGVSc|HGVSp">\n')
+                f.write("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tTUMOR\n")
+                f.write("chr17\t7675088\t.\tC\tT\t100\tPASS\tGENE=TP53;HGVSP=p.R175H\tGT:AD:DP\t0/0:80,0:80\n")
+                f.write("chr5\t171400000\t.\tG\tA\t90\tPASS\tGENE=NPM1;HGVSP=p.E121K;CONSEQUENCE=missense_variant\tGT:AD:DP\t0/1:60,40:100\n")
+                f.write("chr13\t28034000\t.\tG\tT\t90\tPASS\tGENE=FLT3;HGVSP=p.N676K;CONSEQUENCE=missense_variant\tGT:AD:DP\t0/1:60,40:100\n")
+                f.write("chr11\t118480000\t.\tC\tT\t90\tPASS\tGENE=KMT2A;HGVSP=p.P100L;CONSEQUENCE=missense_variant\tGT:AD:DP\t0/1:60,40:100\n")
+                f.write("chr2\t208248388\t.\tCA\tC,CTCTG\t90\tPASS\tCSQ=TCTG|frameshift_variant|HIGH|NPM1|G|T|F|PC|12/12||c.860_863dup|p.Trp288CysfsTer12\tGT:AD:DP\t0/2:60,1,39:100\n")
+            vs = parse_vcf_variants(vcf_p)
+            toks = [v["token"] for v in vs]
+            self.assertNotIn("TP53", toks)  # GT=0/0 skipped (R7-C5)
+            self.assertIn("NPM1_other", toks)  # R6-C3
+            self.assertIn("FLT3_other_TKD_or_JM", toks)  # R6-C3
+            self.assertIn("KMT2A_SNV", toks)  # R7-C2
+            self.assertIn("NPM1_exon12_frameshift", toks)  # R7-M3 stripped-anchor indel matched alt_idx=1
+            npm1_fs = next(v for v in vs if v["token"] == "NPM1_exon12_frameshift")
+            self.assertAlmostEqual(npm1_fs["vaf"], 0.39, places=2)
+
+            # Therapy safety: NPM1_other, KMT2A_SNV, CEBPA_other must NEVER conjure revumenib/quizartinib/CEBPA_bZIP
+            pan_vus = therapy.build_panels([], supplied=["NPM1_other", "KMT2A_SNV", "CEBPA_other", "IDH1_other"])
+            self.assertEqual(pan_vus["treatments"], [])
+            # FLT3_other_TKD_or_JM -> gilteritinib ONLY, never quizartinib
+            pan_n676 = therapy.build_panels([], supplied=["FLT3_other_TKD_or_JM"])
+            drugs_n676 = [d["drug"] for t in pan_n676["treatments"] for d in t["drugs"]]
+            self.assertIn("gilteritinib", drugs_n676)
+            self.assertNotIn("quizartinib", drugs_n676)
+
+            # R6-H3: SRSF2_P95 sequenced must NOT be overwritten as PREDICTED when RNA calls SRSF2
+            pan_srsf2 = therapy.build_panels(
+                [{"mutation": "SRSF2", "call": "present", "confidence": "ok", "probability": 0.85,
+                  "calibrated_probability": 0.72, "cv_auroc": 0.82}],
+                supplied=["SRSF2_P95"],
+            )
+            srsf2_rows = [t for t in pan_srsf2["treatments"] if "SRSF2" in t["driver"]]
+            self.assertTrue(srsf2_rows)
+            self.assertEqual(srsf2_rows[0]["status"], "confirmed (sequenced)")
+            self.assertFalse(srsf2_rows[0]["predicted"])
+
+            # R7-M4: bare FLT3 supply must NOT bypass <40% filter on RNA FLT3_TKD or mark TKD test done
+            pan_bare_flt3 = therapy.build_panels(
+                [{"mutation": "FLT3_TKD_D835/I836", "call": "present", "confidence": "ok", "probability": 0.70,
+                  "calibrated_probability": 0.20, "cv_auroc": 0.78}],
+                supplied=["FLT3"],
+            )
+            self.assertFalse(any(t["driver"] == "FLT3_TKD_D835/I836" for t in pan_bare_flt3["treatments"]))
+            tkd_tests = [t for t in pan_bare_flt3["tests"] if "TKD" in t["test"]]
+            self.assertTrue(tkd_tests and tkd_tests[0]["priority"] == "confirm")
+
+            # R7-C3 + R7-C5 + R7-M3 on MAF:
+            # Frame_Shift_Del in CEBPA bZIP -> CEBPA_other (NOT CEBPA_bZIP!);
+            # Reference_Allele="-" with 9-bp FLT3 insertion -> FLT3_ITD;
+            # FILTER=germline_risk, Mutation_Status=Germline, t_depth=1 -> all rejected!
+            maf_p = os.path.join(td, "r7_maf.maf")
+            with open(maf_p, "w", encoding="utf-8") as f:
+                f.write("Hugo_Symbol\tVariant_Classification\tHGVSp_Short\tReference_Allele\tTumor_Seq_Allele2\tFILTER\tMutation_Status\tt_alt_count\tt_depth\tTumor_Sample_Barcode\n")
+                f.write("CEBPA\tFrame_Shift_Del\tp.K313fs\tAC\t-\tPASS\tSomatic\t35\t100\tPT01\n")
+                f.write("FLT3\tIn_Frame_Ins\tp.Y591_V592ins\t-\tGCATGCATG\tPASS\tSomatic\t30\t100\tPT01\n")
+                f.write("TP53\tMissense_Mutation\tp.R175H\tC\tT\tgermline_risk\tSomatic\t50\t100\tPT01\n")
+                f.write("IDH1\tMissense_Mutation\tp.R132H\tC\tT\tPASS\tGermline\t50\t100\tPT01\n")
+                f.write("RUNX1\tNonsense_Mutation\tp.Q100*\tC\tT\tPASS\tSomatic\t1\t1\tPT01\n")
+            mvs = parse_maf_variants(maf_p)
+            mtoks = [v["token"] for v in mvs]
+            self.assertEqual(mtoks, ["CEBPA_other", "FLT3_ITD"])
+
+            # Multi-sample cohort MAF raises ValueError instead of silently merging patients
+            maf_multi = os.path.join(td, "multi.maf")
+            with open(maf_multi, "w", encoding="utf-8") as f:
+                f.write("Hugo_Symbol\tVariant_Classification\tHGVSp_Short\tt_alt_count\tt_depth\tTumor_Sample_Barcode\n")
+                f.write("TP53\tMissense_Mutation\tp.R175H\t40\t100\tPT01\n")
+                f.write("IDH1\tMissense_Mutation\tp.R132H\t40\t100\tPT02\n")
+            with self.assertRaises(ValueError):
+                parse_maf_variants(maf_multi)
+            self.assertEqual([v["token"] for v in parse_maf_variants(maf_multi, sample_id="PT02")], ["IDH1_R132"])
+
+            # R7-C2: KMT2A::KMT2A self-fusion -> KMT2A_PTD (NOT kmt2a, NOT Adverse); NUP98::NUP98 ignored
+            fus_self = os.path.join(td, "self_fus.tsv")
+            with open(fus_self, "w", encoding="utf-8") as f:
+                f.write("#gene1\tgene2\tsplit_reads1\tsplit_reads2\tdiscordant_mates\tconfidence\n")
+                f.write("KMT2A\tKMT2A\t12\t8\t5\thigh\n")
+                f.write("NUP98\tNUP98\t10\t5\t2\thigh\n")
+            fself = parse_fusions_tsv(fus_self)
+            self.assertEqual(len(fself), 1)
+            self.assertEqual(fself[0]["cyto_flag"], "KMT2A_PTD")
+            self.assertNotEqual(fself[0]["eln_tier"], "Adverse")
+
+            # R6-H2: NPM1 + FLT3-ITD + ASXL1 -> ELN-2022 Adverse (definite=True)
+            eln_triple = build_genetic_witness_result(
+                variants=[
+                    {"gene": "NPM1", "token": "NPM1_exon12_frameshift", "vaf": 0.4},
+                    {"gene": "FLT3", "token": "FLT3_ITD", "vaf": 0.3},
+                    {"gene": "ASXL1", "token": "ASXL1", "vaf": 0.35},
+                ],
+                fusions=[],
+            ).evidence["eln_2022_hint"]
+            self.assertEqual(eln_triple["eln_2022"], "Adverse")
+            self.assertTrue(eln_triple["definite"])
+
+            # R7-H2: CHIP/CCUS genes (JAK2, CBL, U2AF1, ZRSR2, BCOR, EZH2, STAG2, DDX41) and VUSs
+            # must NOT bypass the healthy-marrow control gate!
+            for g, tok in [("JAK2", "JAK2_V617F"), ("CBL", "CBL"), ("U2AF1", "U2AF1_S34"),
+                           ("BCOR", "BCOR"), ("DDX41", "DDX41"), ("NPM1", "NPM1_other"), ("KMT2A", "KMT2A_SNV")]:
+                has_aml, warn = IP._has_aml_defining_lesion(
+                    [], {"variants": [{"gene": g, "token": tok, "vaf": 0.35}], "fusions": []}, manual_tokens=[]
+                )
+                self.assertFalse(has_aml, f"{tok} must NOT bypass healthy control gate")
+                self.assertIsNotNone(warn)
+
+            # R7-M1: Flow channel collisions (CD71/CD79a != CD7, CD138 != CD13, CD141 != CD14)
+            self.assertNotEqual(_norm_channel("CD71-PE"), "CD7")
+            self.assertNotEqual(_norm_channel("CD79a-APC"), "CD7")
+            self.assertNotEqual(_norm_channel("CD138-BV421"), "CD13")
+            self.assertNotEqual(_norm_channel("CD141-PE"), "CD14")
+            self.assertEqual(_norm_channel("CD7-FITC"), "CD7")
+
+            # R6-M1 + R7-H1: combination_agent withholds on uncalibrated Model B; skeptic flags contraindications
+            comb_res = AG.combination_agent(
+                {"per_state": {"DrugA": {"HSC": 0.5}}, "states": [], "state_ref_calibrated": False},
+                scored={},
+            )
+            self.assertFalse(comb_res["evidence"]["available"])
+            ch_contra = AG.skeptic_agent(
+                type("M", (), {"oof_metrics": {}, "group_models": {}, "drug_group": {}})(),
+                "Quizartinib",
+                {"prob_sensitive": 0.8, "n_train": 300},
+                {"mechanistic_score": 0.1, "contraindications": ["Type-II FLT3i inactive on FLT3-TKD"]},
+                None, None, 0.2, "high",
+            )
+            self.assertTrue(any(c["challenge"] == "mechanistic_contraindication" for c in ch_contra))
 
 
 if __name__ == "__main__":

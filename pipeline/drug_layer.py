@@ -104,27 +104,37 @@ def _summary(rep):
     candidates with full empirical utility, OOF AUROC, mechanistic badges, contraindications, and
     skeptic challenges without loading the full drug report."""
     top = {}
+    contraindicated_by_tier = {}
+    def _fmt_row(r):
+        return {"inhibitor": r["inhibitor"],
+                "utility": r["utility"],
+                "prob_sensitive": r["components"]["sensitivity"],
+                "model_oof_auroc": r.get("model_oof_auroc"),
+                "interaction_oof_auroc": r.get("interaction_oof_auroc"),
+                "mechanistic_score": r["components"].get("mechanistic"),
+                "mechanistic_flags": r.get("mechanistic_flags", 0),
+                "contraindications": r.get("contraindications") or [],
+                "n_challenges": len(r.get("challenges") or []),
+                "challenges": [
+                    ("%s: %s" % (c.get("challenge"), c.get("detail"))) if c.get("challenge") and c.get("detail")
+                    else (c.get("challenge") or c.get("detail") or "")
+                    for c in (r.get("challenges") or [])[:3]
+                ]}
+
     for tier, blk in (rep.get("ranked") or {}).items():
-        top[tier] = [{"inhibitor": r["inhibitor"],
-                      "utility": r["utility"],
-                      "prob_sensitive": r["components"]["sensitivity"],
-                      "model_oof_auroc": r.get("model_oof_auroc"),
-                      "interaction_oof_auroc": r.get("interaction_oof_auroc"),
-                      "mechanistic_score": r["components"].get("mechanistic"),
-                      "mechanistic_flags": r.get("mechanistic_flags", 0),
-                      "contraindications": r.get("contraindications") or [],
-                      "n_challenges": len(r.get("challenges") or []),
-                      "challenges": [
-                          ("%s: %s" % (c.get("challenge"), c.get("detail"))) if c.get("challenge") and c.get("detail")
-                          else (c.get("challenge") or c.get("detail") or "")
-                          for c in (r.get("challenges") or [])[:3]
-                      ]}
-                     for r in blk["ranked"][:6]]
+        # Separate safe candidates from mechanistically contraindicated drugs BEFORE slicing [:6]
+        # so contraindicated agents never evict safe options or headline a tier (Round 7 H1 / Round 6 H1).
+        safe = [r for r in blk["ranked"] if not (r.get("contraindications") or [])]
+        contra = [r for r in blk["ranked"] if (r.get("contraindications") or [])]
+        top[tier] = [_fmt_row(r) for r in safe[:6]] + [_fmt_row(r) for r in contra]
+        if contra:
+            contraindicated_by_tier[tier] = [_fmt_row(r) for r in contra]
     ref_b = rep.get("reference_bundle")
     mb = rep.get("model_b") or {}
     return {"available": True, "n_drugs_modelled": rep.get("n_drugs_modelled"),
             "n_drugs_reported": rep.get("n_drugs_reported"), "n_abstained": rep.get("n_abstained"),
             "patient": rep.get("patient"), "top_by_tier": top,
+            "contraindicated_by_tier": contraindicated_by_tier,
             "reference_bundle": ref_b,
             "mechanism_available": ref_b == "present",
             "model_b_calibrated": mb.get("state_ref_calibrated") if mb else None,

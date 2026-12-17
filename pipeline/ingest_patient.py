@@ -48,15 +48,19 @@ BULK_PKL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bulk_mutati
 DEFERRED = ["surfaceome/ADT", "metabolic", "lipid", "GRN-regulon", "LSC",
             "cell-state/UDON", "cell-communication"]
 # accepted genetic tokens normalize to the arbiter's de-prefixed flag space (ANCHOR_MAP keys)
-SYN = {"NPM1C": "NPM1", "FLT3-ITD": "FLT3", "FLT3ITD": "FLT3", "FLT3_ITD": "FLT3",
-       "FLT3-TKD": "FLT3", "FLT3_TKD": "FLT3", "CKIT": "KIT", "KIT_D816": "KIT",
+SYN = {"NPM1C": "NPM1", "NPM1_EXON12_FRAMESHIFT": "NPM1",
+       "FLT3-ITD": "FLT3", "FLT3ITD": "FLT3", "FLT3_ITD": "FLT3",
+       "FLT3-TKD": "FLT3", "FLT3_TKD": "FLT3", "FLT3_OTHER_TKD_OR_JM": "FLT3",
+       "CKIT": "KIT", "KIT_D816": "KIT",
        "IDH1_R132": "IDH1", "IDH2_R140": "IDH2", "IDH2_R172": "IDH2",
        "DNMT3A_R882": "DNMT3A", "CEBPA_BZIP": "CEBPA",
        "NRAS_G12": "NRAS", "NRAS_G13": "NRAS", "NRAS_Q61": "NRAS",
        "KRAS_G12": "KRAS", "KRAS_G13": "KRAS", "KRAS_Q61": "KRAS",
-       "SRSF2_P95": "SRSF2", "SF3B1_K700": "SF3B1", "U2AF1_S34": "U2AF1", "BRAF_V600": "BRAF",
+       "SRSF2_P95": "SRSF2", "SF3B1_K700": "SF3B1", "SF3B1_K666": "SF3B1",
+       "U2AF1_S34": "U2AF1", "U2AF1_Q157/R156": "U2AF1", "BRAF_V600": "BRAF",
        "INV16": "inv16", "INV(16)": "inv16", "T(8;21)": "t8_21", "T8_21": "t8_21",
-       "T(15;17)": "t15_17", "T15_17": "t15_17", "APL": "t15_17", "KMT2A": "kmt2a",
+       "T(15;17)": "t15_17", "T15_17": "t15_17", "APL": "t15_17",
+       "KMT2AR": "kmt2a", "KMT2A_FUSION": "kmt2a", "KMT2A_REARRANGED": "kmt2a",
        "MLL": "kmt2a", "DEL7": "del7", "DEL(7)": "del7", "-7": "del7", "MONOSOMY7": "del7",
        "DEL5": "del5", "DEL(5)": "del5", "TRISOMY8": "trisomy8", "+8": "trisomy8",
        "COMPLEX": "complex", "INV3": "inv3", "INV(3)": "inv3",
@@ -64,52 +68,81 @@ SYN = {"NPM1C": "NPM1", "FLT3-ITD": "FLT3", "FLT3ITD": "FLT3", "FLT3_ITD": "FLT3
        "T6_9": "t6_9", "T(6;9)": "t6_9", "NUP98_REARRANGED": "nup98_rearranged"}
 
 
-_CHIP_ONLY_GENES = {"DNMT3A", "TET2", "ASXL1", "PPM1D", "SRSF2", "SF3B1"}
-_AML_DEFINING_TOKENS = {
-    "NPM1", "FLT3", "CEBPA", "IDH1", "IDH2", "KIT", "WT1", "RUNX1",
-    "NRAS", "KRAS", "PTPN11", "t15_17", "inv16", "t8_21", "kmt2a",
-    "inv3", "t6_9", "t9_22", "nup98_rearranged", "del7", "del5", "complex",
+# Strict AML-defining allowlist for bypassing the expression-based healthy-marrow control gate (Round 7 H2).
+# Classic CHIP/CCUS/germline-predisposition genes (DNMT3A, TET2, ASXL1, PPM1D, SRSF2, SF3B1, JAK2,
+# CBL, U2AF1, ZRSR2, BCOR, EZH2, STAG2, PHF6, GATA2, DDX41, RAD21, SMC1A, SMC3, ETV6, CSF3R) and
+# non-hotspot VUSs (`*_other`, `KMT2A_SNV`) NEVER silently bypass the healthy-marrow control gate.
+_AML_DEFINING_VARIANT_TOKENS = {
+    "NPM1_EXON12_FRAMESHIFT", "FLT3_ITD", "FLT3_TKD", "FLT3_TKD_D835/I836",
+    "FLT3_OTHER_TKD_OR_JM", "CEBPA_BZIP", "IDH1_R132", "IDH2_R140", "IDH2_R172",
+    "KIT_D816", "NRAS_G12", "NRAS_G13", "NRAS_Q61", "KRAS_G12", "KRAS_G13", "KRAS_Q61",
+    "PTPN11", "WT1", "RUNX1", "BRAF_V600",
 }
+_AML_DEFINING_FUSION_FLAGS = {
+    "t15_17", "inv16", "t8_21", "kmt2a", "inv3", "t6_9", "t9_22", "nup98_rearranged",
+    "del7", "del5", "complex", "KMT2A_PTD",
+}
+_AML_DEFINING_MANUAL_TOKENS = {
+    "NPM1", "FLT3", "CEBPA", "IDH1", "IDH2", "KIT", "WT1", "RUNX1",
+    "NRAS", "KRAS", "PTPN11",
+} | _AML_DEFINING_FUSION_FLAGS
 
 
-def _has_aml_defining_lesion(present, seq_summary):
+def _has_aml_defining_lesion(present, seq_summary, manual_tokens=None):
     """Return `(has_aml_lesion: bool, chip_only_warning: str | None)`.
 
-    Age-related clonal hematopoiesis (CHIP: isolated DNMT3A/TET2/ASXL1/SRSF2/SF3B1 or sub-10% VAF
-    TP53 without AML-defining drivers/fusions) MUST NOT silently bypass the healthy-marrow control gate.
+    Uses a strict WHO/ICC-2022 AML-defining allowlist (instead of a narrow CHIP blocklist) so
+    isolated CHIP/CCUS genes (DNMT3A, TET2, ASXL1, JAK2, CBL, U2AF1, ZRSR2, BCOR, EZH2, STAG2,
+    PHF6, GATA2, DDX41, SRSF2, SF3B1, PPM1D), non-hotspot VUSs (`NPM1_other`, `FLT3_other`,
+    `KMT2A_SNV`), and sub-10% VAF TP53 NEVER silently bypass the healthy-marrow control gate.
     """
     seq_vars = (seq_summary or {}).get("variants") or []
     seq_fusions = (seq_summary or {}).get("fusions") or []
-    # Confirmed medium/high-confidence AML fusion always overrides the healthy-marrow gate
-    if any(not f.get("low_confidence_urgent_confirm") for f in seq_fusions):
+    # Confirmed medium/high-confidence AML cytogenetic fusion overrides the healthy-marrow gate
+    if any(
+        not f.get("low_confidence_urgent_confirm")
+        and f.get("cyto_flag") in _AML_DEFINING_FUSION_FLAGS
+        for f in seq_fusions
+    ):
         return True, None
-    # Check sequenced variants with VAF awareness
+    # Check sequenced variants against strict AML-defining allowlist with VAF floor
     for v in seq_vars:
         g = str(v.get("gene") or "").upper()
+        tok = str(v.get("token") or "").upper()
         vaf = v.get("vaf")
         if g == "TP53":
             if vaf is None or float(vaf) >= 0.10:
                 return True, None
             continue
-        if g not in _CHIP_ONLY_GENES and (vaf is None or float(vaf) >= 0.05):
+        if tok in _AML_DEFINING_VARIANT_TOKENS and (vaf is None or float(vaf) >= 0.05):
             return True, None
-    # Check manually supplied mutation tokens (excluding pure CHIP genes; TP53 only if not already filtered as <10% VAF)
+    # Check manually supplied `--mutations` tokens (not derived from VCF/MAF VUS/CHIP variants)
+    seq_tok_set = {str(v.get("token") or "").upper() for v in seq_vars}
+    seq_gene_set = {str(v.get("gene") or "").upper() for v in seq_vars}
     low_vaf_tp53_only = bool(seq_vars) and all(
-        str(v.get("gene") or "").upper() in (_CHIP_ONLY_GENES | {"TP53"})
+        str(v.get("token") or "").upper() not in _AML_DEFINING_VARIANT_TOKENS
         and (str(v.get("gene") or "").upper() != "TP53" or (v.get("vaf") is not None and float(v.get("vaf")) < 0.10))
         for v in seq_vars
     )
-    for tok in (present or []):
-        t_up = str(tok).upper()
-        if tok in _AML_DEFINING_TOKENS or t_up in _AML_DEFINING_TOKENS:
+    check_tokens = list(manual_tokens) if manual_tokens is not None else list(present or [])
+    for tok in check_tokens:
+        t_str = str(tok).strip()
+        t_up = t_str.upper()
+        if t_up.endswith("_OTHER") or t_up.endswith("_SNV"):
+            continue
+        # If this token came solely from a VCF/MAF variant already evaluated above, don't re-promote it
+        if manual_tokens is None and (t_up in seq_tok_set or t_up in seq_gene_set):
+            continue
+        if t_str in _AML_DEFINING_MANUAL_TOKENS or t_up in _AML_DEFINING_MANUAL_TOKENS or t_up in _AML_DEFINING_VARIANT_TOKENS:
             return True, None
         if t_up == "TP53" and not low_vaf_tp53_only:
             return True, None
     if present or seq_vars:
-        genes_seen = sorted({str(v.get("gene") or "").upper() for v in seq_vars} | {str(t) for t in (present or [])})
+        genes_seen = sorted({str(v.get("token") or v.get("gene") or "") for v in seq_vars} | {str(t) for t in (present or [])})
         return False, (
-            "Supplied variant(s) (%s) are CHIP-ambiguous or sub-10%% VAF TP53 without an AML-defining "
-            "lesion/fusion and did NOT bypass the healthy-marrow control gate; pass --force-aml if clinically confirmed AML."
+            "Supplied variant(s) (%s) are CHIP-ambiguous (CHIP/CCUS), non-hotspot VUS, or sub-10%% VAF TP53 "
+            "without an AML-defining lesion/fusion and did NOT bypass the healthy-marrow control gate; "
+            "pass --force-aml if clinically confirmed AML."
             % ", ".join(genes_seen[:6])
         )
     return False, None
@@ -362,7 +395,16 @@ def normalize_mutations(tokens):
         if not t:
             continue
         u = t.upper()
-        if u in SYN:
+        # Non-hotspot VUS / DNA SNV tokens (e.g. NPM1_other, KMT2A_SNV) and bare DNA gene 'KMT2A'
+        # must NEVER anchor as canonical AML hotspots or 11q23 rearrangements (Round 6 C3, Round 7 C2).
+        if u.endswith("_OTHER") or u.endswith("_SNV") or u == "KMT2A_PTD":
+            unknown.append(t)
+            continue
+        if t == "kmt2a":
+            present.append("kmt2a")
+        elif u == "KMT2A":
+            unknown.append(t)
+        elif u in SYN:
             present.append(SYN[u])
         elif u in upper_to_flag:
             present.append(upper_to_flag[u])
@@ -435,6 +477,7 @@ def _preserve_sequenced_variants(tokens, present_genes):
         "FLT3-ITD": "FLT3_ITD", "FLT3_ITD": "FLT3_ITD",
         "FLT3-TKD": "FLT3_TKD_D835/I836", "FLT3_TKD": "FLT3_TKD_D835/I836",
         "FLT3-D835": "FLT3_TKD_D835/I836", "FLT3_TKD_D835/I836": "FLT3_TKD_D835/I836",
+        "FLT3_OTHER_TKD_OR_JM": "FLT3_other_TKD_or_JM",
         "IDH1-R132": "IDH1_R132", "IDH1_R132": "IDH1_R132",
         "IDH2-R140": "IDH2_R140", "IDH2_R140": "IDH2_R140",
         "IDH2-R172": "IDH2_R172", "IDH2_R172": "IDH2_R172",
@@ -446,6 +489,7 @@ def _preserve_sequenced_variants(tokens, present_genes):
         "SF3B1-K700": "SF3B1_K700", "SF3B1_K700": "SF3B1_K700",
         "SF3B1-K666": "SF3B1_K666", "SF3B1_K666": "SF3B1_K666",
         "U2AF1-S34": "U2AF1_S34", "U2AF1_S34": "U2AF1_S34",
+        "U2AF1_Q157/R156": "U2AF1_Q157/R156",
         "NRAS-G12": "NRAS_G12", "NRAS_G12": "NRAS_G12",
         "NRAS-G13": "NRAS_G13", "NRAS_G13": "NRAS_G13",
         "NRAS-Q61": "NRAS_Q61", "NRAS_Q61": "NRAS_Q61",
@@ -454,7 +498,8 @@ def _preserve_sequenced_variants(tokens, present_genes):
         "KRAS-Q61": "KRAS_Q61", "KRAS_Q61": "KRAS_Q61",
         "SRSF2-P95": "SRSF2_P95", "SRSF2_P95": "SRSF2_P95",
         "BRAF-V600": "BRAF_V600", "BRAF_V600": "BRAF_V600", "BRAF-V600E": "BRAF_V600",
-        "T15_17": "t15_17", "INV16": "inv16", "T8_21": "t8_21", "KMT2A": "kmt2a",
+        "T15_17": "t15_17", "INV16": "inv16", "T8_21": "t8_21",
+        "KMT2AR": "kmt2a", "KMT2A_FUSION": "kmt2a", "KMT2A_REARRANGED": "kmt2a", "KMT2A_PTD": "KMT2A_PTD",
         "INV3": "inv3", "T9_22": "t9_22", "T6_9": "t6_9", "NUP98_REARRANGED": "nup98_rearranged",
     }
     out = []
@@ -464,7 +509,9 @@ def _preserve_sequenced_variants(tokens, present_genes):
         if not t:
             continue
         u = t.upper()
-        mapped = _VAR_MAP.get(u)
+        if u.endswith("_OTHER") or u.endswith("_SNV"):
+            continue
+        mapped = "kmt2a" if t == "kmt2a" else _VAR_MAP.get(u)
         if mapped and mapped not in seen:
             out.append(mapped); seen.add(mapped)
     for g in (present_genes or []):
@@ -790,7 +837,8 @@ def main_bulk(args, cfg, run_dir, sample_key):
         seq_tokens, seq_eln, seq_wit, seq_summary = _load_sequencing_files(args)
         if seq_eln and not args.eln:
             args.eln = seq_eln
-        raw_mut_tokens = [t for t in args.mutations.split(",") if t.strip()] + seq_tokens
+        manual_raw_tokens = [t.strip() for t in args.mutations.split(",") if t.strip()]
+        raw_mut_tokens = manual_raw_tokens + seq_tokens
         present, unknown = normalize_mutations(raw_mut_tokens)
         sequenced_all = _preserve_sequenced_variants(raw_mut_tokens, present)
         gen_res = genetic_result(present, unknown, args.eln)
@@ -805,7 +853,7 @@ def main_bulk(args, cfg, run_dir, sample_key):
             print("WARN bulk control gate skipped: %s" % _e, file=sys.stderr)
             bulk_gate = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
 
-        has_confirmed_aml_lesion, chip_warn = _has_aml_defining_lesion(present, seq_summary)
+        has_confirmed_aml_lesion, chip_warn = _has_aml_defining_lesion(present, seq_summary, manual_tokens=manual_raw_tokens)
         if chip_warn and isinstance(bulk_gate, dict):
             bulk_gate["chip_warning"] = chip_warn
         is_healthy_gated = bool(
@@ -827,6 +875,9 @@ def main_bulk(args, cfg, run_dir, sample_key):
             specimen_class = ("control" if bulk_gate.get("call") == "control"
                               else ("indeterminate" if bulk_gate.get("call") == "indeterminate" else "not_excluded"))
 
+        has_low_conf_apl = bool(
+            seq_summary and any(f.get("low_confidence_urgent_confirm") for f in (seq_summary.get("fusions") or []))
+        )
         bulk_fusions = None
         if is_healthy_gated:
             mut_preds = []
@@ -835,7 +886,15 @@ def main_bulk(args, cfg, run_dir, sample_key):
                           "treatment_response": [{"name": "intensive_cr", "available": False, "reason": gate_reason}],
                           "cohort_survival": {"available": False, "reason": gate_reason}}
             top_present = []
-            panels = {"treatments": [], "tests": [], "note": gate_reason}
+            gated_tests = []
+            if has_low_conf_apl:
+                # Never bury a low-confidence PML::RARA fusion read in a hypocellular APL marrow (Round 6 C4)
+                gated_tests.append({
+                    "test": "PML::RARA FISH / RT-PCR — SAME DAY (low-confidence RNA fusion read)",
+                    "priority": "confirm",
+                    "why": "Low-support RNA fusion read for PML::RARA detected in a healthy-gated/hypocellular specimen; NOT yet confirmed APL — confirm urgently by SAME-DAY FISH/RT-PCR.",
+                })
+            panels = {"treatments": [], "tests": gated_tests, "note": gate_reason}
             bulk_fusions = {"available": False, "gated": True, "reason": gate_reason, "predictions": [], "called_fusions": [], "suspected_apl": False}
             coarse_comp = None
             try:
@@ -954,6 +1013,10 @@ def main_bulk(args, cfg, run_dir, sample_key):
             "leading_confirmed_by_genetics": bool(present), "supplied_mutations": present,
             "emergency_alert": ("CLINICAL EMERGENCY: PML::RARA fusion detected — initiate ATRA immediately and confirm by same-day FISH/RT-PCR."
                                 if is_apl_emergency else None),
+            "urgent_confirm_alert": (
+                "URGENT CONFIRMATION: Low-support PML::RARA RNA fusion read detected — order SAME-DAY PML::RARA FISH / RT-PCR to exclude hypocellular APL."
+                if (has_low_conf_apl and not is_apl_emergency) else None
+            ),
         }
         prov = {"layout": "bulk", "ingested": True, "source": args.bulk, "input_kind": "bulk_rna",
                 "deferred_witnesses": ["composition/subtype", "cytogenetics (karyotype)"] + DEFERRED}
@@ -1131,14 +1194,15 @@ def main():
         seq_tokens, seq_eln, seq_wit, seq_summary = _load_sequencing_files(args)
         if seq_eln and not args.eln:
             args.eln = seq_eln
-        raw_mut_tokens = [t for t in args.mutations.split(",") if t.strip()] + seq_tokens
+        manual_raw_tokens = [t.strip() for t in args.mutations.split(",") if t.strip()]
+        raw_mut_tokens = manual_raw_tokens + seq_tokens
         present, unknown = normalize_mutations(raw_mut_tokens)
         sequenced_all = _preserve_sequenced_variants(raw_mut_tokens, present)
         gen_res = genetic_result(present, unknown, args.eln)
 
         client = make_client(args)                               # shared by the therapy agent + the arbiter
         gate_call = meta.get("control_gate")
-        has_confirmed_aml_lesion, chip_warn_sc = _has_aml_defining_lesion(present, seq_summary)
+        has_confirmed_aml_lesion, chip_warn_sc = _has_aml_defining_lesion(present, seq_summary, manual_tokens=manual_raw_tokens)
         if chip_warn_sc and isinstance(gate_call, dict):
             gate_call["chip_warning"] = chip_warn_sc
         # Confirmed AML-defining lesions/fusions override the expression-based healthy control gate;
@@ -1162,25 +1226,40 @@ def main():
         _status(run_dir, "running", "mutation_calling", "predicting drivers + fusion signatures from bulk-equivalent (primary)")
         mut_preds, mut_caller, mut_res, panels, bulk_fusions_sc = None, None, None, None, None
         pb_equiv = bulk_equiv_from_adata(adata)
+        has_low_conf_apl_sc = bool(
+            seq_summary and any(f.get("low_confidence_urgent_confirm") for f in (seq_summary.get("fusions") or []))
+        )
         if is_healthy_gated:
             mut_preds = []
             mut_caller = {"mode": "gated_by_control", "caller": "BulkMutationPredictor", "gated": True,
                           "n_confident_present": 0, "reason": gate_reason,
                           "treatment_response": [{"name": "intensive_cr", "available": False, "reason": gate_reason}],
                           "cohort_survival": {"available": False, "reason": gate_reason}}
-            panels = {"treatments": [], "tests": [], "note": gate_reason}
+            gated_tests_sc = []
+            if has_low_conf_apl_sc:
+                gated_tests_sc.append({
+                    "test": "PML::RARA FISH / RT-PCR — SAME DAY (low-confidence RNA fusion read)",
+                    "priority": "confirm",
+                    "why": "Low-support RNA fusion read for PML::RARA detected in a healthy-gated/hypocellular specimen; NOT yet confirmed APL — confirm urgently by SAME-DAY FISH/RT-PCR.",
+                })
+            panels = {"treatments": [], "tests": gated_tests_sc, "note": gate_reason}
             bulk_fusions_sc = {"available": False, "gated": True, "reason": gate_reason,
                                "predictions": [], "called_fusions": [], "suspected_apl": False}
         else:
             try:
                 mut_preds, mut_caller, mut_res = bulk_mutation_result(pb_equiv, sequenced_all, ref="sc",
                                                                       adapter=args.cohort_adapter, age=args.age)
-                panels = therapy.build_panels(mut_preds, sequenced_all, client=client,
+            except Exception as _e:
+                print("WARN bulk mutation caller skipped: %s" % _e, file=sys.stderr)
+            # Always build sequenced therapy/test panels even if expression mutation caller fails (Round 7 M8)
+            try:
+                panels = therapy.build_panels(mut_preds or [], sequenced_all, client=client,
                                               context={"input": "single-cell", "dataset": args.dataset},
                                               class_calls=(mut_caller or {}).get("drug_class_calls"))
             except Exception as _e:
-                print("WARN bulk mutation caller skipped: %s" % _e, file=sys.stderr)
-            if seq_summary and any(f.get("low_confidence_urgent_confirm") for f in (seq_summary.get("fusions") or [])) and isinstance(panels, dict):
+                print("WARN therapy panel build skipped: %s" % _e, file=sys.stderr)
+                panels = {"treatments": [], "tests": [], "note": str(_e)}
+            if has_low_conf_apl_sc and isinstance(panels, dict):
                 tests_list = list(panels.get("tests") or [])
                 tests_list.insert(0, {
                     "test": "PML::RARA FISH / RT-PCR — SAME DAY (low-confidence RNA fusion read)",
@@ -1265,6 +1344,10 @@ def main():
         if is_apl_sc:
             consensus["emergency_alert"] = (
                 "CLINICAL EMERGENCY: PML::RARA fusion detected — initiate ATRA immediately and confirm by same-day FISH/RT-PCR."
+            )
+        elif has_low_conf_apl_sc:
+            consensus["urgent_confirm_alert"] = (
+                "URGENT CONFIRMATION: Low-support PML::RARA RNA fusion read detected — order SAME-DAY PML::RARA FISH / RT-PCR to exclude hypocellular APL."
             )
         if is_healthy_gated and gate_call and gate_call.get("call") == "control":
             consensus["subtype_if_diseased"] = consensus.get("leading_hypothesis")
