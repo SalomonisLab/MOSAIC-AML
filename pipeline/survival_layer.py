@@ -92,7 +92,12 @@ def _arm_note(arm, card, clinical, strat, stratum_fallback_reason=None):
         note = "the %s model was used (expression + clinical, hold-out C-index %.3f); supplied: %s" % (
             arm, c(arm), ", ".join(given) or "none")
     if missing:
-        note += "; not supplied, filled the way training filled missing values: %s" % ", ".join(missing)
+        if "eln" in missing:
+            note += ("; ELN risk was NOT supplied (defaulted to Intermediate ordinal 1.0 — full-covariate "
+                     "hold-out C-index assumes ELN is known); other omitted fields filled with training medians: %s"
+                     % (", ".join(m for m in missing if m != "eln") or "none"))
+        else:
+            note += "; not supplied, filled the way training filled missing values: %s" % ", ".join(missing)
     return note
 
 
@@ -157,6 +162,12 @@ def _blocks_for(bundle, z_row, mutations=None, clinical=None,
     if M is not None:
         out["mut"] = M
     if clinical:
+        # When disease-origin flags are omitted, default isDenovo to the majority initial-diagnosis
+        # de-novo prior (1.0) rather than biasing every uploaded patient as secondary AML (Round 4 H4 fix).
+        is_sec = any(bool(clinical.get(k)) for k in ("is_relapse", "is_transformed", "prior_mds"))
+        is_dn = clinical.get("is_denovo")
+        if is_dn is None:
+            is_dn = (not is_sec)
         cl = pd.DataFrame([{"ageAtDiagnosis": clinical.get("age"),
                             "ELN2017": clinical.get("eln"),
                             "consensus_sex": clinical.get("sex"),
@@ -164,7 +175,7 @@ def _blocks_for(bundle, z_row, mutations=None, clinical=None,
                             "%.Blasts.in.PB": clinical.get("blasts_pb"),
                             "wbcCount": clinical.get("wbc"),
                             "isRelapse": clinical.get("is_relapse"),
-                            "isDenovo": clinical.get("is_denovo"),
+                            "isDenovo": is_dn,
                             "isTransformed": clinical.get("is_transformed"),
                             "priorMDS": clinical.get("prior_mds")}])
         fill = clin_medians or bundle.get("clin_medians") or CLIN_MEDIANS
@@ -207,13 +218,23 @@ def _external_validation(arm):
         if not a or a.get("c_index") is None:
             return None
         g = (v.get("gain_over_age_eln") or {}).get(arm) or {}
+        n1_a = (v.get("true_n1_zero_refit_arms") or {}).get(arm) or {}
+        n1_g = (v.get("true_n1_zero_refit_gain_over_age_eln") or {}).get(arm) or {}
         return {"cohort": v.get("cohort"), "n": v.get("n"), "deaths": v.get("deaths"),
                 "c_index": a.get("c_index"), "c_index_ci95": a.get("c_index_ci95"),
                 "auc_2y": a.get("auc_2y"),
+                "auc_5y": a.get("auc_5y"),
                 "gain_over_age_cytogenetics": g.get("delta_c"),
-                "note": ("coefficients frozen; only the per-gene z-reference was cohort-matched. The "
-                         "drop from the internal hold-out is the cost of transferring across platforms "
-                         "and treatment eras, and is the more realistic expectation for a new cohort.")}
+                "gain_over_age_cytogenetics_ci95": g.get("ci95"),
+                "gain_over_age_cytogenetics_p_one_sided": g.get("p_one_sided"),
+                "normalization_regime": "cohort_z_matched_transductive",
+                "true_n1_zero_refit_c_index": n1_a.get("c_index"),
+                "true_n1_zero_refit_delta_c": n1_g.get("delta_c"),
+                "true_n1_zero_refit_p_one_sided": n1_g.get("p_one_sided"),
+                "note": ("Cohort-z-matched (transductive) TCGA-LAML validation: coefficients frozen, "
+                         "per-gene mean/SD matched on TCGA (see true_n1_zero_refit_c_index for strict "
+                         "single-patient frozen BeatAML ref). Gain over Age+ELN on TCGA-LAML is NOT "
+                         "statistically significant (p_one_sided > 0.05).")}
     except Exception:
         return None
 
@@ -270,8 +291,8 @@ def _pick_stratum(bundle, clinical):
     if st.get("cv_c_index") is not None and float(st["cv_c_index"]) < 0.58:
         reason = (
             f"dedicated {name} stratum declined by quality gate (BeatAML CV C-index {float(st['cv_c_index']):.3f} < 0.58; "
-            f"verified external non-intensive OS C-index is only ~0.48 on FIMM and ~0.63 on BeatAML hold-out — "
-            f"treat pooled prognostic risk with caution for non-intensive patients)"
+            f"verified non-intensive OS C-index is 0.506 on BeatAML hold-out, 0.510 on FIMM, 0.514 on 32266596, "
+            f"and 0.538 3-cohort LOCO — treat pooled prognostic risk with caution for non-intensive patients)"
         )
         return None, reason
     return {"name": name, "model": st["model"], "arm": st.get("arm") or "deployed_no_tx",
@@ -376,7 +397,9 @@ def run_for_expression(z_row, mutations=None, clinical=None, cohort="beataml",
         lo, hi = np.quantile(ref, [1 / 3, 2 / 3])
         tert = "low" if risk < lo else ("high" if risk >= hi else "intermediate")
     tv = card.get("_time") or {}
-    spread = (tv.get("individual_spread_within_risk_group") or {}).get(tert)
+    # Never display uncensored-deaths-only p10-p90 spread when median survival is not reached
+    # (>50% alive/censored), as deaths-only quantiles severely understate survival (Round 4 H3 fix).
+    spread = (tv.get("individual_spread_within_risk_group") or {}).get(tert) if np.isfinite(med) else None
 
     ho = card["holdout"].get(arm, {})
     oof_a = (card.get("oof") or {}).get(arm, {})
@@ -402,6 +425,7 @@ def run_for_expression(z_row, mutations=None, clinical=None, cohort="beataml",
         "rmst_note": ("restricted mean survival — the average number of the next N years survived by "
                       "comparable patients. Defined even when the median is never reached, which is "
                       "why it is reported ahead of the median."),
+        "eln_supplied": bool(clinical and clinical.get("eln")),
         "median_survival_years": None if not np.isfinite(med) else round(float(med), 2),
         "median_survival_note": ("not reached inside the training follow-up — more than half of "
                                  "comparable patients were still alive" if not np.isfinite(med) else

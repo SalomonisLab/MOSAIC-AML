@@ -499,6 +499,128 @@ def test_improvements_bulk_gate_fusions_nonint_abstain_and_sc_mil():
     assert "--force-aml" in cmd_fa
 
 
+def test_round4_hostile_review_fixes(tmp_path):
+    """Regression suite covering Round 4 Critical/High/Medium fixes (C1-C7, H1-H8, M3, M5)."""
+    import numpy as np, pandas as pd
+    sys.path.insert(0, str(M.PIPELINE))
+    import ingest_patient as IP, bulk_fusion_gate_layer as BFG, clinical_response_layer as CRL
+    import survival_layer as SL, predict_drugs as PD
+    from amlmm import calibration_utils as CALU, therapy
+    from amlmm.drug import utility as U, features as DF
+
+    # C2: Gene-level external Platt MUST NOT overwrite variant-specific sub-categories (IDH2_R172, NRAS_G13)
+    cal = CALU.load_calibration_json()
+    assert cal is not None
+    preds = [
+        {"mutation": "IDH2_R172", "probability": 0.90, "calibrated_probability": 0.18, "confidence": "ok",
+         "source": "bulk_rna (BeatAML-trained, variant-level)"},
+        {"mutation": "FLT3_ITD", "probability": 0.90, "calibrated_probability": 0.50, "confidence": "ok",
+         "source": "bulk_rna (BeatAML-trained, variant-level)"},
+        {"mutation": "ASXL1", "probability": 0.90, "calibrated_probability": 0.50, "confidence": "ok",
+         "source": "bulk_rna (BeatAML-trained, variant-level)"},
+    ]
+    CALU.calibrate_predictions(preds, cal)
+    assert preds[0]["calibrated_probability"] == 0.18, "gene-level external fit must NOT inflate rare IDH2_R172"
+    assert preds[0]["calibration_scope"] == "internal_beataml_variant_oof"
+    assert preds[0]["external_gene_probability"] is not None
+    assert preds[1]["calibration_scope"] == "external" and preds[2]["calibration_scope"] == "external"
+    # Idempotence: mosaic_engine.calibrate_report must be a no-op when calibration_applied_in_pipeline=True
+    rep_in = {"calibration_applied_in_pipeline": True, "mutation_predictions": [dict(preds[0])]}
+    rep_out = M.calibrate_report(rep_in, cal)
+    assert rep_out["mutation_predictions"][0]["calibrated_probability"] == 0.18
+
+    # C3: bulk_control_gate is invariant to adding 40,000 zero-count GENCODE lncRNA/pseudogene rows!
+    with open(BFG.GATE_PKL, "rb") as f:
+        import pickle
+        gpkg = pickle.load(f)
+    u_sym = gpkg["universe_sym"]
+    rng = np.random.default_rng(12)
+    base_vals = rng.lognormal(2.0, 1.5, size=len(u_sym))
+    ser_14k = pd.Series(base_vals, index=u_sym)
+    extra_zeros = pd.Series(np.zeros(40000), index=[f"LINC_FAKE_{i}" for i in range(40000)])
+    ser_54k = pd.concat([ser_14k, extra_zeros])
+    g14 = BFG.score_bulk_control_gate(ser_14k)
+    g54 = BFG.score_bulk_control_gate(ser_54k)
+    assert g14["available"] and g54["available"]
+    assert abs(g14["p_diseased"] - g54["p_diseased"]) < 1e-6, f"universe shift: {g14['p_diseased']} vs {g54['p_diseased']}"
+
+    # C5: CHIP-only variants (DNMT3A, TET2, sub-10% TP53) must NOT bypass healthy control gate
+    has_chip, warn_chip = IP._has_aml_defining_lesion(["DNMT3A", "TET2"], {"variants": [{"gene": "DNMT3A", "vaf": 0.03}], "fusions": []})
+    assert has_chip is False and warn_chip is not None
+    has_aml, _ = IP._has_aml_defining_lesion(["NPM1"], {"variants": [{"gene": "NPM1", "vaf": 0.35}], "fusions": []})
+    assert has_aml is True
+
+    # C6: clinical_response_layer NEVER fabricates 0.7339 FIMM intensive CR metric
+    cr_res = CRL.predict(ser_14k, age=72)
+    int_cr = [x for x in cr_res["treatment_response"] if x["name"] == "intensive_cr"][0]
+    assert "external_fimm_zero_refit" not in (int_cr.get("held_out") or {})
+    ni_cr = [x for x in cr_res["treatment_response"] if x["name"] == "non_intensive_cr"][0]
+    assert ni_cr["abstained"] is True and ni_cr["held_out"]["verified_3cohort_pooled_oof_auroc"] == 0.3841
+
+    # C7 & H3: TCGA external validation exposes p_one_sided and true_n1_zero_refit_c_index
+    ext_v = SL._external_validation("deployed_no_tx")
+    assert ext_v is not None and ext_v.get("gain_over_age_cytogenetics_p_one_sided") is not None
+    assert ext_v.get("true_n1_zero_refit_c_index") is not None
+
+    # H1: therapy.py never prints BeatAML CV as 'held-out AUROC' and demotes low-calibrated-prob hits to tests
+    pan = therapy.build_panels([
+        {"mutation": "KIT_D816", "probability": 0.90, "calibrated_probability": 0.22,
+         "cv_auroc": 0.85, "call": "present", "confidence": "ok"},
+        {"mutation": "NPM1_exon12_frameshift", "probability": 0.95, "calibrated_probability": 0.82,
+         "cv_auroc": 0.96, "call": "present", "confidence": "ok"},
+    ], supplied=[])
+    assert not any(t["driver"] == "KIT_D816" for t in pan["treatments"]), "22% calibrated prob must become a test, not drug"
+    npm_row = [t for t in pan["treatments"] if t["driver"] == "NPM1_exon12_frameshift"][0]
+    assert "BeatAML CV AUROC" in npm_row["status"] and "held-out AUROC" not in npm_row["status"]
+
+    # H2 & M3: within-tier coverage abstention retains approved_AML drugs; clinical weight == 0.0
+    assert U.WEIGHTS["clinical"] == 0.0 and U.WEIGHTS["mechanistic"] == 0.0
+    fake_scored = {
+        "Venetoclax": {"_confidence": 0.05, "utility": 0.4},
+        "Gilteritinib": {"_confidence": 0.04, "utility": 0.3},
+        "Trametinib (GSK1120212)": {"_confidence": 0.90, "utility": 0.8},
+        "Dasatinib": {"_confidence": 0.85, "utility": 0.7},
+    }
+    kept, _ = PD._apply_coverage(fake_scored, 0.50)
+    assert "Venetoclax" in kept and "Gilteritinib" in kept, "approved_AML must not be evicted by other tiers"
+
+    # H4: '--sex M' maps to Male (1.0) in COMPASS FeatureSpace (never Female 0.0!)
+    fs = DF.FeatureSpace(["ENSG00000181163"], n_pc=1, var_genes=1)
+    C_m, cn = fs._clin_block(pd.DataFrame([{"consensus_sex": "M"}]), 1)
+    assert C_m[0, cn.index("consensus_sex=Male")] == 1.0
+
+    # H5: log2(TPM+1) with max=10.5 and RMA microarray [3.0, 11.0] must use log2p1 (NOT exp(x)-1!)
+    p_log2 = tmp_path / "log2_10.tsv"
+    p_log2.write_text("gene\ts1\nG1\t0.0\nG2\t5.0\nG3\t10.5\n", encoding="utf-8")
+    s_l2, _, sc_l2 = IP.parse_bulk_expression(str(p_log2))
+    assert sc_l2 == "log2p1" and abs(float(s_l2["G3"]) - (2.0 ** 10.5 - 1.0)) < 1e-3
+    p_rma = tmp_path / "rma.tsv"
+    p_rma.write_text("gene\ts1\nG1\t3.2\nG2\t6.5\nG3\t9.1\n", encoding="utf-8")
+    _, _, sc_rma = IP.parse_bulk_expression(str(p_rma))
+    assert sc_rma == "log2p1"
+    p_dup = tmp_path / "dup.tsv"
+    p_dup.write_text("gene\ts1\nNPM1\t100\nNPM1\t250\nFLT3\t50\n", encoding="utf-8")
+    s_dup, _, sc_dup = IP.parse_bulk_expression(str(p_dup))
+    assert sc_dup == "linear" and float(s_dup["NPM1"]) == 350.0
+
+    # C1: Model B explicitly abstains per-state coverage when sc_state reference is absent (never silently mixes sc_sample!)
+    from amlmm.drug import statemodel as SM
+    import pickle as _pk
+    with open(str(M.PIPELINE / "drug_response_model.pkl"), "rb") as _f:
+        dmod = _pk.load(_f)
+    sm = SM.StateResponse(dmod)
+    st_df = pd.DataFrame(
+        np.vstack([base_vals, base_vals * 1.5]),
+        index=["HSC-1", "MultiLin-GMP-1"],
+        columns=u_sym,
+    )
+    mb_out = sm.predict(st_df, pd.Series({"HSC-1": 100, "MultiLin-GMP-1": 200}), drugs=["Venetoclax"])
+    assert mb_out["state_ref_calibrated"] is False
+    assert mb_out["state_ref_warning"] is not None
+    assert mb_out["per_drug"]["Venetoclax"]["coverage_blast"] is None
+    assert mb_out["per_drug"]["Venetoclax"]["state_probabilities"] is None
+
+
 if __name__ == "__main__":       # no pytest on this machine: a minimal runner with the same test functions
     import inspect, tempfile, traceback
     failed = 0

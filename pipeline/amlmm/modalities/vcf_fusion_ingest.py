@@ -494,14 +494,17 @@ def parse_fusions_tsv(path: str, min_support_reads: int = 3) -> list[dict[str, A
                 cyto_flag, eln_tier = "inv3", "Adverse"
 
         if cyto_flag is not None:
+            # A 1-read low-confidence Arriba/STAR-Fusion PML::RARA artifact MUST NOT fire the full
+            # immediate-ATRA emergency banner; flag it for urgent same-day FISH/RT-PCR confirmation instead.
+            low_conf_apl = bool(is_apl and low_conf_flag)
             fusions.append({
                 "gene1": g1,
                 "gene2": g2,
                 "fusion": canonical,
                 "cyto_flag": cyto_flag,
                 "eln_tier": eln_tier,
-                "emergency": emergency,
-                "low_confidence_urgent_confirm": bool(is_apl and low_conf_flag),
+                "emergency": bool(emergency and not low_conf_apl),
+                "low_confidence_urgent_confirm": low_conf_apl,
                 "support_reads": support,
                 "confidence": conf,
                 "caller": caller,
@@ -527,17 +530,24 @@ def infer_eln2022_hint(variants: list[dict[str, Any]], fusions: list[dict[str, A
     flags = {f["cyto_flag"] for f in fusions}
     reasons = []
 
-    if "t15_17" in flags:
+    # Only confirmed (medium/high-confidence) PML::RARA triggers the immediate APL emergency classification;
+    # low-confidence 1-read artifacts stay provisional pending same-day FISH/RT-PCR confirmation.
+    conf_apl = any(f.get("cyto_flag") == "t15_17" and not f.get("low_confidence_urgent_confirm") for f in fusions)
+    low_conf_apl_f = any(f.get("cyto_flag") == "t15_17" and f.get("low_confidence_urgent_confirm") for f in fusions)
+    if conf_apl:
         return {"eln_2022": "Favorable (APL — Urgent ATRA/ATO)", "emergency": True, "definite": True,
                 "reasons": ["PML::RARA fusion detected (acute promyelocytic leukemia)"]}
+    if low_conf_apl_f:
+        reasons.append("Low-confidence PML::RARA RNA fusion read detected (urgent same-day FISH/RT-PCR confirmation required; not yet definite APL)")
 
-    adverse_genes = {"TP53", "ASXL1", "BCOR", "EZH2", "RUNX1", "SF3B1", "SRSF2", "STAG2", "U2AF1", "ZRSR2"}
+    # Keep TP53 strictly separate from MDS-related adverse genes so sub-10% VAF TP53 never falls through!
+    mds_related_genes = {"ASXL1", "BCOR", "EZH2", "RUNX1", "SF3B1", "SRSF2", "STAG2", "U2AF1", "ZRSR2"}
     adverse_flags = {"inv3", "t6_9", "t9_22", "nup98_rearranged"}
     has_cbf = bool(flags & {"inv16", "t8_21"})
     has_npm1 = "NPM1" in genes
     has_cebpa_bzip = "CEBPA_bZIP" in tokens
     has_flt3_itd = "FLT3_ITD" in tokens
-    adv_muts = sorted(genes & adverse_genes)
+    mds_muts = sorted(genes & mds_related_genes)
     adv_fusions = [f["fusion"] for f in fusions if f.get("eln_tier") == "Adverse" or f.get("cyto_flag") in adverse_flags]
     kmt2a_mllt3 = any(f.get("fusion") == "KMT2A::MLLT3" for f in fusions)
 
@@ -547,44 +557,53 @@ def infer_eln2022_hint(variants: list[dict[str, Any]], fusions: list[dict[str, A
             reasons.append("Co-occurring KIT D816 mutation (increased relapse risk)")
         return {"eln_2022": "Favorable", "emergency": False, "definite": True, "reasons": reasons}
 
-    # ELN-2022: TP53 (VAF >= 10% criterion noted) and adverse cytogenetics override NPM1!
+    # ELN-2022: TP53 (VAF >= 10% criterion) and adverse cytogenetics override NPM1!
     tp53_vars = [v for v in variants if v["gene"] == "TP53"]
     tp53_high_vaf = any(v.get("vaf") is None or v["vaf"] >= 0.10 for v in tp53_vars)
     if tp53_vars or adv_fusions:
         if tp53_vars:
             if tp53_high_vaf:
-                reasons.append("TP53 mutation (ELN-2022 Adverse)")
+                reasons.append("TP53 mutation (ELN-2022 Adverse, VAF >= 10% or VAF unannotated)")
             else:
-                reasons.append("TP53 mutation detected at VAF < 10% (ELN-2022 Adverse criterion specifies VAF >= 10%; confirm clonality)")
+                reasons.append("TP53 mutation detected at VAF < 10% (ELN-2022 Adverse criterion requires VAF >= 10%; confirm clonality & karyotype)")
         if adv_fusions:
             reasons.append("Adverse-risk fusion(s): " + ", ".join(sorted(set(adv_fusions))))
-        if adv_muts:
-            other_adv = [g for g in adv_muts if g != "TP53"]
-            if other_adv:
-                reasons.append("Myelodysplasia-related gene mutation(s): " + ", ".join(other_adv))
+        if mds_muts:
+            reasons.append("Myelodysplasia-related gene mutation(s): " + ", ".join(mds_muts))
         if tp53_high_vaf or adv_fusions:
             return {"eln_2022": "Adverse", "emergency": False, "definite": True, "reasons": reasons}
 
+    # ELN-2022: NPM1 (without FLT3-ITD) and CEBPA bZIP are Favorable ONLY in the absence of
+    # adverse-risk cytogenetics (complex, -7, -5, del(17p)) — never mark definite=True without karyotype!
     if has_npm1 and not has_flt3_itd:
-        return {"eln_2022": "Favorable", "emergency": False, "definite": True,
-                "reasons": ["NPM1 mutated without FLT3-ITD or adverse-risk fusion/TP53 (confirm normal karyotype)"]}
+        reasons.append("NPM1 mutated without FLT3-ITD or detected adverse fusion/TP53>=10% (provisional Favorable — conventional karyotype required to exclude adverse cytogenetics)")
+        return {"eln_2022": "Provisional Favorable (karyotype required)", "provisional_tier": "Favorable",
+                "emergency": False, "definite": False, "reasons": reasons}
     if has_cebpa_bzip:
-        return {"eln_2022": "Favorable", "emergency": False, "definite": True,
-                "reasons": ["CEBPA in-frame bZIP mutation (ELN-2022 Favorable)"]}
-    if adv_muts and not has_npm1:
-        reasons.append("Myelodysplasia-related gene mutation(s): " + ", ".join(adv_muts))
+        reasons.append("CEBPA in-frame bZIP mutation (provisional Favorable — conventional karyotype required to exclude adverse cytogenetics)")
+        return {"eln_2022": "Provisional Favorable (karyotype required)", "provisional_tier": "Favorable",
+                "emergency": False, "definite": False, "reasons": reasons}
+    if mds_muts and not has_npm1:
+        reasons.append("Myelodysplasia-related gene mutation(s): " + ", ".join(mds_muts))
         return {"eln_2022": "Adverse", "emergency": False, "definite": True, "reasons": reasons}
     if has_flt3_itd or kmt2a_mllt3:
         if has_flt3_itd:
-            reasons.append("FLT3-ITD (ELN-2022 Intermediate irrespective of allelic ratio/NPM1)")
+            reasons.append("FLT3-ITD (ELN-2022 Intermediate unless adverse cytogenetics present)")
         if kmt2a_mllt3:
             reasons.append("t(9;11) KMT2A::MLLT3 (ELN-2022 Intermediate)")
         return {"eln_2022": "Intermediate", "emergency": False, "definite": True, "reasons": reasons}
+    if tp53_vars and not tp53_high_vaf:
+        return {
+            "eln_2022": "Indeterminate (subclonal TP53 VAF < 10%; karyotype required)",
+            "emergency": False,
+            "definite": False,
+            "reasons": reasons,
+        }
     return {
         "eln_2022": "Indeterminate (karyotype required)",
         "emergency": False,
         "definite": False,
-        "reasons": ["No ELN-2022 defining lesion detected in supplied sequencing files; conventional karyotype/FISH required"],
+        "reasons": reasons or ["No ELN-2022 defining lesion detected in supplied sequencing files; conventional karyotype/FISH required"],
     }
 
 

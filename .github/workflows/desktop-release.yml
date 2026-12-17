@@ -105,7 +105,7 @@ jobs:
           set -e
           PY=release/win-unpacked/resources/python/python.exe
           "$PY" -c "import sys; sys.path.insert(0, 'release/win-unpacked/resources/mosaic/pipeline'); import ingest_patient, predict_drugs, survival_layer, control_gate, bulk_fusion_gate_layer, sc_mil_gate, clinical_response_layer; from amlmm.modalities import vcf_fusion_ingest; print('engine imports ok')"
-          # a bulk patient end to end on the bundled Python only: synthetic counts over the model's genes
+          # a bulk patient WITH VCF + RNA fusion TSV end to end on the bundled Python only
           "$PY" - <<'EOF'
           import sys, pickle, numpy as np
           sys.path.insert(0, "release/win-unpacked/resources/mosaic/pipeline")
@@ -116,12 +116,15 @@ jobs:
               f.write("gene\tcounts\n")
               for g in bp.genes:
                   f.write("%s\t%d\n" % (inv.get(g, g), rng.poisson(200)))
+          with open("smoke_fusions.tsv", "w") as f:
+              f.write("#gene1\tgene2\tsplit_reads1\tsplit_reads2\tdiscordant_mates\tconfidence\n")
+              f.write("PML\tRARA\t12\t10\t8\thigh\n")
           EOF
           MOSAIC_DATA_DIR="$PWD/smoke_data" MOSAIC_TEST_OUT="$PWD/smoke.json" \
-            MOSAIC_TEST_ADD="{\"name\":\"smoke\",\"kind\":\"bulk\",\"input\":\"$(cygpath -m "$PWD/smoke_bulk.tsv")\",\"age\":62}" \
+            MOSAIC_TEST_ADD="{\"name\":\"smoke\",\"kind\":\"bulk\",\"input\":\"$(cygpath -m "$PWD/smoke_bulk.tsv")\",\"fusions\":\"$(cygpath -m "$PWD/smoke_fusions.tsv")\",\"age\":62}" \
             timeout 600 ./release/win-unpacked/MOSAIC-AML.exe || true
           cat smoke.json
-          node -e "const fs=require('fs'), path=require('path'); const r=require('./smoke.json'); if (r.meta.state !== 'done' || !r.report) { console.error('smoke test failed: ' + r.meta.message); process.exit(1) } const rep=JSON.parse(fs.readFileSync(path.join('smoke_data', r.meta.id, 'run', 'patient_report.json'), 'utf8')); const log=fs.readFileSync(path.join('smoke_data', r.meta.id, 'run', 'engine.log'), 'utf8'); if (/WARN .* skipped:/i.test(log)) { console.error('bulk smoke had skipped layer:\n' + log); process.exit(1); } if (!rep.drug_response?.available || !rep.survival?.available || !rep.bulk_fusion_predictions?.available || !rep.treatment_response?.some((x) => x.name === 'intensive_cr' && x.available)) { console.error('bulk smoke missing required layers'); process.exit(1); }"
+          node -e "const fs=require('fs'), path=require('path'); const r=require('./smoke.json'); if (r.meta.state !== 'done' || !r.report) { console.error('smoke test failed: ' + r.meta.message); process.exit(1) } const rep=JSON.parse(fs.readFileSync(path.join('smoke_data', r.meta.id, 'run', 'patient_report.json'), 'utf8')); const log=fs.readFileSync(path.join('smoke_data', r.meta.id, 'run', 'engine.log'), 'utf8'); if (/WARN .* skipped:/i.test(log)) { console.error('bulk smoke had skipped layer:\n' + log); process.exit(1); } if (!rep.drug_response?.available || !rep.survival?.available || !rep.bulk_fusion_predictions?.available || !rep.sequencing_ingest?.emergency_apl || !rep.calibration_applied_in_pipeline || !rep.treatment_response?.some((x) => x.name === 'intensive_cr' && x.available)) { console.error('bulk smoke missing required layers'); process.exit(1); }"
           # a single-cell patient end to end on the bundled Python only: synthetic .h5ad over reference + model genes
           "$PY" - <<'EOF'
           import sys, pickle, numpy as np, anndata as ad
@@ -141,7 +144,7 @@ jobs:
             MOSAIC_TEST_ADD="{\"name\":\"smoke-sc\",\"kind\":\"sc\",\"input\":\"$(cygpath -m "$PWD/smoke_sc.h5ad")\",\"age\":64,\"eln\":\"Adverse\",\"induction\":\"non_intensive\"}" \
             timeout 600 ./release/win-unpacked/MOSAIC-AML.exe || true
           cat smoke_sc.json
-          node -e "const fs=require('fs'), path=require('path'); const r=require('./smoke_sc.json'); if (r.meta.state !== 'done' || !r.report) { console.error('sc smoke test failed: ' + r.meta.message); process.exit(1) } const rep=JSON.parse(fs.readFileSync(path.join('smoke_data', r.meta.id, 'run', 'patient_report.json'), 'utf8')); const log=fs.readFileSync(path.join('smoke_data', r.meta.id, 'run', 'engine.log'), 'utf8'); if (/WARN .* skipped:/i.test(log)) { console.error('sc smoke had skipped layer:\n' + log); process.exit(1); } if (!rep.drug_response?.available || !rep.survival?.available || !rep.control_gate?.mil_multiplatform?.available || !rep.treatment_response?.some((x) => x.name === 'intensive_cr' && x.available)) { console.error('sc smoke missing required layers'); process.exit(1); }"
+          node -e "const fs=require('fs'), path=require('path'); const r=require('./smoke_sc.json'); if (r.meta.state !== 'done' || !r.report) { console.error('sc smoke test failed: ' + r.meta.message); process.exit(1) } const rep=JSON.parse(fs.readFileSync(path.join('smoke_data', r.meta.id, 'run', 'patient_report.json'), 'utf8')); const log=fs.readFileSync(path.join('smoke_data', r.meta.id, 'run', 'engine.log'), 'utf8'); if (/WARN .* skipped:/i.test(log)) { console.error('sc smoke had skipped layer:\n' + log); process.exit(1); } if (!rep.drug_response?.available || !rep.survival?.available || !rep.control_gate?.mil_multiplatform?.available || !rep.bulk_fusion_predictions?.available || !rep.treatment_response?.some((x) => x.name === 'intensive_cr' && x.available)) { console.error('sc smoke missing required layers'); process.exit(1); }"
       - name: SHA256SUMS
         working-directory: desktop/release
         run: sha256sum MOSAIC-AML-Setup-x64.exe > SHA256SUMS && cat SHA256SUMS

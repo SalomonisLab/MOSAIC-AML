@@ -23,12 +23,12 @@ import numpy as np
 
 from . import targets as TG
 
-# Pure empirical ranking (Model A + Model B coverage + uncertainty/OOD).
-# Model C (`mechanistic` & curated pathway resistance) is deliberately DECOUPLED from numeric
-# ranking (weight = 0.0) and surfaced strictly as transparent evidence & contraindication badges
-# so hardcoded biological rules never silently rewrite empirical Model A rankings.
+# Pure empirical ranking within each clinical tier (Model A + calibrated Model B coverage +
+# empirical uncertainty/OOD/infeasibility). Both Model C (`mechanistic`) and `clinical` tier-score
+# are set to 0.0 (ranking is already strictly stratified by clinical tier via `rank_by_tier()`),
+# so hardcoded annotations never silently rewrite empirical Model A rankings (Round 4 M3 fix).
 WEIGHTS = {"sensitivity": 0.45, "coverage_blast": 0.15, "coverage_lsc": 0.15,
-           "mechanistic": 0.00, "clinical": 0.15,
+           "mechanistic": 0.00, "clinical": 0.00,
            "uncertainty": 0.15, "resistance": 0.15, "infeasibility": 0.10, "ood": 0.20}
 
 

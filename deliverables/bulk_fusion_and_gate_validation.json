@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-16 14:54",
-  "seconds": 19.5,
+  "generated": "2026-12-16 19:49",
+  "seconds": 43.9,
   "bulk_fusion_caller": {
     "version": "2.0-rank-probit-ecNV",
     "n_genes": 4013,
@@ -10,8 +10,8 @@
       "t15_17": {
         "n_train": 671,
         "n_pos": 21,
-        "cv_auroc": 0.9056,
-        "cv_auprc": 0.8229,
+        "cv_auroc": 0.9029,
+        "cv_auprc": 0.8227,
         "cv_brier": 0.0069,
         "external_fimm": {
           "n": 163,
@@ -19,15 +19,15 @@
           "fpr_at_threshold": 0.0,
           "n_false_positives": 0,
           "specificity_at_threshold": 1.0,
-          "max_prob": 0.0164,
+          "max_prob": 0.0165,
           "mean_prob": 0.0022
         }
       },
       "inv16": {
         "n_train": 671,
         "n_pos": 43,
-        "cv_auroc": 0.971,
-        "cv_auprc": 0.9575,
+        "cv_auroc": 0.9715,
+        "cv_auprc": 0.9576,
         "cv_brier": 0.0053,
         "external_fimm": {
           "n": 163,
@@ -40,23 +40,23 @@
       "t8_21": {
         "n_train": 671,
         "n_pos": 19,
-        "cv_auroc": 0.8088,
-        "cv_auprc": 0.6974,
+        "cv_auroc": 0.8081,
+        "cv_auprc": 0.6973,
         "cv_brier": 0.0106,
         "external_fimm": {
           "n": 163,
           "n_pos": 5,
           "auroc": 0.9975,
           "auprc": 0.9267,
-          "brier": 0.0121
+          "brier": 0.012
         }
       },
       "kmt2a": {
         "n_train": 671,
         "n_pos": 43,
-        "cv_auroc": 0.964,
-        "cv_auprc": 0.9063,
-        "cv_brier": 0.0112,
+        "cv_auroc": 0.9638,
+        "cv_auprc": 0.907,
+        "cv_brier": 0.0111,
         "external_fimm": {
           "n": 163,
           "n_pos": 3,
@@ -68,51 +68,51 @@
       "complex_or_del7": {
         "n_train": 591,
         "n_pos": 146,
-        "cv_auroc": 0.9028,
-        "cv_auprc": 0.8188,
-        "cv_brier": 0.0941,
+        "cv_auroc": 0.9027,
+        "cv_auprc": 0.8192,
+        "cv_brier": 0.0939,
         "external_fimm": {
           "n": 149,
           "n_pos": 23,
           "auroc": 0.8651,
           "auprc": 0.7792,
-          "brier": 0.1739
+          "brier": 0.1735
         }
       }
     }
   },
   "bulk_control_gate": {
-    "version": "1.1-bio-rank-probit",
+    "version": "1.2-bio-rank-probit-universe-locked",
     "n_features": 18,
     "n_sig_genes": 120,
-    "model_size_kb": 2.6,
+    "model_size_kb": 371.2,
     "cv_auroc": 0.9992,
-    "cv_brier": 0.0208,
+    "cv_brier": 0.0074,
     "oof_spec_at_0.35": 1.0,
-    "oof_sens_at_0.35": 0.9821,
-    "beataml_sorted_cd34_mean_p_aml": 0.9993,
+    "oof_sens_at_0.35": 0.994,
+    "beataml_sorted_cd34_mean_p_aml": 1.0,
     "external_gse114868": {
       "cohort": "GSE114868 (Affymetrix HTA 2.0 microarray, zero refit)",
       "n_aml": 194,
       "n_healthy": 20,
       "auroc": 0.9237,
       "auprc": 0.9898,
-      "healthy_mean_p_aml": 0.362,
-      "aml_mean_p_aml": 0.9698,
-      "healthy_spec_at_0.35": 0.6,
-      "healthy_indeterminate_0.35_to_0.65": 0.2,
-      "healthy_false_aml_ge_0.65": 0.2,
-      "healthy_spec_at_0.5": 0.7,
-      "aml_sens_at_0.5": 0.9742,
-      "healthy_flagged_control_or_indet": 0.8,
-      "aml_not_excluded_at_t_control": 0.9845
+      "healthy_mean_p_aml": 0.6426,
+      "aml_mean_p_aml": 0.9892,
+      "healthy_spec_at_0.35": 0.2,
+      "healthy_indeterminate_0.35_to_0.65": 0.35,
+      "healthy_false_aml_ge_0.65": 0.45,
+      "healthy_spec_at_0.5": 0.3,
+      "aml_sens_at_0.5": 0.9897,
+      "healthy_flagged_control_or_indet": 0.55,
+      "aml_not_excluded_at_t_control": 0.9948
     },
     "external_fimm": {
       "cohort": "FIMM AML (163 AML vs 4 sorted Healthy CD34+, zero refit)",
       "auroc": 0.3727,
-      "aml_mean_p_aml": 0.9839,
-      "healthy_cd34_mean_p_aml": 0.9999,
-      "aml_sens_at_t_control": 0.9877,
+      "aml_mean_p_aml": 0.9953,
+      "healthy_cd34_mean_p_aml": 1.0,
+      "aml_sens_at_t_control": 1.0,
       "caveat": "Unsorted-BM gate CANNOT separate FACS-sorted healthy CD34+ HSPCs from AML blasts (sorted CD34+ lacks mature neutrophils)."
     }
   }

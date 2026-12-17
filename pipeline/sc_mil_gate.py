@@ -239,7 +239,9 @@ def _gelu_np(x: np.ndarray) -> np.ndarray:
 
 
 def _build_features_v4(X_counts: np.ndarray, pkg: dict) -> tuple[np.ndarray, np.ndarray]:
-    """Exact pure-NumPy match to b6000_multiplatform_10x_mil_v4.py (ZERO raw gene dims!)."""
+    """Exact pure-NumPy match to b6000_multiplatform_10x_mil_v4/v5 (ZERO raw gene dims!).
+    NOTE: `totals` is computed over the 232-gene curated panel followed by per-cell L2 normalization
+    to match the exact preprocessing in b6000_multiplatform_10x_mil_v3/v5 training."""
     X = np.clip(np.asarray(X_counts, dtype=np.float32), 0.0, None)
     totals = X.sum(axis=1, keepdims=True)
     X_log = np.log1p(X / np.maximum(totals, 1.0) * 1e4)
@@ -436,6 +438,8 @@ def score_scrna_mil(adata, weights_path: str = WEIGHTS_NPZ) -> dict:
     else:
         call = "not_excluded"
 
+    val_meta = pkg.get("validation") or {}
+    n_donors_clean = val_meta.get("n_donors") or val_meta.get("n_clean_donors") or (109 if str(pkg["version"]).startswith("5.") else 128)
     return {
         "available": True,
         "version": pkg["version"],
@@ -447,9 +451,9 @@ def score_scrna_mil(adata, weights_path: str = WEIGHTS_NPZ) -> dict:
         "top5pct_cell_malignancy_score": round(top5_cell_p, 3),
         "n_cells_scored": int(X_cnt.shape[0]),
         "gene_overlap": round(cov, 3),
-        "validation": pkg["validation"],
-        "note": ("Trained on 128 donors across 10x Chromium (GSE185381, GSE235857, GSE120221) and Seq-Well "
-                 "(GSE116256). Estimates both sample-level AML vs healthy marrow probability and cell-level "
-                 "malignant blast fraction."
-                 + ("" if pkg["gate3_pass"] else " Advisory mode: zero-shot cross-chemistry check below hard-override gate.")),
+        "validation": val_meta,
+        "note": (f"Trained on {int(n_donors_clean)} clean diagnosis/healthy donors across 10x Chromium "
+                 "(GSE185381, GSE235857, GSE120221) and Seq-Well (GSE116256 D0+Healthy). Estimates both "
+                 "sample-level AML vs healthy marrow probability and cell-level malignant blast fraction."
+                 + ("" if pkg["gate3_pass"] else " Advisory mode (gate3_pass=False): cannot hard-suppress AML layers.")),
     }

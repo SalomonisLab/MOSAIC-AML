@@ -121,15 +121,21 @@ def _summary(rep):
                       ]}
                      for r in blk["ranked"][:6]]
     ref_b = rep.get("reference_bundle")
+    mb = rep.get("model_b") or {}
     return {"available": True, "n_drugs_modelled": rep.get("n_drugs_modelled"),
             "n_drugs_reported": rep.get("n_drugs_reported"), "n_abstained": rep.get("n_abstained"),
             "patient": rep.get("patient"), "top_by_tier": top,
             "reference_bundle": ref_b,
             "mechanism_available": ref_b == "present",
-            "ranking_policy": "Ranked purely by empirical Model A (+ Model B on scRNA); Model C shown as separate mechanistic/contraindication badges.",
+            "model_b_calibrated": mb.get("state_ref_calibrated") if mb else None,
+            "model_b_warning": mb.get("state_ref_warning") if mb else None,
+            "ranking_policy": ("Ranked per clinical tier by empirical Model A (+ calibrated Model B coverage "
+                               "when sc_state references are present), penalized by empirical uncertainty, OOD "
+                               "distance, and age/prior-line infeasibility; Model C shown separately as "
+                               "mechanistic/contraindication badges."),
             "caveat": ("predicted EX-VIVO sensitivity (COMPASS-AML 2.5 hybrid Ridge+TwoTower) co-trained on "
                        "BeatAML2 + 80% FIMM AML (Malani et al. 2022), evaluated on the sealed 20% FIMM holdout "
-                       "(n=26) and unseen 3rd cohort Lee et al. 2018 (n=30 discovery + n=12 validation); "
+                       "(n=26) and unseen 3rd cohort Lee et al. 2018 (n=29 discovery + n=12 validation); "
                        "4 rankable AML-approved drugs after excluding ex-vivo-discordant Cytarabine/Azacytidine "
                        "and cross-assay-inverted Panobinostat. For trial matching or lab validation, not a treatment recommendation.")}
 

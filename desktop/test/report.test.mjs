@@ -149,6 +149,15 @@ test("sequencingOf surfaces PML::RARA APL emergency and non-intensive CR reads c
   assert.equal(remAb.abstained, true);
   assert.equal(remAb.name, "non_intensive_cr");
   assert.match(remAb.reason, /0\.543/);
+
+  // Round 4 H6: elderly patient (>=70) with blank induction gets explicit age_caution on intensive_cr
+  const repOld = {
+    clinical_supplied: { age: 78, induction: null },
+    treatment_response: [{ name: "intensive_cr", available: true, probability: 0.68 }],
+  };
+  const remOld = remission(repOld);
+  assert.equal(remOld.available, true);
+  assert.match(remOld.age_caution || "", /78 years old.*intensive 7\+3/i);
 });
 
 test("bulkFusionsOf surfaces suspected APL warning and predicted fusion signatures without overriding sequenced truth", () => {

@@ -223,18 +223,67 @@ def score_bulk_control_gate(ser: pd.Series, model_path: str = GATE_PKL) -> dict:
                     ens2sym.setdefault(str(ge).split(".")[0], str(gs))
         except Exception:
             pass
-    idx_names = [str(g).strip() for g in ser.index]
-    rp_all = _rank_probit_1d(ser.values)
-    rp_map = {}
-    for g, v in zip(idx_names, rp_all):
-        fv = float(v)
-        rp_map[g] = fv
-        rp_map.setdefault(g.upper(), fv)
-        g0 = g.split(".")[0]
-        if g0 in ens2sym:
-            sym = ens2sym[g0]
-            rp_map.setdefault(sym, fv)
-            rp_map.setdefault(sym.upper(), fv)
+    # Restrict rank_probit strictly to the stored 14,237 protein-coding training gene universe
+    # so 60k-row GENCODE uploads (with ~40k zero-count lncRNAs/pseudogenes) do NOT shift module
+    # rank_probit scores upward by +0.8-1.2 SD relative to training (Round 4 C3 fix).
+    u_ens = pkg.get("universe_ens") or []
+    u_sym = pkg.get("universe_sym") or []
+    if u_ens and u_sym and len(u_ens) == len(u_sym):
+        val_by_key = {}
+        for g, v in zip(ser.index, ser.values):
+            gs = str(g).strip()
+            fv = float(v) if np.isfinite(v) else 0.0
+            val_by_key[gs] = fv
+            val_by_key.setdefault(gs.split(".")[0], fv)
+            val_by_key.setdefault(gs.upper(), fv)
+            g0 = gs.split(".")[0]
+            if g0 in ens2sym:
+                sym = ens2sym[g0]
+                val_by_key.setdefault(sym, fv)
+                val_by_key.setdefault(sym.upper(), fv)
+        matched_syms, matched_vals = [], []
+        for ge, gs in zip(u_ens, u_sym):
+            val = val_by_key.get(ge)
+            if val is None:
+                val = val_by_key.get(gs)
+            if val is None:
+                val = val_by_key.get(gs.upper())
+            if val is not None:
+                matched_syms.append(gs)
+                matched_vals.append(val)
+        if len(matched_vals) >= 1000:
+            rp_sub = _rank_probit_1d(np.asarray(matched_vals, dtype=np.float64))
+            rp_map = {}
+            for gs, rv in zip(matched_syms, rp_sub):
+                fv = float(rv)
+                rp_map[gs] = fv
+                rp_map.setdefault(gs.upper(), fv)
+        else:
+            idx_names = [str(g).strip() for g in ser.index]
+            rp_all = _rank_probit_1d(ser.values)
+            rp_map = {}
+            for g, v in zip(idx_names, rp_all):
+                fv = float(v)
+                rp_map[g] = fv
+                rp_map.setdefault(g.upper(), fv)
+                g0 = g.split(".")[0]
+                if g0 in ens2sym:
+                    sym = ens2sym[g0]
+                    rp_map.setdefault(sym, fv)
+                    rp_map.setdefault(sym.upper(), fv)
+    else:
+        idx_names = [str(g).strip() for g in ser.index]
+        rp_all = _rank_probit_1d(ser.values)
+        rp_map = {}
+        for g, v in zip(idx_names, rp_all):
+            fv = float(v)
+            rp_map[g] = fv
+            rp_map.setdefault(g.upper(), fv)
+            g0 = g.split(".")[0]
+            if g0 in ens2sym:
+                sym = ens2sym[g0]
+                rp_map.setdefault(sym, fv)
+                rp_map.setdefault(sym.upper(), fv)
 
     bio_sigs = pkg["bio_sigs"]
     sig_names = pkg["sig_names"]

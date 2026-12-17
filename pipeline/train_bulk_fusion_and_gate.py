@@ -488,13 +488,16 @@ def main():
 
     fusion_models = {}
     fusion_val = {}
-    print("\n--- 1. Bulk Fusion-Signature + eCNV Caller (BeatAML2 5-fold donor CV -> FIMM zero-refit external) ---", flush=True)
+    print("\n--- 1. Bulk Fusion-Signature + eCNV Caller (BeatAML2 leak-free 5-fold donor CV -> FIMM zero-refit external) ---", flush=True)
     for cat in ("t15_17", "inv16", "t8_21", "kmt2a", "complex_or_del7"):
         y_all = fus_df[cat].values
         valid = aml_mask & np.isfinite(y_all)
+        valid_idx = np.where(valid)[0]
+        X_ba_sub = X_ba[valid_idx]
+        RP_ba_sub_full = RP_ba[valid_idx]
         RP_sub = RP_ba_f[valid]
         y_sub = y_all[valid].astype(int)
-        g_sub = np.array([ba_subjects[i] for i in np.where(valid)[0]])
+        g_sub = np.array([ba_subjects[i] for i in valid_idx])
         n_pos = int(y_sub.sum())
 
         # Category-specific regularization & feature mix:
@@ -506,11 +509,22 @@ def main():
         gkf = GroupKFold(n_splits=5)
         oof_dec = np.zeros(len(y_sub), dtype=float)
         for tri, tei in gkf.split(RP_sub, y_sub, g_sub):
-            ref_med_tr = np.median(RP_sub[tri], axis=0).astype(np.float32)
-            E_tr = compute_ecNV_and_fusion_extras(RP_sub[tri], feat_sym, arm_to_idx, arm_names, ref_med_tr, present_mask=pm_ba_f)
-            E_te = compute_ecNV_and_fusion_extras(RP_sub[tei], feat_sym, arm_to_idx, arm_names, ref_med_tr, present_mask=pm_ba_f)
-            Xtr = np.hstack([RP_sub[tri], E_tr])
-            Xte = np.hstack([RP_sub[tei], E_te])
+            # Strict leak-free inner-fold top-4000 variance selection on training fold ONLY (fixes M2)
+            v_tr = np.argsort(RP_ba_sub_full[tri].var(axis=0))[::-1][:4000]
+            v_tr_set = set(v_tr.tolist())
+            ex_tr = [sym_to_j[s] for s in sorted(must_syms) if s in sym_to_j and sym_to_j[s] not in v_tr_set]
+            fidx_tr = np.array(list(v_tr) + ex_tr, dtype=int)
+            fsym_tr = [genes_sym[i] for i in fidx_tr]
+            arms_tr = _load_gene_cytoarms(fsym_tr)
+            anames_tr = sorted(arms_tr.keys())
+            rp_tr = rank_probit_rows(X_ba_sub[tri][:, fidx_tr])
+            rp_te = rank_probit_rows(X_ba_sub[tei][:, fidx_tr])
+            pm_tr = (X_ba_sub[tri][:, fidx_tr].max(axis=0) > 0)
+            ref_med_tr = np.median(rp_tr, axis=0).astype(np.float32)
+            E_tr = compute_ecNV_and_fusion_extras(rp_tr, fsym_tr, arms_tr, anames_tr, ref_med_tr, present_mask=pm_tr)
+            E_te = compute_ecNV_and_fusion_extras(rp_te, fsym_tr, arms_tr, anames_tr, ref_med_tr, present_mask=pm_tr)
+            Xtr = np.hstack([rp_tr, E_tr])
+            Xte = np.hstack([rp_te, E_te])
             mu = Xtr.mean(0)
             sd = np.maximum(Xtr.std(0), 0.15)
             Ztr = np.clip((Xtr - mu) / sd, -5.0, 5.0)
@@ -658,12 +672,10 @@ def main():
         oof_g[tei] = clf.decision_function(Zte)
 
     gate_cv_auc = float(roc_auc_score(y_gate, oof_g))
-    m_pl = LogisticRegression(C=0.5, max_iter=1000).fit(oof_g.reshape(-1, 1), y_gate)
+    # Actual fitted balanced-prior OOF Platt calibration (no arbitrary midpoint intercept override; fixes C3)
+    m_pl = LogisticRegression(C=0.5, class_weight="balanced", max_iter=1000).fit(oof_g.reshape(-1, 1), y_gate)
     ga = float(np.clip(m_pl.coef_[0, 0], 0.15, 1.50))
-    med_h = float(np.median(oof_g[y_gate == 0]))
-    med_a = float(np.median(oof_g[y_gate == 1]))
-    mid = 0.5 * (med_h + med_a)
-    gb = -ga * mid
+    gb = float(m_pl.intercept_[0])
     oof_gp = expit(ga * oof_g + gb)
     gate_cv_brier = float(brier_score_loss(y_gate, oof_gp))
 
@@ -731,9 +743,14 @@ def main():
 
     all_sig_syms = sorted({g for gs in BIO_SIGS.values() for g in gs if g in sym_to_idx})
     gate_pkg = {
-        "version": "1.1-bio-rank-probit",
+        "version": "1.2-bio-rank-probit-universe-locked",
         "bio_sigs": BIO_SIGS,
         "sig_names": sig_names,
+        # Store exact 14,237-gene training universe so inference rank_probit matches training
+        # even when a 60k-row GENCODE table with 40k zero-count lncRNAs is uploaded (fixes C3).
+        "universe_ens": [str(g).split(".")[0] for g in genes_ens],
+        "universe_sym": [str(g) for g in genes_sym],
+        "probability_prior": "balanced_0.5_prior_oof_platt",
         "coef": clf_g.coef_[0].astype(np.float32),
         "intercept": float(clf_g.intercept_[0]),
         "mu": mu_g,

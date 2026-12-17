@@ -177,7 +177,7 @@ BY_GENE = {
 
 # always-order baseline workup
 BASELINE_TESTS = [
-    {"test": "Karyotype + FISH", "why": "cytogenetic risk (inv16, t(8;21), -5/-7, complex) — bulk RNA does not call these",
+    {"test": "Karyotype + FISH", "why": "cytogenetic risk (inv16, t(8;21), -5/-7, complex) — bulk/pseudobulk RNA fusion signatures are screening leads only and must be confirmed by karyotype/FISH",
      "priority": "baseline"},
     {"test": "Targeted myeloid NGS panel", "why": "the ground truth this panel's predictions must be confirmed against",
      "priority": "baseline"},
@@ -185,18 +185,28 @@ BASELINE_TESTS = [
 ]
 
 ABSTAIN_AUC = 0.65        # below this the model is unreliable for that category
-# Evidence grade of a PREDICTED (unsequenced) driver, from its model's held-out AUROC. A drug is suggested only for
-# strong or moderate predictions; a weak one (0.65 <= AUROC < 0.75) becomes a test to order instead of a therapy row.
+# Evidence grade of a PREDICTED (unsequenced) driver, from its model's AUROC. A drug is suggested only for
+# strong or moderate predictions whose calibrated posterior probability meets MIN_THERAPY_CAL_PROB;
+# lower-confidence predicted hits become confirmatory NGS tests instead of therapy suggestions (Round 4 H1 fix).
 STRONG_AUC, MODERATE_AUC = 0.90, 0.75
+MIN_THERAPY_CAL_PROB = 0.40
+
+
+def _eff_auc_with_source(p):
+    """Explicit None-safe AUROC fallback returning `(auroc, source_label)` so BeatAML internal CV
+    is NEVER misrepresented as external held-out AUROC."""
+    if p.get("external_auroc") is not None:
+        return float(p["external_auroc"]), "external AUROC"
+    if p.get("heldout_auc") is not None:
+        return float(p["heldout_auc"]), "held-out AUROC"
+    if p.get("cv_auroc") is not None:
+        return float(p["cv_auroc"]), "BeatAML CV AUROC"
+    return None, "unmeasured"
 
 
 def _eff_auc(p):
     """Explicit None-safe AUROC fallback: external_auroc -> heldout_auc -> cv_auroc."""
-    for key in ("external_auroc", "heldout_auc", "cv_auroc"):
-        v = p.get(key)
-        if v is not None:
-            return v
-    return None
+    return _eff_auc_with_source(p)[0]
 
 
 def evidence_grade(auc):
@@ -206,10 +216,10 @@ def evidence_grade(auc):
     return "strong" if auc >= STRONG_AUC else ("moderate" if auc >= MODERATE_AUC else "weak")
 
 
-def _predicted_status(auc):
+def _predicted_status(auc, auc_source="BeatAML CV AUROC"):
     g = evidence_grade(auc)
     return "PREDICTED (%s evidence%s) — confirm before acting" % (
-        g, "" if g == "unknown" else ", held-out AUROC %.2f" % auc)
+        g, "" if g == "unknown" else ", %s %.2f" % (auc_source, auc))
 
 
 def _gene_of(cat):
@@ -373,26 +383,36 @@ def build_panels(predictions, supplied=None, client=None, context=None, class_ca
         if key in seen_t:
             continue
         seen_t.add(key)
-        auc = _eff_auc(p)
-        if not _confirmed(cat) and evidence_grade(auc) == "weak":
-            # too weak to suggest a drug from: order the confirmatory test instead
+        auc, auc_src = _eff_auc_with_source(p)
+        cal_p = p.get("calibrated_probability")
+        low_cal_prob = (not _confirmed(cat) and isinstance(cal_p, (int, float)) and float(cal_p) < MIN_THERAPY_CAL_PROB)
+        if not _confirmed(cat) and (evidence_grade(auc) == "weak" or low_cal_prob):
+            # Too weak or low calibrated probability (<40%) to suggest a drug: order confirmatory NGS instead
             t = rule.get("test")
             if t and t not in seen_x:
                 seen_x.add(t)
+                why_demote = (
+                    "low calibrated likelihood (%.0f%%; %s %.2f): confirm by sequencing before considering %s"
+                    % (100.0 * float(cal_p), auc_src, auc or 0.0, ", ".join(d["drug"] for d in rule["drugs"]))
+                    if low_cal_prob else
+                    "weak prediction (%s %.2f): test before considering %s"
+                    % (auc_src, auc or 0.0, ", ".join(d["drug"] for d in rule["drugs"]))
+                )
                 tests.append({"test": t, "why": rule.get("why", ""), "driver": cat, "priority": "confirm",
-                              "reason": "weak prediction (held-out AUROC %.2f): test before considering %s"
-                                        % (auc, ", ".join(d["drug"] for d in rule["drugs"]))})
+                              "reason": why_demote})
             continue
         if _exact(cat):
             status = "confirmed (sequenced)"
         elif _gene_sup(cat):
             status = "gene confirmed · variant predicted"
         else:
-            status = _predicted_status(auc)
+            status = _predicted_status(auc, auc_src)
         treatments.append({
             "driver": cat, "match": level, "status": status,
             "predicted": not _exact(cat), "evidence": "sequenced" if _confirmed(cat) else evidence_grade(auc),
-            "confidence": p.get("probability"), "reliability_auc": auc,
+            "confidence": p.get("probability"),
+            "calibrated_probability": cal_p,
+            "reliability_auc": auc, "reliability_auc_source": auc_src,
             "drugs": rule["drugs"], "rationale": rule.get("why", ""),
         })
         # the matching confirmatory test, highest priority

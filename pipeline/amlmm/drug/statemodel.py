@@ -143,7 +143,11 @@ class StateResponse:
             return {"per_state": {}, "per_drug": {}, "note": "no cell state passed the cell-count floor"}
         expr = pd.DataFrame(cp10k(state_counts.values), index=state_counts.index,
                             columns=state_counts.columns)
-        expr_state_ref = state_ref if state_ref in self.mod.fs.ref else "sc"
+        score_refs = getattr(self.mod, "score_refs", {}) or {}
+        has_state_expr_ref = state_ref in self.mod.fs.ref
+        has_state_score_ref = state_ref in score_refs
+        state_ref_calibrated = bool(has_state_expr_ref and has_state_score_ref)
+        expr_state_ref = state_ref if has_state_expr_ref else "sc"
         Z, n_shared = self._z(expr, ref=expr_state_ref)
         states = list(state_counts.index)
         grp = {s: group_of(s) for s in states}
@@ -185,22 +189,27 @@ class StateResponse:
             Tb, _ = self.mod.fs.target_features(Zb, _targets(drug), self.sym2ens)
             sb = float(self.mod._predict_drug_vec(gm, dm, Xb, np.array([0]), Tb, drug)[0])
 
-            score_refs = getattr(self.mod, "score_refs", {}) or {}
-            use_state_ref = state_ref if state_ref in score_refs else bulk_ref
-            p = np.array([self.mod.calibrated(drug, x, use_state_ref) or np.nan for x in s])
+            if state_ref_calibrated:
+                p = np.array([self.mod.calibrated(drug, x, state_ref) or np.nan for x in s])
+                hit = np.nan_to_num(p, nan=0.0) >= prob_cut
+                cov_b = (float(n_cells.values[blast & hit].sum() / bl_tot) if bl_tot else None)
+                cov_l = (float(n_cells.values[lsc & hit].sum() / lsc_tot) if lsc_tot else None)
+                state_probs = {st: (None if not np.isfinite(x) else round(float(x), 3))
+                               for st, x in zip(states, p)}
+            else:
+                # Never silently substitute whole-sample `sc_sample` percentiles for cell states:
+                # abstain calibrated state probabilities and blast/LSC coverage so utility.py
+                # ranks strictly by calibrated Model A without distorted escape penalties.
+                cov_b, cov_l, state_probs = None, None, None
             sens_state = {st: round(float(x), 4) for st, x in zip(states, s)}
             w_all = float(np.nansum(frac_all * s))
-            hit = np.nan_to_num(p, nan=0.0) >= prob_cut
-            cov_b = (float(n_cells.values[blast & hit].sum() / bl_tot) if bl_tot else None)
-            cov_l = (float(n_cells.values[lsc & hit].sum() / lsc_tot) if lsc_tot else None)
             elig = blast & (frac_all >= min_frac)
             worst = (states[int(np.nanargmin(np.where(elig, s, np.nan)))] if elig.any() else None)
             per_drug[drug] = {
                 "sens_bulk": round(sb, 4),
                 "prob_sensitive_bulk": self.mod.calibrated(drug, sb, bulk_ref),
                 "percentile_bulk": self.mod.score_percentile(drug, sb, bulk_ref),
-                "state_probabilities": {st: (None if not np.isfinite(x) else round(float(x), 3))
-                                        for st, x in zip(states, p)},
+                "state_probabilities": state_probs,
                 "sens_weighted": round(w_all, 4),
                 "bulk_vs_sc": round(sb - w_all, 4),
                 "coverage_blast": None if cov_b is None else round(cov_b, 3),
@@ -211,7 +220,16 @@ class StateResponse:
                 "n_states_scored": int(np.isfinite(s).sum()),
             }
             per_state[drug] = sens_state
+        state_ref_warning = (
+            None if state_ref_calibrated else
+            "Model B per-cell-state calibration references ('sc_state') are not built in this model pickle; "
+            "per-state probabilities and blast/LSC coverage are abstained so whole-sample Model A rankings "
+            "are not distorted. Rebuild with build_drug_score_refs.py (requires pseudobulk_counts_hashed.h5ad)."
+        )
         return {"per_state": per_state, "per_drug": per_drug,
+                "state_ref_calibrated": state_ref_calibrated,
+                "state_ref_status": "calibrated" if state_ref_calibrated else "abstained_missing_sc_state_ref",
+                "state_ref_warning": state_ref_warning,
                 "states": [{"state": s, "group": grp[s], "n_cells": int(n_cells[s]),
                             "fraction": round(float(f), 4), "blast_compartment": bool(b),
                             "LSC_like": bool(l)}

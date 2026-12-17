@@ -243,11 +243,20 @@ def load_lee2018(genes: list[str], sym2ens: dict[str, str], mut_cols: list[str],
     }
 
 
-def eval_on_cohort(mod, X_lin, meta, mut, long_df, sym2ens, ref_name: str, min_n: int = 10, tail_q: float = 0.25):
-    """Zero-refit evaluation of a trained DrugResponseModel on an external/holdout cohort."""
+def eval_on_cohort(mod, X_lin, meta, mut, long_df, sym2ens, ref_name: str, min_n: int = 10, tail_q: float = 0.25,
+                   use_frozen_ref: str | None = None):
+    """Evaluate a trained DrugResponseModel on an external/holdout cohort.
+    When `use_frozen_ref` (e.g. 'beataml' or 'fimm') is passed, performs TRUE n=1 zero-refit
+    evaluation using ONLY the frozen training reference (ZERO test-cohort mean/SD refitting).
+    When `use_frozen_ref` is None, uses transductive cohort-z-matched standardization."""
     fs_ext = pickle.loads(pickle.dumps(mod.fs))
-    fs_ext.add_reference(ref_name, X_lin)
-    Z_ext = fs_ext.z(X_lin, ref_name)
+    if use_frozen_ref is not None and use_frozen_ref in fs_ext.ref:
+        Z_ext = fs_ext.z(X_lin, use_frozen_ref)
+        norm_regime = f"true_n1_zero_refit (frozen '{use_frozen_ref}' reference; ZERO test-cohort fitting)"
+    else:
+        fs_ext.add_reference(ref_name, X_lin)
+        Z_ext = fs_ext.z(X_lin, ref_name)
+        norm_regime = "cohort_z_matched_transductive (test-cohort per-gene mean/SD refitted)"
     Xp_ext, _, _ = fs_ext.transform(Z_ext, meta=meta, mut=mut, blocks=mod.blocks)
     row_ext = {s: i for i, s in enumerate(meta["specimen"].values)}
 
@@ -304,6 +313,7 @@ def eval_on_cohort(mod, X_lin, meta, mut, long_df, sym2ens, ref_name: str, min_n
 
     return {
         "n_samples": int(len(meta)),
+        "normalization_regime": norm_regime,
         "n_drugs_scored": len(per_d),
         "n_pairs": int(len(fl)),
         "mean_spearman": round(float(np.mean(sp)), 4) if sp else None,

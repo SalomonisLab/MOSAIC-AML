@@ -60,23 +60,42 @@ def _expected_error_at(coverage):
 
 
 def _apply_coverage(scored, coverage):
-    """Keep the most confident `coverage` fraction; decline the rest with the reason stated."""
+    """Keep the most confident `coverage` fraction WITHIN EACH CLINICAL TIER separately so
+    FDA-approved AML drugs are never silently evicted by research tool compounds (Round 4 H2 fix).
+    Declined calls are returned with explicit tier and confidence reasons."""
     if not scored or coverage is None or coverage >= 1.0:
-        return scored, []
-    rows = [(d, v.get("_confidence")) for d, v in scored.items()]
-    rank = sorted([r for r in rows if r[1] is not None], key=lambda r: -r[1])
-    keep_n = max(1, int(round(coverage * len(rank))))
-    keep = {d for d, _ in rank[:keep_n]}
-    exp = _expected_error_at(coverage)
+        out = {}
+        for d, v in (scored or {}).items():
+            vc = dict(v); vc.pop("_confidence", None); out[d] = vc
+        return out, []
+    by_tier = {}
+    for d, v in scored.items():
+        try:
+            ct = TG.get(d)["clinical_tier"]
+        except Exception:
+            ct = "unknown"
+        by_tier.setdefault(str(ct), []).append((d, v))
+    keep = set()
+    for ct, items in by_tier.items():
+        # Always retain all eligible drugs in the tiny FDA-approved AML tier (<=4 drugs); apply
+        # confidence-coverage filtering strictly within each larger clinical tier.
+        if ct == "approved_AML" or len(items) <= 4:
+            keep.update(d for d, _ in items)
+            continue
+        rank = sorted([(d, v.get("_confidence")) for d, v in items if v.get("_confidence") is not None],
+                      key=lambda r: -r[1])
+        keep_n = max(1, int(round(coverage * len(rank))))
+        keep.update(d for d, _ in rank[:keep_n])
     out, declined = {}, []
     for d, v in scored.items():
         if v.get("_confidence") is None or d in keep:
-            v.pop("_confidence", None)
-            out[d] = v
+            vc = dict(v)
+            vc.pop("_confidence", None)
+            out[d] = vc
         else:
             declined.append({"inhibitor": d, "reason": (
-                "declined to reach %.0f%% coverage: this call sits in the least-confident %.0f%% of the "
-                "panel, where the measured error rate is materially higher"
+                "declined to reach %.0f%% within-tier coverage: this call sits in the least-confident %.0f%% "
+                "of its clinical tier, where measured error rate is higher"
                 % (100 * coverage, 100 * (1 - coverage))),
                 "confidence": round(float(v["_confidence"]), 4)})
     return out, declined
@@ -429,6 +448,11 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
             "reference_bundle": ("present" if mech_model is not None else
                                  "missing: mechanism evidence and the differentiation-axis percentile were not computed"),
             "reference_source": ref_source,
+            "model_b": (None if state_result is None else {
+                "state_ref_calibrated": state_result.get("state_ref_calibrated"),
+                "state_ref_status": state_result.get("state_ref_status"),
+                "state_ref_warning": state_result.get("state_ref_warning"),
+            }),
             "ranked": ranked, "abstained": abstained, "agents": agents,
             "per_drug": per_ev}
 

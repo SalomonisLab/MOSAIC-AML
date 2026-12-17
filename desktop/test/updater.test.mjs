@@ -39,19 +39,28 @@ function rel(tag, installer, sums) {
   return { tag_name: tag, assets: [{ name: ASSET, browser_download_url: "u/inst" }, { name: "SHA256SUMS", browser_download_url: "u/sums" }] };
 }
 
-test("installs a newer release only when its checksum matches", async () => {
+test("installs a newer release only when its checksum AND signature match", async () => {
   const bin = Buffer.from("installer bytes");
   const good = Buffer.from(`${sha256(bin)}  ${ASSET}\n`);
-  for (const [sums, expect] of [[good, "installing"], [Buffer.from(`${"0".repeat(64)}  ${ASSET}\n`), "none"]]) {
+  for (const [sums, sigOk, expect] of [
+    [good, true, "installing"],
+    [good, false, "unsigned"],
+    [Buffer.from(`${"0".repeat(64)}  ${ASSET}\n`), true, "none"],
+  ]) {
     const { fetchImpl } = fakeGitHub(rel("v0.2.0"), { "u/inst": bin, "u/sums": sums });
     let spawned = null, quit = false, last = null;
     const up = createUpdater({ currentVersion: "0.1.0", isPackaged: true, isBusy: () => false, quit: () => { quit = true; },
       notify: (s) => { last = s; }, fetchImpl, tmpdir: fs.mkdtempSync(path.join(os.tmpdir(), "mu-")),
-      spawnImpl: (file, args) => { spawned = { file, args }; return { unref() {} }; } });
+      spawnImpl: (file, args) => { spawned = { file, args }; return { unref() {} }; },
+      verifySignatureImpl: () => sigOk });
     assert.equal(await up.checkOnce(), expect);
     if (expect === "installing") {
       assert.deepEqual(spawned.args, ["/S", "--updated", "--force-run"]);
       assert.equal(fs.readFileSync(spawned.file, "utf8"), "installer bytes");
+    } else if (expect === "unsigned") {
+      assert.equal(spawned, null);
+      assert.equal(last.status, "available");
+      assert.match(last.message, /unsigned/i);
     } else {
       assert.equal(spawned, null); assert.match(last.message, /checksum/);
     }

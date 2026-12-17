@@ -8,12 +8,28 @@ const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { spawn } = require("child_process");
+const { spawn, execFileSync } = require("child_process");
 
 const REPO = process.env.MOSAIC_UPDATE_REPO || "SalomonisLab/MOSAIC-AML";
 const API = process.env.MOSAIC_UPDATE_API || "https://api.github.com";   // test hook: a stand-in for GitHub
 const ASSET = "MOSAIC-AML-Setup-x64.exe";
 const CHECK_EVERY_MS = 10 * 60 * 1000;          // GitHub allows 60 unauthenticated requests an hour; this uses 6
+
+function defaultVerifySignature(filePath) {
+  if (process.env.MOSAIC_ALLOW_UNSIGNED_AUTOUPDATE === "1") return true;
+  if (process.platform !== "win32") return false;
+  try {
+    const out = execFileSync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command",
+       `(Get-AuthenticodeSignature -LiteralPath '${String(filePath).replace(/'/g, "''")}').Status.ToString()`],
+      { encoding: "utf8", timeout: 10000, windowsHide: true }
+    ).trim();
+    return out === "Valid";
+  } catch {
+    return false;
+  }
+}
 
 function parseVer(v) {
   const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(v || "").trim());
@@ -39,7 +55,7 @@ function expectedSum(sums, name) {
 const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 
 function createUpdater({ currentVersion, isPackaged, isBusy, quit, notify, fetchImpl = globalThis.fetch, tmpdir = os.tmpdir(),
-                         spawnImpl = spawn }) {
+                         spawnImpl = spawn, verifySignatureImpl = defaultVerifySignature }) {
   let etag = null, latest = null, state = { status: "idle", version: currentVersion, latest: null, message: "" }, timer = null, running = false;
   const set = (patch) => { state = { ...state, ...patch }; notify && notify(state); };
 
@@ -60,7 +76,7 @@ function createUpdater({ currentVersion, isPackaged, isBusy, quit, notify, fetch
     return Buffer.from(await r.arrayBuffer());
   }
 
-  // One check. Returns what happened: "none" | "busy" | "installing" | "dev".
+  // One check. Returns what happened: "none" | "busy" | "installing" | "unsigned" | "dev".
   async function checkOnce() {
     if (running) return "busy";
     running = true;
@@ -83,6 +99,13 @@ function createUpdater({ currentVersion, isPackaged, isBusy, quit, notify, fetch
       const dir = fs.mkdtempSync(path.join(tmpdir, "mosaic-update-"));
       const file = path.join(dir, ASSET);
       fs.writeFileSync(file, bytes);
+      // Never silently execute an unsigned Windows installer without valid Authenticode signature
+      // (unless explicit opt-in MOSAIC_ALLOW_UNSIGNED_AUTOUPDATE=1; fixes Round 4 M4).
+      if (!verifySignatureImpl(file)) {
+        try { fs.unlinkSync(file); } catch {}
+        set({ status: "available", message: `${tag} verified by SHA-256 but installer is unsigned; install manually from GitHub Releases` });
+        return "unsigned";
+      }
       set({ status: "installing", message: `installing ${tag}; MOSAIC-AML will restart` });
       // NSIS: /S = silent; --updated keeps the install location; --force-run starts the app again afterwards
       const child = spawnImpl(file, ["/S", "--updated", "--force-run"], { detached: true, stdio: "ignore", windowsHide: true });

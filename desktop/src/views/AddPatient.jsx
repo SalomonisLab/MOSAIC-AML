@@ -74,7 +74,7 @@ export default function AddPatient({ onClose, onStarted }) {
         <label className="field"><span>Sequenced mutations <em>(optional)</em></span>
           <input value={f.mutations} onChange={set("mutations")} placeholder="e.g. NPM1, FLT3-ITD" /></label>
 
-        <div className="row2">
+        <div className="row3">
           <label className="field"><span>Age at diagnosis <em>(optional)</em></span>
             <input type="number" min="0" max="120" value={f.age} onChange={set("age")} /></label>
           <label className="field"><span>ELN risk <em>(optional)</em></span>
@@ -82,29 +82,29 @@ export default function AddPatient({ onClose, onStarted }) {
               <option value="">unknown</option><option value="Favorable">Favorable</option>
               <option value="Intermediate">Intermediate</option><option value="Adverse">Adverse</option>
             </select></label>
+          <label className="field"><span>Induction intent <em>(recommended)</em></span>
+            <select value={f.induction} onChange={set("induction")}>
+              <option value="">unknown (pooled)</option>
+              <option value="intensive">Intensive chemo (7+3)</option>
+              <option value="non_intensive">Non-intensive / HMA+Ven</option>
+            </select></label>
         </div>
 
         <button type="button" className="btn ghost small" onClick={() => setMoreClin((v) => !v)}>
-          {moreClin ? "Hide extra clinical & sequencing details" : "More clinical & sequencing details (WBC, blasts, sex, induction, VCF/fusions)…"}
+          {moreClin ? "Hide extra clinical & sequencing details" : "More clinical & sequencing details (WBC, blasts, sex, VCF/fusions, --force-aml)…"}
         </button>
 
         {moreClin && (
           <div className="clin-more">
             <div className="row2">
-              <label className="field"><span>Induction type <em>(optional)</em></span>
-                <select value={f.induction} onChange={set("induction")}>
-                  <option value="">unknown (pooled survival)</option>
-                  <option value="intensive">Intensive chemotherapy</option>
-                  <option value="non_intensive">Non-intensive / HMA / palliative</option>
-                </select></label>
               <label className="field"><span>Sex <em>(optional)</em></span>
                 <select value={f.sex} onChange={set("sex")}>
                   <option value="">unknown</option><option value="Female">Female</option><option value="Male">Male</option>
                 </select></label>
-            </div>
-            <div className="row3">
               <label className="field"><span>WBC (×10⁹/L)</span>
                 <input type="number" step="0.1" min="0" max="1000" value={f.wbc} onChange={set("wbc")} placeholder="e.g. 25" /></label>
+            </div>
+            <div className="row2">
               <label className="field"><span>BM blasts (%)</span>
                 <input type="number" step="1" min="0" max="100" value={f.blasts_bm} onChange={set("blasts_bm")} placeholder="0–100" /></label>
               <label className="field"><span>PB blasts (%)</span>

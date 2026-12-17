@@ -413,16 +413,18 @@ def main():
                 meta_fi_tr_al["specimen"] = meta_fi.iloc[tr_fi_rows]["specimen"].values
                 meta_fi_tr_al["subject"] = meta_fi.iloc[tr_fi_rows]["subject"].values
                 # Prevent FIMM clinical NaNs from acting as a cohort-ID proxy via *_missing == 1.0:
-                # populate numeric clinical columns with BeatAML training medians (so missingness
-                # indicators do NOT separate FIMM from BeatAML or shift clinical=None bulk uploads).
+                # populate numeric clinical columns with BeatAML TRAINING-ONLY medians (never including
+                # the 15% sealed holdout — fixes Round 4 M2 leakage).
+                tr_ba_rows = sorted({row_of[s] for s in long.loc[~is_hold, "specimen"].unique() if s in row_of})
+                meta_ba_tr = meta_all.iloc[tr_ba_rows]
                 for col_c in meta_all.columns:
                     if col_c in ("specimen", "subject"):
                         continue
-                    s_num = pd.to_numeric(meta_all[col_c], errors="coerce")
+                    s_num = pd.to_numeric(meta_ba_tr[col_c], errors="coerce")
                     if s_num.notna().sum() >= 20:
                         meta_fi_tr_al[col_c] = float(s_num.median())
                     else:
-                        modes = meta_all[col_c].dropna().mode()
+                        modes = meta_ba_tr[col_c].dropna().mode()
                         if len(modes):
                             meta_fi_tr_al[col_c] = modes.iloc[0]
                 fimm_co = {
@@ -604,29 +606,46 @@ def main():
         try:
             sys.path.insert(0, os.path.join(HERE, "nn_bakeoff"))
             import compass_multicohort_bakeoff as CMB
+            # Report BOTH strict TRUE n=1 zero-refit (frozen training reference; matches desktop n=1!)
+            # AND transductive cohort-z-matched evaluation (fixes Round 4 C7).
+            fimm_ho_n1 = CMB.eval_on_cohort(
+                mod, fimm_co["X_ho"], fimm_co["meta_ho"], fimm_co["mut_ho"], fimm_co["long_ho"],
+                sym2ens, ref_name="fimm_ho_eval", min_n=10, tail_q=0.25, use_frozen_ref="fimm",
+            )
             fimm_ho_res = CMB.eval_on_cohort(
                 mod, fimm_co["X_ho"], fimm_co["meta_ho"], fimm_co["mut_ho"], fimm_co["long_ho"],
-                sym2ens, ref_name="fimm_ho_eval", min_n=10, tail_q=0.25,
+                sym2ens, ref_name="fimm_ho_eval", min_n=10, tail_q=0.25, use_frozen_ref=None,
             )
-            fimm_ho_res["cohort"] = "FIMM AML Sealed Subject Holdout (20% unseen subjects, zero-refit)"
-            card["fimm_sealed_holdout_validation"] = fimm_ho_res
-            print("  sealed FIMM holdout (20%% unseen subj): n=%d, %d drugs, r=%s, AUROC=%s, IntR=%s"
-                  % (fimm_ho_res["n_samples"], fimm_ho_res["n_drugs_scored"], fimm_ho_res["mean_spearman"],
-                     fimm_ho_res["mean_auroc"], fimm_ho_res["interaction_mean_spearman"]), flush=True)
+            fimm_ho_n1["cohort"] = "FIMM AML Sealed Subject Holdout (20% unseen subjects — TRUE n=1 zero-refit using frozen FIMM train ref)"
+            fimm_ho_n1["transductive_cohort_z_matched"] = fimm_ho_res
+            card["fimm_sealed_holdout_validation"] = fimm_ho_n1
+            print("  sealed FIMM holdout (TRUE n=1 zero-refit): n=%d, %d drugs, r=%s, AUROC=%s, IntR=%s"
+                  % (fimm_ho_n1["n_samples"], fimm_ho_n1["n_drugs_scored"], fimm_ho_n1["mean_spearman"],
+                     fimm_ho_n1["mean_auroc"], fimm_ho_n1["interaction_mean_spearman"]), flush=True)
             if os.path.isdir(CMB.LEE_DIR):
                 lee = CMB.load_lee2018(genes, sym2ens, list(mut_all.columns), drugs)
-                lee_disc = CMB.eval_on_cohort(mod, lee["disc"]["X"], lee["disc"]["meta"], lee["disc"]["mut"],
-                                              lee["disc"]["long"], sym2ens, ref_name="lee_disc", min_n=15, tail_q=0.25)
-                lee_val = CMB.eval_on_cohort(mod, lee["val"]["X"], lee["val"]["meta"], lee["val"]["mut"],
-                                             lee["val"]["long"], sym2ens, ref_name="lee_val", min_n=8, tail_q=0.25)
+                lee_disc_n1 = CMB.eval_on_cohort(mod, lee["disc"]["X"], lee["disc"]["meta"], lee["disc"]["mut"],
+                                                 lee["disc"]["long"], sym2ens, ref_name="lee_disc", min_n=15, tail_q=0.25,
+                                                 use_frozen_ref="beataml")
+                lee_val_n1 = CMB.eval_on_cohort(mod, lee["val"]["X"], lee["val"]["meta"], lee["val"]["mut"],
+                                                lee["val"]["long"], sym2ens, ref_name="lee_val", min_n=8, tail_q=0.25,
+                                                use_frozen_ref="beataml")
+                lee_disc_tr = CMB.eval_on_cohort(mod, lee["disc"]["X"], lee["disc"]["meta"], lee["disc"]["mut"],
+                                                 lee["disc"]["long"], sym2ens, ref_name="lee_disc", min_n=15, tail_q=0.25,
+                                                 use_frozen_ref=None)
+                lee_val_tr = CMB.eval_on_cohort(mod, lee["val"]["X"], lee["val"]["meta"], lee["val"]["mut"],
+                                                lee["val"]["long"], sym2ens, ref_name="lee_val", min_n=8, tail_q=0.25,
+                                                use_frozen_ref=None)
+                lee_disc_n1["transductive_cohort_z_matched"] = lee_disc_tr
+                lee_val_n1["transductive_cohort_z_matched"] = lee_val_tr
                 card["external_cohort_validation"] = {
-                    "cohort": "Lee et al. 2018 (Nature Communications) — unseen 3rd primary AML cohort (zero-refit)",
-                    "discovery_microarray_n29": lee_disc,
-                    "validation_rnaseq_n12": lee_val,
+                    "cohort": "Lee et al. 2018 (Nature Communications) — unseen 3rd primary AML cohort (PRIMARY: TRUE n=1 frozen BeatAML ref; transductive cohort-z also reported)",
+                    "discovery_microarray_n29": lee_disc_n1,
+                    "validation_rnaseq_n12": lee_val_n1,
                 }
-                print("  external Lee 2018 (zero-refit): Disc r=%s AUROC=%s IntR=%s | Val(RNA-seq) r=%s AUROC=%s IntR=%s"
-                      % (lee_disc["mean_spearman"], lee_disc["mean_auroc"], lee_disc["interaction_mean_spearman"],
-                         lee_val["mean_spearman"], lee_val["mean_auroc"], lee_val["interaction_mean_spearman"]), flush=True)
+                print("  external Lee 2018 (TRUE n=1 frozen ref): Disc r=%s AUROC=%s IntR=%s | Val(RNA-seq) r=%s AUROC=%s IntR=%s"
+                      % (lee_disc_n1["mean_spearman"], lee_disc_n1["mean_auroc"], lee_disc_n1["interaction_mean_spearman"],
+                         lee_val_n1["mean_spearman"], lee_val_n1["mean_auroc"], lee_val_n1["interaction_mean_spearman"]), flush=True)
         except Exception as _e:
             print("  WARN sealed FIMM / Lee 2018 eval skipped: %s" % _e, flush=True)
     else:

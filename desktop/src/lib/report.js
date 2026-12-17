@@ -155,7 +155,11 @@ export function remission(report) {
   const preferred = avail.find((x) => /intensive_cr|^intensive$/i.test(String(x.name || ""))) || avail[0];
   if (preferred) {
     const others = avail.filter((x) => x !== preferred);
-    return { available: true, ...preferred, others };
+    const age = num((report && report.clinical_supplied && report.clinical_supplied.age) ?? null);
+    const ageCaution = (!induction && age !== null && age >= 70 && /intensive/i.test(String(preferred.name || "")))
+      ? `Patient is ${age} years old and induction intensity was not specified. This estimate applies ONLY to intensive 7+3 chemotherapy (and excludes age from the score); non-intensive / HMA+Venetoclax CR is abstained due to poor multi-cohort reliability.`
+      : null;
+    return { available: true, ...preferred, others, age_caution: ageCaution };
   }
   const refused = list.find((x) => x && x.available === false);
   const m2 = refused && /correlates ([\d.]+) .*limit ([\d.]+)/.exec(refused.reason || "");

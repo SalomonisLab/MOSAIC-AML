@@ -64,6 +64,70 @@ SYN = {"NPM1C": "NPM1", "FLT3-ITD": "FLT3", "FLT3ITD": "FLT3", "FLT3_ITD": "FLT3
        "T6_9": "t6_9", "T(6;9)": "t6_9", "NUP98_REARRANGED": "nup98_rearranged"}
 
 
+_CHIP_ONLY_GENES = {"DNMT3A", "TET2", "ASXL1", "PPM1D", "SRSF2", "SF3B1"}
+_AML_DEFINING_TOKENS = {
+    "NPM1", "FLT3", "CEBPA", "IDH1", "IDH2", "KIT", "WT1", "RUNX1",
+    "NRAS", "KRAS", "PTPN11", "t15_17", "inv16", "t8_21", "kmt2a",
+    "inv3", "t6_9", "t9_22", "nup98_rearranged", "del7", "del5", "complex",
+}
+
+
+def _has_aml_defining_lesion(present, seq_summary):
+    """Return `(has_aml_lesion: bool, chip_only_warning: str | None)`.
+
+    Age-related clonal hematopoiesis (CHIP: isolated DNMT3A/TET2/ASXL1/SRSF2/SF3B1 or sub-10% VAF
+    TP53 without AML-defining drivers/fusions) MUST NOT silently bypass the healthy-marrow control gate.
+    """
+    seq_vars = (seq_summary or {}).get("variants") or []
+    seq_fusions = (seq_summary or {}).get("fusions") or []
+    # Confirmed medium/high-confidence AML fusion always overrides the healthy-marrow gate
+    if any(not f.get("low_confidence_urgent_confirm") for f in seq_fusions):
+        return True, None
+    # Check sequenced variants with VAF awareness
+    for v in seq_vars:
+        g = str(v.get("gene") or "").upper()
+        vaf = v.get("vaf")
+        if g == "TP53":
+            if vaf is None or float(vaf) >= 0.10:
+                return True, None
+            continue
+        if g not in _CHIP_ONLY_GENES and (vaf is None or float(vaf) >= 0.05):
+            return True, None
+    # Check manually supplied mutation tokens (excluding pure CHIP genes; TP53 only if not already filtered as <10% VAF)
+    low_vaf_tp53_only = bool(seq_vars) and all(
+        str(v.get("gene") or "").upper() in (_CHIP_ONLY_GENES | {"TP53"})
+        and (str(v.get("gene") or "").upper() != "TP53" or (v.get("vaf") is not None and float(v.get("vaf")) < 0.10))
+        for v in seq_vars
+    )
+    for tok in (present or []):
+        t_up = str(tok).upper()
+        if tok in _AML_DEFINING_TOKENS or t_up in _AML_DEFINING_TOKENS:
+            return True, None
+        if t_up == "TP53" and not low_vaf_tp53_only:
+            return True, None
+    if present or seq_vars:
+        genes_seen = sorted({str(v.get("gene") or "").upper() for v in seq_vars} | {str(t) for t in (present or [])})
+        return False, (
+            "Supplied variant(s) (%s) are CHIP-ambiguous or sub-10%% VAF TP53 without an AML-defining "
+            "lesion/fusion and did NOT bypass the healthy-marrow control gate; pass --force-aml if clinically confirmed AML."
+            % ", ".join(genes_seen[:6])
+        )
+    return False, None
+
+
+def _clinical_supplied_dict(args):
+    return {
+        "age": getattr(args, "age", None),
+        "eln": getattr(args, "eln", None),
+        "sex": getattr(args, "sex", None),
+        "wbc": getattr(args, "wbc", None),
+        "blasts_bm": getattr(args, "blasts_bm", None),
+        "blasts_pb": getattr(args, "blasts_pb", None),
+        "induction": getattr(args, "induction", None),
+        "force_aml": bool(getattr(args, "force_aml", False)),
+    }
+
+
 def _clinical(args):
     """Clinical values the user supplied, in the survival layer's keys; None when none were given."""
     fields = (
@@ -502,30 +566,38 @@ def parse_bulk_expression(path, scale="auto", column=None, return_columns=False)
         col = cols[0]
     ser = num[col].dropna()
     ser.index = ser.index.astype(str).str.split(".").str[0]   # strip ENSG version suffixes
-    ser = ser.groupby(ser.index).max()                        # collapse duplicate gene rows
-    v = ser.values.astype(float)
-    vmin, vmax = float(np.nanmin(v)), float(np.nanmax(v))
-    vmean, vsd = float(np.nanmean(v)), float(np.nanstd(v))
+    v_raw = ser.values.astype(float)
+    vmin, vmax = float(np.nanmin(v_raw)), float(np.nanmax(v_raw))
+    vmean, vsd = float(np.nanmean(v_raw)), float(np.nanstd(v_raw))
     if scale == "auto":
+        # Note: natural log1p(CP10k) is bounded above by ln(10001) = 9.2104 and contains exact zeros
+        # (vmin ~ 0). RMA microarray (vmin >= 0.5, vmax <= 20) and log2(TPM+1) with max in (9.3, 30]
+        # are log2-scale and MUST NOT be exponentiated with exp(x)-1 (fixes H5 up to 29x distortion).
         if vmin < -1.0 and abs(vmean) < 0.5 and 0.5 <= vsd <= 2.5:
             scale = "z_scored"
         elif vmin < -0.01:
             scale = "log2"
-        elif 11.5 < vmax <= 30.0:
-            scale = "log2p1"
-        elif vmax <= 11.5:
+        elif vmax <= 9.3 and vmin < 0.05:
             scale = "log1p"
+        elif vmax <= 30.0:
+            scale = "log2p1"
         else:
             scale = "linear"
     if scale == "z_scored":
         # Monotone positive transform preserving exact gene rank order for rank_z / rank_probit models
         ser = np.exp(np.clip(ser, -6.0, 6.0))
+        ser = ser.groupby(ser.index).max()
     elif scale == "log2":
         ser = np.power(2.0, ser)                              # BeatAML norm_exp is log2 -> linearize
+        ser = ser.groupby(ser.index).sum()
     elif scale == "log2p1":
-        ser = np.clip(np.power(2.0, ser) - 1.0, 0.0, None)    # UCSC Xena / GDC log2(TPM+1) -> linear
+        ser = np.clip(np.power(2.0, ser) - 1.0, 0.0, None)    # UCSC Xena / GDC / RMA log2 -> linear
+        ser = ser.groupby(ser.index).sum()
     elif scale == "log1p":
         ser = np.clip(np.expm1(ser), 0.0, None)               # natural log1p(CP10k) -> linear
+        ser = ser.groupby(ser.index).sum()
+    else:
+        ser = ser.groupby(ser.index).sum()                    # linear counts / TPM: sum duplicate isoforms/symbols
     if return_columns:
         return ser, col, scale, cols
     return ser, col, scale
@@ -567,10 +639,20 @@ def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None, age
         gene = cat.split("_")[0].upper()                    # coarse gene for a cross-check vs supplied truth
         pr["supplied_truth"] = ("present" if (gene in truth or cat.upper() in truth) else None)
         preds.append(pr)
+    # Apply granularity-safe calibration INSIDE the pipeline BEFORE therapy/drug_layer/survival_layer
+    # consume mutation probabilities so there is ZERO post-hoc split-brain (Round 4 C2 fix).
+    cal_meta = None
+    try:
+        from amlmm import calibration_utils as _calu
+        _cal_doc = _calu.load_calibration_json()
+        preds, cal_meta = _calu.calibrate_predictions(preds, _cal_doc)
+    except Exception as _ce:
+        print("WARN in-pipeline mutation calibration skipped: %s" % _ce, file=sys.stderr)
     n_called = sum(1 for p in preds if p["call"] == "present" and p["confidence"] == "ok")
     _inp = "uploaded bulk RNA" if ref != "sc" else "the sample's single-cell bulk-equivalent"
     caller_meta = {"mode": "bulk_variant_primary", "caller": "BulkMutationPredictor", "input": ref,
                    "predictor": BP.summary(), "n_confident_present": n_called,
+                   "calibration": cal_meta,
                    "note": "PRIMARY mutation caller — ~50 variant-level categories predicted from %s "
                            "(BeatAML-trained, rank-normalized cross-platform). Predicted, not sequenced: "
                            "high-confidence 'present' calls are leads to confirm by sequencing. Weak "
@@ -713,7 +795,9 @@ def main_bulk(args, cfg, run_dir, sample_key):
             print("WARN bulk control gate skipped: %s" % _e, file=sys.stderr)
             bulk_gate = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
 
-        has_confirmed_aml_lesion = bool(present or (seq_summary and (seq_summary.get("variants") or seq_summary.get("fusions"))))
+        has_confirmed_aml_lesion, chip_warn = _has_aml_defining_lesion(present, seq_summary)
+        if chip_warn and isinstance(bulk_gate, dict):
+            bulk_gate["chip_warning"] = chip_warn
         is_healthy_gated = bool(
             bulk_gate and bulk_gate.get("available") and bulk_gate.get("call") == "control"
             and not getattr(args, "force_aml", False)
@@ -858,6 +942,9 @@ def main_bulk(args, cfg, run_dir, sample_key):
         report = {
             "mode": "bulk_panel", "sample_key": sample_key, "annotation": None, "dataset": args.dataset,
             "provenance": prov, "specimen_class": specimen_class, "control_gate": bulk_gate,
+            "clinical_supplied": _clinical_supplied_dict(args),
+            "calibration": (mut_caller or {}).get("calibration"),
+            "calibration_applied_in_pipeline": True,
             "panel": bulk_panel_entries,
             "sequencing_ingest": seq_summary,
             "mutation_predictions": mut_preds, "mutation_caller": mut_caller,
@@ -902,7 +989,7 @@ def main():
     ap = argparse.ArgumentParser(description="Ingest an scRNA or bulk-RNA sample as a MOSAIC-AML patient.")
     ap.add_argument("--sample", help="single-cell input: 10x filtered_feature_bc_matrix.h5, a 10x dir, or .h5ad")
     ap.add_argument("--bulk", help="BULK RNA input: a gene x value table (tsv/csv/txt). Mutually exclusive with --sample")
-    ap.add_argument("--bulk-ref", default="beataml", choices=["beataml", "tcga", "leucegene", "sc"],
+    ap.add_argument("--bulk-ref", default="beataml", choices=["beataml", "tcga", "sc"],
                     help="z-score reference cohort for a bulk upload (default beataml = the training cohort)")
     ap.add_argument("--bulk-scale", default="auto", choices=["auto", "linear", "log2", "log1p"],
                     help="expression scale of the bulk file (default auto-detect)")
@@ -1002,7 +1089,19 @@ def main():
                         cg["note"] = msg
                         meta["specimen_class"] = "indeterminate"
             else:
-                meta["control_gate"] = mil_gate
+                # Never allow an unpromoted MIL gate (gate3_pass=False) to hard-suppress AML models
+                # when legacy control_gate.pkl is missing (Round 4 C4 fix).
+                mil_copy = dict(mil_gate)
+                if not mil_copy.get("gate3_pass") and mil_copy.get("call") == "control":
+                    mil_copy["mil_raw_call"] = "control"
+                    mil_copy["call"] = "indeterminate"
+                    mil_copy["advisory_only"] = True
+                    mil_copy["interpretation"] = (
+                        "Advisory indeterminate: legacy centroid control gate unavailable and MIL v5 "
+                        "(gate3_pass=False) cannot hard-suppress AML models; confirm diagnosis clinically."
+                    )
+                    meta["specimen_class"] = "indeterminate"
+                meta["control_gate"] = mil_copy
 
         _status(run_dir, "running", "genetic", "applying genetic anchor")
         seq_tokens, seq_eln, seq_wit, seq_summary = _load_sequencing_files(args)
@@ -1015,19 +1114,24 @@ def main():
 
         client = make_client(args)                               # shared by the therapy agent + the arbiter
         gate_call = meta.get("control_gate")
-        has_confirmed_aml_lesion = bool(present or (seq_summary and (seq_summary.get("variants") or seq_summary.get("fusions"))))
-        # Confirmed sequenced AML drivers/fusions (especially PML::RARA APL!) MUST override the
-        # expression-based healthy control gate so urgent therapy panels are never suppressed.
+        has_confirmed_aml_lesion, chip_warn_sc = _has_aml_defining_lesion(present, seq_summary)
+        if chip_warn_sc and isinstance(gate_call, dict):
+            gate_call["chip_warning"] = chip_warn_sc
+        # Confirmed AML-defining lesions/fusions override the expression-based healthy control gate;
+        # isolated CHIP variants (DNMT3A/TET2/ASXL1) or unpromoted MIL gates never silently override.
         is_healthy_gated = bool(
             gate_call and gate_call.get("call") == "control"
+            and not gate_call.get("advisory_only")
+            and gate_call.get("gate3_pass", True)
             and not getattr(args, "force_aml", False)
             and not has_confirmed_aml_lesion
         )
         gate_reason = ("Control gate called this specimen healthy marrow; AML-specific models were suppressed "
                        "(re-run with --force-aml if confirmed AML).")
 
-        _status(run_dir, "running", "mutation_calling", "predicting drivers from bulk-equivalent (primary)")
-        mut_preds, mut_caller, mut_res, panels = None, None, None, None
+        _status(run_dir, "running", "mutation_calling", "predicting drivers + fusion signatures from bulk-equivalent (primary)")
+        mut_preds, mut_caller, mut_res, panels, bulk_fusions_sc = None, None, None, None, None
+        pb_equiv = bulk_equiv_from_adata(adata)
         if is_healthy_gated:
             mut_preds = []
             mut_caller = {"mode": "gated_by_control", "caller": "BulkMutationPredictor", "gated": True,
@@ -1035,15 +1139,46 @@ def main():
                           "treatment_response": [{"name": "intensive_cr", "available": False, "reason": gate_reason}],
                           "cohort_survival": {"available": False, "reason": gate_reason}}
             panels = {"treatments": [], "tests": [], "note": gate_reason}
+            bulk_fusions_sc = {"available": False, "gated": True, "reason": gate_reason,
+                               "predictions": [], "called_fusions": [], "suspected_apl": False}
         else:
             try:
-                mut_preds, mut_caller, mut_res = bulk_mutation_result(bulk_equiv_from_adata(adata), sequenced_all, ref="sc",
+                mut_preds, mut_caller, mut_res = bulk_mutation_result(pb_equiv, sequenced_all, ref="sc",
                                                                       adapter=args.cohort_adapter, age=args.age)
                 panels = therapy.build_panels(mut_preds, sequenced_all, client=client,
                                               context={"input": "single-cell", "dataset": args.dataset},
                                               class_calls=(mut_caller or {}).get("drug_class_calls"))
             except Exception as _e:
                 print("WARN bulk mutation caller skipped: %s" % _e, file=sys.stderr)
+            # Run bulk-equivalent fusion/APL screen on single-cell uploads too (Round 4 H7 fix)
+            try:
+                import bulk_fusion_gate_layer as BFG
+                bulk_fusions_sc = BFG.predict_bulk_fusions(pb_equiv)
+                if bulk_fusions_sc and bulk_fusions_sc.get("available") and isinstance(panels, dict):
+                    tests_list = list(panels.get("tests") or [])
+                    existing_tests = {str(t.get("test", "")).lower() for t in tests_list}
+                    for fp in bulk_fusions_sc.get("predictions", []):
+                        if fp.get("call") != "present" or fp.get("fusion") in present:
+                            continue
+                        tname = fp.get("confirmatory_test") or f"{fp.get('label')} FISH"
+                        if tname.lower() in existing_tests:
+                            continue
+                        prob_pct = int(round((fp.get("calibrated_probability") or 0.0) * 100))
+                        entry = {
+                            "test": tname,
+                            "priority": "confirm",
+                            "why": (f"Pseudobulk RNA fusion-signature caller predicts {fp.get('label')} ({prob_pct}% "
+                                    "calibrated likelihood; predicted from expression, NOT sequenced — confirm by FISH/RT-PCR)."),
+                        }
+                        if fp.get("urgent_apl_screen"):
+                            tests_list.insert(0, entry)
+                        else:
+                            tests_list.append(entry)
+                        existing_tests.add(tname.lower())
+                    panels["tests"] = tests_list
+            except Exception as _e:
+                print("WARN bulk fusion caller (scRNA) skipped: %s" % _e, file=sys.stderr)
+                bulk_fusions_sc = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
 
         _status(run_dir, "running", "arbiter", "reconciling witnesses")
         led = _led.Ledger(sample_key, "subtype", provenance=ctx.getart("provenance"))
@@ -1099,9 +1234,14 @@ def main():
             coarse_comp = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
 
         is_apl_sc = bool(seq_summary and seq_summary.get("emergency_apl")) or ("t15_17" in present)
+        suspected_apl_sc = bool(bulk_fusions_sc and bulk_fusions_sc.get("suspected_apl")) and not is_apl_sc
         if is_apl_sc:
             consensus["emergency_alert"] = (
                 "CLINICAL EMERGENCY: PML::RARA fusion detected — initiate ATRA immediately and confirm by same-day FISH/RT-PCR."
+            )
+        elif suspected_apl_sc:
+            consensus["emergency_alert"] = (
+                "SUSPECTED APL (PML::RARA RNA signature on scRNA pseudobulk) — confirm by SAME-DAY FISH / RT-PCR."
             )
         if is_healthy_gated and gate_call and gate_call.get("call") == "control":
             consensus["subtype_if_diseased"] = consensus.get("leading_hypothesis")
@@ -1111,12 +1251,16 @@ def main():
             "mode": "patient_panel", "sample_key": sample_key, "annotation": None,
             "dataset": args.dataset, "provenance": ctx.getart("provenance"),
             "specimen_class": (gate_call or {}).get("call"), "control_gate": gate_call,
+            "clinical_supplied": _clinical_supplied_dict(args),
+            "calibration": (mut_caller or {}).get("calibration"),
+            "calibration_applied_in_pipeline": True,
             "panel": [{"witness": e["witness"], "grounding": e["grounding"],
                        "independence": e["independence"], "evidence": e["evidence"],
                        "opinion": e["opinion"]} for e in led.current_entries()],
             "sequencing_ingest": seq_summary,
             "mutation_predictions": mut_preds,        # PRIMARY variant-level mutation caller (bulk-equivalent)
             "mutation_caller": mut_caller,
+            "bulk_fusion_predictions": bulk_fusions_sc,
             "treatment_panel": (panels or {}).get("treatments"),   # therapy hypotheses (research decision support)
             "tests_panel": (panels or {}).get("tests"),            # what to sequence/order to close the loop
             "panels_note": (panels or {}).get("note"),

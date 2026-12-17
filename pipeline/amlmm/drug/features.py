@@ -181,9 +181,12 @@ class FeatureSpace:
             cols += [v.fillna(med).values.astype(float), miss]
             names += [c, c + "__missing"]
         for c, levels in _CLIN_CAT.items():
-            s = meta[c].astype(str) if (meta is not None and c in meta) else pd.Series(["nan"] * n)
+            s = meta[c].astype(str).str.strip().str.lower() if (meta is not None and c in meta) else pd.Series(["nan"] * n)
+            if c == "consensus_sex":
+                # Normalize shorthand M/F identically to survival/data.py so '--sex M' never becomes Female (Round 4 H4 fix)
+                s = s.replace({"m": "male", "f": "female"})
             for lv in levels:
-                cols.append(s.str.lower().eq(str(lv).lower()).astype(float).values)
+                cols.append(s.eq(str(lv).lower()).astype(float).values)
                 names.append("%s=%s" % (c, lv))
         C = np.vstack(cols).T
         # Standardise numeric columns using STORED TRAINING mean/sd so n=1 inference is never zeroed

@@ -208,15 +208,17 @@ export function Treatment({ report, printMode = false }) {
   const rem = remission(report);
   const panel = report.treatment_panel || [];
   const d = drugsOf(report);
+  const allTiers = d.available ? DRUG_TIERS : [];
   const activeTiers = d.available ? DRUG_TIERS.filter(([k]) => (d[k] || []).length > 0) : [];
-  const chosenTier = activeTiers.some(([k]) => k === tier) ? tier : (activeTiers[0] ? activeTiers[0][0] : "approved");
-  const tiersToShow = printMode ? activeTiers : activeTiers.filter(([k]) => k === chosenTier);
+  const chosenTier = allTiers.some(([k]) => k === tier) ? tier : "approved";
+  const tiersToShow = printMode ? activeTiers : allTiers.filter(([k]) => k === chosenTier);
   return (
     <section className="card">
       <h2>Treatment</h2>
       <h3>Chance of complete remission ({/non[_-]?intensive/i.test(String(rem.name || "")) ? "non-intensive induction" : "intensive induction"})</h3>
       {rem.available ? (
         <>
+          {rem.age_caution && <div className="warn-box"><AlertTriangle size={15} /><span>{rem.age_caution}</span></div>}
           <div className="bigstat"><span className="big">{pct(rem.probability)}</span>
             <span className="muted small">{rem.held_out && (rem.held_out.auroc ?? rem.held_out.mean_loco_auroc) ? `Model AUROC ${(rem.held_out.auroc ?? rem.held_out.mean_loco_auroc)} on held-out patients` : ""}{rem.applies_to ? ` · for ${rem.applies_to}` : ""}</span></div>
           {(rem.others || []).map((o, idx) => (
@@ -246,11 +248,11 @@ export function Treatment({ report, printMode = false }) {
           {d.mechanismAvailable === false && (
             <Unavailable>Mechanistic target/pathway evidence (Model C) did not run because the BeatAML expression reference bundle is not shipped in the desktop app; scores below reflect empirical ex-vivo response only.</Unavailable>
           )}
-          {!printMode && activeTiers.length > 1 && (
+          {!printMode && allTiers.length > 1 && (
             <div className="seg tier-seg" role="tablist" aria-label="Drug tiers">
-              {activeTiers.map(([k, label]) => (
+              {allTiers.map(([k, label]) => (
                 <button key={k} type="button" role="tab" aria-selected={chosenTier === k} className={chosenTier === k ? "on" : ""} onClick={() => setTier(k)}>
-                  {label} ({d[k].length})
+                  {label} ({(d[k] || []).length})
                 </button>
               ))}
             </div>
@@ -278,17 +280,21 @@ export function Treatment({ report, printMode = false }) {
             );
             return (
               <div key={k} className="drug-tier-block">
-                {(printMode || activeTiers.length === 1) && <div className="muted small" style={{ margin: "6px 0 4px", fontWeight: 600 }}>{label}</div>}
-                <table className="drugs">
-                  <thead><tr><th>Drug</th><th>Utility</th><th title="Full-cohort P(top-20% ex-vivo sensitivity)">P(top-20% sens)</th><th>OOF AUROC</th><th>Flags / Model C</th></tr></thead>
-                  <tbody>
-                    {clean.map((x, i) => renderRow(x, i, false))}
-                    {contra.length > 0 && (
-                      <tr><td colSpan={5} className="small" style={{ color: "#dc2626", fontWeight: 600, paddingTop: 8 }}>Mechanistically contraindicated for this genotype (shown separately for safety):</td></tr>
-                    )}
-                    {contra.map((x, i) => renderRow(x, i, true))}
-                  </tbody>
-                </table>
+                {(printMode || allTiers.length === 1) && <div className="muted small" style={{ margin: "6px 0 4px", fontWeight: 600 }}>{label}</div>}
+                {(clean.length + contra.length) === 0 ? (
+                  <Unavailable>No eligible drugs in {label} passed model reliability and coverage checks for this patient.</Unavailable>
+                ) : (
+                  <table className="drugs">
+                    <thead><tr><th>Drug</th><th>Utility</th><th title="Full-cohort P(top-20% ex-vivo sensitivity)">P(top-20% sens)</th><th>OOF AUROC</th><th>Flags / Model C</th></tr></thead>
+                    <tbody>
+                      {clean.map((x, i) => renderRow(x, i, false))}
+                      {contra.length > 0 && (
+                        <tr><td colSpan={5} className="small" style={{ color: "#dc2626", fontWeight: 600, paddingTop: 8 }}>Mechanistically contraindicated for this genotype (shown separately for safety):</td></tr>
+                      )}
+                      {contra.map((x, i) => renderRow(x, i, true))}
+                    </tbody>
+                  </table>
+                )}
               </div>
             );
           }) : <Unavailable>No drug passed the model's reliability checks for this sample.</Unavailable>}
@@ -331,7 +337,7 @@ export function Survival({ report }) {
           <div>
             <span className="muted small">Median survival (point estimate)</span>
             <div className="small">{num(s.median_survival_years) !== null ? `${s.median_survival_years.toFixed(1)} years` : "not reached"}</div>
-            {p10p90 && <div className="muted small">Observed 10th–90th pct in {s.risk_group}-risk deaths: {p10p90[0].toFixed(2)}–{p10p90[1].toFixed(2)} yrs (n={spread.n_deaths})</div>}
+            {num(s.median_survival_years) !== null && p10p90 && <div className="muted small">Observed 10th–90th pct in {s.risk_group}-risk deaths: {p10p90[0].toFixed(2)}–{p10p90[1].toFixed(2)} yrs (n={spread.n_deaths})</div>}
           </div>
         </div>
         <SurvivalChart points={pts} />
@@ -341,7 +347,9 @@ export function Survival({ report }) {
         {strat
           ? ` Active stratum: ${strat.stratum} (n=${strat.n_train} train, CV C-index ${strat.cv_c_index ?? "–"}${strat.holdout_c_index ? `, hold-out ${strat.holdout_c_index}` : ""}).`
           : ` Active model: BeatAML hold-out C-index ${acc.c_index_holdout ?? "–"}${acc.c_index_cv ? ` (CV ${acc.c_index_cv})` : ""}, n=${acc.n_train ?? "–"} train` +
-            (ext && num(ext.c_index) !== null ? `; external ${ext.cohort || "TCGA-LAML"} C-index ${ext.c_index.toFixed(3)} (n=${ext.n}).` : ".")}
+            (ext && num(ext.c_index) !== null
+              ? `; external TCGA-LAML C-index ${ext.c_index.toFixed(3)} (n=${ext.n}${num(ext.true_n1_zero_refit_c_index) !== null ? `, true n=1 frozen-ref ${ext.true_n1_zero_refit_c_index.toFixed(3)}` : ""}${num(ext.gain_over_age_cytogenetics) !== null ? `, ΔC vs Age+ELN ${ext.gain_over_age_cytogenetics >= 0 ? "+" : ""}${ext.gain_over_age_cytogenetics.toFixed(3)}, p=${num(ext.gain_over_age_cytogenetics_p_one_sided) !== null ? ext.gain_over_age_cytogenetics_p_one_sided.toFixed(3) : "n/a"}` : ""}).`
+              : ".")}
       </p>
       {s.assumes_aml && <p className="muted small">{s.assumes_aml}</p>}
       {report.cohort_survival && report.cohort_survival.available && (
