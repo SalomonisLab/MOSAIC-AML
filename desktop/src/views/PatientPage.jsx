@@ -4,7 +4,7 @@ import { Summary, Sequencing, Mutations, Treatment, Survival, Evidence } from ".
 import { go } from "../App.jsx";
 
 const api = window.mosaic;
-const TABS = ["Summary", "Mutations", "Treatment", "Survival", "Evidence"];
+const BASE_TABS = ["Summary", "Mutations", "Treatment", "Survival", "Evidence"];
 
 export default function PatientPage({ id, live, onChanged }) {
   const [meta, setMeta] = useState(null);
@@ -45,7 +45,10 @@ export default function PatientPage({ id, live, onChanged }) {
             {meta.induction ? ` · ${meta.induction.replace(/_/g, "-")} induction` : ""}
             {meta.wbc != null ? ` · WBC ${meta.wbc}` : ""}
             {meta.blasts_bm != null ? ` · BM blasts ${meta.blasts_bm}%` : ""}
-            {meta.blasts_pb != null ? ` · PB blasts ${meta.blasts_pb}%` : ""}</div>
+            {meta.blasts_pb != null ? ` · PB blasts ${meta.blasts_pb}%` : ""}
+            {meta.diseaseStage ? ` · ${meta.diseaseStage}` : ""}
+            {meta.vcf ? ` · VCF ${String(meta.vcf).split(/[\\/]/).pop()}` : ""}
+            {meta.fusions ? ` · fusions ${String(meta.fusions).split(/[\\/]/).pop()}` : ""}</div>
         </div>
         <div className="actions">
           {state === "done" && report && report.control_gate && report.control_gate.call === "control" && !meta.forceAml && (
@@ -71,9 +74,9 @@ export default function PatientPage({ id, live, onChanged }) {
 
       {state === "done" && report && (<>
         <div className="disclaimer">Research decision support, not medical advice. Predicted mutations are hypotheses until sequenced.</div>
-        <nav className="tabs">{TABS.map((t) => <button key={t} onClick={() => refs.current[t]?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t}</button>)}</nav>
+        <nav className="tabs">{(report.sequencing_ingest ? ["Summary", "Sequencing", ...BASE_TABS.slice(1)] : BASE_TABS).map((t) => <button key={t} onClick={() => refs.current[t]?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t}</button>)}</nav>
         <div ref={(e) => (refs.current.Summary = e)}><Summary report={report} /></div>
-        <Sequencing report={report} />
+        <div ref={(e) => (refs.current.Sequencing = e)}><Sequencing report={report} /></div>
         <div ref={(e) => (refs.current.Mutations = e)}><Mutations report={report} /></div>
         <div ref={(e) => (refs.current.Treatment = e)}><Treatment report={report} /></div>
         <div ref={(e) => (refs.current.Survival = e)}><Survival report={report} /></div>

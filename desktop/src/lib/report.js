@@ -75,6 +75,7 @@ export function bulkFusionsOf(report) {
     called,
     predictions: preds,
     geneOverlap: num(bf.gene_overlap),
+    experimentalOnScRNA: Boolean(bf.experimental_unvalidated_on_scrna),
     note: bf.note || "",
   };
 }
@@ -102,9 +103,10 @@ export function mutationRows(report) {
       weak, confidentPresent: r.call === "present" && !weak,
       confidence: r.confidence || null,
       calibrated: strength(r), score: num(r.probability), threshold: num(r.threshold),
-      auroc: num(r.external_auroc ?? r.heldout_auc ?? r.cv_auroc),
+      auroc: num(r.external_auroc ?? r.external_gene_auroc ?? r.heldout_auc ?? r.cv_auroc),
       cvAuroc: num(r.cv_auroc),
       externalAuroc: num(r.external_auroc),
+      externalGeneAuroc: num(r.external_gene_auroc),
       calibrationScope: r.calibration_scope || null,
       nTrain: r.n_pos_train ?? null,
       basis: r.calibration_basis || null, source: r.source || "", routed,
@@ -185,6 +187,7 @@ export function drugsOf(report) {
     : (d.reference_bundle ? d.reference_bundle === "present" : null);
   return { available: true, approved: t.approved_AML || [], other: t.approved_other || [], trial: t.trial || [],
            research: t.research || [], caveat: d.caveat || "", note: d.note || "",
+           modelBCalibrated: d.model_b_calibrated ?? null, modelBWarning: d.model_b_warning || null,
            mechanismAvailable, referenceBundle: d.reference_bundle || null };
 }
 
@@ -203,8 +206,10 @@ export function summaryFindings(report) {
   const hasSequencedFindings = Boolean(seq && (seq.variants.length || seq.fusions.length));
   const hasTextMutations = Boolean(report && report.ingest && Array.isArray(report.ingest.mutations_supplied) && report.ingest.mutations_supplied.length > 0);
   const forceAml = Boolean(report && report.clinical_supplied && report.clinical_supplied.force_aml);
-  if (gate && gate.call === "control" && !hasSequencedFindings && !hasTextMutations && !forceAml) {
+  const modelsGated = Boolean(report && report.mutation_caller && report.mutation_caller.gated);
+  if ((gate && gate.call === "control" && !hasSequencedFindings && !hasTextMutations && !forceAml) || (modelsGated && !forceAml)) {
     out.push("The healthy-vs-AML check calls this sample healthy marrow; AML-specific mutation, drug, remission, and survival models were suppressed. Verify the specimen before reading further.");
+    if (gate && gate.chip_warning) out.push(String(gate.chip_warning));
     return out;
   }
   if (gate && gate.call === "control" && forceAml) {

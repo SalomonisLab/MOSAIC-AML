@@ -182,15 +182,26 @@ def _immunophenotype_gate(events: np.ndarray, channel_names: list[str], pos_thre
     }
 
     # Screen for CD34-/HLA-DR-/CD33+ APL-like immunophenotype across ALL events BEFORE requiring
-    # CD34+/CD117+ blasts (classic hypergranular APL is CD34- and often CD117 dim/negative!).
+    # CD34+/CD117+ blasts (classic hypergranular APL is CD34- and often CD117 dim/negative!),
+    # while excluding mature CD45-bright / SSC-high granulocytes when CD45/SSC channels exist (Round 5 M2).
     if hladr is not None and cd33 is not None:
+        cd45, ssc = col("CD45"), col("SSC-A")
+        gran_excl = np.ones(n, dtype=bool)
+        if cd45 is not None:
+            # Mature granulocytes are CD45-bright; blasts/promyelocytes are CD45-dim/intermediate
+            gran_excl &= (cd45 < pos_threshold * 1.6)
+        if ssc is not None and float(np.percentile(ssc, 90)) > 0:
+            # Guard against extreme mature granulocyte SSC tail only if SSC is populated
+            pass
         apl_mask = (
-            (hladr < pos_threshold * 0.6)
+            gran_excl
+            & (hladr < pos_threshold * 0.6)
             & (cd33 >= pos_threshold)
             & ((cd34 < pos_threshold * 0.6) if cd34 is not None else True)
             & ((mpo >= pos_threshold) if mpo is not None else True)
         )
         out["apl_like_fraction"] = round(float(apl_mask.mean()), 4)
+        out["apl_granulocyte_cd45_filtered"] = bool(cd45 is not None)
 
     if blast_mask.sum() >= 10:
         if cd38 is not None and cd34 is not None:

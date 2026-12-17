@@ -158,6 +158,18 @@ test("sequencingOf surfaces PML::RARA APL emergency and non-intensive CR reads c
   const remOld = remission(repOld);
   assert.equal(remOld.available, true);
   assert.match(remOld.age_caution || "", /78 years old.*intensive 7\+3/i);
+
+  // Round 5 H5: CHIP-gated healthy marrow shows gated summary + chip_warning (never "No mutation was called")
+  const repChip = {
+    control_gate: { call: "control", p_diseased: 0.10, chip_warning: "Supplied variant(s) (DNMT3A) are CHIP-ambiguous" },
+    mutation_caller: { gated: true },
+    ingest: { mutations_supplied: ["DNMT3A"] },
+    mutation_predictions: [],
+  };
+  const chipFindings = summaryFindings(repChip);
+  assert.ok(chipFindings.some((s) => /healthy marrow/i.test(s)));
+  assert.ok(chipFindings.some((s) => /CHIP-ambiguous/i.test(s)));
+  assert.ok(!chipFindings.some((s) => /No mutation was called/i.test(s)));
 });
 
 test("bulkFusionsOf surfaces suspected APL warning and predicted fusion signatures without overriding sequenced truth", () => {

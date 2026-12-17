@@ -111,11 +111,23 @@ function readBulkColumns(filePath) {
       fs.closeSync(fd);
       raw = buf.toString("utf8", 0, n);
     }
-    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
     if (lines.length < 2) return [];
     const sep = lines[0].includes("\t") ? "\t" : (lines[0].includes(",") ? "," : /\s+/);
-    const headers = lines[0].split(sep).map((s) => s.replace(/^"|"$/g, "").trim());
-    const sampleRows = lines.slice(1, 25).map((l) => l.split(sep).map((s) => s.replace(/^"|"$/g, "").trim()));
+    const splitRow = (line) => {
+      if (sep !== ",") return line.split(sep).map((s) => s.replace(/^"|"$/g, "").trim());
+      // RFC-4180 quote-aware CSV splitter (fixes Round 5 L3)
+      const out = []; let cur = "", inQ = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') { inQ = !inQ; continue; }
+        if (ch === "," && !inQ) { out.push(cur.trim()); cur = ""; } else cur += ch;
+      }
+      out.push(cur.trim());
+      return out;
+    };
+    const headers = splitRow(lines[0]);
+    const sampleRows = lines.slice(1, 100).map(splitRow);
     if (headers.length < 2) return [];
     const offset = sampleRows[0] && sampleRows[0].length === headers.length + 1 ? 0 : 1;
     const cols = [];

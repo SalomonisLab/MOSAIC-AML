@@ -94,15 +94,21 @@ def _adapter_units(adapter_path: Path = ADAPTER):
     return by_name, by_cat
 
 
+# Single-dominant-hotspot canonical AML genes where >99% of somatic AML mutations belong to the
+# single named variant class (so external gene-level carrier rate equals variant-level rate).
+_CANONICAL_SINGLE_VARIANT_CATEGORIES = {"NPM1_exon12_frameshift", "IDH1_R132"}
+
+
 def _is_granularity_matched(cat: str, cal_entry: dict) -> bool:
     """Return True if `cal_entry` matches the category's granularity (never apply gene-level
-    external carrier prevalence onto a variant-specific sub-category like IDH2_R172 or NRAS_G13)."""
+    external carrier prevalence onto a multi-variant sub-category like IDH2_R172 or NRAS_G13)."""
     gran = str(cal_entry.get("label_granularity") or "").strip().lower()
     if gran == "variant-level":
         return True
     if gran == "gene-level":
-        # Whole-gene categories (no '_' variant suffix, e.g. ASXL1, BCOR, SRSF2, STAG2, TET2) match.
-        return "_" not in str(cat or "")
+        # Whole-gene categories (no '_' variant suffix, e.g. ASXL1, BCOR, SRSF2, STAG2, TET2)
+        # and >99%-single-hotspot canonical AML genes (NPM1_exon12_frameshift, IDH1_R132) match.
+        return ("_" not in str(cat or "")) or (str(cat or "") in _CANONICAL_SINGLE_VARIANT_CATEGORIES)
     # Legacy/unit-test fixtures without an explicit label_granularity field remain compatible.
     return True
 
@@ -123,6 +129,13 @@ def calibrate_predictions(preds: list[dict], cal: dict | None, units=None) -> tu
         c = cats.get(cat)
         gran_matched = bool(c and _is_granularity_matched(cat, c))
 
+        # Abstain guard FIRST so abstained categories never carry misleading external AUROC badges (Round 5 L1).
+        if conf.startswith("abstain"):
+            r["calibrated_probability"] = None
+            r["calibration_scope"] = "abstained"
+            r["calibration_basis"] = r.get("calibration_basis") or "abstained: model CV accuracy below reliability floor"
+            continue
+
         if c and isinstance(c.get("auroc"), (int, float)):
             if gran_matched:
                 r["external_auroc"] = round(float(c["auroc"]), 3)
@@ -133,12 +146,6 @@ def calibrate_predictions(preds: list[dict], cal: dict | None, units=None) -> tu
                 r["external_gene_n"] = c.get("n")
                 r["external_gene_carriers"] = c.get("carriers")
                 r["external_auroc"] = None
-
-        if conf.startswith("abstain"):
-            r["calibrated_probability"] = None
-            r["calibration_scope"] = "abstained"
-            r["calibration_basis"] = r.get("calibration_basis") or "abstained: model CV accuracy below reliability floor"
-            continue
 
         if shipped and c and float(c.get("a", 0.0)) > 0 and float(c.get("auroc", 1.0)) >= 0.60 and isinstance(p, (int, float)):
             q = min(max(float(p), 0.001), 0.999)

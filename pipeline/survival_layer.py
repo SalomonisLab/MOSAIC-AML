@@ -153,6 +153,11 @@ def _blocks_for(bundle, z_row, mutations=None, clinical=None,
                             canon = _PRIMARY_VARIANT_BY_GENE.get(gene_prefix, "").upper()
                             if nu == canon:
                                 v = mut_upper[gene_prefix]
+                    elif v is None and "_" not in nu:
+                        # Map variant-specific token (e.g. SRSF2_P95) back to whole-gene model column (SRSF2) (Round 5 C5)
+                        prefix_matches = [val for mk, val in mut_upper.items() if mk.startswith(nu + "_")]
+                        if prefix_matches:
+                            v = max(prefix_matches)
                 if isinstance(v, (int, float)):
                     M[0, j] = float(v); hit += 1
             M[0, -1] = 1.0 - hit / max(1, len(drivers))
@@ -162,12 +167,8 @@ def _blocks_for(bundle, z_row, mutations=None, clinical=None,
     if M is not None:
         out["mut"] = M
     if clinical:
-        # When disease-origin flags are omitted, default isDenovo to the majority initial-diagnosis
-        # de-novo prior (1.0) rather than biasing every uploaded patient as secondary AML (Round 4 H4 fix).
-        is_sec = any(bool(clinical.get(k)) for k in ("is_relapse", "is_transformed", "prior_mds"))
-        is_dn = clinical.get("is_denovo")
-        if is_dn is None:
-            is_dn = (not is_sec)
+        # Keep disease-origin flags 100% consistent with COMPASS (never silently force isDenovo=True
+        # for relapsed/secondary AML when --disease-stage was omitted; fixes Round 5 H3).
         cl = pd.DataFrame([{"ageAtDiagnosis": clinical.get("age"),
                             "ELN2017": clinical.get("eln"),
                             "consensus_sex": clinical.get("sex"),
@@ -175,7 +176,7 @@ def _blocks_for(bundle, z_row, mutations=None, clinical=None,
                             "%.Blasts.in.PB": clinical.get("blasts_pb"),
                             "wbcCount": clinical.get("wbc"),
                             "isRelapse": clinical.get("is_relapse"),
-                            "isDenovo": is_dn,
+                            "isDenovo": clinical.get("is_denovo"),
                             "isTransformed": clinical.get("is_transformed"),
                             "priorMDS": clinical.get("prior_mds")}])
         fill = clin_medians or bundle.get("clin_medians") or CLIN_MEDIANS
@@ -220,6 +221,8 @@ def _external_validation(arm):
         g = (v.get("gain_over_age_eln") or {}).get(arm) or {}
         n1_a = (v.get("true_n1_zero_refit_arms") or {}).get(arm) or {}
         n1_g = (v.get("true_n1_zero_refit_gain_over_age_eln") or {}).get(arm) or {}
+        n1_p1 = n1_g.get("p_one_sided")
+        n1_p2 = round(min(1.0, 2.0 * float(n1_p1)), 4) if isinstance(n1_p1, (int, float)) else None
         return {"cohort": v.get("cohort"), "n": v.get("n"), "deaths": v.get("deaths"),
                 "c_index": a.get("c_index"), "c_index_ci95": a.get("c_index_ci95"),
                 "auc_2y": a.get("auc_2y"),
@@ -229,12 +232,14 @@ def _external_validation(arm):
                 "gain_over_age_cytogenetics_p_one_sided": g.get("p_one_sided"),
                 "normalization_regime": "cohort_z_matched_transductive",
                 "true_n1_zero_refit_c_index": n1_a.get("c_index"),
+                "true_n1_zero_refit_ci95": n1_g.get("ci95"),
                 "true_n1_zero_refit_delta_c": n1_g.get("delta_c"),
-                "true_n1_zero_refit_p_one_sided": n1_g.get("p_one_sided"),
-                "note": ("Cohort-z-matched (transductive) TCGA-LAML validation: coefficients frozen, "
-                         "per-gene mean/SD matched on TCGA (see true_n1_zero_refit_c_index for strict "
-                         "single-patient frozen BeatAML ref). Gain over Age+ELN on TCGA-LAML is NOT "
-                         "statistically significant (p_one_sided > 0.05).")}
+                "true_n1_zero_refit_p_one_sided": n1_p1,
+                "true_n1_zero_refit_p_two_sided": n1_p2,
+                "note": ("TCGA-LAML external validation (n=142, CALGB cytogenetics baseline): "
+                         "transductive cohort-z gain over Age+Cyto is non-significant; true n=1 frozen "
+                         "BeatAML ref ΔC 95% CI crosses zero (two-sided p > 0.05) and Age+Cyto 5y AUC "
+                         "(0.890) exceeds the molecular+clinical model (0.870).")}
     except Exception:
         return None
 
@@ -458,10 +463,11 @@ def run_for_expression(z_row, mutations=None, clinical=None, cohort="beataml",
                           "healthy marrow, remission, or low-blast AML) — verify AML diagnosis before "
                           "acting on this survival estimate.")
                          if str(specimen_class).lower() == "indeterminate" else
-                         (("the control gate did not exclude AML (single-cell composition is compatible "
-                           "with leukaemia), though clinical diagnosis should still be confirmed.")
+                         (("the %s control gate did not exclude AML (compatible with leukaemia), "
+                           "though clinical diagnosis should still be confirmed."
+                           % ("single-cell" if cohort == "sc" else "bulk biological"))
                           if specimen_class else
-                          ("no healthy-vs-diseased gate ran for this input (that needs single cells), so "
+                          ("no healthy-vs-diseased gate ran for this input, so "
                            "this number ASSUMES the sample is from an AML patient. Scored against a "
                            "healthy donor it will still return a risk percentile, and that percentile "
                            "will be meaningless.")))),

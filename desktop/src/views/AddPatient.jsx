@@ -6,7 +6,7 @@ const api = window.mosaic;
 export default function AddPatient({ onClose, onStarted }) {
   const [f, setF] = useState({
     name: "", kind: "sc", input: "", bulkColumn: "", mutations: "", age: "", eln: "",
-    sex: "", wbc: "", blasts_bm: "", blasts_pb: "", induction: "", vcf: "", fusions: "", forceAml: false,
+    sex: "", wbc: "", blasts_bm: "", blasts_pb: "", induction: "", diseaseStage: "", vcf: "", fusions: "", forceAml: false,
   });
   const [bulkCols, setBulkCols] = useState([]);
   const [moreClin, setMoreClin] = useState(false);
@@ -96,7 +96,14 @@ export default function AddPatient({ onClose, onStarted }) {
 
         {moreClin && (
           <div className="clin-more">
-            <div className="row2">
+            <div className="row3">
+              <label className="field"><span>Disease origin <em>(optional)</em></span>
+                <select value={f.diseaseStage} onChange={set("diseaseStage")}>
+                  <option value="">unknown</option>
+                  <option value="denovo">De novo AML</option>
+                  <option value="relapse">Relapsed / refractory</option>
+                  <option value="secondary">Secondary / post-MDS / t-AML</option>
+                </select></label>
               <label className="field"><span>Sex <em>(optional)</em></span>
                 <select value={f.sex} onChange={set("sex")}>
                   <option value="">unknown</option><option value="Female">Female</option><option value="Male">Male</option>

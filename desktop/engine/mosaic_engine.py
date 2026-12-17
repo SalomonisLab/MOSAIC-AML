@@ -110,6 +110,8 @@ def ingest_cmd(a, python):
         cmd += ["--blasts-pb", str(a.blasts_pb)]
     if getattr(a, "induction", None):
         cmd += ["--induction", a.induction]
+    if getattr(a, "disease_stage", None):
+        cmd += ["--disease-stage", a.disease_stage]
     if getattr(a, "force_aml", False):
         cmd += ["--force-aml"]
     if getattr(a, "cohort_adapter", None):
@@ -155,7 +157,8 @@ def ingest(a):
     report.setdefault("clinical_supplied", {
         "age": a.age, "eln": a.eln, "sex": getattr(a, "sex", None), "wbc": getattr(a, "wbc", None),
         "blasts_bm": getattr(a, "blasts_bm", None), "blasts_pb": getattr(a, "blasts_pb", None),
-        "induction": getattr(a, "induction", None), "force_aml": bool(getattr(a, "force_aml", False)),
+        "induction": getattr(a, "induction", None), "disease_stage": getattr(a, "disease_stage", None),
+        "force_aml": bool(getattr(a, "force_aml", False)),
     })
     rep.write_text(json.dumps(report, allow_nan=False, default=str), encoding="utf-8")
     emit(event="progress", stage="done", message="finished", pct=100)
@@ -173,6 +176,7 @@ def main(argv=None):
     g.add_argument("--sex", default=None); g.add_argument("--wbc", type=float, default=None)
     g.add_argument("--blasts-bm", type=float, default=None); g.add_argument("--blasts-pb", type=float, default=None)
     g.add_argument("--induction", default=None)
+    g.add_argument("--disease-stage", default=None, choices=["denovo", "relapse", "secondary"])
     g.add_argument("--force-aml", action="store_true")
     g.add_argument("--cohort-adapter", default=None)
     a = ap.parse_args(argv)

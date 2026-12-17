@@ -228,6 +228,11 @@ def _mut_frame(mutations, mut_cols):
                 if gp not in explicit_genes and gp in mut_upper and mut_upper[gp] >= 0.99:
                     if cu == _PRIMARY_VARIANT_BY_GENE.get(gp, "").upper():
                         v = mut_upper[gp]
+            elif v is None and "_" not in cu:
+                # Map variant-specific token (e.g. SRSF2_P95) back to whole-gene model column (SRSF2) (Round 5 C5)
+                prefix_matches = [val for mk, val in mut_upper.items() if mk.startswith(cu + "_")]
+                if prefix_matches:
+                    v = max(prefix_matches)
         row[c] = float(v) if isinstance(v, (int, float)) else 0.0
     return pd.DataFrame([row])
 
@@ -436,10 +441,11 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
             "n_abstained": len(abstained),
             "coverage": {"target": coverage, "n_scored": len(scored), "n_declined": len(abstained),
                          "expected": _expected_error_at(coverage),
-                         "note": ("the least-confident agents are declined rather than ranked badly; "
-                                  "confidence is |predicted_percentile - 0.50| (symmetric extremeness: "
-                                  "keeps both strongly sensitive and strongly resistant calls, matching "
-                                  "the published abstention curve)")},
+                         "expected_approved_aml_full_coverage": _expected_error_at(1.0),
+                         "note": ("the least-confident agents within each large tier are declined rather than "
+                                  "ranked badly; approved_AML (<=4 eligible drugs) is kept at 100% coverage so "
+                                  "FDA-approved AML agents are not evicted by research compounds (see "
+                                  "expected_approved_aml_full_coverage for 100%-coverage error rate).")},
             "accuracy_by_tier": _tier_accuracy(mod, drugs),
             "patient": {"genes_shared_with_model": int(n_shared),
                         "ood_distance": ood_dist, "ood_percentile": ood_q,

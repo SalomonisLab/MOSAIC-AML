@@ -47,10 +47,11 @@ test("installs a newer release only when its checksum AND signature match", asyn
     [good, false, "unsigned"],
     [Buffer.from(`${"0".repeat(64)}  ${ASSET}\n`), true, "none"],
   ]) {
-    const { fetchImpl } = fakeGitHub(rel("v0.2.0"), { "u/inst": bin, "u/sums": sums });
+    const { fetchImpl, calls } = fakeGitHub(rel("v0.2.0"), { "u/inst": bin, "u/sums": sums });
     let spawned = null, quit = false, last = null;
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mu-"));
     const up = createUpdater({ currentVersion: "0.1.0", isPackaged: true, isBusy: () => false, quit: () => { quit = true; },
-      notify: (s) => { last = s; }, fetchImpl, tmpdir: fs.mkdtempSync(path.join(os.tmpdir(), "mu-")),
+      notify: (s) => { last = s; }, fetchImpl, tmpdir: tmp,
       spawnImpl: (file, args) => { spawned = { file, args }; return { unref() {} }; },
       verifySignatureImpl: () => sigOk });
     assert.equal(await up.checkOnce(), expect);
@@ -61,6 +62,11 @@ test("installs a newer release only when its checksum AND signature match", asyn
       assert.equal(spawned, null);
       assert.equal(last.status, "available");
       assert.match(last.message, /unsigned/i);
+      // Round 5 H1: temp directory cleaned up AND second checkOnce MUST NOT re-download the installer!
+      assert.equal(fs.readdirSync(tmp).length, 0);
+      const nCallsBefore = calls.filter((u) => u === "u/inst").length;
+      assert.equal(await up.checkOnce(), "unsigned");
+      assert.equal(calls.filter((u) => u === "u/inst").length, nCallsBefore);
     } else {
       assert.equal(spawned, null); assert.match(last.message, /checksum/);
     }

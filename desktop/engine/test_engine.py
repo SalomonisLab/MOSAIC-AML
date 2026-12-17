@@ -620,6 +620,31 @@ def test_round4_hostile_review_fixes(tmp_path):
     assert mb_out["per_drug"]["Venetoclax"]["coverage_blast"] is None
     assert mb_out["per_drug"]["Venetoclax"]["state_probabilities"] is None
 
+    # Round 5 C3: NPM1_exon12_frameshift & IDH1_R132 retain external calibration; KRAS_G13 / IDH2_R172
+    # stay weak/test-only via external_gene_auroc cap (never upgraded to 'strong' by overfit BeatAML CV!)
+    preds_r5 = [
+        {"mutation": "NPM1_exon12_frameshift", "probability": 0.90, "calibrated_probability": 0.50, "cv_auroc": 0.96, "call": "present", "confidence": "ok",
+         "source": "bulk_rna (BeatAML-trained, variant-level)"},
+        {"mutation": "KRAS_G13", "probability": 0.95, "calibrated_probability": 0.55, "cv_auroc": 0.912, "call": "present", "confidence": "ok",
+         "source": "bulk_rna (BeatAML-trained, variant-level)"},
+        {"mutation": "IDH2_R172", "probability": 0.95, "calibrated_probability": 0.55, "cv_auroc": 0.970, "call": "present", "confidence": "ok",
+         "source": "bulk_rna (BeatAML-trained, variant-level)"},
+        {"mutation": "CBL", "probability": 0.95, "calibrated_probability": None, "cv_auroc": 0.33, "call": "absent", "confidence": "abstain: weak",
+         "source": "bulk_rna (BeatAML-trained, variant-level)"},
+    ]
+    CALU.calibrate_predictions(preds_r5, cal)
+    assert preds_r5[0]["calibration_scope"] == "external" and preds_r5[0]["external_auroc"] >= 0.94
+    assert preds_r5[1]["external_gene_auroc"] < 0.65 and preds_r5[2]["external_gene_auroc"] < 0.75
+    assert preds_r5[3].get("external_auroc") is None and preds_r5[3].get("external_gene_auroc") is None  # L1
+    pan_r5 = therapy.build_panels(preds_r5, supplied=[])
+    assert not any(t["driver"] in ("KRAS_G13", "IDH2_R172") for t in pan_r5["treatments"]), "weak external_gene_auroc must NOT be upgraded by overfit CV!"
+
+    # Round 5 C5: Sequenced SRSF2_P95 propagates cleanly to therapy, survival_layer, and COMPASS _mut_frame!
+    pan_srsf = therapy.build_panels([], supplied=["SRSF2_P95"])
+    assert any("SRSF2" in t["driver"] for t in pan_srsf["treatments"]), "SRSF2_P95 must NOT be dropped by therapy.py"
+    mf_srsf = PD._mut_frame({"SRSF2_P95": 1.0}, ["SRSF2", "FLT3_ITD"])
+    assert float(mf_srsf["SRSF2"].iloc[0]) == 1.0, "SRSF2_P95 must populate COMPASS SRSF2 column"
+
 
 if __name__ == "__main__":       # no pytest on this machine: a minimal runner with the same test functions
     import inspect, tempfile, traceback

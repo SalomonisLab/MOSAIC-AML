@@ -152,9 +152,11 @@ export function Mutations({ report, showAll = false }) {
                 <td className="muted">
                   {num(r.externalAuroc) !== null
                     ? <>Ext {r.externalAuroc.toFixed(2)}{num(r.cvAuroc) !== null ? ` (CV ${r.cvAuroc.toFixed(2)})` : ""}</>
-                    : num(r.cvAuroc ?? r.auroc) !== null
-                      ? <>CV {(r.cvAuroc ?? r.auroc).toFixed(2)} <span className="chip" title="No external cohort validation yet">internal only</span></>
-                      : "–"}
+                    : num(r.externalGeneAuroc) !== null
+                      ? <span title="Gene-level external AUROC (TCGA+32266596); variant-specific probability uses BeatAML OOF Platt">Gene Ext {r.externalGeneAuroc.toFixed(2)}{num(r.cvAuroc) !== null ? ` (CV ${r.cvAuroc.toFixed(2)})` : ""}</span>
+                      : num(r.cvAuroc ?? r.auroc) !== null
+                        ? <>CV {(r.cvAuroc ?? r.auroc).toFixed(2)} <span className="chip" title="No external cohort validation yet">internal only</span></>
+                        : "–"}
                   {r.weak && <span className="chip warn" title={r.confidence || ""}>abstain</span>}
                 </td>
               </tr>))}
@@ -163,7 +165,11 @@ export function Mutations({ report, showAll = false }) {
       {!showAll && rows.length > shown.length && <button className="btn ghost small" onClick={() => setAll(true)}>Show all {rows.length} categories</button>}
       {bf && bf.predictions.length > 0 && (
         <>
-          <h3 style={{ marginTop: 16 }}>Predicted cytogenetic fusions (bulk RNA signature · confirm by FISH/karyotype)</h3>
+          <h3 style={{ marginTop: 16 }}>
+            {bf.experimentalOnScRNA
+              ? "Experimental cytogenetic fusion screen (scRNA pseudobulk — unvalidated on single-cell)"
+              : "Predicted cytogenetic fusions (bulk RNA signature · confirm by FISH/karyotype)"}
+          </h3>
           <table className="mut">
             <thead><tr><th>Fusion / karyotype</th><th>Called</th><th>Likelihood</th><th>Model accuracy</th><th>Confirmatory test</th></tr></thead>
             <tbody>
@@ -248,6 +254,9 @@ export function Treatment({ report, printMode = false }) {
           {d.mechanismAvailable === false && (
             <Unavailable>Mechanistic target/pathway evidence (Model C) did not run because the BeatAML expression reference bundle is not shipped in the desktop app; scores below reflect empirical ex-vivo response only.</Unavailable>
           )}
+          {d.modelBCalibrated === false && d.modelBWarning && (
+            <Unavailable>{d.modelBWarning}</Unavailable>
+          )}
           {!printMode && allTiers.length > 1 && (
             <div className="seg tier-seg" role="tablist" aria-label="Drug tiers">
               {allTiers.map(([k, label]) => (
@@ -285,7 +294,7 @@ export function Treatment({ report, printMode = false }) {
                   <Unavailable>No eligible drugs in {label} passed model reliability and coverage checks for this patient.</Unavailable>
                 ) : (
                   <table className="drugs">
-                    <thead><tr><th>Drug</th><th>Utility</th><th title="Full-cohort P(top-20% ex-vivo sensitivity)">P(top-20% sens)</th><th>OOF AUROC</th><th>Flags / Model C</th></tr></thead>
+                    <thead><tr><th>Drug</th><th>Utility</th><th title="Full-cohort P(top-20% ex-vivo sensitivity)">P(top-20% sens)</th><th title="BeatAML2 out-of-fold tail AUROC (top-20% vs bottom-20% sensitive; ~10 pp higher than full-cohort AUROC)">OOF tail AUROC</th><th>Flags / Model C</th></tr></thead>
                     <tbody>
                       {clean.map((x, i) => renderRow(x, i, false))}
                       {contra.length > 0 && (

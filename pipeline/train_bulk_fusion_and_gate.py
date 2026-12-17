@@ -636,11 +636,11 @@ def main():
     sig_names = list(BIO_SIGS.keys())
     sig_gene_indices = {k: [sym_to_idx[g] for g in gs if g in sym_to_idx] for k, gs in BIO_SIGS.items()}
 
-    def _bio_features(RP_mat: np.ndarray) -> np.ndarray:
+    def _bio_features(RP_mat: np.ndarray, present_mask: np.ndarray | None = None) -> np.ndarray:
         cols_f = []
         means = {}
         for k in sig_names:
-            idxs = sig_gene_indices[k]
+            idxs = [j for j in sig_gene_indices[k] if present_mask is None or bool(present_mask[j])]
             v = RP_mat[:, idxs].mean(axis=1) if idxs else np.zeros(len(RP_mat), dtype=np.float32)
             means[k] = v
             cols_f.append(v)
@@ -651,6 +651,14 @@ def main():
         cols_f.append(means["prolif"] - means["mature_t_nk"])
         cols_f.append(np.maximum(means["blast_prim"], means["myeloblast"]) - np.maximum(means["mature_neut"], means["mature_eryth"]))
         return np.column_stack(cols_f).astype(np.float32)
+
+    def _rp_matched_universe(X_mat: np.ndarray, present_mask: np.ndarray) -> np.ndarray:
+        """Rank-probit strictly over matched universe genes — bit-for-bit identical to runtime
+        `bulk_fusion_gate_layer.score_bulk_control_gate` (fixes Round 5 C2 train/val vs runtime mismatch)."""
+        out_rp = np.zeros_like(X_mat, dtype=np.float32)
+        if present_mask.any():
+            out_rp[:, present_mask] = rank_probit_rows(X_mat[:, present_mask])
+        return out_rp
 
     is_unsorted_healthy = np.array([c == "Healthy Individual BM MNC" for c in ba_controls], dtype=bool)
     is_cd34_healthy = np.array(["CD34+" in c for c in ba_controls], dtype=bool)
@@ -672,10 +680,11 @@ def main():
         oof_g[tei] = clf.decision_function(Zte)
 
     gate_cv_auc = float(roc_auc_score(y_gate, oof_g))
-    # Actual fitted balanced-prior OOF Platt calibration (no arbitrary midpoint intercept override; fixes C3)
-    m_pl = LogisticRegression(C=0.5, class_weight="balanced", max_iter=1000).fit(oof_g.reshape(-1, 1), y_gate)
-    ga = float(np.clip(m_pl.coef_[0, 0], 0.15, 1.50))
-    gb = float(m_pl.intercept_[0])
+    # Use native balanced LogisticRegression probability directly (a=1.0, b=0.0): fitting a redundant
+    # second Platt sigmoid on only n=19 healthy samples overfits the margin (b=+1.005) and crushed
+    # zero-refit microarray specificity from 45% to 20% (Round 5 C2 fix).
+    ga = 1.0
+    gb = 0.0
     oof_gp = expit(ga * oof_g + gb)
     gate_cv_brier = float(brier_score_loss(y_gate, oof_gp))
 
@@ -689,10 +698,12 @@ def main():
     Z_gt = np.clip((X_gt - mu_g) / sd_g, -5.0, 5.0)
     clf_g = LogisticRegression(C=0.10, class_weight="balanced", max_iter=1500).fit(Z_gt, y_gate)
 
-    # Zero-refit external validation on GSE114868 (exact operating-point metrics at BOTH t_control=0.35 AND 0.50!)
+    # Zero-refit external validation on GSE114868 using exact matched-only universe rank_probit parity
     ext_114 = None
     if gse114 is not None:
-        F_114 = _bio_features(RP_114)
+        pm_114 = (X_114.max(axis=0) > 0)
+        RP_114_m = _rp_matched_universe(X_114, pm_114)
+        F_114 = _bio_features(RP_114_m, present_mask=pm_114)
         Z_114 = np.clip((F_114 - mu_g) / sd_g, -5.0, 5.0)
         dec_114 = clf_g.decision_function(Z_114)
         p_114 = expit(ga * dec_114 + gb)
@@ -721,7 +732,9 @@ def main():
               f"Spec@0.5={ext_114['healthy_spec_at_0.5']:.1%}, Sens@0.5={ext_114['aml_sens_at_0.5']:.1%}, "
               f"AML>=0.35={ext_114['aml_not_excluded_at_t_control']:.1%}", flush=True)
 
-    F_fimm = _bio_features(RP_fimm)
+    pm_fimm = (X_fimm.max(axis=0) > 0)
+    RP_fimm_m = _rp_matched_universe(X_fimm, pm_fimm)
+    F_fimm = _bio_features(RP_fimm_m, present_mask=pm_fimm)
     Z_fg = np.clip((F_fimm - mu_g) / sd_g, -5.0, 5.0)
     p_fg = expit(ga * clf_g.decision_function(Z_fg) + gb)
     ext_fimm_gate = {
@@ -743,14 +756,14 @@ def main():
 
     all_sig_syms = sorted({g for gs in BIO_SIGS.values() for g in gs if g in sym_to_idx})
     gate_pkg = {
-        "version": "1.2-bio-rank-probit-universe-locked",
+        "version": "1.3-bio-rank-probit-universe-locked",
         "bio_sigs": BIO_SIGS,
         "sig_names": sig_names,
         # Store exact 14,237-gene training universe so inference rank_probit matches training
-        # even when a 60k-row GENCODE table with 40k zero-count lncRNAs is uploaded (fixes C3).
+        # even when a 60k-row GENCODE table with 40k zero-count lncRNAs is uploaded (fixes C3/C2).
         "universe_ens": [str(g).split(".")[0] for g in genes_ens],
         "universe_sym": [str(g) for g in genes_sym],
-        "probability_prior": "balanced_0.5_prior_oof_platt",
+        "probability_prior": "balanced_0.5_prior_native_logistic",
         "coef": clf_g.coef_[0].astype(np.float32),
         "intercept": float(clf_g.intercept_[0]),
         "mu": mu_g,

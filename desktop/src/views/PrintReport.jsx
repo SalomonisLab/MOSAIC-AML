@@ -26,6 +26,9 @@ export default function PrintReport({ id }) {
             {meta.wbc != null ? ` · WBC ${meta.wbc}` : ""}
             {meta.blasts_bm != null ? ` · BM blasts ${meta.blasts_bm}%` : ""}
             {meta.blasts_pb != null ? ` · PB blasts ${meta.blasts_pb}%` : ""}
+            {meta.diseaseStage ? ` · ${meta.diseaseStage}` : ""}
+            {meta.vcf ? ` · VCF ${String(meta.vcf).split(/[\\/]/).pop()}` : ""}
+            {meta.fusions ? ` · fusions ${String(meta.fusions).split(/[\\/]/).pop()}` : ""}
             {meta.forceAml ? " · control gate overridden (--force-aml)" : ""}
           </div></div>
       </header>

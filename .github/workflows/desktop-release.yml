@@ -177,4 +177,4 @@ jobs:
           cd out && sha256sum -c SHA256SUMS
           gh release create "v$V" MOSAIC-AML-Setup-x64.exe SHA256SUMS -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "MOSAIC-AML desktop v$V" $DRAFT \
-            --notes "MOSAIC-AML desktop app for Windows. Install MOSAIC-AML-Setup-x64.exe; installed apps update themselves to new releases (the installer is checked against SHA256SUMS before it runs). The analysis runs on your computer; no patient data is sent anywhere. Research decision support, not medical advice. The installer is not code-signed, so Windows shows a warning the first time."
+            --notes "MOSAIC-AML desktop app for Windows. Install MOSAIC-AML-Setup-x64.exe (verified against SHA256SUMS). Because the installer is not code-signed, Windows SmartScreen shows a warning on first run and the app notifies you when a new release is available rather than silently executing unsigned binaries. The analysis runs locally on your computer; no patient data leaves the machine. Research decision support, not medical advice."

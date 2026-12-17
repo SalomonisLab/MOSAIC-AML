@@ -544,7 +544,19 @@ def infer_eln2022_hint(variants: list[dict[str, Any]], fusions: list[dict[str, A
     mds_related_genes = {"ASXL1", "BCOR", "EZH2", "RUNX1", "SF3B1", "SRSF2", "STAG2", "U2AF1", "ZRSR2"}
     adverse_flags = {"inv3", "t6_9", "t9_22", "nup98_rearranged"}
     has_cbf = bool(flags & {"inv16", "t8_21"})
-    has_npm1 = "NPM1" in genes
+    # Only canonical NPM1 exon-12 frameshift/indel mutations (or bare manual NPM1 token without missense
+    # consequence) qualify for ELN-2022 favorable; missense VUSs must NOT override adverse genes (Round 5 H4).
+    has_npm1 = any(
+        v.get("gene") == "NPM1" and (
+            v.get("token") == "NPM1_exon12_frameshift"
+            or "frame" in str(v.get("consequence") or "").lower()
+            or "ins" in str(v.get("consequence") or "").lower()
+            or "w288" in str(v.get("hgvsp") or "").lower()
+            or "trp288" in str(v.get("hgvsp") or "").lower()
+            or (v.get("consequence") in (None, "") and v.get("hgvsp") in (None, ""))
+        )
+        for v in variants
+    )
     has_cebpa_bzip = "CEBPA_bZIP" in tokens
     has_flt3_itd = "FLT3_ITD" in tokens
     mds_muts = sorted(genes & mds_related_genes)
@@ -588,10 +600,15 @@ def infer_eln2022_hint(variants: list[dict[str, Any]], fusions: list[dict[str, A
         return {"eln_2022": "Adverse", "emergency": False, "definite": True, "reasons": reasons}
     if has_flt3_itd or kmt2a_mllt3:
         if has_flt3_itd:
-            reasons.append("FLT3-ITD (ELN-2022 Intermediate unless adverse cytogenetics present)")
+            reasons.append("FLT3-ITD (provisional ELN-2022 Intermediate — conventional karyotype required to exclude adverse cytogenetics)")
         if kmt2a_mllt3:
             reasons.append("t(9;11) KMT2A::MLLT3 (ELN-2022 Intermediate)")
-        return {"eln_2022": "Intermediate", "emergency": False, "definite": True, "reasons": reasons}
+        # t(9;11) KMT2A::MLLT3 is a definite Intermediate cytogenetic lesion; FLT3-ITD alone without
+        # karyotype stays provisional because adverse cytogenetics override Intermediate -> Adverse (Round 5 H4).
+        if kmt2a_mllt3:
+            return {"eln_2022": "Intermediate", "emergency": False, "definite": True, "reasons": reasons}
+        return {"eln_2022": "Provisional Intermediate (karyotype required)", "provisional_tier": "Intermediate",
+                "emergency": False, "definite": False, "reasons": reasons}
     if tp53_vars and not tp53_high_vaf:
         return {
             "eln_2022": "Indeterminate (subclonal TP53 VAF < 10%; karyotype required)",
@@ -616,15 +633,22 @@ def build_genetic_witness_result(
     variants = list(variants or [])
     fusions = list(fusions or [])
 
-    present_tokens = sorted({v["token"] for v in variants} | {f["cyto_flag"] for f in fusions})
-    present_genes = sorted({v["gene"] for v in variants} | {f["cyto_flag"] for f in fusions})
+    # Never inject low-confidence 1-2 read artifact fusions (e.g. low-conf Arriba PML::RARA) into
+    # confirmed `present_tokens`, `present_genes`, or `targetable` — keep them strictly in
+    # `low_confidence_fusions` so they trigger urgent FISH/RT-PCR confirmation without firing
+    # immediate ATRA emergency, bypassing the control gate, or anchoring arbiter/therapy (Round 5 C1).
+    confirmed_fusions = [f for f in fusions if not f.get("low_confidence_urgent_confirm")]
+    low_conf_fusions = [f for f in fusions if f.get("low_confidence_urgent_confirm")]
+
+    present_tokens = sorted({v["token"] for v in variants} | {f["cyto_flag"] for f in confirmed_fusions})
+    present_genes = sorted({v["gene"] for v in variants} | {f["cyto_flag"] for f in confirmed_fusions})
     eln = infer_eln2022_hint(variants, fusions)
 
     targetable = {}
     for v in variants:
         if v["gene"] in {"FLT3", "IDH1", "IDH2", "NPM1", "KIT", "TP53", "BRAF", "KMT2A"}:
             targetable[v["token"]] = {"vaf": v.get("vaf"), "clonality": v.get("clonality"), "hgvsp": v.get("hgvsp")}
-    for f in fusions:
+    for f in confirmed_fusions:
         if f["cyto_flag"] in {"t15_17", "inv16", "t8_21", "kmt2a", "t9_22", "nup98_rearranged"}:
             targetable[f["cyto_flag"]] = {"fusion": f["fusion"], "support_reads": f["support_reads"]}
 
@@ -632,7 +656,7 @@ def build_genetic_witness_result(
     if eln["emergency"]:
         notes.append("CLINICAL EMERGENCY: PML::RARA fusion detected -> initiate ATRA immediately and confirm by FISH/RT-PCR.")
     for v in variants:
-        vaf_s = f" (VAF {v['vaf']:.1%}, {v['clonality']})" if v.get("vaf") is not None else ""
+        vaf_s = f" (VAF {v['vaf']:.1%}, {v.get('clonality', 'unknown')})" if v.get("vaf") is not None else ""
         notes.append(f"Sequenced {v['token']}{vaf_s}")
     for f in fusions:
         low_s = " [LOW SUPPORT — URGENT CONFIRM]" if f.get("low_confidence_urgent_confirm") else ""
@@ -644,6 +668,7 @@ def build_genetic_witness_result(
         "present_tokens": present_tokens,
         "variants": variants,
         "fusions": fusions,
+        "low_confidence_fusions": low_conf_fusions,
         "targetable": targetable,
         "eln_2022_hint": eln,
         # Leave therapy_biomarkers empty: arbiter harvests therapy_biomarkers as surface-marker

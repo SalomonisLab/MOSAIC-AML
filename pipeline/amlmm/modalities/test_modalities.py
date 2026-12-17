@@ -214,12 +214,18 @@ class TestModalitiesTrack2D(unittest.TestCase):
                 f.write("PML\tRARA\t2\t0\t0\tlow\n")
             fa = parse_fusions_tsv(fus_apl)
             self.assertEqual(len(fa), 1)
-            # Round 4 M5: low-conf 1-2 read artifact flags urgent FISH/RT-PCR confirmation without firing immediate ATRA emergency
+            # Round 4 M5 & Round 5 C1: low-conf 1-2 read artifact flags urgent FISH/RT-PCR confirmation
+            # WITHOUT firing immediate ATRA emergency or injecting t15_17 into confirmed present_tokens!
             self.assertFalse(fa[0]["emergency"])
             self.assertTrue(fa[0]["low_confidence_urgent_confirm"])
+            res_apl_lo = build_genetic_witness_result(variants=[], fusions=fa)
+            self.assertNotIn("t15_17", res_apl_lo.evidence["present_tokens"])
+            self.assertNotIn("t15_17", res_apl_lo.evidence["present"])
+            self.assertFalse(res_apl_lo.evidence["eln_2022_hint"]["emergency"])
+            self.assertEqual(len(res_apl_lo.evidence["low_confidence_fusions"]), 1)
 
-            # Round 4 C5: TP53 with VAF < 10% must NOT fall through into Adverse (definite=True);
-            # NPM1 without karyotype must be Provisional Favorable (definite=False).
+            # Round 4 C5 & Round 5 H4: TP53 VAF < 10%, NPM1 without karyotype, FLT3-ITD without karyotype,
+            # and NPM1 missense VUS (must NOT override MDS-related Adverse!)
             tp53_lo = build_genetic_witness_result(
                 variants=[{"gene": "TP53", "token": "TP53", "vaf": 0.04, "clonality": "subclonal"}],
                 fusions=[],
@@ -228,11 +234,27 @@ class TestModalitiesTrack2D(unittest.TestCase):
             self.assertNotEqual(tp53_lo.evidence["eln_2022_hint"]["eln_2022"], "Adverse")
 
             npm1_only = build_genetic_witness_result(
-                variants=[{"gene": "NPM1", "token": "NPM1", "vaf": 0.42, "clonality": "dominant"}],
+                variants=[{"gene": "NPM1", "token": "NPM1_exon12_frameshift", "vaf": 0.42, "clonality": "dominant"}],
                 fusions=[],
             )
             self.assertFalse(npm1_only.evidence["eln_2022_hint"]["definite"])
             self.assertIn("Provisional Favorable", npm1_only.evidence["eln_2022_hint"]["eln_2022"])
+
+            flt3_only = build_genetic_witness_result(
+                variants=[{"gene": "FLT3", "token": "FLT3_ITD", "vaf": 0.30, "clonality": "dominant"}],
+                fusions=[],
+            )
+            self.assertFalse(flt3_only.evidence["eln_2022_hint"]["definite"])
+            self.assertIn("Provisional Intermediate", flt3_only.evidence["eln_2022_hint"]["eln_2022"])
+
+            npm1_vus_asxl1 = build_genetic_witness_result(
+                variants=[
+                    {"gene": "NPM1", "token": "NPM1", "consequence": "missense_variant", "hgvsp": "p.A50T", "vaf": 0.4},
+                    {"gene": "ASXL1", "token": "ASXL1", "consequence": "frameshift_variant", "vaf": 0.35},
+                ],
+                fusions=[],
+            )
+            self.assertEqual(npm1_vus_asxl1.evidence["eln_2022_hint"]["eln_2022"], "Adverse")
 
             # 3. Empty VCF/fusion ELN hint must set definite=False (never fabricate Intermediate)
             empty_res = build_genetic_witness_result([], [])

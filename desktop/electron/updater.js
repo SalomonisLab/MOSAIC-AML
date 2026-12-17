@@ -56,7 +56,8 @@ const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 
 function createUpdater({ currentVersion, isPackaged, isBusy, quit, notify, fetchImpl = globalThis.fetch, tmpdir = os.tmpdir(),
                          spawnImpl = spawn, verifySignatureImpl = defaultVerifySignature }) {
-  let etag = null, latest = null, state = { status: "idle", version: currentVersion, latest: null, message: "" }, timer = null, running = false;
+  let etag = null, latest = null, unsignedSkipTag = null;
+  let state = { status: "idle", version: currentVersion, latest: null, message: "" }, timer = null, running = false;
   const set = (patch) => { state = { ...state, ...patch }; notify && notify(state); };
 
   async function latestRelease() {
@@ -86,6 +87,11 @@ function createUpdater({ currentVersion, isPackaged, isBusy, quit, notify, fetch
       const tag = rel && rel.tag_name;
       if (!tag || !newer(tag, currentVersion)) { set({ status: "current", latest: tag || null }); return "none"; }
       set({ latest: tag });
+      // Never re-download an unsigned release tag every 10 minutes (fixes Round 5 H1 bandwidth/temp-dir leak loop)
+      if (unsignedSkipTag === tag) {
+        set({ status: "available", message: `${tag} is available on GitHub Releases (unsigned installer; install manually)` });
+        return "unsigned";
+      }
       if (!isPackaged) { set({ status: "available", message: "update available (development build: not installed)" }); return "dev"; }
       if (isBusy()) { set({ status: "waiting", message: `v${parseVer(tag).join(".")} will install when the running analysis finishes` }); return "busy"; }
       const assets = rel.assets || [];
@@ -100,9 +106,10 @@ function createUpdater({ currentVersion, isPackaged, isBusy, quit, notify, fetch
       const file = path.join(dir, ASSET);
       fs.writeFileSync(file, bytes);
       // Never silently execute an unsigned Windows installer without valid Authenticode signature
-      // (unless explicit opt-in MOSAIC_ALLOW_UNSIGNED_AUTOUPDATE=1; fixes Round 4 M4).
+      // (unless explicit opt-in MOSAIC_ALLOW_UNSIGNED_AUTOUPDATE=1; fixes Round 4 M4 & Round 5 H1).
       if (!verifySignatureImpl(file)) {
-        try { fs.unlinkSync(file); } catch {}
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+        unsignedSkipTag = tag;
         set({ status: "available", message: `${tag} verified by SHA-256 but installer is unsigned; install manually from GitHub Releases` });
         return "unsigned";
       }

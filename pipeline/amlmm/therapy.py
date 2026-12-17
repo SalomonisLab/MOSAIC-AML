@@ -194,9 +194,16 @@ MIN_THERAPY_CAL_PROB = 0.40
 
 def _eff_auc_with_source(p):
     """Explicit None-safe AUROC fallback returning `(auroc, source_label)` so BeatAML internal CV
-    is NEVER misrepresented as external held-out AUROC."""
+    is NEVER misrepresented as external held-out AUROC and NEVER overrides a weaker measured
+    external gene-level AUROC (Round 5 C3 fix — prevents KRAS_G13 / IDH2_R172 CV-overfit upgrades)."""
     if p.get("external_auroc") is not None:
         return float(p["external_auroc"]), "external AUROC"
+    if p.get("external_gene_auroc") is not None:
+        eg = float(p["external_gene_auroc"])
+        cv = p.get("cv_auroc")
+        # Conservative ceiling: external gene-level AUROC constrains overfit small-n BeatAML CV!
+        eff = min(eg, float(cv)) if isinstance(cv, (int, float)) else eg
+        return eff, "external gene AUROC"
     if p.get("heldout_auc") is not None:
         return float(p["heldout_auc"]), "held-out AUROC"
     if p.get("cv_auroc") is not None:
@@ -465,7 +472,8 @@ def build_panels(predictions, supplied=None, client=None, context=None, class_ca
     _CANON_FOR_GENE = {
         "FLT3": "FLT3_ITD", "NPM1": "NPM1_exon12_frameshift", "IDH1": "IDH1_R132",
         "IDH2": "IDH2_R140", "TP53": "TP53_hotspot_DBD", "KIT": "KIT_D816",
-        "JAK2": "JAK2_V617F", "KMT2A": "KMT2A_fusion", "SF3B1": "SF3B1_K700", "U2AF1": "U2AF1_S34",
+        "JAK2": "JAK2_V617F", "KMT2A": "KMT2A_fusion", "SF3B1": "SF3B1_K700",
+        "U2AF1": "U2AF1_S34", "SRSF2": "SRSF2", "CEBPA": "CEBPA_bZIP",
     }
     covered_genes = {_gene_of(t["driver"]) for t in treatments}
     for tok in supplied:
@@ -481,13 +489,14 @@ def build_panels(predictions, supplied=None, client=None, context=None, class_ca
                 "drugs": rule["drugs"], "rationale": rule.get("why", ""),
             })
             continue
-        # Otherwise, if a bare gene was sequenced and no variant row for that gene exists yet, emit one clean row
+        # Otherwise, if a bare gene OR variant token whose category is whole-gene (e.g. SRSF2_P95 -> SRSF2)
+        # was sequenced and no row for that gene exists yet, emit one clean row (Round 5 C5 fix).
         g_up = _gene_of(tok)
         if g_up in covered_genes:
             continue
-        rule = BY_GENE.get(g_up)
-        level = "gene"
-        drv_name = g_up
+        rule = BY_GENE.get(g_up) or BY_CATEGORY.get(g_up)
+        level = "variant" if (g_up in BY_CATEGORY and "_" in tok) else "gene"
+        drv_name = tok if (g_up in BY_CATEGORY and "_" in tok) else g_up
         if rule is None and g_up in _CANON_FOR_GENE:
             c_cat = _CANON_FOR_GENE[g_up]
             rule = BY_CATEGORY.get(c_cat)
