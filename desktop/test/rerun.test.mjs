@@ -323,6 +323,16 @@ test("when the re-run ends the banner says how it went until the person clicks O
   assert.equal(after.trim(), "");
 });
 
+test("one patient re-run from its own page leaves no result banner, unless it failed", async () => {
+  const ui = await loadUi();
+  const one = { running: false, total: 1, finished: 1, failed: 0, current: null, stopped: false, remaining: 0 };
+  const t = text(html(ui, ui.createElement(ui.RerunBanner, { plan: plan(2), state: one, patients: [], dismissed: false, acknowledged: false })));
+  assert.match(t, /2 patients were analysed with an older version/, "the offer for the others is what shows");
+  assert.doesNotMatch(t, /Re-ran/);
+  const bad = text(html(ui, ui.createElement(ui.RerunBanner, { plan: plan(2), state: { ...one, failed: 1 }, patients: [], dismissed: false, acknowledged: false })));
+  assert.match(bad, /1 patient could not be re-run/);
+});
+
 test("the patient page card lists what a re-run changed, or says the headline is the same", async () => {
   const ui = await loadUi();
   const changed = text(html(ui, ui.createElement(ui.RerunChanges, { changes: { from: "0.1.2", to: "0.2.1", same: false, items: [{ label: "Survival risk group", before: "intermediate", after: "high" }] }, meta: { rerun: { from: "0.1.2", at: "2026-12-19T10:00:00Z" } } })));

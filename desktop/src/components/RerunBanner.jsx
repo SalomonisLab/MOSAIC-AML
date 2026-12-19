@@ -34,7 +34,8 @@ export function RerunBanner({ plan, state, patients, dismissed, acknowledged, on
       </div>
     );
   }
-  if (state && state.total > 0 && !acknowledged) {
+  // One patient re-run from its own page needs no banner (its page shows what changed, or why it did not); a list, or any failure, does.
+  if (state && state.total > 0 && !acknowledged && (state.total > 1 || state.failed > 0)) {
     const ok = state.finished - state.failed;
     return (
       <div className="rerun-bar done" role="status" data-rerun="result">
