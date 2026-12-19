@@ -109,10 +109,22 @@ def stamp_report(report):
     return report
 
 
+def _write_in_place(path, text):
+    """Overwrite `path` with `text` directly (not atomic: a reader that opens it mid-write could see a short file)."""
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+
+
 def write_report_atomic(path, report):
     """Write patient_report.json so a reader (or a crash) never sees half a file: serialise first (a report with a
     NaN must fail before the old file is touched), write a temp file in the SAME directory, flush it to disk, then
-    os.replace() it over the target (Round 8 B21)."""
+    os.replace() it over the target (Round 8 B21).
+    Windows refuses to replace a file another program holds open without delete sharing (a PDF viewer, an indexer, a
+    virus scanner), even though that program would let us write to it. After five tries (about 1.5 s) the report
+    that is already serialised is written to the target directly rather than abandoning a finished run; only if
+    that also fails does the call fail, with the target untouched (a refused open leaves it as it was)."""
     import tempfile
     path = Path(path)
     text = json.dumps(report, allow_nan=False, default=str)
@@ -128,7 +140,12 @@ def write_report_atomic(path, report):
                 break
             except PermissionError:
                 if attempt == 4:
-                    raise
+                    _write_in_place(path, text)   # still locked: overwrite in place; raises if that is refused too
+                    try:
+                        os.unlink(tmp)            # the temp copy is surplus now; failing to delete it must not fail the run
+                    except OSError:
+                        pass
+                    break
                 time.sleep(0.1 * (attempt + 1))
     except BaseException:
         try:

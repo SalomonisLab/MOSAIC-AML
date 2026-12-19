@@ -86,10 +86,26 @@ def validate_patient_report(report: dict[str, Any]) -> list[str]:
                 errs.append("a degenerate input must have input_qc.status == 'fail'")
             if report.get("specimen_class") != "unavailable":
                 errs.append(f"degenerate input must have specimen_class 'unavailable', got {report.get('specimen_class')!r}")
-            for key in ("control_gate", "bulk_fusion_predictions", "coarse_composition"):
+            # every block computed from the expression table: survival, drug response and clinical response
+            # included (Round 9: survival said 'high risk, 2-year 0.086' for an all-zero table)
+            for key in ("control_gate", "bulk_fusion_predictions", "coarse_composition", "survival", "drug_response",
+                        "cohort_survival"):
                 blk = report.get(key)
                 if isinstance(blk, dict) and blk.get("available") is True:
                     errs.append(f"degenerate input must not have {key}.available == True")
+                if isinstance(blk, dict) and blk.get("available") is False and key in ("survival", "drug_response") \
+                        and not str(blk.get("reason") or "").strip():
+                    errs.append(f"degenerate input: {key} is unavailable but gives no reason")
+            cs = (report.get("mutation_caller") or {}).get("cohort_survival")
+            if isinstance(cs, dict) and cs.get("available") is True:
+                errs.append("degenerate input must not have mutation_caller.cohort_survival.available == True")
+            for i, tr in enumerate(report.get("treatment_response") or []):
+                if isinstance(tr, dict) and tr.get("available") is True:
+                    errs.append(f"degenerate input must not have treatment_response[{i}] ({tr.get('name')}).available == True")
+            for i, p in enumerate(report.get("mutation_predictions") or []):
+                if isinstance(p, dict) and p.get("call") == "present":
+                    errs.append(f"degenerate input must not have a 'present' mutation call "
+                                f"(mutation_predictions[{i}], {p.get('mutation')})")
     elif "input_qc" in report:
         errs.append("input_qc must be an object")
     src = (report.get("ingest") or {}).get("source")

@@ -13,6 +13,7 @@ variant and cytogenetic fusion parsing that produces:
 from __future__ import annotations
 
 import gzip
+import os
 import re
 from typing import Any
 
@@ -428,6 +429,332 @@ def _canonical_token(gene: str, hgvsp: str = "", variant_type: str = "", ref: st
     return g
 
 
+# --------------------------------------------------------------------------------------------------
+# Typed-mutation grammar (Round 9). The `--mutations` box takes what a clinician writes ("NPM1 W288Cfs*12",
+# "FLT3 ITD", "TP53 R175H", "PML::RARA", "t(9;11)", "complex karyotype"). `parse_typed_mutation` turns one such token
+# into the engine's own vocabulary using the SAME canonicalisation (`_canonical_token`) and pathogenicity rules
+# (`classify_variant`) as the VCF / MAF path, so a typed variant is judged exactly like a sequenced one:
+#   accepted           -> `token` is an engine token (variant token such as NPM1_exon12_frameshift / FLT3_ITD /
+#                         IDH1_R132 / a gene symbol, or a cytogenetic flag such as t15_17 / kmt2a / del7)
+#   recorded_not_used  -> a variant the rule table calls a VUS or a benign polymorphism: kept in the report with the
+#                         reason, never used as a driver (TP53 P72R, ASXL1 G646W, NPM1 W288C ...)
+#   unrecognized       -> nothing the engine can map; `reason` says why (unknown gene, protein change not parsed,
+#                         wild-type statement, partial tandem duplication not modelled ...)
+# Whether the accepted token has an anchor / model category in the running engine is decided by the caller
+# (ingest_patient), which owns the anchor map.
+# --------------------------------------------------------------------------------------------------
+TYPED_ACCEPTED, TYPED_RECORDED, TYPED_UNRECOGNIZED = "accepted", "recorded_not_used", "unrecognized"
+
+_TYPED_GENE_ALIASES = {"P53": "TP53", "CKIT": "KIT", "C-KIT": "KIT"}
+_TYPED_MUT_WORDS = {"MUT", "MUTATED", "MUTANT", "MUTATION", "MUTATIONS", "MUTPOS", "POSITIVE", "POS", "+", "PRESENT",
+                    "DETECTED"}
+# A negative / wild-type statement is never a finding. Matched as WHOLE words only (the text is cut on every
+# non-alphanumeric, so the gene WT1 is not 'WT'), plus a trailing '-' (clinical shorthand "FLT3-ITD-", "NPM1-").
+_TYPED_NEGATION_WORDS = {"NO", "NOT", "NON", "NEG", "NEGATIVE", "WT", "WILDTYPE", "WILD", "UNMUTATED", "NOTMUTATED",
+                         "NONMUTATED", "ABSENT", "WITHOUT", "NORMAL", "NONE", "NIL"}
+_TYPED_CEBPA_GENE_WORDS = {"BIALLELIC", "BI-ALLELIC", "DM", "DOUBLEMUTANT", "DOUBLE-MUTANT", "MONOALLELIC", "SM"}
+_TYPED_CONSEQUENCE_WORDS = {
+    "FS": "frameshift_variant", "FRAMESHIFT": "frameshift_variant",
+    "NONSENSE": "stop_gained", "STOP": "stop_gained", "STOPGAIN": "stop_gained", "STOPGAINED": "stop_gained",
+    "TRUNCATING": "stop_gained", "LOF": "stop_gained",
+    "SPLICE": "splice_donor_variant", "SPLICESITE": "splice_donor_variant",
+    "MISSENSE": "missense_variant",
+}
+_TYPED_FUSION_GENE_ALIASES = {"MLL": "KMT2A", "AML1": "RUNX1", "ETO": "RUNX1T1", "MTG8": "RUNX1T1", "EVI1": "MECOM",
+                              "ABL": "ABL1", "AF9": "MLLT3", "RARALPHA": "RARA", "RAR": "RARA", "CAN": "NUP214"}
+# words that may follow a fusion / gene name: any of them may end "PML-RARA positive"; only the REARRANGED family makes
+# a lone KMT2A / NUP98 / MECOM a rearrangement ("KMT2A positive" or "KMT2A mutated" is not one)
+_TYPED_REARR_TRAILERS = {"FUSION", "REARRANGED", "REARRANGEMENT", "REARRANGEMENTS", "REARR", "R", "TRANSLOCATION",
+                         "TRANSLOCATED"}
+_TYPED_FUSION_TRAILERS = _TYPED_REARR_TRAILERS | {"POSITIVE", "POS", "PRESENT", "DETECTED"}
+# words that are never a gene symbol: a fusion partner must not be one of them ("KMT2A mutated", "NUP98 mutation")
+_TYPED_NOT_GENE_WORDS = {
+    "ITD", "TKD", "PTD", "SNV", "SNP", "MUT", "MUTATED", "MUTANT", "MUTATION", "MUTATIONS", "VARIANT", "VARIANTS", "DEL",
+    "DELETION", "INS", "INSERTION", "DUP", "DUPLICATION", "FS", "FRAMESHIFT", "NONSENSE", "MISSENSE", "STOP", "SPLICE",
+    "TRUNCATING", "LOF", "VUS", "BENIGN", "PATHOGENIC", "POLYMORPHISM", "TYPE", "EXON", "DOMAIN", "BZIP", "BIALLELIC",
+    "MONOALLELIC", "HIGH", "LOW", "KARYOTYPE", "CYTOGENETICS", "FISH", "PCR", "GENE", "AND", "WITH", "OR",
+} | _TYPED_NEGATION_WORDS | _TYPED_FUSION_TRAILERS
+_TYPED_SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9]{1,9}$")
+# '<amino acid><digits>' in one- or three-letter code: "N125K", "ARG175HIS" are protein changes, never gene symbols
+_TYPED_PROTEIN_LIKE_RE = re.compile(r"^(?:[A-Z]|%s)\d+" % "|".join(sorted(_AA3_TO_1)))
+# KMT2A partners (gene symbol and the usual alias): a space-separated "MLL AF9" / "KMT2A MLLT3" is read as a fusion only
+# for these; with a written separator ("KMT2A::XYZ", "MLL-AF9") any partner symbol is accepted, as in a fusion file
+_TYPED_KMT2A_PARTNERS = {
+    "AFF1", "AF4", "MLLT3", "AF9", "MLLT10", "AF10", "MLLT1", "ENL", "MLLT4", "AF6", "AFDN", "ELL", "EPS15", "SEPT6",
+    "SEPTIN6", "SEPT9", "SEPTIN9", "TET1", "ARHGEF12", "MLLT6", "AF17", "MLLT11", "AF1Q", "GAS7", "FLNA", "CREBBP",
+    "EP300", "ABI1", "ACACA", "AFF3", "AFF4", "FOXO3", "GPHN", "LASP1", "MYO1F", "NRIP3", "PICALM", "SH3GL1", "SORBS2",
+    "TCF12", "LPP", "CBL",
+}
+# fusion partners that are not AML driver genes (RUNX1T1, MYH11, RARA, PML, AFF1 ...): typed alone or with a suffix they are
+# not a variant of the driver gene whose name they begin with ('RUNX1T1.fs' is not a RUNX1 frameshift)
+_TYPED_FUSION_PARTNER_SYMBOLS = (set().union(*(genes for genes, *_rest in FUSION_RULES)) | _TYPED_KMT2A_PARTNERS
+                                 | set(_TYPED_FUSION_GENE_ALIASES.values())) - AML_DRIVER_GENES - {"MECOM", "NUP98"}
+# translocation chromosome pairs -> flag (the 11q23 partners of KMT2A; t(16;16) is the inv(16) equivalent)
+_TYPED_TRANSLOCATIONS = {(15, 17): "t15_17", (8, 21): "t8_21", (16, 16): "inv16", (6, 9): "t6_9", (9, 22): "t9_22",
+                         (3, 3): "inv3", (9, 11): "kmt2a", (11, 19): "kmt2a", (6, 11): "kmt2a", (10, 11): "kmt2a",
+                         (4, 11): "kmt2a", (1, 11): "kmt2a"}
+_TYPED_TRANSLOCATION_RE = re.compile(r"^T\(?(\d{1,2})[;:/\-_](\d{1,2})\)?(?:\(.*\))?$")
+# karyotype notation that IS cytogenetics but that the engine has no category for (-17, del(17p), t(3;5), +13 ...)
+_TYPED_KARYOTYPE_LIKE_RE = re.compile(r"^(?:[+\-]\d{1,2}[PQ]?|\d{1,2}[PQ][+\-]|(?:DEL|DER|ADD|INV|INS|DUP|IDIC|DIC|I|T|R)\(.*)$")
+_TYPED_PTD_REASON = "KMT2A partial tandem duplication is not an 11q23 rearrangement and is not modelled as an anchor"
+_TYPED_KARYOTYPE_RES = [
+    (re.compile(r"^INV\(?16\)?(?:\(.*\))?$"), "inv16"),
+    (re.compile(r"^INV\(?3\)?(?:\(.*\))?$"), "inv3"),
+    (re.compile(r"^(?:-7|MONOSOMY7|DEL\(?7Q?\)?(?:\(.*\))?|-7Q|7Q-)$"), "del7"),
+    (re.compile(r"^(?:-5|MONOSOMY5|DEL\(?5Q?\)?(?:\(.*\))?|-5Q|5Q-)$"), "del5"),
+    (re.compile(r"^(?:\+8|TRISOMY8)$"), "trisomy8"),
+    (re.compile(r"^(?:COMPLEX|COMPLEXKARYOTYPE|COMPLEXCYTOGENETICS|CK)$"), "complex"),
+]
+
+
+def _typed_result(raw: str, **kw: Any) -> dict[str, Any]:
+    out = {"raw": raw, "status": TYPED_UNRECOGNIZED, "kind": None, "gene": None, "token": None, "change": None,
+           "category": None, "reason": ""}
+    out.update(kw)
+    return out
+
+
+def _match_typed_karyotype(s: str) -> tuple[str | None, str | None]:
+    """(flag, reason) for cytogenetic notation of a fixed shape: t(a;b), inv(16), inv(3), -7 / del(7q), -5 / del(5q), +8,
+    complex karyotype. `flag` is the engine's cytogenetic flag. `reason` is set (flag None) for notation that is clearly
+    cytogenetics but that the engine has no category for (-17, del(17p), t(3;5) ...). Every pattern is anchored to the
+    whole text, so appended words ("-7 negative") never match."""
+    k = re.sub(r"\s+", "", s.upper())
+    m = _TYPED_TRANSLOCATION_RE.match(k)
+    if m:
+        a, b = sorted((int(m.group(1)), int(m.group(2))))
+        flag = _TYPED_TRANSLOCATIONS.get((a, b))
+        if flag:
+            return flag, None
+        return None, ("translocation t(%d;%d) is not mapped to a model category (the engine models t(15;17), t(8;21), "
+                      "inv(16)/t(16;16), t(9;22), t(6;9), inv(3)/t(3;3) and the 11q23 / KMT2A translocations)" % (a, b))
+    for rx, flag in _TYPED_KARYOTYPE_RES:
+        if rx.match(k):
+            return flag, None
+    if "/" in k:                                    # "-7/del(7q)", "inv(16) / t(16;16)": every piece is the same lesion
+        piece_flags = {_match_typed_karyotype(p)[0] for p in k.split("/") if p}
+        if len(piece_flags) == 1 and None not in piece_flags:
+            return piece_flags.pop(), None
+    if _TYPED_KARYOTYPE_LIKE_RE.match(k):
+        return None, ("karyotype finding '%s' is not mapped to a model category (the engine models t(15;17), t(8;21), "
+                      "inv(16), t(9;11) and other KMT2A, t(6;9), t(9;22), inv(3), -7/del(7q), -5/del(5q), +8 and complex "
+                      "karyotype)" % s.strip())
+    return None, None
+
+
+def _match_typed_fusion(s: str) -> tuple[str | None, str | None]:
+    """(flag, reason) for a typed fusion name: 'PML::RARA', 'PML-RARA', 'PML/RARA', 'PML RARA', 'MLL-AF9', 'AML1-ETO',
+    'KMT2A rearranged', 'NUP98::NSD1', each optionally followed by 'fusion' / 'positive'. One rule set with the fusion
+    files (`_fusion_rule_for_pair`). A name is a fusion only if both halves look like gene symbols: protein changes
+    ('N125K', 'Asn125Lys') and words ('mutated', 'negative') never do, so 'KMT2A mutated' is not an 11q23 rearrangement.
+    A partner other than the listed fusion pairs is accepted for KMT2A / NUP98 / MECOM only with a written separator
+    ('KMT2A::AFF1'), or, for KMT2A, when it is a known partner ('MLL AF9')."""
+    u = s.strip().upper()
+    explicit = bool(re.search(r"::|[-_/]", u))
+    toks = [t for t in re.split(r"\s*(?:::|--|[-_/])\s*|\s+", u) if t]
+    trailer = None
+    while len(toks) > 1 and toks[-1] in _TYPED_FUSION_TRAILERS:
+        trailer = toks.pop()
+    toks = [_TYPED_FUSION_GENE_ALIASES.get(t, t) for t in toks]
+    if len(toks) == 2 and "PTD" in toks and "KMT2A" in toks:
+        return None, _TYPED_PTD_REASON
+    if not toks or len(toks) > 2:
+        return None, None
+    if any(not _TYPED_SYMBOL_RE.match(t) or t in _TYPED_NOT_GENE_WORDS or _TYPED_PROTEIN_LIKE_RE.match(t) for t in toks):
+        return None, None
+    if len(toks) == 1:
+        g = toks[0]
+        if g in ("KMT2A", "NUP98", "MECOM"):
+            if trailer in _TYPED_REARR_TRAILERS:
+                return {"KMT2A": "kmt2a", "NUP98": "nup98_rearranged", "MECOM": "inv3"}[g], None
+            if g in ("NUP98", "MECOM"):
+                return None, ("%s alone does not state a rearrangement; type '%s rearranged' or a fusion name such as %s"
+                              % (g, g, "NUP98::NSD1" if g == "NUP98" else "RPN1::MECOM"))
+        return None, None
+    a, b = toks
+    flag, _disp, _tier, _emerg = _fusion_rule_for_pair(a, b)
+    if flag == "KMT2A_PTD":
+        return None, _TYPED_PTD_REASON
+    if not flag:
+        return None, None
+    if any({a, b} == rule_genes for rule_genes, *_rest in FUSION_RULES):
+        return flag, None                           # PML::RARA, CBFB::MYH11, RUNX1::RUNX1T1, BCR::ABL1, ...
+    core, other = (a, b) if a in ("KMT2A", "NUP98", "MECOM") else (b, a)
+    if explicit or (flag == "kmt2a" and other in _TYPED_KMT2A_PARTNERS):
+        return flag, None
+    return None, ("'%s' is not a known partner to read '%s' as a fusion without a separator; write it as %s::%s, or type "
+                  "KMT2A rearranged / t(9;11)" % (other, s.strip(), core, other))
+
+
+def _split_typed_gene(s: str) -> tuple[str | None, str]:
+    """(gene symbol, rest of the text) when the token starts with an AML driver gene (or alias)."""
+    u = s.upper()
+    lead = re.match(r"[A-Za-z0-9]+", s)
+    if lead and lead.group(0).upper() in _TYPED_FUSION_PARTNER_SYMBOLS:
+        return None, s                              # 'RUNX1T1', 'MYH11 fs': a fusion partner, not RUNX1 + 'T1'
+    names = sorted(set(AML_DRIVER_GENES) | set(_TYPED_GENE_ALIASES), key=len, reverse=True)
+    for g in names:
+        if not u.startswith(g):
+            continue
+        rest = s[len(g):]
+        canon = _TYPED_GENE_ALIASES.get(g, g)
+        if not rest:
+            return canon, ""
+        if rest[0] in " _-:./(":
+            return canon, rest.lstrip(" _-:./")
+        if re.match(r"^(?:p\.|[A-Za-z]\d|ITD|TKD|MUT)", rest, re.IGNORECASE) or \
+                (re.match(r"^[A-Za-z]{3}\d", rest) and rest[:3].upper() in _AA3_TO_1):
+            return canon, rest
+    return None, s
+
+
+def _typed_normalise(raw: Any) -> str:
+    """The typed text with Unicode dashes / minus signs and non-breaking spaces made plain ASCII, quotes and surplus
+    white space removed."""
+    s = str(raw if raw is not None else "").replace("\u00a0", " ")
+    s = re.sub("[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]", "-", s)
+    return re.sub(r"\s+", " ", s.strip().strip("\"'")).strip()
+
+
+def _typed_negative_marker(text: str, trailing_dash: bool = True) -> str | None:
+    """The word (or '-') that makes a typed token a negative / wild-type statement, else None. Whole words only: the gene
+    WT1 is not 'WT'. A trailing '-' ('FLT3-ITD-') counts unless `trailing_dash` is False (cytogenetic '17p-' is a deletion)."""
+    for w in re.split(r"[^A-Za-z0-9]+", text.upper()):
+        if w in _TYPED_NEGATION_WORDS:
+            return w
+    return "-" if trailing_dash and re.search(r"-\s*$", text) else None
+
+
+def parse_typed_mutation(raw: Any) -> dict[str, Any]:
+    """Parse one clinician-typed mutation / cytogenetic token (see the block comment above).
+
+    Returns {raw, status, kind (gene | variant | cytogenetic), gene, token, change, category, reason}. Separators (space,
+    hyphen, underscore, colon, slash) and case never matter; 'GENE <change>' with or without 'p.', one- or three-letter
+    amino acids and fs / fs*N / del / ins / dup are understood; fusion names and karyotype synonyms map to the
+    cytogenetic flags the engine supports. A negative or wild-type statement ('FLT3 wt', 'NPM1 negative', 'FLT3-ITD-',
+    'no ITD') is never a finding, and a trailing '+' ('NPM1+', 'FLT3-ITD+') means present."""
+    text = _typed_normalise(raw)
+    if not text:
+        return _typed_result(str(raw), reason="empty token")
+
+    flag, why = _match_typed_karyotype(text)
+    if not flag and text.endswith("+"):
+        text = text[:-1].rstrip()                  # 'NPM1+', 'FLT3-ITD+', 't(15;17)+': the shorthand for 'present'
+        if not text:
+            return _typed_result(str(raw), reason="not recognised as an AML gene, a fusion name or a karyotype")
+        flag, why = _match_typed_karyotype(text)
+    if flag:
+        return _typed_result(str(raw), status=TYPED_ACCEPTED, kind="cytogenetic", token=flag,
+                             reason="cytogenetic finding mapped to the engine flag %s" % flag)
+    if why:
+        neg = _typed_negative_marker(text, trailing_dash=False)    # 't(15;17) negative' is a negative, not an unmodelled t()
+        return _typed_result(str(raw), reason=why if not neg else
+                             "a negative / wild-type statement ('%s'), not a finding: only what is present is used, so "
+                             "leave it out of the box" % neg)
+
+    neg = _typed_negative_marker(text)
+    if neg:
+        return _typed_result(str(raw), reason="a negative / wild-type statement ('%s'), not a finding: only what is "
+                                              "present is used, so leave it out of the box" % neg)
+
+    flag, why = _match_typed_fusion(text)
+    if flag:
+        return _typed_result(str(raw), status=TYPED_ACCEPTED, kind="cytogenetic", token=flag,
+                             reason="fusion / rearrangement mapped to the engine flag %s" % flag)
+    if why:
+        return _typed_result(str(raw), reason=why)
+
+    several = " (several findings in one entry? separate them with commas)" if re.search(r"[;&+/]|\band\b", text, re.I) else ""
+    gene, rest = _split_typed_gene(text)
+    if gene is None:
+        lead = re.match(r"[A-Za-z0-9]+", text)
+        if lead and lead.group(0).upper() in _TYPED_FUSION_PARTNER_SYMBOLS:
+            return _typed_result(str(raw), reason="%s is a fusion partner, not a gene whose variants the engine models; type "
+                                                  "the fusion (for example RUNX1::RUNX1T1) or the karyotype (for example "
+                                                  "t(8;21))" % lead.group(0).upper())
+        m = re.match(r"^([A-Za-z][A-Za-z0-9]{1,9})[\s_\-:]+\S", text)
+        if m:
+            first = _TYPED_FUSION_GENE_ALIASES.get(m.group(1).upper(), m.group(1).upper())
+            if first in ("NUP98", "MECOM"):
+                return _typed_result(str(raw), reason="%s is modelled only as a rearrangement, not as a DNA variant; type "
+                                                      "'%s rearranged' or a fusion name such as %s" % (
+                                                          first, first, "NUP98::NSD1" if first == "NUP98" else "RPN1::MECOM"))
+            return _typed_result(str(raw), reason="'%s' is not an AML driver gene this engine knows (nor a fusion or "
+                                                  "karyotype name)%s" % (m.group(1).upper(), several))
+        return _typed_result(str(raw), reason="not recognised as an AML gene, a fusion name or a karyotype" + several)
+
+    ch = rest.strip(" _-:.,;")
+    if len(ch) >= 2 and ch[0] in "([" and ch[-1] in ")]":
+        ch = ch[1:-1].strip()                      # 'FLT3 (ITD)', 'TP53 (R175H)'
+    m = re.match(r"^(.*?\S)[\s_\-]+(?:POSITIVE|POS|PRESENT|DETECTED|MUTATED|MUT)$", ch, re.IGNORECASE)
+    if m:
+        ch = m.group(1)                            # 'ITD positive', 'R132H mutated'
+    chu = re.sub(r"\s+", "", ch.upper())
+    if chu == "" or chu in _TYPED_MUT_WORDS or (gene == "CEBPA" and chu in _TYPED_CEBPA_GENE_WORDS):
+        if gene == "KMT2A":
+            return _typed_result(str(raw), kind="gene", gene=gene,
+                                 reason="KMT2A alone does not state a rearrangement (a DNA variant is not an 11q23 "
+                                        "rearrangement); type KMT2A rearranged, MLL or t(9;11)")
+        return _typed_result(str(raw), status=TYPED_ACCEPTED, kind="gene", gene=gene, token=gene,
+                             reason="gene-level mutation of %s" % gene)
+
+    hgvsp, cons, label = "", "", ch
+    h = re.sub(r"^p\.", "", re.sub(r"[()\[\]\s]", "", ch), flags=re.IGNORECASE)
+    if gene == "FLT3" and chu in ("ITD", "INTERNALTANDEMDUPLICATION"):
+        hgvsp = "ITD"
+    elif gene == "FLT3" and chu in ("TKD", "TKDMUTATION"):
+        hgvsp = "TKD"
+    elif gene == "CEBPA" and chu in ("BZIP", "BZIPINFRAME"):
+        hgvsp = "BZIP"
+    elif gene == "NPM1" and re.fullmatch(r"(?:TYPE[-_]?[A-Z]|EXON[-_]?12(?:FRAMESHIFT)?|C|TYPEA)", chu):
+        hgvsp = "EXON12"
+    elif chu.replace("-", "").replace("_", "") in _TYPED_CONSEQUENCE_WORDS:
+        cons = _TYPED_CONSEQUENCE_WORDS[chu.replace("-", "").replace("_", "")]
+    else:
+        three = re.match(r"^([A-Za-z]{3})(\d+)", h)
+        one = re.match(r"^[A-Za-z*]\d+", h)
+        if (three and three.group(1).upper() in _AA3_TO_1) or one:
+            pc = _parse_protein_change(h, "")
+            # codon only ("TP53 R175", "IDH1 R132"): the position is stated, the change is not. It is judged as a
+            # missense at that codon (a truncating change at the same codon would be pathogenic as well).
+            codon_only = (pc["pos"] is not None and pc["kind"] == "unknown"
+                          and re.fullmatch(r"[A-Za-z*]{1,3}\d+", h) is not None)
+            if codon_only and gene == "NPM1":
+                return _typed_result(str(raw), kind="variant", gene=gene, change=label,
+                                     reason="gene recognised (NPM1), but only the codon is given ('%s'): a frameshift such as "
+                                            "W288Cfs*12 is the NPM1 mutation, a missense is not; type the full change or "
+                                            "NPM1c" % label)
+            if pc["pos"] is not None and (pc["kind"] != "unknown" or codon_only):
+                hgvsp = h
+                if codon_only:
+                    cons = "missense_variant"
+        if not hgvsp:
+            if re.match(r"^c\.", ch, re.IGNORECASE):
+                why = ("gene recognised (%s), but a cDNA (c.) change is not parsed: give the protein change instead "
+                       "(NPM1 type A is W288Cfs*12)" % gene)
+            elif "::" in text and _TYPED_SYMBOL_RE.match(ch.upper()):
+                why = ("'%s' is not a fusion the engine models (it models PML::RARA, RUNX1::RUNX1T1, CBFB::MYH11, "
+                       "BCR::ABL1, DEK::NUP214 and KMT2A / NUP98 / MECOM rearrangements)" % text)
+            elif _split_typed_gene(ch)[0]:
+                why = "two findings in one entry ('%s'): separate them with commas" % text
+            else:
+                why = "gene recognised (%s), protein change not mapped to a model category ('%s')" % (gene, label)
+            return _typed_result(str(raw), kind="variant", gene=gene, change=label, reason=why)
+
+    tok = _canonical_token(gene, hgvsp=hgvsp, variant_type=cons)
+    cls = classify_variant(gene, hgvsp, cons, tok)
+    if cls["category"] in (VUS, BENIGN):
+        if not tok.endswith(_NON_ACTIONABLE_SUFFIXES):
+            tok = f"{gene}_other"
+        return _typed_result(str(raw), status=TYPED_RECORDED, kind="variant", gene=gene, token=tok, change=label,
+                             category=cls["category"],
+                             reason="recorded but not used (%s): %s" % (
+                                 "known polymorphism" if cls["category"] == BENIGN else "variant of uncertain significance",
+                                 cls["rule"]))
+    return _typed_result(str(raw), status=TYPED_ACCEPTED, kind="variant", gene=gene, token=tok, change=label,
+                         category=cls["category"], reason=cls["rule"])
+
+
 def _extract_info(info_str: str) -> dict[str, str]:
     out = {}
     for item in str(info_str).split(";"):
@@ -447,32 +774,85 @@ def _parse_header_format(header_line: str) -> list[str] | None:
     return [f.strip().strip("'\" ").upper() for f in m.group(1).split("|")]
 
 
-# Sample-name vocabulary for tumor/normal column selection (Round 8 M3). Short words (<= 3 letters) must match a
-# whole token of the name (split on punctuation and letter/digit boundaries: BA2730_N -> BA, 2730, N); longer words
-# also match as a substring (TumorBM). A sample's name score is +2 / +1 for strong / weak tumor words and
-# -2 / -1 for strong / weak normal words (blood alone is weak: it is ambiguous next to a bone-marrow sample).
-_TUMOR_STRONG = ("TUMOR", "TUMOUR", "TUM", "T", "PRIMARY", "LEUK", "AML", "DIAGNOSIS", "DIAG", "DX",
+# Sample-name vocabulary for tumor/normal column selection (Round 8 M3, tightened in Round 9). Every word must match a
+# whole TOKEN of the name: the name is cut on non-alphanumerics, on camelCase and on letter/digit boundaries
+# (BA2730_N -> BA, 2730, N; TumorBM -> Tumor, BM), so 'NORMAN' is not 'NORM' and 'NONTUMOR' is not 'TUMOR'. A sample's
+# name score is +2 / +1 for strong / weak tumor words and -2 / -1 for strong / weak normal words (blood alone is weak:
+# it is ambiguous next to a bone-marrow sample). A NON / NOT / NO prefix turns a tumor word into a normal word
+# (NON_TUMOR, NO-TUMOR, NONTUMOR). A bare T0 / T1 / T2 is a time point, not 'tumor', and counts for nothing; N1 is a
+# weak normal. St Jude names (G germline / D diagnosis), NB / TB (normal / tumor blood-bone-marrow) are recognised, and a
+# TCGA barcode is read by its sample-type code (01-09 tumor, 10-19 normal, e.g. -03A blood tumor vs -10A blood normal).
+_TUMOR_STRONG = ("TUMOR", "TUMOUR", "TUM", "T", "TB", "D", "PRIMARY", "LEUK", "AML", "DIAGNOSIS", "DIAG", "DX",
                  "RELAPSE", "BLAST", "CASE")
 _TUMOR_WEAK = ("MARROW", "BM")
-_NORMAL_STRONG = ("NORMAL", "NORM", "N", "GERMLINE", "GERM", "CONTROL", "CTRL", "REMISSION", "REMIS", "SKIN",
+_NORMAL_STRONG = ("NORMAL", "NORM", "N", "NB", "G", "GERMLINE", "GERM", "CONTROL", "CTRL", "REMISSION", "REMIS", "SKIN",
                   "BUCCAL", "SALIVA", "FIBROBLAST")
 _NORMAL_WEAK = ("BLOOD", "PB", "PBMC")
+_NEGATION_PREFIXES = ("NON", "NOT", "NO")
+_TCGA_BARCODE_RE = re.compile(r"TCGA-[A-Z0-9]{2}-[A-Z0-9]{4}-(\d{2})[A-Z]?", re.IGNORECASE)
 _TUMOR_AF_MARGIN = 0.10
 
 
-def _name_has(name: str, words: tuple[str, ...]) -> bool:
-    u = str(name).upper()
-    toks = [t for t in re.split(r"[^A-Z0-9]+|(?<=[A-Z])(?=[0-9])|(?<=[0-9])(?=[A-Z])", u) if t]
-    for w in words:
-        if w in toks or (len(w) >= 4 and w in u):
-            return True
-    return False
+def _name_tokens(name: str) -> list[str]:
+    """Upper-cased tokens of a sample name (only the file name of a path counts). `T<digits>` / `N<digits>` stay whole
+    so that a time point (T0, T1) is never read as the letter T."""
+    base = re.split(r"[\\/]", str(name).strip())[-1]
+    base = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", base)
+    toks: list[str] = []
+    for part in re.split(r"[^A-Za-z0-9]+", base):
+        part = part.upper()
+        if not part:
+            continue
+        if re.fullmatch(r"[TN]\d+", part):
+            toks.append(part)
+        else:
+            toks.extend(re.findall(r"[A-Z]+|\d+", part))
+    return toks
+
+
+def _name_levels(name: str) -> tuple[int, int]:
+    """(tumor level, normal level), each 0 / 1 (weak) / 2 (strong), from the name tokens."""
+    m = _TCGA_BARCODE_RE.search(str(name))
+    if m:                                         # sample-type code of a TCGA barcode decides, nothing else in it counts
+        code = int(m.group(1))
+        return (2, 0) if 1 <= code <= 9 else ((0, 2) if 10 <= code <= 19 else (0, 0))
+    tl = _name_tokens(name)
+    tumor_words = set(_TUMOR_STRONG + _TUMOR_WEAK)
+    t_lvl = n_lvl = 0
+    i = 0
+    while i < len(tl):
+        w = tl[i]
+        nxt = tl[i + 1] if i + 1 < len(tl) else ""
+        if w in _NEGATION_PREFIXES and len(nxt) >= 2 and nxt in tumor_words:
+            n_lvl = max(n_lvl, 2)                 # NON_TUMOR / NOT-TUMOR / NO_TUMOR
+            i += 2
+            continue
+        if any(w.startswith(p) and len(w) - len(p) >= 2 and w[len(p):] in tumor_words for p in _NEGATION_PREFIXES):
+            n_lvl = max(n_lvl, 2)                 # NONTUMOR / NOTUMOR
+            i += 1
+            continue
+        if re.fullmatch(r"T\d+", w):
+            i += 1                                # a time point
+            continue
+        if re.fullmatch(r"N\d+", w):
+            n_lvl = max(n_lvl, 1)
+            i += 1
+            continue
+        if w in _TUMOR_STRONG:
+            t_lvl = max(t_lvl, 2)
+        elif w in _TUMOR_WEAK:
+            t_lvl = max(t_lvl, 1)
+        if w in _NORMAL_STRONG:
+            n_lvl = max(n_lvl, 2)
+        elif w in _NORMAL_WEAK:
+            n_lvl = max(n_lvl, 1)
+        i += 1
+    return t_lvl, n_lvl
 
 
 def _name_score(name: str) -> int:
-    t = 2 if _name_has(name, _TUMOR_STRONG) else (1 if _name_has(name, _TUMOR_WEAK) else 0)
-    n = -2 if _name_has(name, _NORMAL_STRONG) else (-1 if _name_has(name, _NORMAL_WEAK) else 0)
-    return t + n
+    t, n = _name_levels(name)
+    return t - n
 
 
 def _sample_mean_afs(path: str, n_samples: int) -> tuple[list[float | None], int]:
@@ -690,6 +1070,36 @@ def _gt_has_alt(fmt_keys: list[str], sample_vals: list[str], alt_idx: int) -> bo
     return True
 
 
+_POSITION_RULE_GENES = ("TP53", "RUNX1", "SRSF2", "SF3B1", "U2AF1", "PTPN11")   # rule needs the amino-acid position
+_ELN_POSITION_GENES = {"TP53", "RUNX1", "SRSF2", "SF3B1", "U2AF1"}
+
+
+def _no_protein_change_warnings(variants: list[dict[str, Any]]) -> list[str]:
+    """One warning per gene when a missense / in-frame variant has no protein change, so the position-based pathogenicity
+    rule could not be applied and the variant was recorded as a VUS (a MAF with only Hugo_Symbol and
+    Variant_Classification, a VCF annotated without HGVSP)."""
+    seen: set[tuple[str, str, str]] = set()
+    out: list[str] = []
+    for v in variants:
+        g = v.get("gene")
+        if g not in _POSITION_RULE_GENES or v.get("hgvsp") or variant_pathogenicity(v) != VUS:
+            continue
+        kind = _parse_protein_change("", v.get("consequence"))["kind"]
+        if kind not in ("missense", "inframe_indel"):
+            continue
+        label = "missense" if kind == "missense" else "in-frame"
+        src = str(v.get("source") or "")
+        if (g, label, src) in seen:
+            continue
+        seen.add((g, label, src))
+        tail = ("ELN risk set to indeterminate for %s" % g if g in _ELN_POSITION_GENES else
+                "it is recorded as a variant of uncertain significance and is not used for the healthy-marrow gate")
+        how = "HGVSp_Short" if src == "maf" else "an HGVSP annotation (VEP/SnpEff)"
+        out.append("%s %s without a protein change cannot be classified; %s - supply %s to classify it"
+                   % (g, label, tail, how))
+    return out
+
+
 def parse_vcf_variants(
     path: str,
     min_vaf: float = 0.02,
@@ -708,6 +1118,8 @@ def parse_vcf_variants(
     csq_fmt: list[str] | None = None
     ann_fmt: list[str] | None = None
     tumor_sample_offset = 0
+    n_records = 0              # variant lines read
+    n_unannotated = 0          # PASS/unfiltered records with no gene annotation at all (no GENE/SYMBOL/CSQ/ANN)
 
     with _open_text(path) as f:
         for line in f:
@@ -742,12 +1154,15 @@ def parse_vcf_variants(
             cols = line.rstrip("\r\n").split("\t")
             if len(cols) < 8:
                 continue
+            n_records += 1
             chrom, pos, _vid, ref, alt_raw, _qual, flt, info_s = cols[:8]
             if pass_only and flt not in ("PASS", ".", ""):
                 continue
             info = _extract_info(info_s)
             if info.get("GERMLINE") == "1" or info.get("SOMATIC") == "0":
                 continue
+            if not any(info.get(k) not in (None, "", ".") for k in ("GENE", "SYMBOL", "CSQ", "ANN")):
+                n_unannotated += 1        # nothing to tell which gene this is: it can never be recognised
             fmt_keys = cols[8].split(":") if len(cols) >= 10 else []
             s_col = 9 + tumor_sample_offset if (9 + tumor_sample_offset) < len(cols) else (9 if len(cols) >= 10 else -1)
             sample_vals = cols[s_col].split(":") if s_col >= 0 else []
@@ -804,6 +1219,15 @@ def parse_vcf_variants(
                 "clonality": _clonality(vaf),
                 "source": "vcf",
             })
+    if warnings is not None:
+        name = os.path.basename(str(path))
+        if n_records == 0:
+            warnings.append("The VCF %s has no variants (the file is empty or has a header only): there is nothing to "
+                            "analyse." % name)
+        elif n_unannotated:
+            warnings.append("%d variant records had no gene annotation (CSQ/ANN/GENE) and were skipped; annotate the VCF "
+                            "with VEP/SnpEff" % n_unannotated)
+        warnings.extend(_no_protein_change_warnings(variants))
     return variants
 
 
@@ -813,18 +1237,40 @@ def parse_maf_variants(
     min_dp: int = 10,
     pass_only: bool = True,
     sample_id: str | None = None,
+    warnings: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Parse standard somatic MAF (.maf / .maf.gz / .tsv) for AML driver variants.
 
     Filters non-PASS FILTER rows, Mutation_Status=Germline, low depth (<min_dp), and guards against
     silently merging multi-sample cohort MAFs into a single patient (Round 7 C5).
+
+    An empty file, a MAF with no Hugo_Symbol / gene column, a header-only MAF and rows with no gene are reported as
+    plain-language messages: appended to `warnings` when the caller passes a list (the run then continues without
+    variants); without a list an empty file / missing gene column raises ValueError (never a raw pandas
+    EmptyDataError) and a header-only MAF returns []. A multi-sample cohort MAF always raises ValueError.
     """
     import pandas as pd
-    df = pd.read_csv(path, sep="\t", comment="#", low_memory=False)
+    name = os.path.basename(str(path))
+
+    def _problem(msg: str) -> list[dict[str, Any]]:
+        if warnings is None:
+            raise ValueError(msg)
+        warnings.append(msg)
+        return []
+
+    try:
+        df = pd.read_csv(path, sep="\t", comment="#", low_memory=False)
+    except pd.errors.EmptyDataError:
+        return _problem("The MAF %s has no variants (the file is empty: no header and no rows)." % name)
     col_map = {c.lower(): c for c in df.columns}
     gene_c = col_map.get("hugo_symbol") or col_map.get("gene")
     if not gene_c:
-        raise ValueError(f"MAF {path} missing Hugo_Symbol/gene column")
+        return _problem("The MAF %s has no Hugo_Symbol (or gene) column, so no variant can be assigned to a gene; "
+                        "columns found: %s." % (name, ", ".join(str(c) for c in list(df.columns)[:12]) or "none"))
+    if len(df) == 0:
+        if warnings is not None:
+            warnings.append("The MAF %s has no variants (it has a header but no rows)." % name)
+        return []
 
     # Guard against silently merging a multi-patient cohort MAF into one patient report
     tsb_c = col_map.get("tumor_sample_barcode") or col_map.get("sample_id") or col_map.get("sample")
@@ -856,6 +1302,7 @@ def parse_maf_variants(
     mstat_c = col_map.get("mutation_status")
 
     out = []
+    n_no_gene = 0               # rows (passing the FILTER / status checks) whose gene cell is blank
     for _, row in df.iterrows():
         if pass_only and flt_c and not pd.isna(row.get(flt_c)):
             flt_val = str(row[flt_c]).strip().upper()
@@ -865,10 +1312,15 @@ def parse_maf_variants(
             ms_val = str(row[mstat_c]).strip().lower()
             if "germline" in ms_val or ms_val in ("wildtype", "wild_type", "none"):
                 continue
-        g = str(row.get(gene_c) or "").strip().upper()
+        g_cell = row.get(gene_c)
+        g = "" if pd.isna(g_cell) else str(g_cell).strip().upper()
+        if g in ("", ".", "NA", "NAN"):
+            n_no_gene += 1
+            continue
         if g not in AML_DRIVER_GENES:
             continue
-        vc = str(row.get(vc_c) or "") if vc_c else ""
+        # a blank Variant_Classification cell is NaN, which is truthy: it must read as "no classification", not the text "nan"
+        vc = "" if (not vc_c or pd.isna(row.get(vc_c))) else str(row.get(vc_c)).strip()
         if _is_benign_consequence(vc):
             continue
         hgvsp = "" if (not p_c or pd.isna(row.get(p_c))) else str(row.get(p_c))
@@ -919,20 +1371,63 @@ def parse_maf_variants(
             "clonality": _clonality(vaf),
             "source": "maf",
         })
+    if warnings is not None:
+        if n_no_gene:
+            warnings.append("%d MAF rows had no gene (blank %s) and were skipped." % (n_no_gene, gene_c))
+        warnings.extend(_no_protein_change_warnings(out))
     return out
 
 
-def parse_fusions_tsv(path: str, min_support_reads: int = 3) -> list[dict[str, Any]]:
-    """Parse Arriba (`fusions.tsv`) or STAR-Fusion (`star-fusion.fusion_predictions.tsv`)."""
+def _fusion_rule_for_pair(g1: str, g2: str) -> tuple[str | None, str, str | None, bool]:
+    """(cyto_flag, canonical display name, eln_tier, emergency) for a gene pair; cyto_flag None when the pair is not a
+    cytogenetic lesion the engine models. One rule set for fusion files and for typed fusion names."""
+    pair = {g1, g2}
+    canonical = f"{g1}::{g2}"
+    if g1 == g2:
+        # Self-fusions are NEVER inter-chromosomal rearrangements (Round 7 C2):
+        # KMT2A::KMT2A is a partial tandem duplication (KMT2A-PTD, NOT ELN Adverse, NOT FDA-labeled revumenib).
+        if g1 == "KMT2A":
+            return "KMT2A_PTD", "KMT2A::KMT2A (PTD)", "Indeterminate", False
+        return None, canonical, None, False
+    for rule_genes, flag, disp, tier, emerg in FUSION_RULES:
+        if pair == rule_genes:
+            return flag, disp, tier, emerg
+    if "KMT2A" in pair:
+        return "kmt2a", canonical, "Adverse", False
+    if "NUP98" in pair:
+        # Round 8 M14: NUP98 rearrangement is a reported (AML-defining) finding, NOT an ELN-2022
+        # adverse-risk criterion, so it carries no ELN tier and cannot set the category.
+        return "nup98_rearranged", canonical, "Not an ELN-2022 criterion", False
+    if "MECOM" in pair or "EVI1" in pair:
+        return "inv3", canonical, "Adverse", False
+    return None, canonical, None, False
+
+
+def parse_fusions_tsv(path: str, min_support_reads: int = 3, warnings: list[str] | None = None) -> list[dict[str, Any]]:
+    """Parse Arriba (`fusions.tsv`) or STAR-Fusion (`star-fusion.fusion_predictions.tsv`).
+
+    An empty file, or a table that is neither Arriba nor STAR-Fusion, is appended to `warnings` when the caller passes a
+    list (the run continues without fusions); otherwise it raises ValueError."""
     import pandas as pd
-    df = pd.read_csv(path, sep="\t", low_memory=False)
+    name = os.path.basename(str(path))
+    try:
+        df = pd.read_csv(path, sep="\t", low_memory=False)
+    except pd.errors.EmptyDataError:
+        if warnings is None:
+            raise ValueError("The fusion file %s has no fusions (the file is empty)." % name)
+        warnings.append("The fusion file %s has no fusions (the file is empty)." % name)
+        return []
     cols = {c.lstrip("#").strip().lower(): c for c in df.columns}
     fusions = []
 
     is_arriba = ("gene1" in cols and "gene2" in cols)
     is_star = ("fusionname" in cols or "fusion_name" in cols)
     if not is_arriba and not is_star:
-        raise ValueError(f"Unrecognized fusion TSV columns in {path}: {list(df.columns)[:8]}")
+        msg = "Unrecognized fusion TSV columns in %s: %s" % (name, list(df.columns)[:8])
+        if warnings is None:
+            raise ValueError(msg)
+        warnings.append(msg + "; expected an Arriba (gene1, gene2) or STAR-Fusion (FusionName) table, so no fusions were read.")
+        return []
 
     for _, row in df.iterrows():
         if is_arriba:
@@ -965,28 +1460,9 @@ def parse_fusions_tsv(path: str, min_support_reads: int = 3) -> list[dict[str, A
         if low_conf_flag and not (is_apl and support >= 1):
             continue
 
-        cyto_flag, canonical, eln_tier, emergency = None, f"{g1}::{g2}", None, False
-        if g1 == g2:
-            # Self-fusions are NEVER inter-chromosomal rearrangements (Round 7 C2):
-            # KMT2A::KMT2A is a partial tandem duplication (KMT2A-PTD, NOT ELN Adverse, NOT FDA-labeled revumenib).
-            if g1 == "KMT2A":
-                cyto_flag, canonical, eln_tier = "KMT2A_PTD", "KMT2A::KMT2A (PTD)", "Indeterminate"
-            else:
-                continue
-        else:
-            for rule_genes, flag, disp, tier, emerg in FUSION_RULES:
-                if pair == rule_genes:
-                    cyto_flag, canonical, eln_tier, emergency = flag, disp, tier, emerg
-                    break
-            if cyto_flag is None:
-                if "KMT2A" in pair:
-                    cyto_flag, eln_tier = "kmt2a", "Adverse"
-                elif "NUP98" in pair:
-                    # Round 8 M14: NUP98 rearrangement is a reported (AML-defining) finding, NOT an ELN-2022
-                    # adverse-risk criterion, so it carries no ELN tier and cannot set the category.
-                    cyto_flag, eln_tier = "nup98_rearranged", "Not an ELN-2022 criterion"
-                elif "MECOM" in pair or "EVI1" in pair:
-                    cyto_flag, eln_tier = "inv3", "Adverse"
+        cyto_flag, canonical, eln_tier, emergency = _fusion_rule_for_pair(g1, g2)
+        if g1 == g2 and cyto_flag is None:
+            continue                                  # a self-fusion that is not KMT2A::KMT2A (PTD) is never a rearrangement
 
         if cyto_flag is not None:
             # A 1-read low-confidence Arriba/STAR-Fusion PML::RARA artifact MUST NOT fire the full

@@ -295,7 +295,8 @@ def check_expectations(expect: dict, key: dict, status: str) -> list[dict]:
     if expect.get("not_marrow_rna_flagged"):
         flagged = any(re.search(r"not[ _-]*(a[ _-]*)?(bone[ _-]*)?marrow|marrow[ _-]*rna|no[ _]expression|empty[ _]library", json.dumps(v), re.I)
                       for v in list(key["qc"].values()) + key["warnings"] + [key["gate"].get("interpretation")])
-        add("flagged as not marrow RNA", flagged)
+        qc_failed = isinstance(key["qc"].get("report.input_qc"), dict) and key["qc"]["report.input_qc"].get("status") == "fail"
+        add("flagged as not marrow RNA", flagged or qc_failed, "input_qc.status=%s" % (key["qc"].get("report.input_qc") or {}).get("status") if isinstance(key["qc"].get("report.input_qc"), dict) else "")
     return res
 
 

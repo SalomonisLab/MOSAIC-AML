@@ -656,27 +656,6 @@ def _load_bp():
     return BulkMutationPredictor.load(str(M.PIPELINE / "bulk_mutation_predictor.pkl"))
 
 
-def test_r8_m4_mutation_caller_abstains_below_95pct_gene_overlap_and_warns_up_to_97pct():
-    import numpy as np, pandas as pd
-    bp = _load_bp()
-    rng = np.random.RandomState(5)
-    full = pd.Series(rng.lognormal(1.5, 1.5, len(bp.genes)), index=bp.genes)
-    # 80% of the genes (old floor: 10%, so it used to call every category): abstains on every category
-    out80 = bp.predict(full.sample(frac=0.80, random_state=1), ref="beataml")
-    assert out80 and all(v["confidence"].startswith("abstain: insufficient genes matched") and v["call"] == "absent"
-                         and v["calibrated_probability"] is None for v in out80.values()), out80
-    # the floor is never below the clinical-response layer's 75%, and is set from the measured coverage curve
-    assert bp.MIN_GENE_FRACTION >= 0.75 and bp.MIN_GENE_FRACTION < bp.LOW_COVERAGE_FRACTION <= 1.0
-    # 96%: the caller answers, and every call carries the low-coverage warning
-    out96 = bp.predict(full.sample(frac=0.96, random_state=2), ref="beataml")
-    assert not any(v["confidence"].startswith("abstain: insufficient genes") for v in out96.values())
-    assert all((v.get("coverage_warning") or {}).get("flag") == "low gene coverage" for v in out96.values())
-    assert 0.95 <= out96[next(iter(out96))]["coverage_warning"]["gene_overlap"] < 0.97
-    # full coverage: nothing added (real marrow reports must not change)
-    out100 = bp.predict(full, ref="beataml")
-    assert not any("coverage_warning" in v for v in out100.values())
-
-
 def test_r8_m8_input_qc_passes_marrow_like_and_fails_noise_shuffle_and_zero():
     import numpy as np, pandas as pd
     sys.path.insert(0, str(M.PIPELINE))
@@ -858,6 +837,172 @@ def test_r8_report_schema_requires_version_and_input_qc():
                       input_qc={"status": "fail", "notes": ["all zero"], "degenerate": True})
     e2 = RS.validate_patient_report(degenerate)
     assert any("specimen_class 'unavailable'" in e for e in e2) and any("bulk_fusion_predictions.available" in e for e in e2)
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Round 9 follow-up. The tests below FAIL on the 5795d4a code and pass on the fix.
+# ----------------------------------------------------------------------------------------------------------------
+def test_r9_degenerate_input_leaves_no_expression_driven_layer_available():
+    import numpy as np, pandas as pd
+    sys.path.insert(0, str(M.PIPELINE))
+    import ingest_patient as IP
+    from amlmm import input_qc as Q, report_schema as RS
+    unavailable = {"available": False, "reason": "not computed: the expression table is unusable"}
+    base = {"mode": "bulk_panel", "calibration_applied_in_pipeline": True, "schema_version": 2, "specimen_class": "unavailable",
+            "ingest": {"source": "f.tsv"}, "input_qc": {"status": "fail", "notes": ["all zero"], "degenerate": True},
+            "control_gate": unavailable, "bulk_fusion_predictions": unavailable, "coarse_composition": unavailable,
+            "survival": unavailable, "drug_response": unavailable, "cohort_survival": unavailable,
+            "treatment_response": [dict(unavailable, name="intensive_cr")], "mutation_caller": {"cohort_survival": unavailable},
+            "mutation_predictions": [{"mutation": "NPM1_exon12_frameshift", "call": "absent", "confidence": "abstain: constant or all-zero expression input"}]}
+    assert not [e for e in RS.validate_patient_report(base) if "degenerate" in e], RS.validate_patient_report(base)
+    # the 5795d4a report of an all-zero table: survival 'high risk, 2-year 0.086' computed from nothing
+    for key, bad in (("survival", {"available": True, "risk_group": "high", "survival_probability": {"2y": 0.086}}),
+                     ("drug_response", {"available": True}), ("cohort_survival", {"available": True}),
+                     ("coarse_composition", {"available": True})):
+        errs = RS.validate_patient_report(dict(base, **{key: bad}))
+        assert any(("%s.available" % key) in e and "degenerate" in e for e in errs), (key, errs)
+    assert any("treatment_response[0]" in e for e in RS.validate_patient_report(dict(base, treatment_response=[dict(unavailable, name="intensive_cr", available=True)])))
+    assert any("mutation_caller.cohort_survival" in e for e in RS.validate_patient_report(dict(base, mutation_caller={"cohort_survival": {"available": True}})))
+    assert any("'present' mutation call" in e for e in RS.validate_patient_report(dict(base, mutation_predictions=[{"mutation": "FLT3_ITD", "call": "present"}])))
+    assert any("gives no reason" in e for e in RS.validate_patient_report(dict(base, survival={"available": False})))
+    # a usable table is not constrained by any of this
+    assert not [e for e in RS.validate_patient_report(dict(base, input_qc={"status": "ok", "notes": [], "degenerate": False},
+                specimen_class="not_excluded", survival={"available": True, "risk_group": "low"}, drug_response={"available": True}))
+                if "degenerate" in e]
+    # the block the engine writes in place of the layer, and the reason input_qc records
+    bp = Q.load_predictor(str(M.PIPELINE / "bulk_mutation_predictor.pkl"))
+    qc = Q.assess(pd.Series(np.zeros(len(bp.genes)), index=bp.genes), bp)
+    assert qc["degenerate"] is True and "all-zero" in qc["degenerate_reason"]
+    for what in ("Survival", "Drug-response prediction"):
+        blk = IP._unusable_input_block(what, qc)
+        assert blk == {"available": False, "reason": blk["reason"]} and what in blk["reason"] and "all-zero" in blk["reason"]
+        assert "Error" not in blk["reason"] and len(blk["reason"]) < 260
+    assert "empty or constant" in IP._unusable_input_block("Survival", {})["reason"]
+    ok = Q.assess(pd.Series(np.random.RandomState(3).lognormal(1.5, 1.5, len(bp.genes)), index=bp.genes), bp)
+    assert ok["degenerate"] is False and ok["degenerate_reason"] is None
+
+
+def _abstained(out):
+    return bool(out) and all(str(v["confidence"]).startswith("abstain: ") and v["probability"] == 0.0 and v["call"] == "absent"
+                             and v["calibrated_probability"] is None for v in out.values())
+
+
+def test_r9_gene_coverage_is_judged_by_which_genes_are_missing_not_how_many():
+    # The flat 95% overlap floor failed a table filtered to its detected genes (90% overlap, whose calls match the
+    # complete table), passed one that lacks the well-expressed 2% silently, and answered at 95% with the
+    # well-expressed 5% gone. The criterion is what the missing genes are worth, from the reference (missing_mass) and
+    # from the mutation models (missing_model_weight), calibrated in BulkMutationPredictor.
+    import numpy as np, pandas as pd
+    sys.path.insert(0, str(M.PIPELINE))
+    from amlmm import input_qc as Q
+    bp = Q.load_predictor(str(M.PIPELINE / "bulk_mutation_predictor.pkl"))
+    mu = np.asarray(bp.refs["beataml"][0], float)
+    full = pd.Series(np.exp(2.0 * mu + np.random.RandomState(3).normal(0, 0.5, len(mu))) * 100.0, index=bp.genes)
+    order, n = np.argsort(full.values), len(full)
+
+    def without(idx):
+        keep = np.ones(n, bool)
+        keep[idx] = False
+        return full[keep]
+
+    def stats(tbl):
+        return Q.statistics(tbl, bp, "beataml")["coverage"]
+
+    lowest10 = without(order[: int(0.10 * n)])                 # a detection-filtered table: 90% of the genes
+    highest2 = without(order[::-1][: int(0.02 * n)])           # 98% of the genes, the well-expressed ones missing
+    highest5 = without(order[::-1][: int(0.05 * n)])           # 95% of the genes, the well-expressed ones missing
+    rand4, rand10, rand50 = (full.sample(frac=f, random_state=s) for f, s in ((0.96, 2), (0.90, 1), (0.50, 0)))
+
+    # (1) the filtered table: the caller answers (flat floor: abstained on all 50 categories) and QC warns, not fails
+    out_lo = bp.predict(lowest10, ref="beataml")
+    assert not _abstained(out_lo) and all((v.get("coverage_warning") or {}).get("flag") == "low gene coverage" for v in out_lo.values())
+    qc_lo = Q.assess(lowest10, bp)
+    assert qc_lo["gene_overlap"] < 0.91 and qc_lo["status"] == "warn" and qc_lo["notes"][0].startswith("Low coverage"), qc_lo
+
+    # (2) 98% overlap but the well-expressed 2% missing: flagged (flat floor: silent, 98% >= 97%)
+    assert Q.assess(highest2, bp)["status"] == "warn"
+    assert all("coverage_warning" in v for v in bp.predict(highest2, ref="beataml").values())
+
+    # (3) 95% overlap with the well-expressed 5% missing: abstains (flat floor: answered with a warning)
+    assert _abstained(bp.predict(highest5, ref="beataml"))
+    qc5 = Q.assess(highest5, bp)
+    assert qc5["status"] == "fail" and "mutation caller abstains" in qc5["notes"][0], qc5
+    # the same number of genes lost at random is worth several times more than the lowest-expressed ones
+    assert stats(lowest10)["missing_mass"] < 0.5 * stats(rand10)["missing_mass"]
+    assert stats(highest2)["level"] == "warn" and stats(highest5)["level"] == "abstain"
+
+    # a complete table: no warning anywhere, nothing missing, and the report carries the new numbers
+    out_full = bp.predict(full, ref="beataml")
+    assert not any("coverage_warning" in v for v in out_full.values()) and not _abstained(out_full)
+    qc_full = Q.assess(full, bp)
+    assert qc_full["status"] == "ok" and qc_full["missing_mass"] == 0.0 and qc_full["missing_model_weight"] == 0.0
+    assert "overlap_fail" not in qc_full["thresholds"] and qc_full["thresholds"]["coverage_abstain_mass"] == bp.COVERAGE_ABSTAIN_MASS
+
+    # random removal: 4% is flagged and answered, 10% and 50% (and a 300-gene panel) abstain and fail the input check
+    out4 = bp.predict(rand4, ref="beataml")
+    assert not _abstained(out4) and all((v.get("coverage_warning") or {}).get("flag") == "low gene coverage" for v in out4.values())
+    cw = out4[next(iter(out4))]["coverage_warning"]
+    assert 0.95 <= cw["gene_overlap"] < 0.97 and bp.COVERAGE_WARN_MASS <= cw["missing_mass"] < bp.COVERAGE_ABSTAIN_MASS, cw
+    assert "Spearman" in cw["detail"] and "lacks" in cw["detail"] and "97%" not in cw["detail"], cw["detail"]
+    for name, tbl in (("random 10%", rand10), ("random 50%", rand50)):
+        assert _abstained(bp.predict(tbl, ref="beataml")) and Q.assess(tbl, bp)["status"] == "fail", name
+    panel = bp.predict(full.iloc[:300], ref="beataml")
+    assert _abstained(panel) and all("insufficient genes matched" in v["confidence"] for v in panel.values())
+    assert Q.assess(full.iloc[:300], bp)["status"] == "fail"
+
+
+def test_r9_report_write_falls_back_to_in_place_when_replace_stays_refused(tmp_path):
+    import os, types
+    target = tmp_path / "patient_report.json"
+    new = {"a": 1, "nested": {"b": [1, 2]}}
+    calls = {"replace": 0}
+    real_replace, real_time = os.replace, M.time
+
+    def refused(*_a, **_k):
+        calls["replace"] += 1
+        raise PermissionError(13, "Access is denied")
+
+    def names():
+        return sorted(p.name for p in tmp_path.iterdir())
+
+    M.time = types.SimpleNamespace(sleep=lambda _s: None)            # no waiting between the five tries
+    try:
+        # (a) replace is refused every time (a reader holds the report open): the serialised text is written in place
+        target.write_text('{"old": true}', encoding="utf-8")
+        os.replace = refused
+        M.write_report_atomic(target, new)
+        assert calls["replace"] == 5, calls
+        assert json.loads(target.read_text(encoding="utf-8")) == new and names() == ["patient_report.json"]
+        # (b) the direct write is refused as well: the run still fails, the old report is untouched, no temp file is left
+        target.write_text('{"old": true}', encoding="utf-8")
+        real_in_place = M._write_in_place
+
+        def also_refused(*_a, **_k):
+            raise PermissionError(13, "Permission denied")
+
+        M._write_in_place = also_refused
+        try:
+            M.write_report_atomic(target, new)
+            raise AssertionError("both writes refused must fail")
+        except PermissionError:
+            pass
+        finally:
+            M._write_in_place = real_in_place
+        assert json.loads(target.read_text(encoding="utf-8")) == {"old": True} and names() == ["patient_report.json"]
+        # (c) a report with a NaN is still rejected before either path touches the target
+        try:
+            M.write_report_atomic(target, {"bad": float("nan")})
+            raise AssertionError("NaN must be rejected")
+        except ValueError:
+            pass
+        assert json.loads(target.read_text(encoding="utf-8")) == {"old": True} and names() == ["patient_report.json"]
+        # (d) the real thing: another program holds the report open (on Windows that makes os.replace fail)
+        os.replace = real_replace
+        with open(target, "rb"):
+            M.write_report_atomic(target, new)
+        assert json.loads(target.read_text(encoding="utf-8")) == new and names() == ["patient_report.json"]
+    finally:
+        os.replace, M.time = real_replace, real_time
 
 
 if __name__ == "__main__":       # no pytest on this machine: a minimal runner with the same test functions

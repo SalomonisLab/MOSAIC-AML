@@ -256,11 +256,21 @@ def main() -> int:
         assert rep8["control_gate"]["available"] is False and rep8["control_gate"].get("reason"), rep8["control_gate"]
         assert rep8["bulk_fusion_predictions"]["available"] is False, rep8["bulk_fusion_predictions"]
         assert rep8["coarse_composition"]["available"] is False, rep8["coarse_composition"]
+        # Round 9: the layers that kept running after that fix are unavailable too (survival used to answer 'high
+        # risk, 2-year 0.086' from an empty table), each with a plain reason and no number computed from nothing
+        for key in ("survival", "drug_response", "cohort_survival"):
+            blk = rep8[key]
+            assert blk["available"] is False and blk.get("reason"), (key, blk)
+            assert "Error" not in blk["reason"] and "Traceback" not in blk["reason"], (key, blk)
+        assert not {"risk_group", "survival_probability", "risk_score"} & set(rep8["survival"]), rep8["survival"]
+        assert rep8["treatment_response"] and all(t.get("available") is False and t.get("reason") for t in rep8["treatment_response"]), rep8["treatment_response"]
+        assert rep8["mutation_caller"]["n_confident_present"] == 0 and not any(p["call"] == "present" for p in rep8["mutation_predictions"])
+        assert rep8["input_qc"]["degenerate_reason"] and "all-zero" in rep8["input_qc"]["degenerate_reason"], rep8["input_qc"]
         lead = json.dumps(rep8["consensus"]).lower()
         assert "no high-confidence drivers" not in lead and "apl absent" not in lead and "no apl" not in lead, rep8["consensus"]
         assert "could not run" in lead or "no result" in lead, rep8["consensus"]
         assert not any("healthy marrow" in s.lower() and "no mutation" in s.lower() for s in js8["findings"]), js8["findings"]
-        print("PASS E2E 8: all-zero bulk table -> gate/fusion/deconvolution unavailable, specimen_class unavailable, no 'nothing found' text")
+        print("PASS E2E 8: all-zero bulk table -> gate/fusion/deconvolution/survival/drug/clinical response unavailable, specimen_class unavailable, no 'nothing found' text")
 
         # 9. Round 8 B13: a control gate that CRASHES is reported as unavailable with a plain reason and the
         #    raw exception kept apart in `error`; the run itself still finishes (bulk and single-cell).

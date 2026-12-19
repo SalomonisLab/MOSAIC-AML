@@ -745,5 +745,473 @@ class TestRound8ClinicalLogic(unittest.TestCase):
         self.assertTrue(IP._has_aml_defining_lesion(["t15_17"], None, manual_tokens=["t15_17"])[0])
 
 
+class TestRound9TypedMutationsAndInputGuards(unittest.TestCase):
+    """Round 9 follow-up (P1): the typed `--mutations` grammar, VCF / MAF files that cannot be used, tumor-column name
+    scoring and the TP53 no-protein-change warning. Tests marked (guard) also pass on the Round-8 code; the others fail on
+    it."""
+
+    # typed text -> (engine token, anchor flag, bypasses the healthy-marrow gate). A typed FLT3 variant never bypassed the
+    # gate in the FLT3-ITD / FLT3-TKD spellings and still does not in 'FLT3 ITD' / 'FLT3 D835Y'.
+    SPELLINGS = {
+        "NPM1 W288Cfs*12": ("NPM1_exon12_frameshift", "NPM1", True),
+        "NPM1 W288fs": ("NPM1_exon12_frameshift", "NPM1", True),
+        "FLT3 ITD": ("FLT3_ITD", "FLT3", False),
+        "FLT3 D835Y": ("FLT3_TKD", "FLT3", False),
+        "TP53 R175H": ("TP53", "TP53", True),
+        "IDH1 R132H": ("IDH1_R132", "IDH1", True),
+        "IDH2 R140Q": ("IDH2_R140", "IDH2", True),
+        "DNMT3A R882H": ("DNMT3A_R882", "DNMT3A", False),
+        "KIT D816V": ("KIT_D816", "KIT", True),
+        "NRAS G12D": ("NRAS_G12", "NRAS", True),
+        "PML::RARA": ("t15_17", "t15_17", False),
+        "PML-RARA": ("t15_17", "t15_17", False),
+        "CBFB-MYH11": ("inv16", "inv16", False),
+        "t(9;11)": ("kmt2a", "kmt2a", False),
+    }
+    # spellings accepted before Round 9 -> (anchors, accepted spelling, bypasses the gate): every one is unchanged
+    LEGACY = {
+        'NPM1': (['NPM1'], ['NPM1'], True),
+        'NPM1c': (['NPM1'], ['NPM1c'], False),
+        'FLT3-ITD': (['FLT3'], ['FLT3-ITD'], False),
+        'FLT3_ITD': (['FLT3'], ['FLT3_ITD'], True),
+        'FLT3ITD': (['FLT3'], ['FLT3ITD'], False),
+        'FLT3-TKD': (['FLT3'], ['FLT3-TKD'], False),
+        'TP53': (['TP53'], ['TP53'], True),
+        't(15;17)': (['t15_17'], ['t(15;17)'], False),
+        'inv(16)': (['inv16'], ['inv(16)'], False),
+        't(8;21)': (['t8_21'], ['t(8;21)'], False),
+        'MLL': (['kmt2a'], ['MLL'], False),
+        '-7': (['del7'], ['-7'], False),
+        'IDH1': (['IDH1'], ['IDH1'], True),
+        'DNMT3A': (['DNMT3A'], ['DNMT3A'], False),
+        'RUNX1': (['RUNX1'], ['RUNX1'], False),
+        'WT1': (['WT1'], ['WT1'], False),
+        'ASXL1': (['ASXL1'], ['ASXL1'], False),
+        'FLT3': (['FLT3'], ['FLT3'], True),
+        'FLT3_TKD': (['FLT3'], ['FLT3_TKD'], True),
+        'IDH1-R132': (['IDH1'], ['IDH1-R132'], False),
+        'KIT-D816V': (['KIT'], ['KIT-D816V'], False),
+        'KMT2A': ([], [], False),
+        'KMT2A_PTD': ([], [], False),
+        'PTPN11': ([], [], False),
+        'FOO': ([], [], False),
+        'JAK2_V617F': ([], [], False),
+    }
+    # typed text that is NOT a finding (a negative / wild-type statement, a look-alike, two findings in one entry, junk)
+    NOT_FINDINGS = [
+        "FLT3-ITD-", "FLT3 ITD negative", "FLT3 wt", "NPM1 wild-type", "NPM1 wild type", "NPM1 not mutated", "NPM1-",
+        "no FLT3 ITD", "TP53 normal", "PML-RARA negative", "PML::RARA absent", "t(15;17) negative", "inv(16) not detected",
+        "normal karyotype", "KMT2A negative", "KMT2A mutated", "KMT2A positive", "NUP98 mutated", "MECOM mutation",
+        "NPM1 WT1", "NPM1; FLT3", "ETV6::RUNX1", "ETV6::RUNX1T1", "RUNX1T1", "RUNX1T1.fs", "MYH11 mutated", "foo", "TP53 xyz",
+    ]
+
+    @staticmethod
+    def _write_tsv(path, header, rows):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\t".join(header) + "\n")
+            for r in rows:
+                f.write("\t".join(str(x) for x in r) + "\n")
+
+    # ---- item 1: the typed-mutation grammar -------------------------------------------------------------------------
+    def test_every_typed_spelling_reaches_its_engine_token(self):
+        import ingest_patient as IP
+        for typed, (token, flag, bypass) in self.SPELLINGS.items():
+            self.assertEqual(IP.normalize_mutations([typed]), ([flag], []), typed)
+            self.assertEqual(IP._accepted_typed_tokens([typed]), [token], typed)
+            self.assertEqual(IP._has_aml_defining_lesion([], None, manual_tokens=[typed])[0], bypass, typed)
+            fields = IP._typed_ingest_fields([typed])
+            self.assertEqual(fields["unrecognized_mutation_reasons"], {}, typed)
+            self.assertEqual(fields["recorded_not_used_mutations"], [], typed)
+            (row,) = fields["typed_mutations"]
+            self.assertEqual((row["token"], row["status"], row["engine_token"], row["anchor"]),
+                             (typed, "accepted", token, flag), typed)
+            self.assertTrue(row["reason"], typed)
+        # PTPN11 has no model category: it stays unrecognized, with the reason
+        self.assertEqual(IP.normalize_mutations(["PTPN11"]), ([], ["PTPN11"]))
+        reason = IP._typed_ingest_fields(["PTPN11"])["unrecognized_mutation_reasons"]["PTPN11"]
+        self.assertIn("PTPN11", reason)
+        self.assertIn("no model category", reason)
+        # the whole box at once
+        present, unknown = IP.normalize_mutations(list(self.SPELLINGS) + ["PTPN11"])
+        self.assertEqual(unknown, ["PTPN11"])
+        self.assertEqual(present, ["NPM1", "FLT3", "TP53", "IDH1", "IDH2", "DNMT3A", "KIT", "NRAS", "t15_17", "inv16", "kmt2a"])
+
+    def test_previously_accepted_typed_tokens_behave_exactly_as_before(self):   # (guard)
+        import ingest_patient as IP
+        for typed, (flags, accepted, bypass) in self.LEGACY.items():
+            self.assertEqual(IP.normalize_mutations([typed]), (flags, [] if flags else [typed]), typed)
+            self.assertEqual(IP._accepted_typed_tokens([typed]), accepted, typed)
+            self.assertEqual(IP._has_aml_defining_lesion([], None, manual_tokens=[typed])[0], bypass, typed)
+
+    def test_separators_case_and_amino_acid_spelling_do_not_matter(self):
+        from amlmm.modalities.vcf_fusion_ingest import parse_typed_mutation as parse
+        groups = {
+            "NPM1_exon12_frameshift": ["NPM1 W288Cfs*12", "npm1 w288cfs*12", "NPM1-W288Cfs*12", "NPM1_W288Cfs*12",
+                                       "NPM1:p.W288Cfs*12", "NPM1 p.Trp288CysfsTer12", "NPM1 Trp288fs", "NPM1 W288fs",
+                                       "NPM1 type A", "NPM1 L287fs", "NPM1 W288_L289insCLQ"],
+            "IDH1_R132": ["IDH1 R132H", "idh1 r132h", "IDH1-R132H", "IDH1_R132H", "IDH1 p.R132H", "IDH1 p.Arg132His",
+                          "IDH1 Arg132His", "IDH1(R132H)", "IDH1 R132"],
+            "FLT3_ITD": ["FLT3 ITD", "flt3 itd", "FLT3-ITD ", "FLT3  ITD", "FLT3_ITD", "FLT3:ITD", "FLT3/ITD", "FLT3 (ITD)",
+                         "FLT3 Y599dup", "FLT3 D600_L601insFY"],
+            "FLT3_TKD": ["FLT3 D835Y", "FLT3-D835Y", "FLT3 p.Asp835Tyr", "FLT3 I836del", "FLT3 TKD"],
+            "TP53": ["TP53 R175H", "tp53-r175h", "TP53 p.R175H", "TP53 p.Arg175His", "TP53 (R175H)", "P53 R175H", "TP53 R196*",
+                     "TP53 L206Wfs*41", "TP53 fs", "TP53 R248_G249del"],
+            "t15_17": ["PML::RARA", "PML-RARA", "pml_rara", "PML/RARA", "PML RARA", "PML-RARA fusion", "PML::RARA positive",
+                       "RARA::PML", "t(15;17)", "T(15:17)"],
+            "KIT_D816": ["KIT D816V", "KIT-D816V", "c-KIT D816V", "KIT p.Asp816Val", "KIT D816Y"],
+        }
+        for token, spellings in groups.items():
+            for s in spellings:
+                r = parse(s)
+                self.assertEqual((r["status"], r["token"]), ("accepted", token), s)
+
+    def test_typed_variants_are_judged_by_the_same_rules_as_maf_rows(self):
+        """One rule table: a typed 'GENE change' gets the same token and the same pathogenicity category the MAF parser
+        gives the same change, and a VUS / polymorphism is 'recorded but not used', never a driver."""
+        import ingest_patient as IP
+        from amlmm.modalities.vcf_fusion_ingest import parse_typed_mutation as parse
+        cases = [   # gene, protein change, MAF Variant_Classification
+            ("TP53", "R175H", "Missense_Mutation"), ("TP53", "R196*", "Nonsense_Mutation"), ("TP53", "P72R", "Missense_Mutation"),
+            ("TP53", "P47S", "Missense_Mutation"), ("TP53", "R337C", "Missense_Mutation"), ("TP53", "A347T", "Missense_Mutation"),
+            ("IDH1", "R132H", "Missense_Mutation"), ("IDH1", "G97D", "Missense_Mutation"), ("IDH2", "R140Q", "Missense_Mutation"),
+            ("IDH2", "R172K", "Missense_Mutation"), ("DNMT3A", "R882H", "Missense_Mutation"), ("KIT", "D816V", "Missense_Mutation"),
+            ("KIT", "N822K", "Missense_Mutation"), ("NRAS", "G12D", "Missense_Mutation"), ("NRAS", "Q61K", "Missense_Mutation"),
+            ("KRAS", "G13D", "Missense_Mutation"), ("FLT3", "D835Y", "Missense_Mutation"), ("FLT3", "N676K", "Missense_Mutation"),
+            ("NPM1", "W288C", "Missense_Mutation"), ("NPM1", "W288Cfs*12", "Frame_Shift_Ins"),
+            ("ASXL1", "G646W", "Missense_Mutation"), ("ASXL1", "G646Wfs*12", "Frame_Shift_Ins"),
+            ("RUNX1", "R201Q", "Missense_Mutation"), ("RUNX1", "P400L", "Missense_Mutation"),
+            ("SRSF2", "P95H", "Missense_Mutation"), ("SRSF2", "R15W", "Missense_Mutation"),
+            ("SF3B1", "K700E", "Missense_Mutation"), ("SF3B1", "A100V", "Missense_Mutation"),
+            ("U2AF1", "S34F", "Missense_Mutation"), ("WT1", "R394fs", "Frame_Shift_Del"), ("WT1", "R462W", "Missense_Mutation"),
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "same_rules.maf")
+            _write_maf(p, [_maf_row(g, vc, "p." + chg, 0.40, pos=1000 + i) for i, (g, chg, vc) in enumerate(cases)])
+            maf = parse_maf_variants(p)
+        self.assertEqual(len(maf), len(cases))
+        for (gene, change, _vc), v in zip(cases, maf):
+            typed = "%s %s" % (gene, change)
+            r = parse(typed)
+            self.assertEqual(r["token"], v["token"], typed)
+            self.assertEqual(r["category"], v["pathogenicity"], typed)
+            used = v["pathogenicity"] not in ("vus", "benign_polymorphism")
+            self.assertEqual(r["status"], "accepted" if used else "recorded_not_used", typed)
+        # recorded but not used: reported with the reason, never a driver / anchor / gate bypass / accepted token
+        for typed in ("TP53 P72R", "TP53 P47S", "TP53 A347T", "NPM1 W288C", "ASXL1 G646W", "RUNX1 P400L", "WT1 R462W",
+                      "KIT N822K", "IDH1 G97D", "SRSF2 R15W", "SF3B1 A100V"):
+            res = IP._resolve_typed_token(typed)
+            self.assertEqual(res["status"], "recorded_not_used", typed)
+            self.assertIn(res["category"], ("vus", "benign_polymorphism"), typed)
+            self.assertEqual(IP.normalize_mutations([typed]), ([], [typed]), typed)
+            self.assertEqual(IP._accepted_typed_tokens([typed]), [], typed)
+            self.assertFalse(IP._has_aml_defining_lesion([], None, manual_tokens=[typed])[0], typed)
+            fields = IP._typed_ingest_fields([typed])
+            self.assertIn("recorded but not used", fields["unrecognized_mutation_reasons"][typed], typed)
+            (rec,) = fields["recorded_not_used_mutations"]
+            self.assertEqual((rec["token"], rec["gene"]), (typed, typed.split()[0]), typed)
+            self.assertIn(rec["category"], ("vus", "benign_polymorphism"), typed)
+            self.assertTrue(rec["change"] and rec["reason"].startswith("recorded but not used"), typed)
+            (row,) = fields["typed_mutations"]
+            self.assertEqual((row["status"], row["engine_token"], row["anchor"]), ("recorded_not_used", None, None), typed)
+        # a polymorphism typed next to a real driver adds nothing to the anchors
+        self.assertEqual(IP.normalize_mutations(["NPM1", "TP53 P72R"]), (["NPM1"], ["TP53 P72R"]))
+
+    def test_negations_and_look_alikes_are_never_findings(self):
+        import ingest_patient as IP
+        for s in self.NOT_FINDINGS:
+            self.assertEqual(IP.normalize_mutations([s]), ([], [s]), s)
+            self.assertEqual(IP._accepted_typed_tokens([s]), [], s)
+            self.assertFalse(IP._has_aml_defining_lesion([], None, manual_tokens=[s])[0], s)
+            self.assertTrue(IP._typed_ingest_fields([s])["unrecognized_mutation_reasons"][s].strip(), s)
+        # the reason says why
+        reasons = IP._typed_ingest_fields(["FLT3 wt", "KMT2A mutated", "NPM1; FLT3", "ETV6::RUNX1", "ETV6::RUNX1T1",
+                                           "RUNX1T1.fs"])["unrecognized_mutation_reasons"]
+        self.assertIn("negative", reasons["FLT3 wt"])
+        self.assertIn("rearrangement", reasons["KMT2A mutated"])
+        self.assertIn("commas", reasons["NPM1; FLT3"])
+        self.assertIn("not a fusion the engine models", reasons["ETV6::RUNX1"])
+        self.assertIn("not a fusion the engine models", reasons["ETV6::RUNX1T1"])
+        self.assertIn("fusion partner", reasons["RUNX1T1.fs"])      # not 'RUNX1 T1 fs': RUNX1T1 is another gene
+        # genuine findings that only look like a negation or shorthand are kept
+        for s, flag in [("WT1", "WT1"), ("WT1 fs", "WT1"), ("WT1 mut", "WT1"), ("7q-", "del7"), ("5q-", "del5"),
+                        ("NPM1+", "NPM1"), ("FLT3-ITD+", "FLT3"), ("FLT3 ITD positive", "FLT3"), ("t(15;17)+", "t15_17"),
+                        ("TP53 mut", "TP53"), ("NPM1 mutated", "NPM1"), ("IDH1 R132H mutated", "IDH1")]:
+            self.assertEqual(IP.normalize_mutations([s]), ([flag], []), s)
+
+    def test_typed_fusion_and_karyotype_names_map_to_supported_flags_only(self):
+        import ingest_patient as IP
+        from amlmm.modalities.vcf_fusion_ingest import parse_typed_mutation as parse
+        flags = {
+            "t15_17": ["PML::RARA", "PML-RARA", "RARA::PML", "T(15:17)", "PML-RARA fusion"],
+            "t8_21": ["RUNX1::RUNX1T1", "RUNX1-RUNX1T1", "AML1-ETO", "RUNX1-ETO", "t(8:21)"],
+            "inv16": ["CBFB::MYH11", "CBFB-MYH11", "t(16;16)", "inv(16)/t(16;16)"],
+            "t9_22": ["BCR::ABL1", "BCR-ABL", "BCR-ABL1", "t(9;22)"],
+            "t6_9": ["DEK::NUP214", "DEK-CAN", "T(6:9)"],
+            "inv3": ["RPN1::MECOM", "GATA2::MECOM", "RUNX1-EVI1", "t(3;3)", "EVI1 rearranged", "MECOM rearranged", "inv(3)(q21q26)"],
+            "kmt2a": ["KMT2A::MLLT3", "MLL-AF9", "KMT2A::AFF1", "MLL AF4", "KMT2A rearranged", "MLL rearranged", "t(9;11)",
+                      "t(11;19)", "t(4;11)", "t(6;11)", "t(10;11)", "t(9;11)(p22;q23)"],
+            "nup98_rearranged": ["NUP98::NSD1", "NUP98-NSD1", "NUP98 rearranged"],
+            "del7": ["monosomy 7", "del(7q)", "7q-", "-7/del(7q)"],
+            "del5": ["-5", "del(5q)", "5q-", "monosomy 5"],
+            "trisomy8": ["trisomy 8"],
+            "complex": ["complex karyotype", "CK"],
+        }
+        for flag, names in flags.items():
+            for s in names:
+                r = parse(s)
+                self.assertEqual((r["status"], r["kind"], r["token"]), ("accepted", "cytogenetic", flag), s)
+                self.assertEqual(IP.normalize_mutations([s]), ([flag], []), s)
+                # nothing new: a typed karyotype / fusion NAME never bypassed the healthy-marrow gate and still does not
+                self.assertFalse(IP._has_aml_defining_lesion([], None, manual_tokens=[s])[0], s)
+        # not mapped to anything the engine models: unrecognized, with a reason
+        for s in ("t(3;5)", "-17", "del(17p)", "+13", "i(17q)", "KMT2A PTD", "KMT2A::KMT2A", "NUP98", "MECOM", "EVI1"):
+            r = IP._resolve_typed_token(s)
+            self.assertEqual(r["status"], "unrecognized", s)
+            self.assertTrue(r["reason"].strip(), s)
+            self.assertEqual(IP.normalize_mutations([s]), ([], [s]), s)
+
+    def test_unrecognized_typed_tokens_keep_their_text_and_get_a_reason(self):
+        import ingest_patient as IP
+        typed = ["NPM1 W288Cfs*12", "PTPN11", "TP53 P72R", "foo", "TP53 xyz", "NPM1 W288", "FLT3 wt", "KMT2A_PTD"]
+        present, unknown = IP.normalize_mutations(typed)
+        self.assertEqual(present, ["NPM1"])
+        self.assertEqual(unknown, typed[1:])            # report.ingest.unrecognized_mutations: the original strings, in order
+        fields = IP._typed_ingest_fields(typed)
+        reasons = fields["unrecognized_mutation_reasons"]
+        self.assertEqual(list(reasons), typed[1:])      # one reason per unrecognized string, and only for those
+        self.assertTrue(all(isinstance(v, str) and v.strip() for v in reasons.values()))
+        self.assertIn("no model category", reasons["PTPN11"])
+        self.assertIn("recorded but not used", reasons["TP53 P72R"])
+        self.assertIn("protein change not mapped to a model category", reasons["TP53 xyz"])
+        self.assertIn("only the codon is given", reasons["NPM1 W288"])
+        (rec,) = fields["recorded_not_used_mutations"]      # only the variant the rule table calls a VUS / polymorphism
+        self.assertEqual(set(rec), {"token", "gene", "change", "category", "reason"})
+        self.assertEqual((rec["token"], rec["gene"], rec["change"], rec["category"]),
+                         ("TP53 P72R", "TP53", "P72R", "benign_polymorphism"))
+        rows = fields["typed_mutations"]
+        self.assertEqual([(r["token"], r["status"]) for r in rows],
+                         [("NPM1 W288Cfs*12", "accepted"), ("PTPN11", "unrecognized"), ("TP53 P72R", "recorded_not_used"),
+                          ("foo", "unrecognized"), ("TP53 xyz", "unrecognized"), ("NPM1 W288", "unrecognized"),
+                          ("FLT3 wt", "unrecognized"), ("KMT2A_PTD", "unrecognized")])
+        self.assertTrue(all(set(r) == {"token", "status", "engine_token", "anchor", "reason"} for r in rows))
+        self.assertEqual(rows[0]["engine_token"], "NPM1_exon12_frameshift")
+        self.assertIsNone(rows[1]["engine_token"])
+
+    def test_one_authority_decides_for_every_consumer_of_a_typed_token(self):
+        """normalize_mutations (present flags), _accepted_typed_tokens (what therapy / survival / COMPASS get), the gate
+        and the report's per-token rows all read _resolve_typed_token: no token is 'unrecognized' and used at once."""
+        import ingest_patient as IP
+        everything = (list(self.SPELLINGS) + list(self.LEGACY) + self.NOT_FINDINGS
+                      + ["TP53 P72R", "NPM1 W288C", "PTPN11 E139D", "JAK2 V617F", "BCOR fs", "TET2 fs", "CEBPA fs",
+                         "KMT2A_SNV", "NPM1_other", "t15_17", "kmt2a", "NPM1_exon12", "complex karyotype", "-5"])
+        for t in everything:
+            status = IP._resolve_typed_token(t)["status"]
+            present, unknown = IP.normalize_mutations([t])
+            accepted = IP._accepted_typed_tokens([t])
+            fields = IP._typed_ingest_fields([t])
+            used = status == "accepted"
+            self.assertEqual(bool(present), used, t)
+            self.assertEqual(bool(accepted), used, t)
+            self.assertEqual(unknown == [t], not used, t)
+            self.assertEqual(t in fields["unrecognized_mutation_reasons"], not used, t)
+            self.assertEqual(fields["typed_mutations"][0]["status"], status, t)
+            if IP._has_aml_defining_lesion([], None, manual_tokens=[t])[0]:
+                self.assertTrue(used, t)
+            # whatever is accepted anchors something the arbiter knows
+            for flag in present:
+                self.assertIn(flag, IP.arbiter.ANCHOR_MAP, t)
+        # an accepted typed variant reaches the sequenced-variant list (therapy / survival) under its engine token
+        present, _ = IP.normalize_mutations(["NPM1 W288Cfs*12", "IDH1 R132H", "FLT3 D835Y", "TP53 P72R"])
+        accepted = IP._accepted_typed_tokens(["NPM1 W288Cfs*12", "IDH1 R132H", "FLT3 D835Y", "TP53 P72R"])
+        self.assertEqual(accepted, ["NPM1_exon12_frameshift", "IDH1_R132", "FLT3_TKD"])
+        self.assertEqual(IP._preserve_sequenced_variants(accepted, present),      # the same mapping a sequenced FLT3_TKD gets
+                         ["NPM1_exon12_frameshift", "IDH1_R132", "FLT3_TKD_D835/I836"])
+
+    # ---- item 2: VCF / MAF files that cannot be used -------------------------------------------------------------------
+    def test_vcf_records_without_gene_annotation_are_counted_and_warned(self):
+        import ingest_patient as IP
+        from types import SimpleNamespace
+        want = "3 variant records had no gene annotation (CSQ/ANN/GENE) and were skipped; annotate the VCF with VEP/SnpEff"
+        rows = [("chr13", 28034100, "A", "AGCATGC", "PASS", "DP=200", ["0/1:130,70:200"]),
+                ("chr2", 208248388, "C", "T", "PASS", "DP=150", ["0/1:100,50:150"]),
+                ("chr17", 7675088, "C", "T", ".", "AF=0.4", ["0/1:60,40:100"]),
+                ("chr1", 5, "C", "T", "LowQual", "DP=90", ["0/1:60,40:100"])]          # filtered out: not counted
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "unannotated.vcf")
+            _write_paired_vcf(p, ["TUMOR"], rows)
+            w = []
+            self.assertEqual(parse_vcf_variants(p, warnings=w), [])
+            self.assertEqual(w, [want])
+            # and it reaches report.sequencing_ingest.warnings
+            _, _, _, summary = IP._load_sequencing_files(SimpleNamespace(vcf=p, maf=None, fusions=None))
+            self.assertEqual(summary["n_variants"], 0)
+            self.assertEqual(summary["warnings"], [want])
+            # a partly annotated file: what is annotated is used, the rest is counted
+            p2 = os.path.join(td, "partly.vcf")
+            _write_paired_vcf(p2, ["TUMOR"], rows[:3] + [("chr2", 208248389, "C", "T", "PASS",
+                                                          "GENE=IDH1;HGVSP=p.R132H;CONSEQUENCE=missense_variant", ["0/1:60,40:100"])])
+            w = []
+            self.assertEqual([v["token"] for v in parse_vcf_variants(p2, warnings=w)], ["IDH1_R132"])
+            self.assertEqual(w, [want])
+            # an annotated file with no driver gene says nothing about annotation
+            p3 = os.path.join(td, "annotated.vcf")
+            _write_paired_vcf(p3, ["TUMOR"], [("chr1", 5, "C", "T", "PASS", "GENE=OBSCN;HGVSP=p.R1L", ["0/1:60,40:100"])])
+            w = []
+            self.assertEqual(parse_vcf_variants(p3, warnings=w), [])
+            self.assertEqual(w, [])
+
+    def test_maf_rows_without_a_gene_are_counted_and_warned(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "blank_gene.maf")
+            _write_maf(p, [_maf_row("TP53", "Missense_Mutation", "p.R175H", 0.40),
+                           _maf_row("", "Missense_Mutation", "p.R132H", 0.40, pos=2),
+                           _maf_row("", "Nonsense_Mutation", "p.R196*", 0.40, pos=3)])
+            w = []
+            self.assertEqual([v["token"] for v in parse_maf_variants(p, warnings=w)], ["TP53"])
+            self.assertIn("2 MAF rows had no gene (blank Hugo_Symbol) and were skipped.", w)
+
+    def test_empty_and_header_only_files_warn_and_the_analysis_continues(self):
+        import ingest_patient as IP
+        import pandas as pd
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as td:
+            def make(name, text):
+                path = os.path.join(td, name)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+                return path
+            empty_maf, empty_vcf, empty_fus = make("empty.maf", ""), make("empty.vcf", ""), make("empty_fusions.tsv", "")
+            header_maf = make("header.maf", "Hugo_Symbol\tVariant_Classification\tHGVSp_Short\n")
+            header_vcf = make("header.vcf", "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tTUMOR\n")
+            for kw in ({"maf": empty_maf}, {"maf": header_maf}, {"vcf": empty_vcf}, {"vcf": header_vcf}):
+                args = SimpleNamespace(**dict({"vcf": None, "maf": None, "fusions": None}, **kw))
+                extra, eln, _wit, summary = IP._load_sequencing_files(args)     # an empty MAF used to abort with EmptyDataError
+                self.assertEqual((extra, eln, summary["n_variants"]), ([], None, 0), kw)
+                self.assertTrue(any("has no variants" in x for x in summary["warnings"]), (kw, summary["warnings"]))
+            _, _, _, summary = IP._load_sequencing_files(SimpleNamespace(vcf=None, maf=None, fusions=empty_fus))
+            self.assertEqual(summary["n_fusions"], 0)
+            self.assertTrue(any("has no fusions" in x for x in summary["warnings"]), summary["warnings"])
+            # called directly, with no list for the warnings: a readable ValueError, never the raw pandas EmptyDataError
+            with self.assertRaises(ValueError) as cm:
+                parse_maf_variants(empty_maf)
+            self.assertNotIsInstance(cm.exception, pd.errors.EmptyDataError)
+            self.assertIn("has no variants", str(cm.exception))
+
+    def test_maf_without_a_gene_column_names_the_missing_column(self):
+        import ingest_patient as IP
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "no_hugo.maf")
+            self._write_tsv(p, ["Chromosome", "Start_Position", "Variant_Classification", "HGVSp_Short"],
+                            [["17", 7675088, "Missense_Mutation", "p.R175H"]])
+            w = []
+            self.assertEqual(parse_maf_variants(p, warnings=w), [])
+            self.assertEqual(len(w), 1)
+            self.assertIn("Hugo_Symbol", w[0])
+            self.assertIn("column", w[0])
+            _, _, _, summary = IP._load_sequencing_files(SimpleNamespace(vcf=None, maf=p, fusions=None))
+            self.assertEqual(summary["n_variants"], 0)
+            self.assertEqual(summary["warnings"], w)
+            with self.assertRaises(ValueError) as cm:
+                parse_maf_variants(p)
+            self.assertIn("Hugo_Symbol", str(cm.exception))
+
+    def test_cohort_maf_still_aborts_but_a_sample_id_still_subsets_it(self):
+        import ingest_patient as IP
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "cohort.maf")
+            self._write_tsv(p, ["Hugo_Symbol", "Variant_Classification", "HGVSp_Short", "t_alt_count", "t_depth", "Tumor_Sample_Barcode"],
+                            [["TP53", "Missense_Mutation", "p.R175H", 40, 100, "PT01"],
+                             ["IDH1", "Missense_Mutation", "p.R132H", 40, 100, "PT02"]])
+            with self.assertRaises(ValueError) as cm:                                 # (guard) the deliberate abort stays
+                parse_maf_variants(p)
+            self.assertIn("Multi-sample cohort MAF", str(cm.exception))
+            with self.assertRaises(ValueError) as cm:
+                IP._load_sequencing_files(SimpleNamespace(vcf=None, maf=p, fusions=None))
+            self.assertIn("Multi-sample cohort MAF", str(cm.exception))
+            self.assertEqual([v["token"] for v in parse_maf_variants(p, sample_id="PT02")], ["IDH1_R132"])
+            self.assertEqual([v["token"] for v in parse_maf_variants(p, sample_id="PT02", warnings=[])], ["IDH1_R132"])
+
+    # ---- item 3: tumor-column name scoring ----------------------------------------------------------------------------------
+    def test_tumor_column_name_scoring_uses_token_boundaries(self):
+        from amlmm.modalities.vcf_fusion_ingest import _pick_tumor_sample_idx as pick
+        for names, want in [   # the names alone decide: (index, no warning)
+                (["NORMAL", "TUMOR"], 1), (["BA2730_N", "BA2730_T"], 1), (["NORMAN", "TUMOR"], 1),
+                (["Tumor_Norman", "Normal_Norman"], 0), (["Normal_Norman", "Tumor_Norman"], 1), (["NORMAN_T", "NORMAN_N"], 0),
+                (["NON_TUMOR", "TUMOR_X"], 1), (["TUMOR_X", "NON_TUMOR"], 0), (["NOT_TUMOR", "TUMOR"], 1),
+                (["P1_NON_TUMOR", "P1_TUMOR"], 1), (["PT_NONTUMOR", "PT_TUMOR"], 1),
+                (["TCGA-AB-2802-03A", "TCGA-AB-2802-10A"], 0), (["TCGA-AB-2802-10A", "TCGA-AB-2802-03A"], 1),
+                (["TCGA-AB-2802-11A-01D", "TCGA-AB-2802-01A-01D"], 1), (["TCGA-AB-2802-03A-01D", "TCGA-AB-2802-11A-01D"], 0),
+                (["SJAML001_G", "SJAML001_D"], 1), (["SJAML001_D", "SJAML001_G"], 0),
+                (["1234-NB", "1234-TB"], 1), (["1234-TB", "1234-NB"], 0)]:
+            self.assertEqual(pick(names), (want, None), names)
+        # NORMAN is a name (not 'normal') and a bare T0 / T1 is a time point (not 'tumor'): the names say nothing, so the
+        # first column is used WITH a warning (not a silent pick)
+        for names in (["NORMAN", "S2"], ["X_T0", "X_T1"]):
+            idx, warn = pick(names)
+            self.assertEqual(idx, 0, names)
+            self.assertIn("could not be identified", warn, names)
+        idx, warn = pick(["X_T1", "X_N"])
+        self.assertEqual(idx, 0)
+        self.assertIsNotNone(warn)
+        # the allele-fraction fallback and its warning are kept
+        idx, warn = pick(["NORMAN", "S2"], afs_provider=lambda: ([0.10, 0.45], 12))
+        self.assertEqual(idx, 1)
+        self.assertIn("mean alt-allele fraction", warn)
+
+    # ---- item 4: TP53 missense without a protein change ---------------------------------------------------------------------
+    def test_tp53_missense_without_a_protein_change_says_so(self):
+        import ingest_patient as IP
+        from types import SimpleNamespace
+        want = ("TP53 missense without a protein change cannot be classified; ELN risk set to indeterminate for TP53 - "
+                "supply HGVSp_Short to classify it")
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "minimal.maf")
+            self._write_tsv(p, ["Hugo_Symbol", "Variant_Classification"], [["TP53", "Missense_Mutation"]])
+            w = []
+            vs = parse_maf_variants(p, warnings=w)
+            self.assertEqual([(v["token"], v["pathogenicity"]) for v in vs], [("TP53_other", "vus")])
+            self.assertEqual(w.count(want), 1, w)
+            hint = build_genetic_witness_result(variants=vs, fusions=[]).evidence["eln_2022_hint"]
+            self.assertTrue(hint["eln_2022"].startswith("Indeterminate"), hint["eln_2022"])
+            self.assertFalse(hint["definite"])
+            _, _, _, summary = IP._load_sequencing_files(SimpleNamespace(vcf=None, maf=p, fusions=None))
+            self.assertIn(want, summary["warnings"])
+            # a truncating TP53 needs no protein change: classified, no such warning
+            p2 = os.path.join(td, "nonsense.maf")
+            self._write_tsv(p2, ["Hugo_Symbol", "Variant_Classification"], [["TP53", "Nonsense_Mutation"]])
+            w = []
+            vs = parse_maf_variants(p2, warnings=w)
+            self.assertEqual([v["pathogenicity"] for v in vs], ["pathogenic_like"])
+            self.assertEqual([x for x in w if "without a protein change" in x], [])
+            # with HGVSp_Short the same row is classified and nothing is said
+            w = []
+            p3 = os.path.join(td, "with_protein.maf")
+            _write_maf(p3, [_maf_row("TP53", "Missense_Mutation", "p.R175H", 0.4)])
+            parse_maf_variants(p3, warnings=w)
+            self.assertEqual(w, [])
+            # a VCF annotated without HGVSP: same warning, naming what to supply
+            vp = os.path.join(td, "no_hgvsp.vcf")
+            _write_paired_vcf(vp, ["TUMOR"], [("chr17", 7675088, "C", "T", "PASS", "GENE=TP53;CONSEQUENCE=missense_variant",
+                                               ["0/1:60,40:100"]),
+                                              ("chr12", 112888210, "G", "A", "PASS", "GENE=PTPN11;CONSEQUENCE=missense_variant",
+                                               ["0/1:60,40:100"])])
+            w = []
+            parse_vcf_variants(vp, warnings=w)
+            self.assertIn("TP53 missense without a protein change cannot be classified; ELN risk set to indeterminate for TP53 "
+                          "- supply an HGVSP annotation (VEP/SnpEff) to classify it", w)
+            self.assertTrue(any(x.startswith("PTPN11 missense without a protein change cannot be classified;") for x in w), w)
+
+
+    def test_blank_variant_classification_is_blank_and_not_the_text_nan(self):
+        # An empty Variant_Classification cell is NaN (truthy): it was read as the text "nan" and shown as the variant's consequence.
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "blank_class.maf")
+            _write_maf(p, [_maf_row("TP53", "", "p.R175H", 0.40)])
+            vs = parse_maf_variants(p)
+            self.assertEqual([v["token"] for v in vs], ["TP53"])
+            self.assertIsNone(vs[0]["consequence"])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

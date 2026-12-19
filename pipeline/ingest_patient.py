@@ -113,10 +113,18 @@ _AML_DEFINING_MANUAL_TOKENS = {
 
 
 def _accepted_typed_tokens(typed):
-    """The typed `--mutations` tokens `normalize_mutations` accepts. Every other typed token is reported in
-    report.ingest.unrecognized_mutations and must be used NOWHERE (not as a sequenced variant for therapy/survival/
-    COMPASS, not as a gate bypass, not in mutations_supplied): normalize_mutations is the single authority."""
-    return [t for t in typed if normalize_mutations([t])[0]]
+    """The typed `--mutations` tokens the engine accepts, each in an engine spelling (a legacy token is returned as typed;
+    a token only the typed grammar understands, e.g. 'FLT3 D835Y' or 'NPM1 W288Cfs*12', comes back as its engine token
+    FLT3_TKD / NPM1_exon12_frameshift). Every other typed token is reported in report.ingest.unrecognized_mutations and
+    must be used NOWHERE (not as a sequenced variant for therapy/survival/COMPASS, not as a gate bypass, not in
+    mutations_supplied): `_resolve_typed_token` is the single authority for normalize_mutations, this function, the gate
+    and the report's per-token reasons."""
+    out = []
+    for t in typed:
+        r = _resolve_typed_token(t)
+        if r["status"] == "accepted":
+            out.append(str(t).strip() if r["kind"] in (None, "legacy") else r["canonical"])
+    return out
 
 
 def _variant_category(v):
@@ -151,24 +159,24 @@ def _has_aml_defining_lesion(present, seq_summary, manual_tokens=None):
         vaf_ = v.get("vaf")
         return _variant_category(v) not in ("vus", "benign_polymorphism") and (vaf_ is None or float(vaf_) >= 0.10)
 
-    for v in seq_vars:
+    def _variant_bypasses(v):
+        """One variant (sequenced, or a typed variant turned into the same dict) against the allowlist and rule table."""
         g = str(v.get("gene") or "").upper()
         tok = str(v.get("token") or "").upper()
         vaf = v.get("vaf")
         cat = _variant_category(v)
         if cat in ("vus", "benign_polymorphism"):
-            continue                              # a VUS / known polymorphism never bypasses the gate (Round 8 M2)
+            return False                          # a VUS / known polymorphism never bypasses the gate (Round 8 M2)
         if g == "TP53":
-            if _qualifying_tp53(v):
-                return True, None
-            continue
+            return _qualifying_tp53(v)
         if g in _AML_DEFINING_RULE_GENES:         # RUNX1 / WT1 / PTPN11: only a rule-passing variant, never the gene
-            if cat in ("pathogenic_like", "unannotated") and not tok.endswith(("_OTHER", "_SNV")) \
-                    and (vaf is None or float(vaf) >= 0.05):
-                return True, None
-            continue
+            return (cat in ("pathogenic_like", "unannotated") and not tok.endswith(("_OTHER", "_SNV"))
+                    and (vaf is None or float(vaf) >= 0.05))
         is_aml_tok = (tok in _AML_DEFINING_VARIANT_TOKENS) if tok else (g in _AML_DEFINING_MANUAL_TOKENS)
-        if is_aml_tok and (vaf is None or float(vaf) >= 0.05):
+        return bool(is_aml_tok and (vaf is None or float(vaf) >= 0.05))
+
+    for v in seq_vars:
+        if _variant_bypasses(v):
             return True, None
     # Check manually supplied `--mutations` tokens (not derived from VCF/MAF VUS/CHIP variants)
     seq_tok_set = {str(v.get("token") or "").upper() for v in seq_vars}
@@ -186,8 +194,24 @@ def _has_aml_defining_lesion(present, seq_summary, manual_tokens=None):
             continue
         # Round 8 B3: a typed token the engine cannot parse is reported as unrecognized and is NOT accepted, so it
         # must not bypass the healthy-marrow gate either (e.g. a typed 'PTPN11' or 'KMT2A_PTD').
-        if not _accepted_typed_tokens([t_str]):
+        resolved = _resolve_typed_token(t_str)
+        if resolved["status"] != "accepted":
             continue
+        # Round 9: a token that only the typed-mutation grammar understands ('NPM1 W288Cfs*12', 'IDH1 R132H', 'TP53
+        # R175H', 'NPM1 mutated') is judged by the same rules as the sequenced equivalent. Typed karyotype / fusion
+        # names ('t(9;11)', 'PML::RARA') never bypassed the gate before and still do not, and a typed FLT3 variant in a
+        # new spelling ('FLT3 ITD', 'FLT3 D835Y') does not either: the hyphen spellings FLT3-ITD / FLT3-TKD never did, and
+        # only the legacy underscore spellings FLT3_ITD / FLT3_TKD (kept as they were) bypass.
+        if resolved["kind"] not in (None, "legacy"):
+            canon = str(resolved["canonical"])
+            if resolved["kind"] == "gene":
+                t_str, t_up = canon, canon.upper()           # same checks as the legacy gene-level token below
+            else:
+                if resolved["kind"] == "variant" and resolved["gene"] != "FLT3" and _variant_bypasses(
+                        {"gene": resolved["gene"], "token": canon, "pathogenicity": resolved["category"],
+                         "vaf": None, "hgvsp": resolved["change"]}):
+                    return True, None
+                continue
         # If this token came solely from a VCF/MAF variant already evaluated above, don't re-promote it
         if manual_tokens is None and (t_up in seq_tok_set or t_up in seq_gene_set):
             continue
@@ -444,34 +468,102 @@ def load_query(path):
     raise ValueError("unsupported sample input %r — give a 10x folder (.h5 or MTX), a 10x .h5, or a .h5ad" % path)
 
 
+def _flag_for_token(tok):
+    """The arbiter anchor flag an engine token (variant token, gene symbol or cytogenetic flag) anchors, or None."""
+    t = str(tok).strip()
+    if t == "kmt2a":
+        return "kmt2a"
+    u = t.upper()
+    if u in SYN:
+        return SYN[u]
+    return {k.upper(): k for k in arbiter.ANCHOR_MAP}.get(u)
+
+
+def _resolve_typed_token(raw):
+    """THE single authority for one typed `--mutations` token (also used for the tokens of sequencing files).
+
+    Returns {token, status, flag, canonical, kind, gene, change, category, reason}:
+      status 'accepted'           -> `flag` is the arbiter anchor, `canonical` the engine spelling of the token
+                                     (kind 'legacy' = one of the spellings accepted since Round 6, 'gene' / 'variant' /
+                                     'cytogenetic' = understood by the typed-mutation grammar of vcf_fusion_ingest);
+      status 'recorded_not_used'  -> a variant the pathogenicity rule table calls a VUS / benign polymorphism: it is
+                                     reported (with the reason) and used nowhere;
+      status 'unrecognized'       -> reported in report.ingest.unrecognized_mutations with `reason`, used nowhere.
+    The grammar reuses `_canonical_token` / `classify_variant`, so a typed variant is judged like a sequenced one."""
+    t = str(raw).strip()
+    u = t.upper()
+    res = {"token": t, "status": "unrecognized", "flag": None, "canonical": None, "kind": None, "gene": None,
+           "change": None, "category": None, "reason": ""}
+    upper_to_flag = {k.upper(): k for k in arbiter.ANCHOR_MAP}   # de-prefixed flags that can anchor
+    # Non-hotspot VUS / DNA SNV tokens (e.g. NPM1_other, KMT2A_SNV) and bare DNA gene 'KMT2A'
+    # must NEVER anchor as canonical AML hotspots or 11q23 rearrangements (Round 6 C3, Round 7 C2).
+    if u.endswith("_OTHER") or u.endswith("_SNV"):
+        res["reason"] = "non-hotspot variant token (variant of uncertain significance): recorded only, never an anchor"
+    elif u == "KMT2A_PTD":
+        res["reason"] = "KMT2A partial tandem duplication is not modelled as an anchor"
+    elif t == "kmt2a":
+        res.update(status="accepted", flag="kmt2a", canonical=t, kind="legacy")
+    elif u == "KMT2A":
+        res["reason"] = ("KMT2A alone does not state a rearrangement (a DNA variant is not an 11q23 rearrangement); "
+                         "type KMT2A rearranged, MLL or t(9;11)")
+    elif u in SYN:
+        res.update(status="accepted", flag=SYN[u], canonical=t, kind="legacy")
+    elif u in upper_to_flag:
+        res.update(status="accepted", flag=upper_to_flag[u], canonical=t, kind="legacy")
+    elif _preserve_sequenced_variants([t], []) and u.replace("-", "_").split("_")[0] in upper_to_flag:
+        # hyphenated variant aliases the sequenced-variant map already knows (IDH1-R132, KIT-D816V, SRSF2-P95,
+        # NPM1-EXON12 ...): accepted consistently, so a token is never "unrecognized" and used at the same time
+        res.update(status="accepted", flag=upper_to_flag[u.replace("-", "_").split("_")[0]], canonical=t, kind="legacy")
+    else:
+        from amlmm.modalities.vcf_fusion_ingest import parse_typed_mutation
+        g = parse_typed_mutation(t)
+        res.update(kind=g["kind"], gene=g["gene"], change=g["change"], category=g["category"], reason=g["reason"])
+        if g["status"] == "accepted":
+            flag = _flag_for_token(g["token"])
+            if flag:
+                res.update(status="accepted", flag=flag, canonical=g["token"])
+            else:
+                res["reason"] = ("gene recognised (%s) but the engine has no model category (anchor) for it: recorded "
+                                 "only%s" % (g["gene"] or g["token"], "" if g["kind"] == "gene" else "; " + g["reason"]))
+        elif g["status"] == "recorded_not_used":
+            res["status"] = "recorded_not_used"
+    return res
+
+
+def _typed_ingest_fields(typed):
+    """report.ingest extras for the typed tokens (all new fields; `unrecognized_mutations` itself stays a list of the
+    tokens that were not used):
+      unrecognized_mutation_reasons  {typed token: plain-language reason} for every token that was not used;
+      recorded_not_used_mutations    [{token, gene, change, category, reason}] typed variants the pathogenicity rule table
+                                     calls a VUS / known polymorphism: understood, recorded, and used nowhere;
+      typed_mutations                [{token, status, engine_token, anchor, reason}] one row per typed token, in order."""
+    rows, reasons, recorded = [], {}, []
+    for raw in typed:
+        t = str(raw).strip()
+        if not t:
+            continue
+        r = _resolve_typed_token(t)
+        rows.append({"token": t, "status": r["status"], "engine_token": r["canonical"] if r["status"] == "accepted" else None,
+                     "anchor": r["flag"], "reason": r["reason"] or None})
+        if r["status"] != "accepted":
+            reasons[t] = r["reason"] or "not recognised"
+        if r["status"] == "recorded_not_used":
+            recorded.append({"token": t, "gene": r["gene"], "change": r["change"], "category": r["category"],
+                             "reason": r["reason"]})
+    return {"unrecognized_mutation_reasons": reasons, "recorded_not_used_mutations": recorded, "typed_mutations": rows}
+
+
 def normalize_mutations(tokens):
-    valid = set(arbiter.ANCHOR_MAP)                      # de-prefixed flags that can anchor
-    upper_to_flag = {k.upper(): k for k in valid}
     present, unknown = [], []
     for raw in tokens:
         t = str(raw).strip()
         if not t:
             continue
-        u = t.upper()
-        # Non-hotspot VUS / DNA SNV tokens (e.g. NPM1_other, KMT2A_SNV) and bare DNA gene 'KMT2A'
-        # must NEVER anchor as canonical AML hotspots or 11q23 rearrangements (Round 6 C3, Round 7 C2).
-        if u.endswith("_OTHER") or u.endswith("_SNV") or u == "KMT2A_PTD":
-            unknown.append(t)
-            continue
-        if t == "kmt2a":
-            present.append("kmt2a")
-        elif u == "KMT2A":
-            unknown.append(t)
-        elif u in SYN:
-            present.append(SYN[u])
-        elif u in upper_to_flag:
-            present.append(upper_to_flag[u])
-        elif _preserve_sequenced_variants([t], []) and u.replace("-", "_").split("_")[0] in upper_to_flag:
-            # hyphenated variant aliases the sequenced-variant map already knows (IDH1-R132, KIT-D816V, SRSF2-P95,
-            # NPM1-EXON12 ...): accepted consistently, so a token is never "unrecognized" and used at the same time
-            present.append(upper_to_flag[u.replace("-", "_").split("_")[0]])
+        r = _resolve_typed_token(t)
+        if r["status"] == "accepted":
+            present.append(r["flag"])
         else:
-            unknown.append(t)                            # recorded but cannot anchor
+            unknown.append(t)                            # recorded but cannot anchor (VUS / unparsed): see the reason
     # stable de-dup, anchor-priority order so the report is reproducible
     seen, order = set(), []
     for f in present:
@@ -606,9 +698,11 @@ def _load_sequencing_files(args):
     if vcf_p:
         variants.extend(parse_vcf_variants(vcf_p, warnings=seq_warnings))
     if maf_p:
-        variants.extend(parse_maf_variants(maf_p))
+        # an empty MAF, a MAF with no Hugo_Symbol column or rows with no gene become warnings here (the expression analysis
+        # still runs); a multi-sample cohort MAF stays a deliberate ValueError (subset it to one patient first)
+        variants.extend(parse_maf_variants(maf_p, warnings=seq_warnings))
     if fus_p:
-        fusions.extend(parse_fusions_tsv(fus_p))
+        fusions.extend(parse_fusions_tsv(fus_p, warnings=seq_warnings))
     wit = build_genetic_witness_result(variants=variants, fusions=fusions)
     vus_rows = list(wit.evidence.get("variants_of_uncertain_significance") or [])
     benign_rows = list(wit.evidence.get("benign_polymorphisms") or [])
@@ -927,6 +1021,16 @@ def _gate_crashed(exc):
                              "%s: %s" % (type(exc).__name__, exc))
 
 
+def _unusable_input_block(what, input_qc):
+    """An expression-driven block (`what`: 'Survival', 'Drug response') for a run whose input is degenerate (an
+    all-zero, constant or unmatched table, see input_qc.degenerate): the layer is not run, because whatever it
+    returned would be computed from nothing (Round 9: survival said 'high risk, 2-year 0.086' for an all-zero table)."""
+    why = (input_qc or {}).get("degenerate_reason") or "the expression table is empty or constant"
+    return {"available": False,
+            "reason": "%s was not computed: the expression table is unusable (%s; see the input check), so any "
+                      "answer would come from nothing." % (what, why)}
+
+
 def provenance(layout, sample_path, deferred):
     import platform
     out = {"layout": layout, "ingested": True, "source": _source_name(sample_path),
@@ -1111,24 +1215,30 @@ def main_bulk(args, cfg, run_dir, sample_key):
             # COMPASS-AML on bulk: Models A and C (with clinical + calibrated mutations wired).
             _status(run_dir, "running", "drug_layer", "predicting ex-vivo drug response (COMPASS-AML)")
             try:
-                import drug_layer
-                drug_summary = drug_layer.run_for_bulk(ser, run_dir, mut_preds=mut_preds,
-                                                       observed=sequenced_all, clinical=_clinical(args))
+                if input_qc.get("degenerate"):                 # an all-zero / constant table: nothing to predict from
+                    drug_summary = _unusable_input_block("Drug-response prediction", input_qc)
+                else:
+                    import drug_layer
+                    drug_summary = drug_layer.run_for_bulk(ser, run_dir, mut_preds=mut_preds,
+                                                           observed=sequenced_all, clinical=_clinical(args))
             except Exception as _e:
                 print("WARN COMPASS-AML drug layer skipped: %s" % _e, file=sys.stderr)
                 drug_summary = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
 
             _status(run_dir, "running", "survival", "estimating prognosis")
             try:
-                import survival_layer
-                # When --force-aml or an AML-defining lesion overrode the expression control gate,
-                # pass 'forced_aml' so survival_layer actually runs instead of staying suppressed (Round 6 C2).
-                # survival_layer reads a falsy class as "no gate ran" and says so; any other value as "gate passed"
-                eff_spec_class = ("forced_aml" if specimen_class == "control"
-                                  else (None if specimen_class == "unavailable" else specimen_class))
-                survival = survival_layer.run_for_sample(ser, cohort="beataml", mut_preds=mut_preds,
-                                                         observed=sequenced_all, clinical=_clinical(args),
-                                                         specimen_class=eff_spec_class)
+                if input_qc.get("degenerate"):                 # an all-zero / constant table: nothing to predict from
+                    survival = _unusable_input_block("Survival", input_qc)
+                else:
+                    import survival_layer
+                    # When --force-aml or an AML-defining lesion overrode the expression control gate,
+                    # pass 'forced_aml' so survival_layer actually runs instead of staying suppressed (Round 6 C2).
+                    # survival_layer reads a falsy class as "no gate ran" and says so; any other value as "gate passed"
+                    eff_spec_class = ("forced_aml" if specimen_class == "control"
+                                      else (None if specimen_class == "unavailable" else specimen_class))
+                    survival = survival_layer.run_for_sample(ser, cohort="beataml", mut_preds=mut_preds,
+                                                             observed=sequenced_all, clinical=_clinical(args),
+                                                             specimen_class=eff_spec_class)
             except Exception as _e:
                 print("WARN survival layer skipped: %s" % _e, file=sys.stderr)
                 survival = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
@@ -1204,7 +1314,7 @@ def main_bulk(args, cfg, run_dir, sample_key):
                        "bulk_columns_available": bulk_cols[:50],
                        "bulk_multi_sample_warning": multi_warn,
                        "n_genes": int(ser.shape[0]), "mutations_supplied": present,
-                       "unrecognized_mutations": unknown,
+                       "unrecognized_mutations": unknown, **_typed_ingest_fields(manual_raw_tokens),
                        "note": "BULK RNA input — 3-zone biological healthy-marrow gate, variant-level mutation panel, "
                                "canonical cytogenetic fusion-signature caller (PML::RARA, inv(16), t(8;21), KMT2Ar, complex/-7), "
                                "coarse 9-lineage deconvolution, COMPASS-AML drug sensitivity (Models A + C), universal clinical CR "
@@ -1471,6 +1581,8 @@ def main():
         drug_summary = None
         if is_healthy_gated:
             drug_summary = {"available": False, "reason": gate_reason}
+        elif input_qc.get("degenerate"):
+            drug_summary = _unusable_input_block("Drug-response prediction", input_qc)
         else:
             try:
                 import drug_layer
@@ -1486,6 +1598,8 @@ def main():
         survival = None
         if is_healthy_gated:
             survival = {"available": False, "reason": gate_reason}
+        elif input_qc.get("degenerate"):
+            survival = _unusable_input_block("Survival", input_qc)
         else:
             try:
                 import survival_layer
@@ -1545,6 +1659,7 @@ def main():
             "consensus": consensus, "deliberation": None,
             "ingest": {"source": _source_name(args.sample), "input_kind": how, "name": args.name,
                        "mutations_supplied": present, "unrecognized_mutations": unknown,
+                       **_typed_ingest_fields(manual_raw_tokens),
                        "composition_quality": meta, "deferred_witnesses": DEFERRED},
         }
         ctx.save_json(_sanitize_json_obj(report), "patient_report.json")
