@@ -5,6 +5,8 @@ const path = require("path");
 const { createStore } = require("./store");
 const { runIngest } = require("./jobs");
 const { createUpdater } = require("./updater");
+const { planRerun, createRerunQueue, describeChanges } = require("./rerun");
+const { versionOf } = require("./version");
 const { wantsSingleInstance, renderReportPdf, readBulkColumns, createQuitGuard } = require("./main-helpers");
 
 const DEV_ROOT = path.resolve(__dirname, "..");               // desktop/
@@ -79,7 +81,9 @@ function createWindow() {
   });
 }
 
-function startJob(meta) {
+// opts.rerun: this analysis replaces a result made by an older version. If it fails the patient keeps that result
+// (state "done" with rerunError) instead of showing as failed. opts.onEnd(ok) runs after the patient's record is updated.
+function startJob(meta, opts = {}) {
   const p = enginePaths();
   let lastPct = meta.pct || 0;
   const handle = runIngest({ ...p, outRoot: store.runRoot(meta.id), runId: "run", job: meta, appVersion: app.getVersion() }, (ev) => {
@@ -90,14 +94,36 @@ function startJob(meta) {
     } else {
       jobs.delete(meta.id);
       const done = ev.event === "done";
-      store.update(meta.id, { state: done ? "done" : "failed", pct: done ? 100 : lastPct, message: done ? "" : ev.message,
-                              finished: new Date().toISOString() });
-      send("job", { id: meta.id, state: done ? "done" : "failed", message: ev.message || "" });
+      const keepOld = !done && Boolean(opts.rerun);
+      const state = done || keepOld ? "done" : "failed";
+      const patch = { state, pct: done || keepOld ? 100 : lastPct, message: done || keepOld ? "" : ev.message,
+                      finished: new Date().toISOString(), rerunning: false };
+      if (done) {
+        patch.analyzedWith = app.getVersion();
+        patch.rerunError = null;
+        if (opts.rerun) patch.rerun = { from: opts.rerun.from || null, at: patch.finished };
+      }
+      if (keepOld) patch.rerunError = ev.message || "the re-run did not finish";
+      store.update(meta.id, patch);
+      send("job", { id: meta.id, state, message: patch.message });
+      if (opts.onEnd) { try { opts.onEnd(done); } catch { /* the queue must go on */ } }
       if (updater && jobs.size === 0 && updater.state().status === "waiting") updater.checkOnce();   // a deferred update can go now
     }
   });
   jobs.set(meta.id, handle);
 }
+
+// Re-running patients whose result was made by an older version, one at a time (see rerun.js).
+function launchRerun(id, finish) {
+  const m = store.meta(id);
+  if (!m || jobs.has(id)) { finish(false); return; }
+  const from = versionOf(m, store.report(id));
+  store.archiveRun(id);                                          // the result being replaced stays available for comparison
+  const next = store.update(id, { state: "running", stage: "queued", pct: 0, message: "", rerunning: true, rerunError: null });
+  send("job", { id, state: "running", stage: "queued", message: "", pct: 0 });
+  startJob(next, { rerun: { from }, onEnd: finish });
+}
+const rerunQueue = createRerunQueue({ launch: launchRerun, onChange: (st) => send("rerun", st) });
 
 const KINDS = {
   bulk: { title: "Choose a bulk RNA table", filters: [{ name: "Expression table", extensions: ["tsv", "txt", "csv", "gz"] }], props: ["openFile"] },
@@ -154,6 +180,22 @@ function registerIpc() {
     const patch = { state: "running", stage: "queued", pct: 0, message: "" };
     if (opts && typeof opts.forceAml === "boolean") patch.forceAml = opts.forceAml;
     startJob(store.update(id, patch)); return true;
+  });
+  // After an update: which finished patients were analysed with an older version, and re-running them.
+  ipcMain.handle("rerun:plan", () => planRerun(store.list(), app.getVersion()));
+  ipcMain.handle("rerun:state", () => rerunQueue.state());
+  ipcMain.handle("rerun:start", (_e, ids) => {
+    const plan = planRerun(store.list(), app.getVersion());
+    const allowed = new Set(plan.eligible.map((p) => p.id));
+    const wanted = Array.isArray(ids) && ids.length ? ids.filter((id) => allowed.has(id)) : plan.eligible.map((p) => p.id);
+    rerunQueue.start(wanted);
+    return rerunQueue.state();
+  });
+  ipcMain.handle("rerun:stop", () => { rerunQueue.stop(); return rerunQueue.state(); });
+  ipcMain.handle("patients:changes", (_e, id) => {
+    const before = store.previous(id), meta = store.meta(id), after = store.report(id);
+    if (!before || !meta || !after || !meta.rerun) return null;
+    return { from: before.version, to: versionOf(meta, after), ...describeChanges(before.report, after) };
   });
   ipcMain.handle("dialog:pick", async (_e, kind) => {
     const k = KINDS[kind] || KINDS.bulk;

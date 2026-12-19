@@ -158,3 +158,13 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .update-line:hover { color: var(--ink-2); background: var(--surface-2); }
 .side-foot .btn.ghost.active { background: var(--accent-soft); }
 .side-foot .btn { justify-content: flex-start; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.rerun-bar { display: flex; gap: 10px; align-items: center; background: var(--accent-soft); border-bottom: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); padding: 10px 20px; font-size: 13px; position: sticky; top: 0; z-index: 5; }
+.rerun-bar > svg { flex: none; color: var(--accent); }
+.rerun-bar .rerun-text { flex: 1; min-width: 0; }
+.rerun-bar .btn { flex: none; white-space: nowrap; }
+.rerun-bar.done > svg { color: var(--good, var(--accent)); }
+.rerun-link { color: var(--accent); }
+.rerun-changes { border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); background: var(--accent-soft); border-radius: 8px; padding: 9px 12px; font-size: 13px; margin: 8px 0 12px; }
+.rerun-changes-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.rerun-changes ul { margin: 6px 0 4px 18px; padding: 0; }

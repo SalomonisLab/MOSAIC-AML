@@ -22,6 +22,7 @@ export async function loadUi() {
     'export { renderToStaticMarkup } from "react-dom/server";',
     'export * from "./sections/Sections.jsx";',
     'export * from "./components/ReportMeta.jsx";',
+    'export * from "./components/RerunBanner.jsx";',
     'export { default as PatientList } from "./views/PatientList.jsx";',
     'export { default as AboutView } from "./views/AboutView.jsx";',
     'export { default as Logo } from "./components/Logo.jsx";',

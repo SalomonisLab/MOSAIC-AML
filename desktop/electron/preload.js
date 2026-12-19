@@ -8,6 +8,11 @@ contextBridge.exposeInMainWorld("mosaic", {
   addPatient: (fields) => ipcRenderer.invoke("patients:add", fields),
   retryPatient: (id, opts) => ipcRenderer.invoke("patients:retry", id, opts),
   deletePatient: (id) => ipcRenderer.invoke("patients:delete", id),
+  rerunPlan: () => ipcRenderer.invoke("rerun:plan"),
+  rerunState: () => ipcRenderer.invoke("rerun:state"),
+  rerunStart: (ids) => ipcRenderer.invoke("rerun:start", ids),
+  rerunStop: () => ipcRenderer.invoke("rerun:stop"),
+  getChanges: (id) => ipcRenderer.invoke("patients:changes", id),
   pickInput: (kind) => ipcRenderer.invoke("dialog:pick", kind),
   bulkColumns: (filePath) => ipcRenderer.invoke("bulk:columns", filePath),
   exportPdf: (id) => ipcRenderer.invoke("pdf:export", id),
@@ -20,6 +25,11 @@ contextBridge.exposeInMainWorld("mosaic", {
     const h = (_e, st) => cb(st);
     ipcRenderer.on("update", h);
     return () => ipcRenderer.removeListener("update", h);
+  },
+  onRerun: (cb) => {
+    const h = (_e, st) => cb(st);
+    ipcRenderer.on("rerun", h);
+    return () => ipcRenderer.removeListener("rerun", h);
   },
   onJob: (cb) => {
     const h = (_e, ev) => cb(ev);

@@ -3,6 +3,7 @@ import { FileDown, Trash2, RotateCcw, Loader2, AlertTriangle } from "lucide-reac
 import { Summary, Sequencing, Mutations, Treatment, Survival, Evidence, QcGate } from "../sections/Sections.jsx";
 import ErrorBoundary from "../components/ErrorBoundary.jsx";
 import { ReportBanners, MetaLine, VersionLine, FailedCard } from "../components/ReportMeta.jsx";
+import { RerunChanges, RerunError } from "../components/RerunBanner.jsx";
 import { confirmForceAml, describeFailure, bridgeMessage } from "../lib/report.js";
 import { DISCLAIMER } from "../lib/credits.js";
 import { go } from "../App.jsx";
@@ -10,12 +11,14 @@ import { go } from "../App.jsx";
 const api = window.mosaic;
 const BASE_TABS = ["Summary", "Mutations", "Treatment", "Survival", "Evidence"];
 
-export default function PatientPage({ id, live, onChanged }) {
+export default function PatientPage({ id, live, onChanged, plan }) {
   const [meta, setMeta] = useState(null);
   const [loaded, setLoaded] = useState(false);
   const [report, setReport] = useState(null);
   const [saved, setSaved] = useState("");
   const [appVersion, setAppVersion] = useState("");
+  const [changes, setChanges] = useState(null);       // what a re-run changed, when this patient was re-run on a newer version
+  const [changesHidden, setChangesHidden] = useState(false);
   const refs = useRef({});
 
   useEffect(() => { Promise.resolve(api.appInfo()).then((i) => setAppVersion((i && i.version) || "")).catch(() => {}); }, []);
@@ -26,9 +29,12 @@ export default function PatientPage({ id, live, onChanged }) {
     setMeta(m);
     if (m && m.state === "done") {
       setReport(await api.getReport(id));
+      try { setChanges((m.rerun && (await api.getChanges(id))) || null); } catch { setChanges(null); }
     } else {
       setReport(null);
+      setChanges(null);
     }
+    setChangesHidden(false);
     setLoaded(true);
   }
   useEffect(() => { load(); }, [id]);
@@ -38,6 +44,7 @@ export default function PatientPage({ id, live, onChanged }) {
   if (!meta) return <div className="page"><div className="card failed"><AlertTriangle size={18} /><div><b>Patient not found.</b><div className="small muted">This patient record may have been deleted.</div></div></div></div>;
   const state = (live && live.state === "running") ? "running" : (meta.state === "running" ? "running" : (live ? live.state : meta.state));
 
+  const eligible = plan && plan.eligible.some((e) => e.id === id);
   async function del() {
     if (!window.confirm(`Delete ${meta.name} and its report from this computer?`)) return;
     await api.deletePatient(id); onChanged(); go("/");
@@ -66,6 +73,11 @@ export default function PatientPage({ id, live, onChanged }) {
               <RotateCcw size={15} /> Re-run as confirmed AML
             </button>
           )}
+          {state === "done" && eligible && (
+            <button className="btn" onClick={() => api.rerunStart([id])} title="This report was made by an older version of the app; run it again with the current one. The earlier result is kept.">
+              <RotateCcw size={15} /> Re-run on v{plan.current}
+            </button>
+          )}
           {state === "done" && report && <button className="btn" onClick={pdf}><FileDown size={15} /> Export PDF</button>}
           {state === "failed" && <button className="btn" onClick={async () => { setReport(null); await api.retryPatient(id); onChanged(); await load(); }}><RotateCcw size={15} /> Run again</button>}
           <button className="btn ghost danger" onClick={del} aria-label="Delete patient"><Trash2 size={15} /></button>
@@ -85,6 +97,8 @@ export default function PatientPage({ id, live, onChanged }) {
           <div><b>Report file could not be read.</b><div className="small muted">The saved patient_report.json is missing or corrupted. Try running the analysis again.</div></div></div>)}
 
       {state === "done" && report && (<>
+        <RerunError meta={meta} version={appVersion} />
+        {!changesHidden && <RerunChanges changes={changes} meta={meta} onHide={() => setChangesHidden(true)} />}
         <ReportBanners meta={meta} report={report} />
         <div className="disclaimer">{DISCLAIMER}</div>
         <nav className="tabs">{(report.sequencing_ingest ? ["Summary", "Sequencing", ...BASE_TABS.slice(1)] : BASE_TABS).map((t) => <button key={t} onClick={() => refs.current[t]?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t}</button>)}</nav>
