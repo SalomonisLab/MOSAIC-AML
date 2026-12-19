@@ -1034,3 +1034,57 @@ test("Round 10 L10: every other cause, and a report saved without the field, kee
   // a warning is not a failure: its wording does not move
   assert.match(text(await render("ReportBanners", { report: modelReport({ input_qc: { ...coverageQc, status: "warn" } }) })), /Input check warning\. The input check found problems with this sample/);
 });
+
+// The fusion screen scores five signatures and calls each present or absent. It used to sit under the heading "Predicted
+// cytogenetic fusions" with every row reading "absent" (14 of 15 saved reports), which reads as "predicted present".
+const FUSION_ROWS = (over = {}) => [
+  { fusion: "t15_17", label: "PML::RARA (t(15;17) APL)", call: "absent", calibrated_probability: 0.01, urgent_apl_screen: true, confirmatory_test: "PML::RARA FISH / RT-PCR - SAME DAY" },
+  { fusion: "t8_21", label: "RUNX1::RUNX1T1 (t(8;21))", call: "absent", calibrated_probability: 0.0, confirmatory_test: "RUNX1::RUNX1T1 FISH" },
+  { fusion: "inv16", label: "CBFB::MYH11 (inv(16))", call: "absent", calibrated_probability: 0.005, confirmatory_test: "CBFB::MYH11 FISH" },
+  { fusion: "kmt2a", label: "KMT2A rearranged", call: "absent", calibrated_probability: 0.003, confirmatory_test: "KMT2A FISH" },
+  { fusion: "complex_or_del7", label: "Complex karyotype / del(7q)", call: "absent", calibrated_probability: 0.002, confirmatory_test: "Karyotype" },
+].map((p) => ({ ...p, ...(over[p.fusion] || {}) }));
+const fusionReport = (preds, extra = {}) => modelReport({ bulk_fusion_predictions: { available: true, predictions: preds, ...extra }, mutation_predictions: [] });
+
+test("Fusion screen: when no signature is called present the heading says screen, the sentence says none was called, and no row says absent", async () => {
+  const page = text(await render("Mutations", { report: fusionReport(FUSION_ROWS()) }));
+  assert.match(page, /Cytogenetic fusion screen \(bulk RNA signature/);
+  assert.doesNotMatch(page, /Predicted cytogenetic fusions/);
+  assert.match(page, /No fusion signature was called present \(5 screened\)\. Signatures called absent with a likelihood under 20% are hidden\./);
+  for (const label of ["PML::RARA", "RUNX1::RUNX1T1", "CBFB::MYH11", "KMT2A rearranged", "Complex karyotype"]) assert.doesNotMatch(page, new RegExp(label.replace(/[()]/g, "\\$&")), label);
+  assert.match(page, /Show all 5 fusions screened/);
+  // the mutation table above it is untouched
+  assert.match(page, /Mutations predicted from expression/);
+});
+
+test("Fusion screen: a signature called present, or close to a call, gets its row; the rest stay hidden and are counted", async () => {
+  const present = text(await render("Mutations", { report: fusionReport(FUSION_ROWS({ t8_21: { call: "present", calibrated_probability: 0.9 } })) }));
+  assert.match(present, /1 of 5 fusion signatures screened was called present\./);
+  assert.match(present, /RUNX1::RUNX1T1/);
+  assert.doesNotMatch(present, /CBFB::MYH11/);
+  const two = text(await render("Mutations", { report: fusionReport(FUSION_ROWS({ t8_21: { call: "present", calibrated_probability: 0.9 }, inv16: { call: "present", calibrated_probability: 0.8 } })) }));
+  assert.match(two, /2 of 5 fusion signatures screened were called present\./);
+  const near = text(await render("Mutations", { report: fusionReport(FUSION_ROWS({ kmt2a: { calibrated_probability: 0.28 } })) }));
+  assert.match(near, /No fusion signature was called present \(5 screened\)/);
+  assert.match(near, /KMT2A rearranged/);                       // 28% is shown, with its own call
+  assert.doesNotMatch(near, /CBFB::MYH11/);
+  // an urgent APL signature called present keeps its chip
+  assert.match(html(await loadUi(), (await loadUi()).createElement((await loadUi()).Mutations, { report: fusionReport(FUSION_ROWS({ t15_17: { call: "present", calibrated_probability: 0.95 } })) })), /URGENT FISH/);
+});
+
+test("Fusion screen: the PDF (showAll) lists every signature that was screened, under the same plain sentence and no hidden-note", async () => {
+  const pdf = text(await render("Mutations", { report: fusionReport(FUSION_ROWS()), showAll: true }));
+  assert.match(pdf, /No fusion signature was called present \(5 screened\)\./);
+  assert.doesNotMatch(pdf, /are hidden/);
+  assert.doesNotMatch(pdf, /Show all/);
+  for (const label of ["PML::RARA", "RUNX1::RUNX1T1", "CBFB::MYH11", "KMT2A rearranged", "Complex karyotype"]) assert.match(pdf, new RegExp(label.replace(/[()]/g, "\\$&")), label);
+});
+
+test("Fusion screen: the single-cell screen keeps its experimental heading and uses the same sentence; a report with no fusion predictions draws nothing", async () => {
+  const sc = text(await render("Mutations", { report: fusionReport(FUSION_ROWS(), { experimental_unvalidated_on_scrna: true }) }));
+  assert.match(sc, /Experimental cytogenetic fusion screen \(scRNA pseudobulk/);
+  assert.match(sc, /No fusion signature was called present \(5 screened\)/);
+  const none = text(await render("Mutations", { report: fusionReport([]) }));
+  assert.doesNotMatch(none, /fusion screen|fusion signature/i);
+  assert.doesNotMatch(text(await render("Mutations", { report: modelReport({ mutation_predictions: [] }) })), /fusion screen|fusion signature/i);
+});

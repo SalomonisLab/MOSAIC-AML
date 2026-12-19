@@ -189,12 +189,18 @@ export function Sequencing({ report }) {
 
 export function Mutations({ report, showAll = false }) {
   const [all, setAll] = useState(false);
+  const [allFusions, setAllFusions] = useState(false);
   const rows = mutationRows(report);
   const notable = rows.filter((r) => r.present || (r.calibrated ?? 0) >= 0.2);
   const shown = showAll || all ? rows : (notable.length ? notable : rows.slice(0, 14));
   const cal = report.calibration;
   const mismatch = referenceMismatchOf(report);
   const bf = bulkFusionsOf(report);
+  // The fusion screen scores a fixed list of signatures and calls each present or absent. A table of them is a screen result, not a
+  // list of predicted fusions: say how many were called present, and show the others only when asked (or when they are close to a call).
+  const fusionRows = bf ? bf.predictions : [];
+  const fusionShown = showAll || allFusions ? fusionRows : fusionRows.filter((p) => p.call === "present" || (num(p.calibrated_probability) ?? 0) >= 0.2);
+  const fusionCalled = fusionRows.filter((p) => p.call === "present").length;
   const callerReason = report.mutation_caller && report.mutation_caller.reason;
   const noRows = describeFailure(callerReason, callerReason ? "The mutation caller did not run for this sample." : "No mutation predictions in this report.");
   return (
@@ -246,12 +252,19 @@ export function Mutations({ report, showAll = false }) {
           <h3 style={{ marginTop: 16 }}>
             {bf.experimentalOnScRNA
               ? "Experimental cytogenetic fusion screen (scRNA pseudobulk — unvalidated on single-cell)"
-              : "Predicted cytogenetic fusions (bulk RNA signature · confirm by FISH/karyotype)"}
+              : "Cytogenetic fusion screen (bulk RNA signature · confirm by FISH/karyotype)"}
           </h3>
+          <p className="muted small" data-fusion-summary>
+            {fusionCalled === 0
+              ? `No fusion signature was called present (${fusionRows.length} screened).`
+              : `${fusionCalled} of ${fusionRows.length} fusion signatures screened ${fusionCalled === 1 ? "was" : "were"} called present.`}
+            {fusionShown.length < fusionRows.length ? " Signatures called absent with a likelihood under 20% are hidden." : ""}
+          </p>
+          {fusionShown.length > 0 && (
           <table className="mut">
             <thead><tr><th>Fusion / karyotype</th><th>Called</th><th>Likelihood</th><th>Model accuracy</th><th>Confirmatory test</th></tr></thead>
             <tbody>
-              {bf.predictions.map((p) => (
+              {fusionShown.map((p) => (
                 <tr key={p.fusion} className={p.call === "present" ? "present" : ""}>
                   <td>
                     <b>{p.label}</b>
@@ -274,6 +287,8 @@ export function Mutations({ report, showAll = false }) {
               ))}
             </tbody>
           </table>
+          )}
+          {!showAll && fusionRows.length > fusionShown.length && <button className="btn ghost small" onClick={() => setAllFusions(true)}>Show all {fusionRows.length} fusions screened</button>}
         </>
       )}
     </section>
