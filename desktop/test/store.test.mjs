@@ -63,6 +63,46 @@ test("summaryFromReport tolerates missing sections and never shows intensive CR 
   assert.equal(ni.risk, "intermediate");
 });
 
+test("B2: a possible-APL alert reaches the sidebar headline even when the control gate gated the models", () => {
+  const gated = { mutation_caller: { gated: true }, control_gate: { call: "control", p_diseased: 0.08 } };
+  const consensus = summaryFromReport({ ...gated, consensus: { urgent_confirm_alert: "URGENT CONFIRMATION: low-support PML::RARA read" } });
+  assert.equal(consensus.possibleApl, true);
+  assert.equal(consensus.gated, true);
+  assert.equal(consensus.emergencyApl, false);
+  const fusion = summaryFromReport({ ...gated, sequencing_ingest: { fusions: [{ fusion: "PML::RARA", low_confidence_urgent_confirm: true }] } });
+  assert.equal(fusion.possibleApl, true);
+  const rna = summaryFromReport({ ...gated, bulk_fusion_predictions: { available: true, suspected_apl: true, predictions: [] } });
+  assert.equal(rna.possibleApl, true);
+  // no alert: the headline keeps its compact shape
+  assert.equal("possibleApl" in summaryFromReport(gated), false);
+});
+
+test("B2: every emergency source the report page honors also sets emergencyApl in the headline", () => {
+  assert.equal(summaryFromReport({ consensus: { emergency_alert: "CLINICAL EMERGENCY" } }).emergencyApl, true);
+  assert.equal(summaryFromReport({ sequencing_ingest: { eln_2022_hint: { emergency: true } } }).emergencyApl, true);
+  const both = summaryFromReport({ sequencing_ingest: { emergency_apl: true }, consensus: { urgent_confirm_alert: "x" } });
+  assert.equal(both.emergencyApl, true);
+  assert.equal("possibleApl" in both, false, "an emergency is not reported twice");
+});
+
+test("B4: a failed input check empties the sidebar's mutation, remission and risk; a warning keeps them", () => {
+  const rep = {
+    mutation_predictions: [{ mutation: "NPM1_exon12_frameshift", call: "present", calibrated_probability: 0.9, confidence: "ok" }],
+    treatment_response: [{ available: true, probability: 0.42 }],
+    survival: { available: true, risk_group: "high" },
+  };
+  const fail = summaryFromReport({ ...rep, input_qc: { status: "fail" } });
+  assert.deepEqual([fail.mutations, fail.remission, fail.risk, fail.inputQc], [[], null, null, "fail"]);
+  const warn = summaryFromReport({ ...rep, input_qc: { status: "warn" } });
+  assert.deepEqual([warn.mutations, warn.remission, warn.risk, warn.inputQc], [["NPM1_exon12_frameshift"], 0.42, "high", "warn"]);
+  assert.equal("inputQc" in summaryFromReport({ ...rep, input_qc: { status: "ok" } }), false);
+});
+
+test("B3: the sidebar headline lists only the mutations the engine accepted", () => {
+  const s = summaryFromReport({ ingest: { mutations_supplied: ["NPM1"], unrecognized_mutations: ["FOO1"] } });
+  assert.deepEqual(s.sequenced, ["NPM1"]);
+});
+
 test("staleRunningBecomesFailed", () => {
   const s = createStore(tmp());
   const a = s.create({ name: "a" }), b = s.create({ name: "b" });

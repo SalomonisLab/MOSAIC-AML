@@ -1,25 +1,44 @@
 import React, { useState } from "react";
 import { CheckCircle2, CircleAlert, FlaskConical, Info, AlertTriangle } from "lucide-react";
-import { mutationRows, summaryFindings, remission, drugsOf, survivalCurve, compositionOf, referenceMismatchOf, consensusOf, sequencingOf, bulkFusionsOf, pct, num, splitCategory } from "../lib/report.js";
+import { mutationRows, summaryLines, remission, drugsOf, drugCautions, survivalCurve, compositionOf, referenceMismatchOf, consensusOf, sequencingOf, bulkFusionsOf, urgentConfirmOf, inputQcOf, gateExternalOf, describeFailure, baseName, stripPaths, pct, num, splitCategory } from "../lib/report.js";
 import { LikelihoodBar, SurvivalChart, FractionBars } from "../components/Charts.jsx";
+import { ReportBanners } from "../components/ReportMeta.jsx";
 
-export function Unavailable({ children }) {
-  return <div className="unavail"><Info size={15} /> <span>{children}</span></div>;
+// A short note. `details` is the raw text of a failure, kept apart behind a collapsible so no traceback is shown by default.
+export function Unavailable({ children, details }) {
+  return (
+    <div className="unavail"><Info size={15} />
+      <span>{children}
+        {details && <details className="fail-details"><summary>details</summary><pre>{details}</pre></details>}
+      </span>
+    </div>
+  );
 }
 
-export function Summary({ report }) {
-  const f = summaryFindings(report);
-  const cons = consensusOf(report);
+export function Summary({ report, showQc = true }) {
+  // The input check and the urgent APL alerts are drawn as banners, so they are not repeated as bullets.
+  const f = summaryLines(report).filter((l) => l.kind !== "qc" && l.kind !== "urgent").map((l) => l.text);
+  const qc = inputQcOf(report);
+  const qcFail = Boolean(qc && qc.status === "fail");
+  const cons = qcFail ? null : consensusOf(report);
   const seq = sequencingOf(report);
   const bf = bulkFusionsOf(report);
-  const tests = (report.tests_panel || []).filter((t) => t.priority === "confirm").slice(0, 4);
+  const urgentConfirm = urgentConfirmOf(report);
+  const tests = qcFail ? [] : (report.tests_panel || []).filter((t) => t.priority === "confirm").slice(0, 4);
   return (
     <section className="card">
       <h2>Summary</h2>
+      <ReportBanners report={report} showLegacy={false} showIgnored={false} showQc={showQc} />
       {seq && seq.emergencyApl && (
         <div className="warn-box" role="alert" style={{ borderColor: "#dc2626", background: "rgba(220, 38, 38, 0.12)", marginBottom: 12 }}>
           <AlertTriangle size={16} color="#dc2626" />
           <span><b style={{ color: "#dc2626" }}>CLINICAL EMERGENCY (APL):</b> {seq.emergencyAlert}</span>
+        </div>
+      )}
+      {urgentConfirm && (
+        <div className="warn-box" role="alert" data-banner="urgent-confirm" style={{ borderColor: "#d97706", background: "rgba(217, 119, 6, 0.12)", marginBottom: 12 }}>
+          <AlertTriangle size={16} color="#d97706" />
+          <span><b style={{ color: "#b45309" }}>POSSIBLE APL, CONFIRM SAME DAY:</b> {urgentConfirm}</span>
         </div>
       )}
       {bf && bf.suspectedApl && !(seq && seq.emergencyApl) && (
@@ -39,7 +58,10 @@ export function Summary({ report }) {
       <ul className="findings">{f.map((s, i) => <li key={i}>{s}</li>)}</ul>
       {tests.length > 0 && (<>
         <h3>Confirm first</h3>
-        <ul className="tests">{tests.map((t, i) => <li key={i}><FlaskConical size={14} /> <b>{t.test}</b> <span className="muted">{t.why}</span></li>)}</ul>
+        <ul className="tests">{tests.map((t, i) => (
+          <li key={i}><FlaskConical size={14} /> <b>{t.test}</b> <span className="muted">{t.why}</span>
+            {t.reason && <span className="test-reason">Reason: {stripPaths(t.reason)}</span>}</li>
+        ))}</ul>
       </>)}
     </section>
   );
@@ -52,6 +74,12 @@ export function Sequencing({ report }) {
   return (
     <section className="card">
       <h2>Sequencing &amp; fusion findings (observed)</h2>
+      {seq.warnings.map((w, i) => (
+        <div className="warn-box" role="alert" key={`w${i}`}><AlertTriangle size={15} /><span>{w}</span></div>
+      ))}
+      {(seq.vcf || seq.maf || seq.fusionsFile) && (
+        <div className="muted small">Read from {[seq.vcf && `VCF ${seq.vcf}`, seq.maf && `MAF ${seq.maf}`, seq.fusionsFile && `fusions ${seq.fusionsFile}`].filter(Boolean).join(", ")}.</div>
+      )}
       {eln && (
         <div className="consensus" style={{ marginBottom: 10 }}>
           <span className="muted small">ELN-2022 risk hint:</span>{" "}
@@ -119,6 +147,8 @@ export function Mutations({ report, showAll = false }) {
   const cal = report.calibration;
   const mismatch = referenceMismatchOf(report);
   const bf = bulkFusionsOf(report);
+  const callerReason = report.mutation_caller && report.mutation_caller.reason;
+  const noRows = describeFailure(callerReason, callerReason ? "The mutation caller did not run for this sample." : "No mutation predictions in this report.");
   return (
     <section className="card">
       <h2>Mutations predicted from expression</h2>
@@ -135,7 +165,7 @@ export function Mutations({ report, showAll = false }) {
           <span><b>Reference mismatch ({mismatch.ratio ? `${mismatch.ratio}x` : `mean |z| = ${mismatch.mean_abs_z}`}).</b> {mismatch.detail || "This specimen differs substantially from the reference cohort; treat call thresholds as unreliable."}</span>
         </div>
       )}
-      {!rows.length ? <Unavailable>{(report.mutation_caller && report.mutation_caller.reason) || "No mutation predictions in this report."}</Unavailable> : (
+      {!rows.length ? <Unavailable details={noRows.details}>{noRows.text}</Unavailable> : (
         <table className="mut">
           <thead><tr><th>Gene</th><th>Variant</th><th>Called</th><th>Likelihood</th><th title="External cohort AUROC when validated, otherwise BeatAML2 internal donor-grouped CV AUROC">Model accuracy</th></tr></thead>
           <tbody>
@@ -209,6 +239,61 @@ const DRUG_TIERS = [
   ["research", "Research"],
 ];
 
+// The out-of-distribution caveat, repeated where survival, remission and drug numbers are read.
+function OodNote({ report }) {
+  const mm = referenceMismatchOf(report);
+  if (!mm) return null;
+  return (
+    <div className="warn-box" role="alert" data-ood-note>
+      <AlertTriangle size={15} />
+      <span><b>Out-of-distribution sample.</b> Expression differs strongly from the {mm.reference || "reference"} cohort; treat the numbers below as unreliable.</span>
+    </div>
+  );
+}
+
+// One drug row. Its cautions (the skeptic's challenges) sit under the drug: collapsed behind a count badge on screen,
+// expanded in the PDF.
+function DrugRow({ x, isContra, printMode }) {
+  const [open, setOpen] = useState(false);
+  const c = drugCautions(x);
+  const expanded = printMode || open;
+  const rowStyle = isContra ? { background: "rgba(220, 38, 38, 0.08)" } : undefined;
+  return (
+    <>
+      <tr style={rowStyle}>
+        <td>
+          <b>{x.inhibitor}</b>
+          {c.count > 0 && (printMode
+            ? <span className="chip caution-badge">{c.count} caution{c.count > 1 ? "s" : ""}</span>
+            : <button type="button" className="chip caution-badge" aria-expanded={open} onClick={() => setOpen(!open)}>{c.count} caution{c.count > 1 ? "s" : ""} {open ? "▾" : "▸"}</button>)}
+        </td>
+        <td className="muted">{num(x.utility) !== null ? x.utility.toFixed(2) : "–"}</td>
+        <td><LikelihoodBar value={num(x.prob_sensitive)} /></td>
+        <td className="muted">{num(x.model_oof_auroc) !== null ? x.model_oof_auroc.toFixed(2) : "–"}</td>
+        <td className="muted small">
+          {isContra && (
+            <div style={{ color: "#dc2626", fontWeight: 600 }}>
+              <span className="chip warn" style={{ marginRight: 4 }}>CONTRAINDICATED</span>
+              {x.contraindications.join("; ")}
+            </div>
+          )}
+          {num(x.mechanistic_score) !== null && <span>mech {x.mechanistic_score.toFixed(2)}</span>}
+        </td>
+      </tr>
+      {expanded && c.count > 0 && (
+        <tr className="caution-row" style={rowStyle}>
+          <td colSpan={5} className="small">
+            {c.items.length ? (
+              <ul className="cautions">{c.items.map((t, i) => <li key={i}>{t}</li>)}</ul>
+            ) : <span className="muted">The report counts {c.count} caution{c.count > 1 ? "s" : ""} for this drug but did not store the text. Run the patient again to read {c.count > 1 ? "them" : "it"}.</span>}
+            {c.count > c.items.length && c.items.length > 0 && <div className="muted">Showing {c.items.length} of {c.count}; the rest were not stored in the report.</div>}
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
 export function Treatment({ report, printMode = false }) {
   const [tier, setTier] = useState("approved");
   const rem = remission(report);
@@ -221,6 +306,7 @@ export function Treatment({ report, printMode = false }) {
   return (
     <section className="card">
       <h2>Treatment</h2>
+      <OodNote report={report} />
       <h3>Chance of complete remission ({/non[_-]?intensive/i.test(String(rem.name || "")) ? "non-intensive induction" : "intensive induction"})</h3>
       {rem.available ? (
         <>
@@ -234,7 +320,7 @@ export function Treatment({ report, printMode = false }) {
             </div>
           ))}
         </>
-      ) : <Unavailable>{rem.reason}</Unavailable>}
+      ) : <Unavailable details={rem.reasonDetails}>{rem.reason}</Unavailable>}
 
       <h3>Drugs linked to the predicted mutations</h3>
       {panel.length ? (
@@ -269,24 +355,7 @@ export function Treatment({ report, printMode = false }) {
           {tiersToShow.length ? tiersToShow.map(([k, label]) => {
             const clean = (d[k] || []).filter((x) => !(x.contraindications || []).length);
             const contra = (d[k] || []).filter((x) => (x.contraindications || []).length > 0);
-            const renderRow = (x, i, isContra) => (
-              <tr key={`${isContra ? "c" : "ok"}-${i}`} style={isContra ? { background: "rgba(220, 38, 38, 0.08)" } : undefined}>
-                <td><b>{x.inhibitor}</b></td>
-                <td className="muted">{num(x.utility) !== null ? x.utility.toFixed(2) : "–"}</td>
-                <td><LikelihoodBar value={num(x.prob_sensitive)} /></td>
-                <td className="muted">{num(x.model_oof_auroc) !== null ? x.model_oof_auroc.toFixed(2) : "–"}</td>
-                <td className="muted small">
-                  {isContra && (
-                    <div style={{ color: "#dc2626", fontWeight: 600 }}>
-                      <span className="chip warn" style={{ marginRight: 4 }}>CONTRAINDICATED</span>
-                      {x.contraindications.join("; ")}
-                    </div>
-                  )}
-                  {num(x.mechanistic_score) !== null && <span>mech {x.mechanistic_score.toFixed(2)}</span>}
-                  {(x.n_challenges || 0) > 0 && <span className="chip" title={(x.challenges || []).join("; ")}>{x.n_challenges} caution{x.n_challenges > 1 ? "s" : ""}</span>}
-                </td>
-              </tr>
-            );
+            const renderRow = (x, i, isContra) => <DrugRow key={`${isContra ? "c" : "ok"}-${i}`} x={x} isContra={isContra} printMode={printMode} />;
             return (
               <div key={k} className="drug-tier-block">
                 {(printMode || allTiers.length === 1) && <div className="muted small" style={{ margin: "6px 0 4px", fontWeight: 600 }}>{label}</div>}
@@ -308,7 +377,7 @@ export function Treatment({ report, printMode = false }) {
             );
           }) : <Unavailable>No drug passed the model's reliability checks for this sample.</Unavailable>}
         </>
-      ) : <Unavailable>{d.reason}</Unavailable>}
+      ) : <Unavailable details={d.reasonDetails}>{d.reason}</Unavailable>}
       {d.available && d.note && <p className="muted small">{d.note}</p>}
       {d.available && <p className="muted small">{d.caveat}</p>}
     </section>
@@ -318,7 +387,10 @@ export function Treatment({ report, printMode = false }) {
 export function Survival({ report }) {
   const s = report.survival || {};
   const pts = survivalCurve(report);
-  if (s.available === false || !pts.length) return <section className="card"><h2>Survival</h2><Unavailable>{s.reason || "Survival was not estimated for this sample."}</Unavailable></section>;
+  if (s.available === false || !pts.length) {
+    const why = describeFailure(s.reason, s.reason ? "The survival model did not run for this sample." : "Survival was not estimated for this sample.");
+    return <section className="card"><h2>Survival</h2><Unavailable details={why.details}>{why.text}</Unavailable></section>;
+  }
   const acc = s.model_accuracy || {};
   const rmst = s.rmst_years || {};
   const spread = s.observed_spread_in_this_risk_group || null;
@@ -328,6 +400,7 @@ export function Survival({ report }) {
   return (
     <section className="card">
       <h2>Survival</h2>
+      <OodNote report={report} />
       {s.gene_coverage_warning && <div className="warn-box"><AlertTriangle size={15} /><span>{s.gene_coverage_warning}</span></div>}
       <div className="surv">
         <div className="surv-stats">
@@ -376,6 +449,28 @@ export function Survival({ report }) {
   );
 }
 
+// What is known about how well the healthy-vs-AML check works on samples it was not trained on. The internal
+// cross-validation AUROC is shown only as such; a figure the report does not carry is left out.
+function GateValidation({ gate }) {
+  const x = gateExternalOf(gate);
+  return (
+    <div className="gate-validation small" data-gate-validation>
+      {x.hasExternal ? (
+        <div>
+          <b>External validation</b> (GSE114868, not used for training):
+          {x.auroc !== null ? ` AUROC ${x.auroc.toFixed(2)}` : ""}
+          {x.healthySpecificity !== null ? `${x.auroc !== null ? ";" : ""} healthy specificity ${pct(x.healthySpecificity)}` : ""}
+          {x.falseAmlRate !== null ? `${x.auroc !== null || x.healthySpecificity !== null ? ";" : ""} ${pct(x.falseAmlRate)} of unseen healthy samples were called AML` : ""}
+          {x.nHealthy !== null ? ` (${x.nHealthy} healthy samples)` : ""}.
+        </div>
+      ) : <div className="muted">This report carries no external validation figure for the healthy-vs-AML check.</div>}
+      {x.sortedCd34Auroc !== null && <div>On sorted healthy CD34+ cells versus AML (FIMM) the check scored AUROC {x.sortedCd34Auroc.toFixed(2)}.</div>}
+      <div className="muted">This check can be wrong on sorted CD34+ cells, which it cannot reliably tell apart from AML blasts.</div>
+      {x.internalAuroc !== null && <div className="muted">Internal cross-validation AUROC {x.internalAuroc.toFixed(2)} (internal only).</div>}
+    </div>
+  );
+}
+
 export function Evidence({ report }) {
   const comp = compositionOf(report);
   const coarse = report.coarse_composition && report.coarse_composition.available ? report.coarse_composition : null;
@@ -386,8 +481,9 @@ export function Evidence({ report }) {
     ? (gate.call === "control" ? "looks like healthy marrow"
       : gate.call === "indeterminate" ? "indeterminate (borderline)" : "AML not ruled out")
     : "";
-  const gateAuc = gate ? num(gate.cv_auc ?? gate.cv_auroc) : null;
-  const gateText = gate ? (gate.interpretation || gate.note || "") : "";
+  const gateText = gate ? stripPaths(gate.interpretation || gate.note || "") : "";
+  const gateWhy = describeFailure(gateRaw && gateRaw.reason, "The healthy-vs-AML check did not run for this sample; results assume a clinically confirmed AML sample.");
+  const qc = inputQcOf(report);
   const gateProgWarn = gate && gate.progenitor_enriched_warning
     ? (typeof gate.progenitor_enriched_warning === "string"
       ? gate.progenitor_enriched_warning
@@ -398,11 +494,12 @@ export function Evidence({ report }) {
     <section className="card">
       <h2>Evidence</h2>
       {ing.bulk_multi_sample_warning && (
-        <div className="warn-box"><AlertTriangle size={15} /><span>{ing.bulk_multi_sample_warning}</span></div>
+        <div className="warn-box"><AlertTriangle size={15} /><span>{stripPaths(ing.bulk_multi_sample_warning)}</span></div>
       )}
       <h3>Sample check</h3>
       {gate ? (<>
-        <p>Healthy-vs-AML check: <b>{gateLabel}</b> (score {pct(gate.p_diseased)}{gateAuc !== null ? `, AUROC ${gateAuc.toFixed(2)}` : ""}). {gateText}</p>
+        <p>Healthy-vs-AML check: <b>{gateLabel}</b> (score {pct(gate.p_diseased)}). {gateText}</p>
+        <GateValidation gate={gate} />
         {mil && (
           <p className="muted small">
             Multi-platform Attention-MIL check (10x + Seq-Well): <b>{mil.call}</b> · P(AML) {pct(mil.p_diseased)}
@@ -415,7 +512,8 @@ export function Evidence({ report }) {
           <div className="warn-box" role="alert"><AlertTriangle size={15} /><span>{gateProgWarn}</span></div>
         )}
       </>) : (
-        <div className="warn-box"><AlertTriangle size={15} /><span>{(gateRaw && gateRaw.reason) || "Healthy-vs-diseased control gate was not available for this sample; results assume a clinically confirmed AML sample."}</span></div>
+        <div className="warn-box" role="alert"><AlertTriangle size={15} /><span>{gateRaw ? gateWhy.text : "The healthy-vs-AML check was not available for this sample; results assume a clinically confirmed AML sample."}
+          {gateRaw && gateWhy.details && <details className="fail-details"><summary>details</summary><pre>{gateWhy.details}</pre></details>}</span></div>
       )}
       <h3>Cell makeup</h3>
       {comp ? (<>
@@ -429,7 +527,11 @@ export function Evidence({ report }) {
       </>) : <Unavailable>Cell makeup needs a single-cell sample (or a bulk sample with enough matched genes for 9-lineage deconvolution).</Unavailable>}
       <h3>Input</h3>
       <dl className="kv">
-        <dt>Source</dt><dd><code>{ing.source || (report.provenance || {}).source || "–"}</code></dd>
+        <dt>Source</dt><dd><code>{baseName(ing.source || (report.provenance || {}).source) || "–"}</code></dd>
+        {qc && (<><dt>Input check</dt><dd data-input-check>{qc.status === "ok" ? "passed" : qc.status === "warn" ? "warning" : "failed"}
+          {qc.geneOverlap !== null ? ` · gene overlap ${pct(qc.geneOverlap)}` : ""}
+          {qc.profileCorrelation !== null ? ` · profile correlation ${qc.profileCorrelation.toFixed(2)}` : ""}
+          {qc.notes.length > 0 && <div className="muted small">{qc.notes.join(" ")}</div>}</dd></>)}
         <dt>Type</dt><dd>{ing.input_kind || report.mode}</dd>
         {ing.bulk_column && (<><dt>Sample column</dt><dd><code>{ing.bulk_column}</code></dd></>)}
         {ing.n_genes && (<><dt>Genes read</dt><dd>{ing.n_genes}</dd></>)}

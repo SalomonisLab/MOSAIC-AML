@@ -53,15 +53,32 @@ function summaryFromReport(report) {
   const seq = (report && report.sequencing_ingest) || {};
   const supplied = ((report && report.ingest && report.ingest.mutations_supplied) || []).filter(Boolean);
   const gated = Boolean(report && report.mutation_caller && report.mutation_caller.gated);
-  const emergencyApl = Boolean(seq.emergency_apl || supplied.includes("t15_17"));
-  return {
-    mutations: present.slice(0, 4).map((r) => r.mutation),
+  const consensus = (report && report.consensus) || {};
+  const emergencyApl = Boolean(
+    seq.emergency_apl || supplied.includes("t15_17")
+    || (seq.eln_2022_hint && seq.eln_2022_hint.emergency) || consensus.emergency_alert,
+  );
+  // A low-support PML::RARA read, or the RNA signature for APL, must outrank a "healthy marrow (gated)" label.
+  const bulkFusion = (report && report.bulk_fusion_predictions) || {};
+  const possibleApl = !emergencyApl && Boolean(
+    consensus.urgent_confirm_alert
+    || (Array.isArray(seq.fusions) && seq.fusions.some((f) => f && f.low_confidence_urgent_confirm))
+    || (bulkFusion.available && bulkFusion.suspected_apl),
+  );
+  const qc = report && report.input_qc && report.input_qc.status;
+  const qcFail = qc === "fail";
+  const out = {
+    mutations: qcFail ? [] : present.slice(0, 4).map((r) => r.mutation),
     sequenced: supplied.slice(0, 4),
     gated,
     emergencyApl,
-    remission: remissionOf(report),
-    risk: surv.available === false ? null : surv.risk_group || null,
+    remission: qcFail ? null : remissionOf(report),
+    risk: qcFail || surv.available === false ? null : surv.risk_group || null,
   };
+  // Optional flags are only present when set, so an ordinary report keeps the compact headline shape.
+  if (possibleApl) out.possibleApl = true;
+  if (qc === "fail" || qc === "warn") out.inputQc = qc;
+  return out;
 }
 
 function readJSON(p) {

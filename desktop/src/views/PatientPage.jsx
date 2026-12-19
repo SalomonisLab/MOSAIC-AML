@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FileDown, Trash2, RotateCcw, Loader2, AlertTriangle } from "lucide-react";
 import { Summary, Sequencing, Mutations, Treatment, Survival, Evidence } from "../sections/Sections.jsx";
+import { ReportBanners, MetaLine, VersionLine } from "../components/ReportMeta.jsx";
+import { confirmForceAml } from "../lib/report.js";
+import { DISCLAIMER } from "../lib/credits.js";
 import { go } from "../App.jsx";
 
 const api = window.mosaic;
@@ -11,7 +14,10 @@ export default function PatientPage({ id, live, onChanged }) {
   const [loaded, setLoaded] = useState(false);
   const [report, setReport] = useState(null);
   const [saved, setSaved] = useState("");
+  const [appVersion, setAppVersion] = useState("");
   const refs = useRef({});
+
+  useEffect(() => { Promise.resolve(api.appInfo()).then((i) => setAppVersion((i && i.version) || "")).catch(() => {}); }, []);
 
   async function load() {
     setLoaded(false);
@@ -50,24 +56,12 @@ export default function PatientPage({ id, live, onChanged }) {
       <header className="phead">
         <div>
           <h1>{meta.name}</h1>
-          <div className="muted small">{meta.kind === "sc" ? "Single-cell sample" : "Bulk RNA"} · added {new Date(meta.created).toLocaleString()}
-            {meta.bulkColumn ? ` · col ${meta.bulkColumn}` : ""}
-            {meta.mutations ? ` · sequenced: ${meta.mutations}` : ""}
-            {meta.age != null ? ` · age ${meta.age}` : ""}{meta.sex ? ` · ${meta.sex}` : ""}
-            {meta.eln ? ` · ELN ${meta.eln}` : ""}
-            {meta.induction ? ` · ${meta.induction.replace(/_/g, "-")} induction` : ""}
-            {meta.wbc != null ? ` · WBC ${meta.wbc}` : ""}
-            {meta.blasts_bm != null ? ` · BM blasts ${meta.blasts_bm}%` : ""}
-            {meta.blasts_pb != null ? ` · PB blasts ${meta.blasts_pb}%` : ""}
-            {meta.diseaseStage ? ` · ${meta.diseaseStage}` : ""}
-            {meta.vcf ? ` · VCF ${String(meta.vcf).split(/[\\/]/).pop()}` : ""}
-            {meta.maf ? ` · MAF ${String(meta.maf).split(/[\\/]/).pop()}` : ""}
-            {meta.fusions ? ` · fusions ${String(meta.fusions).split(/[\\/]/).pop()}` : ""}
-            {meta.forceAml ? " · control gate overridden (--force-aml)" : ""}</div>
+          <MetaLine meta={meta} report={state === "done" ? report : null} whenLabel="added" when={meta.created} />
+          {state === "done" && report && <VersionLine report={report} appVersion={appVersion} />}
         </div>
         <div className="actions">
           {state === "done" && report && report.control_gate && report.control_gate.call === "control" && !meta.forceAml && (
-            <button className="btn" onClick={async () => { setReport(null); await api.retryPatient(id, { forceAml: true }); onChanged(); await load(); }} title="Re-run with --force-aml if this is a clinically confirmed AML sample">
+            <button className="btn" onClick={async () => { if (!confirmForceAml((m) => window.confirm(m))) return; setReport(null); await api.retryPatient(id, { forceAml: true }); onChanged(); await load(); }} title="Re-run with --force-aml if this is a clinically confirmed AML sample">
               <RotateCcw size={15} /> Re-run as confirmed AML
             </button>
           )}
@@ -92,7 +86,8 @@ export default function PatientPage({ id, live, onChanged }) {
           <div><b>Report file could not be read.</b><div className="small muted">The saved patient_report.json is missing or corrupted. Try running the analysis again.</div></div></div>)}
 
       {state === "done" && report && (<>
-        <div className="disclaimer">Research decision support, not medical advice. Predicted mutations are hypotheses until sequenced.</div>
+        <ReportBanners meta={meta} report={report} />
+        <div className="disclaimer">{DISCLAIMER}</div>
         <nav className="tabs">{(report.sequencing_ingest ? ["Summary", "Sequencing", ...BASE_TABS.slice(1)] : BASE_TABS).map((t) => <button key={t} onClick={() => refs.current[t]?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t}</button>)}</nav>
         <div ref={(e) => (refs.current.Summary = e)}><Summary report={report} /></div>
         <div ref={(e) => (refs.current.Sequencing = e)}><Sequencing report={report} /></div>

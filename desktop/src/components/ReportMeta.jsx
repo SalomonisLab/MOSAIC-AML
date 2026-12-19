@@ -1,0 +1,68 @@
+import React from "react";
+import { AlertTriangle, OctagonAlert } from "lucide-react";
+import { inputQcOf, schemaInfo, headerMutations, versionLine, baseName, LEGACY_REPORT_TEXT, QC_FAIL_TEXT, QC_WARN_TEXT } from "../lib/report.js";
+
+// Banners that must be seen before any number on the page: a failed or doubtful input check, an older report, and
+// mutation tokens the engine could not read (and therefore ignored).
+export function ReportBanners({ meta, report, showQc = true, showLegacy = true, showIgnored = true }) {
+  const qc = inputQcOf(report);
+  const schema = schemaInfo(report);
+  const ignored = showIgnored ? headerMutations(meta, report).ignored : [];
+  return (
+    <>
+      {showQc && qc && qc.status === "fail" && (
+        <div className="warn-box bad" role="alert" data-banner="qc-fail">
+          <OctagonAlert size={16} />
+          <span><b>Input check failed.</b> {QC_FAIL_TEXT}
+            {qc.notes.length > 0 && <span className="banner-notes"> {qc.notes.join(" ")}</span>}</span>
+        </div>
+      )}
+      {showQc && qc && qc.status === "warn" && (
+        <div className="warn-box" role="alert" data-banner="qc-warn">
+          <AlertTriangle size={16} />
+          <span><b>Input check warning.</b> {QC_WARN_TEXT}
+            {qc.notes.length > 0 && <span className="banner-notes"> {qc.notes.join(" ")}</span>}</span>
+        </div>
+      )}
+      {showLegacy && schema.legacy && (
+        <div className="warn-box" role="note" data-banner="legacy">
+          <AlertTriangle size={16} />
+          <span>{LEGACY_REPORT_TEXT}</span>
+        </div>
+      )}
+      {ignored.length > 0 && (
+        <div className="warn-box" role="alert" data-banner="unrecognized">
+          <AlertTriangle size={16} />
+          <span><b>Not recognized, ignored:</b> {ignored.join(", ")}. {ignored.length > 1 ? "These were" : "This was"} not used in the analysis.</span>
+        </div>
+      )}
+    </>
+  );
+}
+
+// The patient's descriptive line (sample type, clinical fields, files). "sequenced:" lists only what the engine accepted.
+export function MetaLine({ meta, report, whenLabel, when }) {
+  const m = headerMutations(meta, report);
+  const mutText = m.accepted.length ? `sequenced: ${m.accepted.join(", ")}`
+    : (!m.checked && m.entered ? `entered, not yet checked: ${m.entered}` : "");
+  return (
+    <div className="muted small">{meta.kind === "sc" ? "Single-cell sample" : "Bulk RNA"} · {whenLabel} {new Date(when).toLocaleString()}
+      {meta.bulkColumn ? ` · col ${meta.bulkColumn}` : ""}
+      {mutText ? ` · ${mutText}` : ""}
+      {meta.age != null ? ` · age ${meta.age}` : ""}{meta.sex ? ` · ${meta.sex}` : ""}
+      {meta.eln ? ` · ELN ${meta.eln}` : ""}
+      {meta.induction ? ` · ${String(meta.induction).replace(/_/g, "-")} induction` : ""}
+      {meta.wbc != null ? ` · WBC ${meta.wbc}` : ""}
+      {meta.blasts_bm != null ? ` · BM blasts ${meta.blasts_bm}%` : ""}
+      {meta.blasts_pb != null ? ` · PB blasts ${meta.blasts_pb}%` : ""}
+      {meta.diseaseStage ? ` · ${meta.diseaseStage}` : ""}
+      {meta.vcf ? ` · VCF ${baseName(meta.vcf)}` : ""}
+      {meta.maf ? ` · MAF ${baseName(meta.maf)}` : ""}
+      {meta.fusions ? ` · fusions ${baseName(meta.fusions)}` : ""}
+      {meta.forceAml ? " · control gate overridden (--force-aml)" : ""}</div>
+  );
+}
+
+export function VersionLine({ report, appVersion }) {
+  return <div className="muted small" data-version-line>{versionLine(report, appVersion)}</div>;
+}
