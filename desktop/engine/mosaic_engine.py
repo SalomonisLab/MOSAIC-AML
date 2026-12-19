@@ -82,6 +82,59 @@ def calibrate_report(report, cal, units=None):
     return report
 
 
+def _name_only(path):
+    """The last path component, whichever separator the report was written with (Windows or POSIX)."""
+    return str(path).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+
+
+def stamp_report(report):
+    """Final touches on every report the app stores (both input kinds):
+      * schema_version (report_schema.SCHEMA_VERSION), so an old report is never read as a current one;
+      * the input is named by FILE NAME only: ingest.source and provenance.source used to carry the absolute
+        path, which prints in the PDF and can hold a user name or a patient identifier (Round 8 B5);
+      * input_qc is always present: a pipeline that did not produce one is recorded as an unchecked input."""
+    if str(PIPELINE) not in sys.path:
+        sys.path.insert(0, str(PIPELINE))
+    from amlmm import report_schema, input_qc
+    report["schema_version"] = report_schema.SCHEMA_VERSION
+    for key in ("ingest", "provenance"):
+        blk = report.get(key)
+        if isinstance(blk, dict) and blk.get("source"):
+            blk["source"] = _name_only(blk["source"])
+    if not isinstance(report.get("input_qc"), dict):
+        report["input_qc"] = input_qc.unavailable("the pipeline did not produce an input quality check")
+    return report
+
+
+def write_report_atomic(path, report):
+    """Write patient_report.json so a reader (or a crash) never sees half a file: serialise first (a report with a
+    NaN must fail before the old file is touched), write a temp file in the SAME directory, flush it to disk, then
+    os.replace() it over the target (Round 8 B21)."""
+    import tempfile
+    path = Path(path)
+    text = json.dumps(report, allow_nan=False, default=str)
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        for attempt in range(5):                  # Windows: a virus scanner or a reader can hold the target briefly
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.1 * (attempt + 1))
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def _opt(flag, val):
     s = str(val)
     return [f"{flag}={s}"] if s.startswith("-") else [flag, s]
@@ -194,7 +247,7 @@ def ingest(a):
         "induction": getattr(a, "induction", None), "disease_stage": getattr(a, "disease_stage", None),
         "force_aml": bool(getattr(a, "force_aml", False)),
     })
-    rep.write_text(json.dumps(report, allow_nan=False, default=str), encoding="utf-8")
+    write_report_atomic(rep, stamp_report(report))
     emit(event="progress", stage="done", message="finished", pct=100)
     emit(event="done", run_dir=str(run_dir)); return 0
 

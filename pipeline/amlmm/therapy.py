@@ -155,7 +155,7 @@ BY_CATEGORY.update({
     },
     "nup98_rearranged": {
         "drugs": [_D("revumenib / menin inhibitor (clinical trial)", "menin inhibitor", "investigational · NUP98-rearranged")],
-        "test": "NUP98 FISH / RNA fusion confirmation", "why": "NUP98 rearrangements are adverse-risk HOXA/MEIS1-driven AML sensitive to menin inhibition in trials",
+        "test": "NUP98 FISH / RNA fusion confirmation", "why": "NUP98 rearrangement is an AML-defining finding (HOXA/MEIS1-driven, menin-inhibitor trials); it is NOT an ELN-2022 risk criterion, so it does not set the ELN category",
     },
     "kmt2a": {
         "drugs": [_D("revumenib", "menin inhibitor", "approved · R/R KMT2A-rearranged")],

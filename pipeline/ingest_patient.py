@@ -58,6 +58,7 @@ from amlmm import ledger as _led
 from amlmm.agent import AgentResult
 from amlmm.panel import evidence_predictive, _write_patient_md
 from amlmm.bulk_predictor import BulkMutationPredictor
+from amlmm import report_schema as _report_schema
 import control_gate as CG
 
 BULK_PKL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bulk_mutation_predictor.pkl")
@@ -89,20 +90,42 @@ SYN = {"NPM1C": "NPM1", "NPM1_EXON12_FRAMESHIFT": "NPM1",
 # Classic CHIP/CCUS/germline-predisposition genes (DNMT3A, TET2, ASXL1, PPM1D, SRSF2, SF3B1, JAK2,
 # CBL, U2AF1, ZRSR2, BCOR, EZH2, STAG2, PHF6, GATA2, DDX41, RAD21, SMC1A, SMC3, ETV6, CSF3R) and
 # non-hotspot VUSs (`*_other`, `KMT2A_SNV`) NEVER silently bypass the healthy-marrow control gate.
+#
+# Round 8 M2: the gene-level PTPN11 / WT1 / RUNX1 tokens are NO LONGER on the allowlist (any variant, including a
+# benign missense, used to bypass the gate). RUNX1 / WT1 / PTPN11 bypass only through `_AML_DEFINING_RULE_GENES`,
+# i.e. when the variant passes the pathogenicity rule table of amlmm.modalities.vcf_fusion_ingest (RUNX1 truncating or
+# Runt-domain missense, WT1 truncating, PTPN11 activating-cluster missense); TP53 likewise needs a pathogenic-looking
+# variant (truncating, or DNA-binding-domain missense, never a polymorphism such as P72R) at VAF >= 10%.
 _AML_DEFINING_VARIANT_TOKENS = {
     "NPM1_EXON12_FRAMESHIFT", "FLT3_ITD", "FLT3_TKD", "FLT3_TKD_D835/I836",
     "FLT3_OTHER_TKD_OR_JM", "CEBPA_BZIP", "IDH1_R132", "IDH2_R140", "IDH2_R172",
     "KIT_D816", "NRAS_G12", "NRAS_G13", "NRAS_Q61", "KRAS_G12", "KRAS_G13", "KRAS_Q61",
-    "PTPN11", "WT1", "RUNX1", "BRAF_V600",
+    "BRAF_V600",
 }
+_AML_DEFINING_RULE_GENES = {"RUNX1", "WT1", "PTPN11"}
 _AML_DEFINING_FUSION_FLAGS = {
     "t15_17", "inv16", "t8_21", "kmt2a", "inv3", "t6_9", "t9_22", "nup98_rearranged",
     "del7", "del5", "complex", "KMT2A_PTD",
 }
 _AML_DEFINING_MANUAL_TOKENS = {
-    "NPM1", "FLT3", "CEBPA", "IDH1", "IDH2", "KIT", "WT1", "RUNX1",
-    "NRAS", "KRAS", "PTPN11",
+    "NPM1", "FLT3", "CEBPA", "IDH1", "IDH2", "KIT", "NRAS", "KRAS",
 } | _AML_DEFINING_FUSION_FLAGS
+
+
+def _accepted_typed_tokens(typed):
+    """The typed `--mutations` tokens `normalize_mutations` accepts. Every other typed token is reported in
+    report.ingest.unrecognized_mutations and must be used NOWHERE (not as a sequenced variant for therapy/survival/
+    COMPASS, not as a gate bypass, not in mutations_supplied): normalize_mutations is the single authority."""
+    return [t for t in typed if normalize_mutations([t])[0]]
+
+
+def _variant_category(v):
+    """Pathogenicity category of a sequenced variant dict (parser output carries it; hand-built dicts are classified)."""
+    cat = v.get("pathogenicity")
+    if cat:
+        return str(cat)
+    from amlmm.modalities.vcf_fusion_ingest import classify_variant
+    return classify_variant(v.get("gene") or "", v.get("hgvsp"), v.get("consequence"), v.get("token") or "")["category"]
 
 
 def _has_aml_defining_lesion(present, seq_summary, manual_tokens=None):
@@ -123,12 +146,25 @@ def _has_aml_defining_lesion(present, seq_summary, manual_tokens=None):
     ):
         return True, None
     # Check sequenced variants against strict AML-defining allowlist with VAF floor
+    def _qualifying_tp53(v):
+        # a TP53 variant counts only if it looks pathogenic (not VUS / polymorphism) and VAF >= 10% (or unannotated)
+        vaf_ = v.get("vaf")
+        return _variant_category(v) not in ("vus", "benign_polymorphism") and (vaf_ is None or float(vaf_) >= 0.10)
+
     for v in seq_vars:
         g = str(v.get("gene") or "").upper()
         tok = str(v.get("token") or "").upper()
         vaf = v.get("vaf")
+        cat = _variant_category(v)
+        if cat in ("vus", "benign_polymorphism"):
+            continue                              # a VUS / known polymorphism never bypasses the gate (Round 8 M2)
         if g == "TP53":
-            if vaf is None or float(vaf) >= 0.10:
+            if _qualifying_tp53(v):
+                return True, None
+            continue
+        if g in _AML_DEFINING_RULE_GENES:         # RUNX1 / WT1 / PTPN11: only a rule-passing variant, never the gene
+            if cat in ("pathogenic_like", "unannotated") and not tok.endswith(("_OTHER", "_SNV")) \
+                    and (vaf is None or float(vaf) >= 0.05):
                 return True, None
             continue
         is_aml_tok = (tok in _AML_DEFINING_VARIANT_TOKENS) if tok else (g in _AML_DEFINING_MANUAL_TOKENS)
@@ -139,7 +175,7 @@ def _has_aml_defining_lesion(present, seq_summary, manual_tokens=None):
     seq_gene_set = {str(v.get("gene") or "").upper() for v in seq_vars}
     low_vaf_tp53_only = bool(seq_vars) and all(
         str(v.get("token") or "").upper() not in _AML_DEFINING_VARIANT_TOKENS
-        and (str(v.get("gene") or "").upper() != "TP53" or (v.get("vaf") is not None and float(v.get("vaf")) < 0.10))
+        and (str(v.get("gene") or "").upper() != "TP53" or not _qualifying_tp53(v))
         for v in seq_vars
     )
     check_tokens = list(manual_tokens) if manual_tokens is not None else list(present or [])
@@ -147,6 +183,10 @@ def _has_aml_defining_lesion(present, seq_summary, manual_tokens=None):
         t_str = str(tok).strip()
         t_up = t_str.upper()
         if t_up.endswith("_OTHER") or t_up.endswith("_SNV"):
+            continue
+        # Round 8 B3: a typed token the engine cannot parse is reported as unrecognized and is NOT accepted, so it
+        # must not bypass the healthy-marrow gate either (e.g. a typed 'PTPN11' or 'KMT2A_PTD').
+        if not _accepted_typed_tokens([t_str]):
             continue
         # If this token came solely from a VCF/MAF variant already evaluated above, don't re-promote it
         if manual_tokens is None and (t_up in seq_tok_set or t_up in seq_gene_set):
@@ -426,6 +466,10 @@ def normalize_mutations(tokens):
             present.append(SYN[u])
         elif u in upper_to_flag:
             present.append(upper_to_flag[u])
+        elif _preserve_sequenced_variants([t], []) and u.replace("-", "_").split("_")[0] in upper_to_flag:
+            # hyphenated variant aliases the sequenced-variant map already knows (IDH1-R132, KIT-D816V, SRSF2-P95,
+            # NPM1-EXON12 ...): accepted consistently, so a token is never "unrecognized" and used at the same time
+            present.append(upper_to_flag[u.replace("-", "_").split("_")[0]])
         else:
             unknown.append(t)                            # recorded but cannot anchor
     # stable de-dup, anchor-priority order so the report is reproducible
@@ -481,8 +525,12 @@ def composition_result(ctx, adata, permutations):
                           "out-of-cohort domain shift possible"}
     meta = {"mean_cosine": res["mean_cosine"], "n_cells": res["n_cells"],
             "n_states_present": res["n_states_present"], "n_shared_markers": res["n_shared_markers"]}
-    _g = CG.load_gate()                                  # healthy-vs-diseased gate on the composition vector
-    meta["control_gate"] = CG.score_gate(_g, comp) if _g is not None else None
+    try:
+        _g = CG.load_gate()                              # healthy-vs-diseased gate on the composition vector
+        meta["control_gate"] = CG.score_gate(_g, comp) if _g is not None else None
+    except Exception as _ge:                             # a crashed gate must not look like a gate that passed
+        print("WARN control gate crashed: %s" % _ge, file=sys.stderr)
+        meta["control_gate"] = _gate_crashed(_ge)
     return AgentResult("composition", "predictive", "honest_cv", "independent",
                        status="ok", evidence=evidence, opinion=opinion), meta
 
@@ -554,13 +602,25 @@ def _load_sequencing_files(args):
         parse_vcf_variants, parse_maf_variants, parse_fusions_tsv, build_genetic_witness_result,
     )
     variants, fusions = [], []
+    seq_warnings = []          # surfaces as report.sequencing_ingest.warnings
     if vcf_p:
-        variants.extend(parse_vcf_variants(vcf_p))
+        variants.extend(parse_vcf_variants(vcf_p, warnings=seq_warnings))
     if maf_p:
         variants.extend(parse_maf_variants(maf_p))
     if fus_p:
         fusions.extend(parse_fusions_tsv(fus_p))
     wit = build_genetic_witness_result(variants=variants, fusions=fusions)
+    vus_rows = list(wit.evidence.get("variants_of_uncertain_significance") or [])
+    benign_rows = list(wit.evidence.get("benign_polymorphisms") or [])
+    if vus_rows or benign_rows:
+        seq_warnings.append(
+            "%d variant(s) of uncertain significance / known polymorphism were recorded but NOT used for the ELN-2022 "
+            "hint, the healthy-marrow gate or any gene-level anchor: %s"
+            % (len(vus_rows) + len(benign_rows),
+               "; ".join("%s %s%s" % (r.get("gene"), r.get("change"),
+                                      "" if r.get("vaf") is None else " (VAF %.0f%%)" % (100.0 * float(r["vaf"])))
+                         for r in (vus_rows + benign_rows)[:12])
+               + (" ..." if len(vus_rows) + len(benign_rows) > 12 else "")))
     extra_tokens = list(wit.evidence.get("present_tokens") or [])
     eln_info = wit.evidence.get("eln_2022_hint") or {}
     eln_hint = eln_info.get("eln_2022")
@@ -577,6 +637,9 @@ def _load_sequencing_files(args):
         "vcf": vcf_p, "maf": maf_p, "fusions_file": fus_p,
         "n_variants": len(variants), "n_fusions": len(fusions),
         "variants": variants, "fusions": fusions,
+        "variants_of_uncertain_significance": vus_rows,
+        "benign_polymorphisms": benign_rows,
+        "warnings": seq_warnings,
         "eln_2022_hint": eln_info,
         "emergency_apl": bool(eln_info.get("emergency")),
     }
@@ -605,6 +668,11 @@ def bulk_equiv_from_adata(adata):
     s = float(tot.sum()) or 1.0
     cp10k = tot / s * 1e4                                    # counts-per-10k; predictor applies rank_z internally
     return pd.Series(cp10k, index=[str(g) for g in adata.var_names])
+
+
+# an Ensembl id's version suffix, plus the "_PAR_Y" tag GDC STAR tables put on the Y copy of a pseudo-autosomal gene
+# (it has always been merged into its X copy; keeping that, so TCGA tables score exactly as before)
+_ENSEMBL_VERSION_RE = r"^(ENS[A-Z]*\d+)\.\d+(?:_PAR_Y)?$"
 
 
 def parse_bulk_expression(path, scale="auto", column=None, return_columns=False):
@@ -638,7 +706,8 @@ def parse_bulk_expression(path, scale="auto", column=None, return_columns=False)
     else:
         col = cols[0]
     ser = num[col].dropna()
-    ser.index = ser.index.astype(str).str.split(".").str[0]   # strip ENSG version suffixes
+    # strip ONLY Ensembl version suffixes (ENSG00000000003.15 -> ENSG00000000003); a symbol such as AC09.1 keeps its dot
+    ser.index = ser.index.astype(str).str.replace(_ENSEMBL_VERSION_RE, r"\1", regex=True)
     v_raw = ser.values.astype(float)
     vmin, vmax = float(np.nanmin(v_raw)), float(np.nanmax(v_raw))
     vmean, vsd = float(np.nanmean(v_raw)), float(np.nanstd(v_raw))
@@ -821,9 +890,46 @@ def genetic_result(present, unknown, eln):
                        status="ok", evidence=evidence, opinion=opinion)
 
 
+def _source_name(path):
+    """The input's file (or folder) NAME only: the report is shared and printed, and an absolute path can carry
+    a user name or a patient identifier (Round 8 B5)."""
+    return os.path.basename(os.path.normpath(str(path))) if path else path
+
+
+def _run_input_qc(expr, ref, kind):
+    """`report.input_qc` for one linear expression Series (see amlmm/input_qc.py). Never raises: a check that
+    cannot run is reported as such (status 'warn'), not as a pass."""
+    try:
+        from amlmm import input_qc as _qc
+        if not os.path.exists(BULK_PKL):
+            return _qc.unavailable("bulk_mutation_predictor.pkl not found")
+        return _qc.assess(expr, _qc.load_predictor(BULK_PKL), ref=ref)
+    except Exception as _e:
+        print("WARN input QC (%s) skipped: %s" % (kind, _e), file=sys.stderr)
+        from amlmm import input_qc as _qc
+        qc = _qc.unavailable("%s" % type(_e).__name__)
+        qc["error"] = "%s: %s" % (type(_e).__name__, _e)
+        return qc
+
+
+def _gate_unavailable(reason, error=None):
+    """A control-gate block for a gate that did not run. `reason` is a short sentence for the reader; the raw
+    exception text, if any, stays in `error` (Round 8 B13)."""
+    g = {"available": False, "reason": reason}
+    if error:
+        g["error"] = error
+    return g
+
+
+def _gate_crashed(exc):
+    return _gate_unavailable("The healthy-marrow control gate could not run on this specimen, so it was not checked "
+                             "against healthy marrow: treat every AML-specific result as unverified.",
+                             "%s: %s" % (type(exc).__name__, exc))
+
+
 def provenance(layout, sample_path, deferred):
     import platform
-    out = {"layout": layout, "ingested": True, "source": sample_path,
+    out = {"layout": layout, "ingested": True, "source": _source_name(sample_path),
            "python": platform.python_version(), "deferred_witnesses": deferred}
     for mod in ("scikit-learn", "numpy", "anndata", "scanpy"):
         try:
@@ -856,6 +962,7 @@ def main_bulk(args, cfg, run_dir, sample_key):
             args.bulk, scale=args.bulk_scale, column=getattr(args, "bulk_column", None), return_columns=True
         )
         ser, scale = normalize_bulk(ser, args.bulk_ref, scale)
+        input_qc = _run_input_qc(ser, args.bulk_ref, "bulk")      # report.input_qc; on 'fail' everything still runs
         multi_warn = None
         if len(bulk_cols) > 1 and not getattr(args, "bulk_column", None):
             multi_warn = ("This bulk table contains %d numeric sample columns (%s%s); only the first column (%r) "
@@ -868,8 +975,11 @@ def main_bulk(args, cfg, run_dir, sample_key):
             args.eln = seq_eln
         manual_raw_tokens = [t.strip() for t in args.mutations.split(",") if t.strip()]
         raw_mut_tokens = manual_raw_tokens + seq_tokens
-        present, unknown = normalize_mutations(raw_mut_tokens)
-        sequenced_all = _preserve_sequenced_variants(raw_mut_tokens, present)
+        present = normalize_mutations(raw_mut_tokens)[0]
+        # `unknown` = the TYPED tokens the engine could not parse (report.ingest.unrecognized_mutations); they are
+        # used nowhere. Non-anchoring sequencing-file tokens stay in sequencing_ingest.variants (Round 8 B3).
+        unknown = normalize_mutations(manual_raw_tokens)[1]
+        sequenced_all = _preserve_sequenced_variants(_accepted_typed_tokens(manual_raw_tokens) + seq_tokens, present)
         gen_res = genetic_result(present, unknown, args.eln)
 
         # Biological 3-zone bulk healthy-marrow control gate (rank_probit hematopoiesis signatures)
@@ -880,7 +990,7 @@ def main_bulk(args, cfg, run_dir, sample_key):
             bulk_gate = BFG.score_bulk_control_gate(ser)
         except Exception as _e:
             print("WARN bulk control gate skipped: %s" % _e, file=sys.stderr)
-            bulk_gate = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
+            bulk_gate = _gate_crashed(_e)
 
         has_confirmed_aml_lesion, chip_warn = _has_aml_defining_lesion(present, seq_summary, manual_tokens=manual_raw_tokens)
         if chip_warn and isinstance(bulk_gate, dict):
@@ -899,7 +1009,9 @@ def main_bulk(args, cfg, run_dir, sample_key):
                 eh["chip_caveat"] = chip_warn
         gate_reason = ("Bulk healthy-marrow control gate called this specimen healthy marrow; AML-specific models "
                        "were suppressed (re-run with --force-aml if confirmed AML).")
-        specimen_class = None
+        # A gate that could not run (crash, all-zero table, too few signature genes) is "unavailable", never a
+        # missing value that downstream text can read as "nothing found" (Round 8 M9).
+        specimen_class = "unavailable"
         if bulk_gate and bulk_gate.get("available"):
             specimen_class = ("control" if bulk_gate.get("call") == "control"
                               else ("indeterminate" if bulk_gate.get("call") == "indeterminate" else "not_excluded"))
@@ -1011,7 +1123,9 @@ def main_bulk(args, cfg, run_dir, sample_key):
                 import survival_layer
                 # When --force-aml or an AML-defining lesion overrode the expression control gate,
                 # pass 'forced_aml' so survival_layer actually runs instead of staying suppressed (Round 6 C2).
-                eff_spec_class = ("forced_aml" if specimen_class == "control" else specimen_class)
+                # survival_layer reads a falsy class as "no gate ran" and says so; any other value as "gate passed"
+                eff_spec_class = ("forced_aml" if specimen_class == "control"
+                                  else (None if specimen_class == "unavailable" else specimen_class))
                 survival = survival_layer.run_for_sample(ser, cohort="beataml", mut_preds=mut_preds,
                                                          observed=sequenced_all, clinical=_clinical(args),
                                                          specimen_class=eff_spec_class)
@@ -1033,6 +1147,10 @@ def main_bulk(args, cfg, run_dir, sample_key):
             lead_bulk = "predicted fusion/drivers: " + ", ".join((bulk_fusions["called_fusions"] + top_present)[:4])
         elif top_present:
             lead_bulk = "predicted drivers: " + ", ".join(top_present[:4])
+        elif specimen_class == "unavailable":
+            # the gate did not run, so "nothing predicted" would read as a negative result it is not
+            lead_bulk = ("no result: the healthy-marrow check could not run on this input, so the absence of "
+                         "predicted drivers cannot be interpreted")
         else:
             lead_bulk = "no high-confidence drivers predicted"
         consensus = {
@@ -1041,7 +1159,9 @@ def main_bulk(args, cfg, run_dir, sample_key):
                                    else ("high (sequenced PML::RARA APL emergency)" if is_apl_emergency
                                          else ("urgent confirmation needed (predicted PML::RARA RNA signature)" if suspected_apl_rna
                                                else ("genetic-anchored (bulk RNA + sequencing)" if present
-                                                     else "bulk RNA mutation + fusion-signature panel (no single-cell subtype witness)")))),
+                                                     else ("unverified (the healthy-marrow check could not run on this input)"
+                                                           if specimen_class == "unavailable"
+                                                           else "bulk RNA mutation + fusion-signature panel (no single-cell subtype witness)"))))),
             "leading_confirmed_by_genetics": bool(present), "supplied_mutations": present,
             "emergency_alert": ("CLINICAL EMERGENCY: PML::RARA fusion detected — initiate ATRA immediately and confirm by same-day FISH/RT-PCR."
                                 if is_apl_emergency else None),
@@ -1050,7 +1170,7 @@ def main_bulk(args, cfg, run_dir, sample_key):
                 if (has_low_conf_apl and not is_apl_emergency) else None
             ),
         }
-        prov = {"layout": "bulk", "ingested": True, "source": args.bulk, "input_kind": "bulk_rna",
+        prov = {"layout": "bulk", "ingested": True, "source": _source_name(args.bulk), "input_kind": "bulk_rna",
                 "deferred_witnesses": ["composition/subtype", "cytogenetics (karyotype)"] + DEFERRED}
         bulk_panel_entries = [{"witness": gen_res.name, "grounding": gen_res.grounding,
                                "independence": gen_res.independence, "evidence": gen_res.evidence,
@@ -1060,6 +1180,7 @@ def main_bulk(args, cfg, run_dir, sample_key):
                                        "independence": seq_wit.independence, "evidence": seq_wit.evidence,
                                        "opinion": seq_wit.opinion})
         report = {
+            "schema_version": _report_schema.SCHEMA_VERSION, "input_qc": input_qc,
             "mode": "bulk_panel", "sample_key": sample_key, "annotation": None, "dataset": args.dataset,
             "provenance": prov, "specimen_class": specimen_class, "control_gate": bulk_gate,
             "clinical_supplied": _clinical_supplied_dict(args),
@@ -1078,7 +1199,7 @@ def main_bulk(args, cfg, run_dir, sample_key):
             "coarse_composition": coarse_comp,
             "survival": survival,
             "consensus": consensus, "deliberation": None,
-            "ingest": {"source": args.bulk, "input_kind": "bulk_rna", "name": args.name,
+            "ingest": {"source": _source_name(args.bulk), "input_kind": "bulk_rna", "name": args.name,
                        "bulk_ref": args.bulk_ref, "bulk_scale_detected": scale, "bulk_column": col,
                        "bulk_columns_available": bulk_cols[:50],
                        "bulk_multi_sample_warning": multi_warn,
@@ -1157,7 +1278,7 @@ def main():
     try:
         _status(run_dir, "running", "loading_cohort", "loading atlas + knowledge base")
         ctx = build_context(cfg)
-        ctx.set("provenance", provenance(ctx.layout, args.sample, DEFERRED))
+        ctx.set("provenance", provenance(ctx.layout, args.sample, DEFERRED))     # stores the file NAME only
 
         _status(run_dir, "running", "composition", "assigning cells -> composition + subtype")
         adata, how = load_query(args.sample)
@@ -1229,12 +1350,22 @@ def main():
             args.eln = seq_eln
         manual_raw_tokens = [t.strip() for t in args.mutations.split(",") if t.strip()]
         raw_mut_tokens = manual_raw_tokens + seq_tokens
-        present, unknown = normalize_mutations(raw_mut_tokens)
-        sequenced_all = _preserve_sequenced_variants(raw_mut_tokens, present)
+        present = normalize_mutations(raw_mut_tokens)[0]
+        # `unknown` = the TYPED tokens the engine could not parse (report.ingest.unrecognized_mutations); they are
+        # used nowhere. Non-anchoring sequencing-file tokens stay in sequencing_ingest.variants (Round 8 B3).
+        unknown = normalize_mutations(manual_raw_tokens)[1]
+        sequenced_all = _preserve_sequenced_variants(_accepted_typed_tokens(manual_raw_tokens) + seq_tokens, present)
         gen_res = genetic_result(present, unknown, args.eln)
 
         client = make_client(args)                               # shared by the therapy agent + the arbiter
+        pb_equiv = bulk_equiv_from_adata(adata)
+        input_qc = _run_input_qc(pb_equiv, "sc", "sc")           # report.input_qc; on 'fail' everything still runs
         gate_call = meta.get("control_gate")
+        if input_qc.get("degenerate"):
+            # an all-zero / constant matrix: the composition gate's answer on it means nothing
+            gate_call = _gate_unavailable("The healthy-marrow control gate could not be applied: the expression "
+                                          "matrix is empty or constant (see input quality control).")
+            meta["control_gate"] = gate_call
         has_confirmed_aml_lesion, chip_warn_sc = _has_aml_defining_lesion(present, seq_summary, manual_tokens=manual_raw_tokens)
         if chip_warn_sc and isinstance(gate_call, dict):
             gate_call["chip_warning"] = chip_warn_sc
@@ -1258,7 +1389,6 @@ def main():
 
         _status(run_dir, "running", "mutation_calling", "predicting drivers + fusion signatures from bulk-equivalent (primary)")
         mut_preds, mut_caller, mut_res, panels, bulk_fusions_sc = None, None, None, None, None
-        pb_equiv = bulk_equiv_from_adata(adata)
         has_low_conf_apl_sc = bool(
             seq_summary and any(f.get("low_confidence_urgent_confirm") for f in (seq_summary.get("fusions") or []))
         )
@@ -1390,9 +1520,10 @@ def main():
             consensus["leading_hypothesis"] = "control / no mutation"
             consensus["specimen_class"] = "control"
         report = {
+            "schema_version": _report_schema.SCHEMA_VERSION, "input_qc": input_qc,
             "mode": "patient_panel", "sample_key": sample_key, "annotation": None,
             "dataset": args.dataset, "provenance": ctx.getart("provenance"),
-            "specimen_class": (gate_call or {}).get("call"), "control_gate": gate_call,
+            "specimen_class": (gate_call or {}).get("call") or "unavailable", "control_gate": gate_call,
             "clinical_supplied": _clinical_supplied_dict(args),
             "calibration": (mut_caller or {}).get("calibration"),
             "calibration_applied_in_pipeline": True,
@@ -1412,7 +1543,7 @@ def main():
             "coarse_composition": coarse_comp,
             "survival": survival,
             "consensus": consensus, "deliberation": None,
-            "ingest": {"source": args.sample, "input_kind": how, "name": args.name,
+            "ingest": {"source": _source_name(args.sample), "input_kind": how, "name": args.name,
                        "mutations_supplied": present, "unrecognized_mutations": unknown,
                        "composition_quality": meta, "deferred_witnesses": DEFERRED},
         }
@@ -1421,7 +1552,7 @@ def main():
         _status(run_dir, "done", "done",
                 f"{sample_key}: leading {consensus.get('leading_hypothesis')} "
                 f"({consensus.get('overall_confidence')})")
-        print(f"OK {run_dir}\n  sample_key: {sample_key}\n  specimen_class: {(gate_call or {}).get('call')} "
+        print(f"OK {run_dir}\n  sample_key: {sample_key}\n  specimen_class: {(gate_call or {}).get('call') or 'unavailable'} "
               f"(gate p_diseased={gate_call.get('p_diseased') if gate_call else 'NA'})\n  "
               f"leading: {consensus.get('leading_hypothesis')} "
               f"(confirmed_by_genetics={consensus.get('leading_confirmed_by_genetics')}, "

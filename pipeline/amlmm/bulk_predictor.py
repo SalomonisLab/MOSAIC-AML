@@ -15,6 +15,7 @@ BeatAML-trained model and percentile-mapped to [0,1] against the training score 
   Predict: P.predict(bulk_series, ref="sc")  # series indexed by ENSG or gene symbol -> {cat: {prob, call, ...}}
 """
 from __future__ import annotations
+import math
 import pickle
 import numpy as np
 
@@ -65,8 +66,9 @@ class BulkMutationPredictor:
             return self._rank_probit(x_lin)
         return self._clog(x_lin)
 
-    def _align_with_count(self, sample):
-        """sample: dict / pandas Series keyed by ENSG or gene symbol -> (linear vector, n_matched_genes)."""
+    def _align_with_mask(self, sample):
+        """sample: dict / pandas Series keyed by ENSG or gene symbol -> (linear vector over self.genes,
+        boolean mask of the genes the sample actually supplied). Genes the sample lacks are 0.0 in the vector."""
         if not hasattr(self, "_gidx"):
             self._gidx = set(self.genes)
         if hasattr(sample, "to_dict"):
@@ -81,7 +83,14 @@ class BulkMutationPredictor:
                 e = self.sym2ens.get(k)
                 if e in self._gidx:
                     g2v[e] = v
-        return np.array([float(g2v.get(g, 0.0)) for g in self.genes], float), len(g2v)
+        vec = np.array([float(g2v.get(g, 0.0)) for g in self.genes], float)
+        mask = np.array([g in g2v for g in self.genes], bool)
+        return vec, mask
+
+    def _align_with_count(self, sample):
+        """sample: dict / pandas Series keyed by ENSG or gene symbol -> (linear vector, n_matched_genes)."""
+        vec, mask = self._align_with_mask(sample)
+        return vec, int(mask.sum())
 
     def _align(self, sample):
         """sample: dict / pandas Series keyed by ENSG or gene symbol -> linear vector over self.genes."""
@@ -153,11 +162,13 @@ class BulkMutationPredictor:
         if ref not in self.refs:
             ref = next(iter(self.refs))
         vec, n_matched = self._align_with_count(sample)
-        min_genes = max(500, int(0.10 * len(self.genes)))
+        min_genes = max(500, int(math.ceil(self.MIN_GENE_FRACTION * len(self.genes))))
         is_empty_or_const = (n_matched < min_genes) or (not np.isfinite(vec).any()) or (float(np.nanstd(vec)) < 1e-12)
         if is_empty_or_const:
             reason = (
-                "abstain: insufficient genes matched (%d/%d, floor %d)" % (n_matched, len(self.genes), min_genes)
+                "abstain: insufficient genes matched (%d/%d = %.1f%%, floor %d = %.0f%%)"
+                % (n_matched, len(self.genes), 100.0 * n_matched / max(len(self.genes), 1), min_genes,
+                   100.0 * self.MIN_GENE_FRACTION)
                 if n_matched < min_genes else
                 "abstain: constant or all-zero expression input"
             )
@@ -195,7 +206,30 @@ class BulkMutationPredictor:
             for r in out.values():
                 if (r.get("cohort_adapter") or {}).get("applied") and "shipped" in r:
                     r.pop("reference_mismatch", None)
+        cov = n_matched / max(len(self.genes), 1)
+        if cov < self.LOW_COVERAGE_FRACTION:
+            cw = self.coverage_warning(cov)
+            for r in out.values():
+                r["coverage_warning"] = cw
         return dict(sorted(out.items(), key=lambda kv: -(kv[1]["probability"] or 0)))
+
+    # Gene-overlap floors, measured (see M4, round 8). Genes the sample lacks are scored as 0, so the call
+    # degrades as coverage drops. 20 real BeatAML2 specimens, random subsets of the model's genes, Spearman of the
+    # 50-category probability vector against the full-gene result: 50% -> 0.35, 75% -> 0.57, 90% -> 0.80,
+    # 95% -> 0.91, 97% -> 0.95, 98% -> 0.97, 99% -> 0.98 (when the MISSING genes are the lowest-expressed ones, as
+    # in a matrix filtered to detected genes: 75% -> 0.84, 90% -> 0.97). Below MIN_GENE_FRACTION the caller abstains;
+    # from there to LOW_COVERAGE_FRACTION every call carries `coverage_warning`. Real specimens match >= 99%.
+    MIN_GENE_FRACTION = 0.95
+    LOW_COVERAGE_FRACTION = 0.97
+
+    def coverage_warning(self, cov):
+        return {"flag": "low gene coverage", "gene_overlap": round(float(cov), 3),
+                "floor": self.MIN_GENE_FRACTION, "full_confidence_at": self.LOW_COVERAGE_FRACTION,
+                "detail": ("only %.1f%% of the model's %d genes are in this sample (the caller abstains below %.0f%%, "
+                           "full confidence needs at least %.0f%%). Missing genes are scored as zero, so these "
+                           "calls are less reliable: treat them as leads to confirm by sequencing."
+                           % (100 * cov, len(self.genes), 100 * self.MIN_GENE_FRACTION,
+                              100 * self.LOW_COVERAGE_FRACTION))}
 
     # E|N(0,1)| -- what mean|z| must be for a specimen the reference actually describes
     EXPECTED_ABS_Z = 0.7979

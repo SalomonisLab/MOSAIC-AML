@@ -424,5 +424,326 @@ class TestModalitiesTrack2D(unittest.TestCase):
             self.assertTrue(any(c["challenge"] == "mechanistic_contraindication" for c in ch_contra))
 
 
+_MAF_COLS = ["Hugo_Symbol", "Chromosome", "Start_Position", "Variant_Classification", "Variant_Type",
+             "Reference_Allele", "Tumor_Seq_Allele2", "HGVSp_Short", "FILTER", "Mutation_Status", "t_depth", "t_alt_count"]
+
+
+def _maf_row(gene, vc, hgvsp, vaf, ref="C", alt="T", vt="SNP", chrom="17", pos=7675088, depth=200):
+    return {"Hugo_Symbol": gene, "Chromosome": chrom, "Start_Position": pos, "Variant_Classification": vc,
+            "Variant_Type": vt, "Reference_Allele": ref, "Tumor_Seq_Allele2": alt, "HGVSp_Short": hgvsp,
+            "FILTER": "PASS", "Mutation_Status": "Somatic", "t_depth": depth, "t_alt_count": int(round(vaf * depth))}
+
+
+def _write_maf(path, rows):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\t".join(_MAF_COLS) + "\n")
+        for r in rows:
+            f.write("\t".join(str(r.get(c, "")) for c in _MAF_COLS) + "\n")
+
+
+def _write_paired_vcf(path, names, rows):
+    """rows: (chrom, pos, ref, alt, filter, info, [one FORMAT-string per sample]); FORMAT is GT:AD:DP."""
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("##fileformat=VCFv4.2\n")
+        f.write("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t" + "\t".join(names) + "\n")
+        for chrom, pos, ref, alt, flt, info, samples in rows:
+            f.write("\t".join([chrom, str(pos), ".", ref, alt, "100", flt, info, "GT:AD:DP"] + samples) + "\n")
+
+
+# Somatic drivers (normal 0/0, tumor het) plus one germline het SNP seen in both samples.
+_PAIRED_ROWS = [
+    ("chr2", 208248388, "C", "T", "PASS", "GENE=IDH1;HGVSP=p.R132H;CONSEQUENCE=missense_variant", ["0/0:100,0:100", "0/1:60,40:100"]),
+    ("chr5", 171410540, "C", "CTCTG", "PASS", "GENE=NPM1;HGVSP=p.W288Cfs*12;CONSEQUENCE=frameshift_variant", ["0/0:100,0:100", "0/1:65,35:100"]),
+    ("chr1", 1000000, "A", "G", "PASS", "GENE=GENE1", ["0/1:50,50:100", "0/1:50,50:100"]),
+]
+
+
+class TestRound8ClinicalLogic(unittest.TestCase):
+    """Round 8 regression tests (M2, M3, M5, M14, B3 engine side). Each one fails on the pre-Round-8 code."""
+
+    def _maf_eln(self, td, rows, name="p.maf"):
+        p = os.path.join(td, name)
+        _write_maf(p, rows)
+        vs = parse_maf_variants(p)
+        res = build_genetic_witness_result(variants=vs, fusions=[])
+        return vs, res.evidence
+
+    def _bypass(self, vs):
+        import ingest_patient as IP
+        return IP._has_aml_defining_lesion([], {"variants": vs, "fusions": []}, manual_tokens=[])[0]
+
+    # ---- M2: pathogenic-looking before ELN / "definite" / gate bypass -----------------------------------
+    def test_m2_tp53_polymorphism_does_not_set_eln_or_bypass_gate(self):
+        with tempfile.TemporaryDirectory() as td:
+            for hgvsp in ("p.P72R", "p.P47S", "p.V217M"):
+                vs, ev = self._maf_eln(td, [_maf_row("TP53", "Missense_Mutation", hgvsp, 0.50)])
+                hint = ev["eln_2022_hint"]
+                self.assertNotEqual(hint["eln_2022"], "Adverse", hgvsp)
+                self.assertFalse(hint["definite"], hgvsp)
+                self.assertFalse(self._bypass(vs), "%s must not bypass the healthy-marrow gate" % hgvsp)
+                self.assertNotIn("TP53", ev["present_tokens"])
+                self.assertNotIn("TP53", ev["present"])
+                self.assertNotIn("TP53", ev["targetable"])
+                self.assertEqual(ev["variants_of_uncertain_significance"], [])
+                self.assertEqual(ev["benign_polymorphisms"][0]["gene"], "TP53")
+                self.assertEqual(ev["benign_polymorphisms"][0]["change"], hgvsp)
+                self.assertAlmostEqual(ev["benign_polymorphisms"][0]["vaf"], 0.50, places=2)
+
+    def test_m2_tp53_pathogenic_variants_still_adverse_and_bypass(self):
+        with tempfile.TemporaryDirectory() as td:
+            cases = [("Missense_Mutation", "p.R175H", "C", "T"), ("Missense_Mutation", "p.R248Q", "C", "T"),
+                     ("Nonsense_Mutation", "p.R196*", "C", "T"), ("Splice_Site", "p.X225_splice", "C", "T"),
+                     ("Frame_Shift_Del", "p.L206Wfs*41", "AG", "-")]
+            for vc, hgvsp, ref, alt in cases:
+                vs, ev = self._maf_eln(td, [_maf_row("TP53", vc, hgvsp, 0.45, ref=ref, alt=alt)])
+                hint = ev["eln_2022_hint"]
+                self.assertEqual(hint["eln_2022"], "Adverse", hgvsp)
+                self.assertTrue(hint["definite"], hgvsp)
+                self.assertTrue(self._bypass(vs), hgvsp)
+                self.assertIn("TP53", ev["present"])
+            # ELN-2022 needs TP53 VAF >= 10%: pathogenic-looking at 4% stays provisional and does not bypass
+            vs, ev = self._maf_eln(td, [_maf_row("TP53", "Missense_Mutation", "p.R175H", 0.04)])
+            self.assertFalse(ev["eln_2022_hint"]["definite"])
+            self.assertFalse(self._bypass(vs))
+
+    def test_m2_mds_related_genes_need_truncating_variants(self):
+        with tempfile.TemporaryDirectory() as td:
+            # truncating ASXL1 (the recurrent G646Wfs*12 at 12%) still counts as ELN-2022 Adverse
+            vs, ev = self._maf_eln(td, [_maf_row("ASXL1", "Frame_Shift_Ins", "p.G646Wfs*12", 0.12, ref="-", alt="G",
+                                                 vt="INS", chrom="20", pos=32434638)])
+            self.assertEqual(ev["eln_2022_hint"]["eln_2022"], "Adverse")
+            self.assertTrue(ev["eln_2022_hint"]["definite"])
+            # ...but a missense in the same gene does not, and is listed as a variant of uncertain significance
+            vs, ev = self._maf_eln(td, [_maf_row("ASXL1", "Missense_Mutation", "p.G646W", 0.12, ref="G", alt="T",
+                                                 chrom="20", pos=32434638)])
+            self.assertNotEqual(ev["eln_2022_hint"]["eln_2022"], "Adverse")
+            self.assertFalse(ev["eln_2022_hint"]["definite"])
+            self.assertEqual([(r["gene"], r["change"], round(r["vaf"], 2)) for r in ev["variants_of_uncertain_significance"]],
+                             [("ASXL1", "p.G646W", 0.12)])
+            self.assertEqual(ev["present_tokens"], [])
+            # BCOR / STAG2 / ZRSR2 / EZH2 missense: no category; the nonsense variant of each: Adverse
+            for gene, hgvsp_mis, hgvsp_non in (("BCOR", "p.V89D", "p.Q1371*"), ("STAG2", "p.L268P", "p.R614*"),
+                                               ("ZRSR2", "p.C181F", "p.R295*"), ("EZH2", "p.S538L", "p.R288*")):
+                vs, ev = self._maf_eln(td, [_maf_row(gene, "Missense_Mutation", hgvsp_mis, 0.40, ref="G", alt="A", chrom="X")])
+                self.assertFalse(ev["eln_2022_hint"]["definite"], gene)
+                self.assertNotEqual(ev["eln_2022_hint"]["eln_2022"], "Adverse", gene)
+                vs, ev = self._maf_eln(td, [_maf_row(gene, "Nonsense_Mutation", hgvsp_non, 0.40, ref="C", alt="T", chrom="X")])
+                self.assertEqual(ev["eln_2022_hint"]["eln_2022"], "Adverse", gene)
+
+    def test_m2_splicing_genes_keep_hotspots_and_runx1_runt_domain(self):
+        with tempfile.TemporaryDirectory() as td:
+            hot = [("SRSF2", "Missense_Mutation", "p.P95H"), ("SF3B1", "Missense_Mutation", "p.K700E"),
+                   ("SF3B1", "Missense_Mutation", "p.K666N"), ("U2AF1", "Missense_Mutation", "p.S34F"),
+                   ("U2AF1", "Missense_Mutation", "p.Q157P"), ("SRSF2", "In_Frame_Del", "p.P95_R102del"),
+                   ("RUNX1", "Nonsense_Mutation", "p.R320*"), ("RUNX1", "Missense_Mutation", "p.R162K"),
+                   ("RUNX1", "Missense_Mutation", "p.R201Q"), ("ZRSR2", "Frame_Shift_Del", "p.D242Efs*13")]
+            for gene, vc, hgvsp in hot:
+                vs, ev = self._maf_eln(td, [_maf_row(gene, vc, hgvsp, 0.35, ref="C", alt="T", chrom="1")])
+                self.assertEqual(ev["eln_2022_hint"]["eln_2022"], "Adverse", "%s %s" % (gene, hgvsp))
+                self.assertTrue(ev["eln_2022_hint"]["definite"], "%s %s" % (gene, hgvsp))
+            cold = [("SRSF2", "p.R15W"), ("SF3B1", "p.A100V"), ("U2AF1", "p.C154S"), ("RUNX1", "p.P400L")]
+            for gene, hgvsp in cold:
+                vs, ev = self._maf_eln(td, [_maf_row(gene, "Missense_Mutation", hgvsp, 0.35, ref="C", alt="T", chrom="1")])
+                self.assertNotEqual(ev["eln_2022_hint"]["eln_2022"], "Adverse", "%s %s" % (gene, hgvsp))
+                self.assertFalse(ev["eln_2022_hint"]["definite"], "%s %s" % (gene, hgvsp))
+
+    def test_m2_gene_level_runx1_wt1_ptpn11_tokens_no_longer_bypass_gate(self):
+        with tempfile.TemporaryDirectory() as td:
+            # missense VUS in each gene: the old gene-level token ("RUNX1" / "WT1" / "PTPN11") bypassed the gate
+            for gene, hgvsp in (("RUNX1", "p.P400L"), ("WT1", "p.R380G"), ("PTPN11", "p.I309V")):
+                vs, ev = self._maf_eln(td, [_maf_row(gene, "Missense_Mutation", hgvsp, 0.40, ref="C", alt="T", chrom="1")])
+                self.assertFalse(self._bypass(vs), "%s %s must not bypass the healthy-marrow gate" % (gene, hgvsp))
+            # a variant that passes the rule still bypasses
+            for gene, vc, hgvsp in (("RUNX1", "Nonsense_Mutation", "p.R320*"), ("WT1", "Nonsense_Mutation", "p.S381*"),
+                                    ("PTPN11", "Missense_Mutation", "p.E76Q")):
+                vs, ev = self._maf_eln(td, [_maf_row(gene, vc, hgvsp, 0.40, ref="C", alt="T", chrom="1")])
+                self.assertTrue(self._bypass(vs), "%s %s should bypass" % (gene, hgvsp))
+
+    def test_m2_vus_only_sample_report_lists_without_anchoring(self):
+        import ingest_patient as IP
+        with tempfile.TemporaryDirectory() as td:
+            maf = os.path.join(td, "vus.maf")
+            _write_maf(maf, [_maf_row("TP53", "Missense_Mutation", "p.P72R", 0.50),
+                             _maf_row("BCOR", "Missense_Mutation", "p.V89D", 0.40, ref="G", alt="A", chrom="X")])
+            from types import SimpleNamespace
+            extra_tokens, eln_clean, wit, summary = IP._load_sequencing_files(
+                SimpleNamespace(vcf=None, maf=maf, fusions=None))
+            self.assertEqual(extra_tokens, [])
+            self.assertIsNone(eln_clean)
+            present, unknown = IP.normalize_mutations(extra_tokens)
+            self.assertEqual((present, unknown), ([], []))
+            self.assertEqual([(r["gene"], r["change"]) for r in summary["variants_of_uncertain_significance"]],
+                             [("BCOR", "p.V89D")])
+            self.assertEqual([(r["gene"], r["change"]) for r in summary["benign_polymorphisms"]], [("TP53", "p.P72R")])
+            self.assertTrue(any("uncertain significance" in w for w in summary["warnings"]))
+            self.assertFalse(summary["eln_2022_hint"]["definite"])
+
+    def test_m2_protein_change_parsing_and_rule_table(self):
+        from amlmm.modalities.vcf_fusion_ingest import classify_variant, _parse_protein_change
+        # one-letter and three-letter HGVS give the same answer
+        for one, three in (("p.R175H", "p.Arg175His"), ("p.G646Wfs*12", "p.Gly646TrpfsTer12"), ("p.R320*", "p.Arg320Ter")):
+            a, b = _parse_protein_change(one), _parse_protein_change(three)
+            self.assertEqual((a["kind"], a["pos"]), (b["kind"], b["pos"]))
+        self.assertEqual(classify_variant("TP53", "p.Arg175His", "missense_variant")["category"], "pathogenic_like")
+        self.assertEqual(classify_variant("TP53", "p.Pro72Arg", "missense_variant")["category"], "benign_polymorphism")
+        self.assertEqual(classify_variant("TP53", "p.R213R", "")["category"], "benign_polymorphism")
+        self.assertEqual(classify_variant("TP53", "p.X307_splice", "splice_acceptor_variant")["category"], "pathogenic_like")
+        self.assertEqual(classify_variant("TP53", "p.R337C", "missense_variant")["category"], "pathogenic_like")  # tetramerization hotspot
+        self.assertEqual(classify_variant("TP53", "p.L344P", "missense_variant")["category"], "pathogenic_like")
+        self.assertEqual(classify_variant("TP53", "p.A347T", "missense_variant")["category"], "vus")   # outside DBD, not a hotspot
+        self.assertEqual(classify_variant("TP53", "", "missense_variant")["category"], "vus")           # cannot be located
+        self.assertEqual(classify_variant("ASXL1", "p.G646W", "missense_variant")["category"], "vus")
+        self.assertEqual(classify_variant("ASXL1", "", "frameshift_variant")["category"], "pathogenic_like")
+        self.assertEqual(classify_variant("TP53", "", "")["category"], "unannotated")   # nothing to judge: accepted as asserted
+        self.assertEqual(classify_variant("DNMT3A", "p.R882H", "missense_variant", "DNMT3A_R882")["category"], "pathogenic_like")
+        self.assertEqual(classify_variant("TET2", "p.I1873T", "missense_variant", "TET2")["category"], "not_assessed")
+        self.assertEqual(classify_variant("NPM1", "p.E121K", "missense_variant", "NPM1_other")["category"], "vus")
+
+    # ---- M14 -----------------------------------------------------------------------------------------------
+    def test_m14_nup98_is_a_finding_not_an_eln_adverse_criterion(self):
+        import ingest_patient as IP
+        with tempfile.TemporaryDirectory() as td:
+            fus = os.path.join(td, "nup98.tsv")
+            with open(fus, "w", encoding="utf-8") as f:
+                f.write("#gene1\tgene2\tsplit_reads1\tsplit_reads2\tdiscordant_mates\tconfidence\n")
+                f.write("NUP98\tNSD1\t22\t15\t10\thigh\n")
+            fs = parse_fusions_tsv(fus)
+            self.assertEqual(fs[0]["cyto_flag"], "nup98_rearranged")
+            self.assertNotEqual(fs[0]["eln_tier"], "Adverse")
+            hint = build_genetic_witness_result(variants=[], fusions=fs).evidence["eln_2022_hint"]
+            self.assertNotEqual(hint["eln_2022"], "Adverse")
+            self.assertFalse(hint["definite"])
+            self.assertEqual(hint["non_eln_findings"], ["NUP98::NSD1"])
+            self.assertTrue(any("NUP98" in r and "ELN-2022" in r for r in hint["reasons"]))
+            # NPM1 type A + NUP98r: NPM1 drives the (provisional) Favorable hint, NUP98r does not override it
+            npm1 = [{"gene": "NPM1", "token": "NPM1_exon12_frameshift", "vaf": 0.4}]
+            hint2 = build_genetic_witness_result(variants=npm1, fusions=fs).evidence["eln_2022_hint"]
+            self.assertIn("Favorable", hint2["eln_2022"])
+            # it remains an AML-defining finding for the healthy-marrow gate and a reported targetable finding
+            self.assertTrue(IP._has_aml_defining_lesion([], {"variants": [], "fusions": fs}, manual_tokens=[])[0])
+            self.assertIn("nup98_rearranged", build_genetic_witness_result(variants=[], fusions=fs).evidence["targetable"])
+
+    # ---- M3 ---------------------------------------------------------------------------------------------
+    def test_m3_paired_vcf_tumor_column_selection(self):
+        import ingest_patient as IP
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as td:
+            def run(names, rows=_PAIRED_ROWS):
+                p = os.path.join(td, "_".join(n.replace("/", "") for n in names) + ".vcf")
+                _write_paired_vcf(p, names, rows)
+                warns = []
+                vs = parse_vcf_variants(p, warnings=warns)
+                return p, vs, warns
+
+            # names decide: no warning needed
+            for names in (["BA2730_N", "BA2730_T"], ["blood", "marrow"], ["NORMAL", "TUMOR"], ["PT01-N", "PT01-T"],
+                          ["NORMAL_BM", "TUMOR_BM"]):
+                _, vs, warns = run(names)
+                self.assertEqual([v["token"] for v in vs], ["IDH1_R132", "NPM1_exon12_frameshift"], names)
+                self.assertAlmostEqual(vs[0]["vaf"], 0.40, places=2)
+                self.assertEqual(warns, [], names)
+            # tumor listed first works too
+            _, vs, warns = run(["TUMOR", "NORMAL"], [(c, p, r, a, f, i, list(reversed(s))) for c, p, r, a, f, i, s in _PAIRED_ROWS])
+            self.assertEqual([v["token"] for v in vs], ["IDH1_R132", "NPM1_exon12_frameshift"])
+            # names say nothing (S1,S2; normal first): the DATA decides and the warning names the column and why
+            p, vs, warns = run(["S1", "S2"])
+            self.assertEqual([v["token"] for v in vs], ["IDH1_R132", "NPM1_exon12_frameshift"])
+            self.assertAlmostEqual(vs[0]["vaf"], 0.40, places=2)
+            self.assertEqual(len(warns), 1)
+            self.assertIn("column 2 'S2'", warns[0])
+            self.assertIn("mean alt-allele fraction", warns[0])
+            # and the warning reaches report.sequencing_ingest.warnings
+            _, _, _, summary = IP._load_sequencing_files(SimpleNamespace(vcf=p, maf=None, fusions=None))
+            self.assertTrue(any("column 2 'S2'" in w for w in summary["warnings"]))
+            self.assertEqual([v["token"] for v in summary["variants"]], ["IDH1_R132", "NPM1_exon12_frameshift"])
+            # single-sample VCF: nothing to choose, no warning
+            _, vs, warns = run(["S1"], [(c, p, r, a, f, i, [s[1]]) for c, p, r, a, f, i, s in _PAIRED_ROWS])
+            self.assertEqual(len(vs), 2)
+            self.assertEqual(warns, [])
+            # data cannot decide (both columns look alike): first column AND an explicit warning
+            same = [(c, p, r, a, f, i, ["0/1:55,45:100", "0/1:52,48:100"]) for c, p, r, a, f, i, s in _PAIRED_ROWS]
+            _, vs, warns = run(["S1", "S2"], same)
+            self.assertEqual(len(warns), 1)
+            self.assertIn("could not be identified", warns[0])
+            self.assertIn("first column 'S1'", warns[0])
+            # no allele information at all: same
+            nogt = [(c, p, r, a, f, i, ["0/1", "0/1"]) for c, p, r, a, f, i, s in _PAIRED_ROWS]
+            _, vs, warns = run(["S1", "S2"], nogt)
+            self.assertIn("could not be identified", warns[0])
+            # filtered rows do not count towards the data decision
+            filt = [(c, p, r, a, "LowQual", i, s) for c, p, r, a, f, i, s in _PAIRED_ROWS]
+            _, vs, warns = run(["S1", "S2"], filt)
+            self.assertIn("could not be identified", warns[0])
+
+    # ---- M5 ---------------------------------------------------------------------------------------------
+    def test_m5_flt3_itd_vs_tkd_and_npm1_exon12(self):
+        with tempfile.TemporaryDirectory() as td:
+            flt3 = {"p.Y599dup": ("-", "TAC", "In_Frame_Ins", "FLT3_ITD"),               # 3-bp JM duplication
+                    "p.D600_L601insFY": ("-", "TTCTAC", "In_Frame_Ins", "FLT3_ITD"),     # 6-bp JM insertion
+                    "p.Y591_V592insDY": ("-", "GATTAT", "In_Frame_Ins", "FLT3_ITD"),
+                    "p.D835Y": ("G", "T", "Missense_Mutation", "FLT3_TKD"),              # TKD point mutation
+                    "p.I836del": ("ATC", "-", "In_Frame_Del", "FLT3_TKD"),
+                    "p.N676K": ("T", "G", "Missense_Mutation", "FLT3_other_TKD_or_JM")}
+            for hgvsp, (ref, alt, vc, want) in flt3.items():
+                p = os.path.join(td, "flt3.maf")
+                _write_maf(p, [_maf_row("FLT3", vc, hgvsp, 0.30, ref=ref, alt=alt, chrom="13", pos=28034105,
+                                        vt=("SNP" if len(ref) == len(alt) == 1 else "INS" if ref == "-" else "DEL"))])
+                self.assertEqual([v["token"] for v in parse_maf_variants(p)], [want], hgvsp)
+            # NPM1 + short ITD -> ELN-2022 Intermediate (NPM1 with FLT3-ITD), not Provisional Favorable
+            p = os.path.join(td, "npm1_itd.maf")
+            _write_maf(p, [
+                _maf_row("NPM1", "Frame_Shift_Ins", "p.W288Cfs*12", 0.40, ref="-", alt="TCTG", vt="INS", chrom="5", pos=171410540),
+                _maf_row("FLT3", "In_Frame_Ins", "p.Y599dup", 0.30, ref="-", alt="TAC", vt="INS", chrom="13", pos=28034105)])
+            vs = parse_maf_variants(p)
+            self.assertEqual([v["token"] for v in vs], ["NPM1_exon12_frameshift", "FLT3_ITD"])
+            hint = build_genetic_witness_result(variants=vs, fusions=[]).evidence["eln_2022_hint"]
+            self.assertIn("Intermediate", hint["eln_2022"])
+            self.assertNotIn("Favorable", hint["eln_2022"])
+            # NPM1: type A frameshift still maps; the bare missense p.W288C (SNV) is a VUS and does not
+            p = os.path.join(td, "npm1_a.maf")
+            _write_maf(p, [_maf_row("NPM1", "Frame_Shift_Ins", "p.W288Cfs*12", 0.40, ref="-", alt="TCTG", vt="INS", chrom="5", pos=171410540)])
+            self.assertEqual([v["token"] for v in parse_maf_variants(p)], ["NPM1_exon12_frameshift"])
+            p = os.path.join(td, "npm1_w288c.maf")
+            _write_maf(p, [_maf_row("NPM1", "Missense_Mutation", "p.W288C", 0.40, ref="G", alt="C", chrom="5", pos=171410541)])
+            vs = parse_maf_variants(p)
+            self.assertEqual([v["token"] for v in vs], ["NPM1_other"])
+            ev = build_genetic_witness_result(variants=vs, fusions=[]).evidence
+            self.assertNotIn("NPM1_exon12_frameshift", ev["present_tokens"])
+            self.assertNotIn("Favorable", ev["eln_2022_hint"]["eln_2022"])
+            self.assertEqual([(r["gene"], r["change"]) for r in ev["variants_of_uncertain_significance"]], [("NPM1", "p.W288C")])
+            # NPM1 type A written as VCF 3-letter HGVS with a VEP annotation still maps
+            vp = os.path.join(td, "npm1.vcf")
+            _write_paired_vcf(vp, ["TUMOR"], [("chr5", 171410540, "C", "CTCTG", "PASS",
+                                               "GENE=NPM1;HGVSP=p.Trp288CysfsTer12;CONSEQUENCE=frameshift_variant", ["0/1:65,35:100"])])
+            self.assertEqual([v["token"] for v in parse_vcf_variants(vp)], ["NPM1_exon12_frameshift"])
+
+    # ---- B3, engine side -----------------------------------------------------------------------------------
+    def test_b3_unparseable_typed_tokens_are_reported_and_never_accepted(self):
+        import ingest_patient as IP
+        typed = ["NPM1", "FOO", "PTPN11", "KMT2A_PTD", "t(15;17)"]
+        present, unknown = IP.normalize_mutations(typed)
+        self.assertEqual(present, ["NPM1", "t15_17"])
+        self.assertEqual(unknown, ["FOO", "PTPN11", "KMT2A_PTD"])
+        # nothing unparseable leaks into the sequenced/accepted variant list either (this is what the engine feeds to
+        # therapy / survival / COMPASS): the old code passed 'KMT2A_PTD' through the variant map while ALSO listing
+        # it as unrecognized
+        accepted = IP._accepted_typed_tokens(typed)
+        self.assertEqual(accepted, ["NPM1", "t(15;17)"])
+        self.assertEqual(IP._preserve_sequenced_variants(accepted, present), ["NPM1", "t15_17"])
+        self.assertIn("KMT2A_PTD", IP._preserve_sequenced_variants(typed, present))     # i.e. the unfiltered list leaked
+        # one source of truth: hyphenated variant aliases the variant map knows are accepted (IDH1-R132 used to be
+        # BOTH 'unrecognized' and used for therapy); non-anchoring tokens such as JAK2_V617F are reported, not used
+        present2, unknown2 = IP.normalize_mutations(["IDH1-R132", "KIT-D816V", "JAK2_V617F"])
+        self.assertEqual((present2, unknown2), (["IDH1", "KIT"], ["JAK2_V617F"]))
+        acc2 = IP._accepted_typed_tokens(["IDH1-R132", "KIT-D816V", "JAK2_V617F"])
+        self.assertEqual(IP._preserve_sequenced_variants(acc2, present2), ["IDH1_R132", "KIT_D816"])
+        # ...and a typed token the engine could not parse never bypasses the healthy-marrow gate
+        for bad in ("PTPN11", "KMT2A_PTD", "FOO"):
+            self.assertFalse(IP._has_aml_defining_lesion([], None, manual_tokens=[bad])[0], bad)
+        self.assertFalse(IP._has_aml_defining_lesion([], None, manual_tokens=["RUNX1"])[0])   # gene-level RUNX1 is gone
+        self.assertTrue(IP._has_aml_defining_lesion(["NPM1"], None, manual_tokens=["FOO", "NPM1"])[0])
+        self.assertTrue(IP._has_aml_defining_lesion(["t15_17"], None, manual_tokens=["t15_17"])[0])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

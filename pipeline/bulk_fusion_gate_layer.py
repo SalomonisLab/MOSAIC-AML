@@ -2,11 +2,11 @@
 """Runtime inference for MOSAIC-AML's Bulk Fusion-Signature Caller & Bulk Healthy-Marrow Gate.
 
 Loads:
-  - `pipeline/bulk_fusion_caller.pkl` (~353 KB) — predicts canonical AML fusions & adverse karyotype
+  - `pipeline/bulk_fusion_caller.pkl` (458,859 bytes) — predicts canonical AML fusions & adverse karyotype
     (`t15_17` PML::RARA, `inv16` CBFB::MYH11, `t8_21` RUNX1::RUNX1T1, `kmt2a` KMT2Ar, `complex_or_del7`)
     purely from bulk RNA `rank_probit` transcriptional signatures. Always flagged as PREDICTED
     (requires confirmatory FISH / RT-PCR / karyotype).
-  - `pipeline/bulk_control_gate.pkl` (~2.3 KB) — 3-zone cross-platform biological healthy-vs-AML
+  - `pipeline/bulk_control_gate.pkl` (380,102 bytes) — 3-zone cross-platform biological healthy-vs-AML
     control gate (`control` / `indeterminate` / `not_excluded`) for unsorted bulk bone marrow RNA.
 """
 from __future__ import annotations
@@ -90,6 +90,10 @@ def predict_bulk_fusions(ser: pd.Series, model_path: str = FUSION_PKL) -> dict:
     cov = matched / max(len(genes_ens), 1)
     if cov < 0.40:
         return {"available": False, "reason": f"low gene overlap for fusion caller ({cov:.0%}, need >=40%)"}
+    if float(np.std(vals[present_mask])) < 1e-12:
+        # an all-zero / constant table ranks to a flat profile and would still produce 'absent' calls with
+        # calibrated probabilities that read like a negative result: refuse instead
+        return {"available": False, "reason": "constant or all-zero expression matrix (zero variance across genes)"}
     # Rank strictly over matched genes so missing IDs never shift rank-probit or create fake eCNV deletions
     rp = np.zeros(len(genes_ens), dtype=np.float32)
     rp[present_mask] = _rank_probit_1d(vals[present_mask])
@@ -237,9 +241,10 @@ def score_bulk_control_gate(ser: pd.Series, model_path: str = GATE_PKL) -> dict:
             gs = str(g).strip()
             fv = float(v) if np.isfinite(v) else 0.0
             val_by_key[gs] = fv
-            val_by_key.setdefault(gs.split(".")[0], fv)
+            # strip a version suffix from Ensembl IDs only: a symbol such as AC09.1 must not collide with AC09
+            g0 = gs.split(".")[0] if gs.startswith("ENS") else gs
+            val_by_key.setdefault(g0, fv)
             val_by_key.setdefault(gs.upper(), fv)
-            g0 = gs.split(".")[0]
             if g0 in ens2sym:
                 sym = ens2sym[g0]
                 val_by_key.setdefault(sym, fv)

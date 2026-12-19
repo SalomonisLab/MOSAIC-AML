@@ -160,8 +160,11 @@ def predict(expr_series, age=None):
     # ---- Non-intensive CR (HMA / Venetoclax / LDAC) — strict LOCO quality gate (>=0.60) ----
     nic = b.get("non_intensive_cr")
     if nic is not None and nic.get("expr"):
-        ni_auc = nic.get("mean_loco_auroc_expr") or nic.get("cv_auroc")
-        if ni_auc is None or float(ni_auc) < 0.60:
+        # The quality gate is the cross-cohort (leave-one-cohort-out) AUROC, never the in-cohort CV AUROC: a missing
+        # or zero LOCO value must NOT fall through (`a or b`) to cv_auroc 0.6374 and quietly un-abstain the model.
+        ni_auc = nic.get("mean_loco_auroc_expr")
+        ni_auc_missing = ni_auc is None
+        if ni_auc_missing or float(ni_auc) < 0.60:
             v_str = (
                 "verified 3-cohort n=%d BeatAML2 + FIMM + 32266596 mean LOCO=%.3f, pooled OOF AUROC=%.3f, Brier=%.3f"
                 % (int(ni_verified_n), float(ni_verified_loco), float(ni_verified_pooled), float(ni_verified_brier))
@@ -174,9 +177,13 @@ def predict(expr_series, age=None):
                 "applies_to": "non-intensive induction (HMA / venetoclax / LDAC)",
                 "available": False,
                 "abstained": True,
-                "reason": ("Abstained: multi-cohort non-intensive CR LOCO AUROC is %.3f (%s; near/below chance due to "
-                           "regimen heterogeneity between HMA monotherapy and VEN+AZA). Refusing to emit an unreliable CR estimate."
-                           % (float(ni_auc) if ni_auc is not None else 0.53, v_str)),
+                "reason": (("Abstained: the multi-cohort leave-one-cohort-out AUROC of the non-intensive CR model is missing "
+                            "from the model file, so its cross-cohort quality cannot be verified (the in-cohort CV AUROC "
+                            "is not accepted in its place; %s). Refusing to emit an unverified CR estimate." % v_str)
+                           if ni_auc_missing else
+                           ("Abstained: multi-cohort non-intensive CR LOCO AUROC is %.3f (%s; near/below chance due to "
+                            "regimen heterogeneity between HMA monotherapy and VEN+AZA). Refusing to emit an unreliable CR estimate."
+                            % (float(ni_auc), v_str))),
                 "held_out": {
                     "auroc": ni_auc,
                     "verified_3cohort_loco_auroc": ni_verified_loco,

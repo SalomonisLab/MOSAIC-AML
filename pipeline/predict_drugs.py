@@ -182,11 +182,15 @@ def _clinical_frame(clinical):
     """Map patient clinical dict onto BeatAML clinical schema for Model A's clin block."""
     if not clinical:
         return None
+    # diseaseStageAtSpecimenCollection has the levels "Initial Diagnosis", "Relapse" and "Residual" in the model's
+    # clinical block (features._CLIN_CAT); "Transformed" is NOT one of them, so it used to encode as all zeros.
+    # Secondary AML has no stage level of its own: it is carried by isTransformed / priorMDS and, as the app has no
+    # separate specimen-timepoint field, takes the stage most training specimens of that origin have.
     stage_str = None
     if clinical.get("is_relapse"):
         stage_str = "Relapse"
     elif clinical.get("is_transformed") or clinical.get("prior_mds"):
-        stage_str = "Transformed"
+        stage_str = "Initial Diagnosis"
     elif clinical.get("is_denovo"):
         stage_str = "Initial Diagnosis"
     row = {
@@ -205,6 +209,19 @@ def _clinical_frame(clinical):
     if all(v is None for v in row.values()):
         return None
     return pd.DataFrame([row])
+
+
+def _clinical_encoding_notes(clinical):
+    """Plain-language notes on how a supplied clinical value was fitted onto the model's training levels."""
+    notes = []
+    if clinical and not clinical.get("is_relapse") and (clinical.get("is_transformed") or clinical.get("prior_mds")):
+        notes.append(
+            "Disease stage 'secondary' (post-MDS / therapy-related) has no level of its own in the BeatAML2 training "
+            "data (diseaseStageAtSpecimenCollection levels: Initial Diagnosis, Relapse, Residual). It is encoded with the "
+            "isTransformed / priorMDS indicators and the stage 'Initial Diagnosis', which is where 87 of the 156 "
+            "transformed training specimens sit (Residual 51, Remission 12, Relapse 6). This assumes the specimen is "
+            "from diagnosis; use 'relapse' for a relapsed specimen.")
+    return notes
 
 
 _PRIMARY_VARIANT_BY_GENE = {
@@ -471,7 +488,9 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
             "patient": {"genes_shared_with_model": int(n_shared),
                         "ood_distance": ood_dist, "ood_percentile": ood_q,
                         "differentiation_axis_percentile": None if axis_q is None else round(axis_q, 3),
-                        "single_cell_states": None if state_result is None else len(state_result["states"])},
+                        "single_cell_states": None if state_result is None else len(state_result["states"]),
+                        **({"clinical_encoding_notes": _clinical_encoding_notes(clinical)}
+                           if _clinical_encoding_notes(clinical) else {})},
             "reference_bundle": ("present" if mech_model is not None else
                                  "missing: mechanism evidence and the differentiation-axis percentile were not computed"),
             "reference_source": ref_source,

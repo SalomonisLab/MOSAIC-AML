@@ -6,10 +6,19 @@ Catches silent cross-layer dict-key / token-format drift between:
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 
+# Bump when a field a reader depends on changes meaning or shape. 2 = input_qc added, ingest.source is a file
+# name only, control_gate carries `error` beside a plain-language `reason`, specimen_class may be "unavailable".
+SCHEMA_VERSION = 2
+
+INPUT_QC_STATUSES = ("ok", "warn", "fail")
+
 REQUIRED_TOP_KEYS = {
+    "schema_version",
+    "input_qc",
     "mode",
     "sample_key",
     "clinical_supplied",
@@ -55,6 +64,43 @@ def validate_patient_report(report: dict[str, Any]) -> list[str]:
     mode = report.get("mode")
     if mode not in ("bulk_panel", "patient_panel"):
         errs.append(f"Unexpected report.mode: {mode!r}")
+
+    # 0. Report version, input quality control, and what a degenerate input must look like
+    if report.get("schema_version") != SCHEMA_VERSION:
+        errs.append(f"schema_version must be {SCHEMA_VERSION}, got {report.get('schema_version')!r}")
+    qc = report.get("input_qc")
+    if isinstance(qc, dict):
+        if qc.get("status") not in INPUT_QC_STATUSES:
+            errs.append(f"input_qc.status must be one of {INPUT_QC_STATUSES}, got {qc.get('status')!r}")
+        if not isinstance(qc.get("notes"), list):
+            errs.append("input_qc.notes must be a list of strings")
+        for key, lo, hi in (("gene_overlap", 0.0, 1.0), ("profile_correlation", -1.0, 1.0)):
+            v = qc.get(key)
+            if v is not None and not (isinstance(v, (int, float)) and lo <= v <= hi):
+                errs.append(f"input_qc.{key} must be null or a number in [{lo}, {hi}], got {v!r}")
+        if qc.get("status") in ("warn", "fail") and not qc.get("notes"):
+            errs.append("input_qc with status warn/fail must carry at least one note saying why")
+        if qc.get("degenerate"):
+            # an all-zero / constant / empty table: no layer may answer as if it had run
+            if qc.get("status") != "fail":
+                errs.append("a degenerate input must have input_qc.status == 'fail'")
+            if report.get("specimen_class") != "unavailable":
+                errs.append(f"degenerate input must have specimen_class 'unavailable', got {report.get('specimen_class')!r}")
+            for key in ("control_gate", "bulk_fusion_predictions", "coarse_composition"):
+                blk = report.get(key)
+                if isinstance(blk, dict) and blk.get("available") is True:
+                    errs.append(f"degenerate input must not have {key}.available == True")
+    elif "input_qc" in report:
+        errs.append("input_qc must be an object")
+    src = (report.get("ingest") or {}).get("source")
+    if isinstance(src, str) and (("/" in src) or ("\\" in src)):
+        errs.append(f"ingest.source must be a file name only, got a path: {src!r}")
+    cg = report.get("control_gate")
+    if isinstance(cg, dict) and cg.get("available") is False:
+        why = str(cg.get("reason") or "")
+        if not why or re.match(r"^\s*[A-Za-z_.]*(Error|Exception)\b", why) or "Traceback" in why:
+            errs.append("an unavailable control_gate needs a plain-language reason (the exception text goes in "
+                        f"control_gate.error), got {why!r}")
 
     if report.get("calibration_applied_in_pipeline") is not True:
         errs.append("calibration_applied_in_pipeline must be True (eliminates post-hoc split-brain)")

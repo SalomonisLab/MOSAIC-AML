@@ -54,7 +54,7 @@ def _eval_report_js(report_path: Path) -> dict:
     return json.loads(res.stdout)
 
 
-def _run_ingest(td: Path, run_id: str, extra_args: list[str]) -> tuple[dict, str, dict]:
+def _run_ingest(td: Path, run_id: str, extra_args: list[str], allow_skipped_layers: bool = False) -> tuple[dict, str, dict]:
     cmd = [
         sys.executable, str(HERE / "mosaic_engine.py"), "ingest",
         "--out-root", str(td), "--run-id", run_id, *extra_args,
@@ -63,7 +63,9 @@ def _run_ingest(td: Path, run_id: str, extra_args: list[str]) -> tuple[dict, str
     assert proc.returncode == 0, f"mosaic_engine failed ({run_id}):\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
     rep_path = td / run_id / "patient_report.json"
     log_text = (td / run_id / "engine.log").read_text(encoding="utf-8", errors="replace")
-    assert not re.search(r"WARN .* skipped:|InconsistentVersionWarning", log_text), (
+    # a deliberately unusable input (all-zero table) makes layers refuse and say so; every other run must be silent
+    skipped = r"" if allow_skipped_layers else r"WARN .* skipped:|"
+    assert not re.search(skipped + r"InconsistentVersionWarning", log_text), (
         f"Unexpected warnings in {run_id}:\n{log_text}"
     )
     rep = json.loads(rep_path.read_text(encoding="utf-8"))
@@ -207,7 +209,100 @@ def main() -> int:
         assert any("URGENT CONFIRMATION" in s and "PML::RARA" in s for s in js6b["findings"]), f"R6-C4 missing JS alert: {js6b['findings']}"
         print("PASS E2E 6: --force-aml runs Survival (R6-C2) + gated low-conf PML::RARA surfaces urgent FISH test & JS alert (R6-C4)")
 
-    print("\nALL 6 CROSS-LAYER PYTHON->SCHEMA->JS E2E INVARIANT SCENARIOS PASSED.")
+        # 7. Round 8 B5 / M8: every report (bulk AND single-cell) carries schema_version 2 and input_qc, and
+        #    ingest.source is the file NAME, never the uploader's directory layout.
+        for rep, name, src in ((rep1, "bulk", "aml.tsv"), (rep2, "bulk", "aml.tsv"), (rep3, "bulk", "healthy.tsv"),
+                               (rep4, "bulk", "aml_60k.tsv"), (rep5, "sc", "sc.h5ad"), (rep6a, "bulk", "healthy.tsv")):
+            assert rep["schema_version"] == report_schema.SCHEMA_VERSION == 2, (name, rep.get("schema_version"))
+            assert rep["input_qc"]["status"] in ("ok", "warn", "fail"), rep["input_qc"]
+            assert rep["ingest"]["source"] == src, rep["ingest"]["source"]
+            assert rep["provenance"]["source"] == src, rep["provenance"]["source"]
+        # these synthetic tables (a flat Poisson floor with a handful of signature genes) are not marrow-like
+        # profiles: the QC says so, and the run still completes (keep computing, mark the report)
+        assert rep1["input_qc"]["status"] == "fail" and rep1["input_qc"]["notes"], rep1["input_qc"]
+        assert rep5["input_qc"]["status"] == "fail", rep5["input_qc"]        # 60 cells of Poisson(2) noise
+        assert rep5["input_qc"]["reference"] == "sc" and rep1["input_qc"]["reference"] == "beataml"
+
+        # a profile drawn from the stored BeatAML reference mean (Poisson noise, ~0.75M reads) passes; the
+        # same values on shuffled gene labels, and plain uniform noise, fail
+        bp_ref = np.asarray(bp.refs["beataml"][0], dtype=float)
+        ref_cnt = rng.poisson(20.0 * np.exp(1.5 * bp_ref))
+        p_ref = td / "refprofile.tsv"
+        _write_bulk_tsv(p_ref, syms, ref_cnt)
+        rep7a, _, _ = _run_ingest(td, "r7a_ref_profile", ["--kind", "bulk", "--input", str(p_ref), "--name", "P_RefProfile", "--age", "60"])
+        iq = rep7a["input_qc"]
+        assert iq["status"] == "ok" and iq["notes"] == [] and iq["gene_overlap"] == 1.0 and iq["profile_correlation"] > 0.9, iq
+
+        p_shuf = td / "shuffled_labels.tsv"
+        _write_bulk_tsv(p_shuf, list(rng.permutation(syms)), ref_cnt)
+        rep7b, _, _ = _run_ingest(td, "r7b_shuffled", ["--kind", "bulk", "--input", str(p_shuf), "--name", "P_Shuffled", "--age", "60"])
+        assert rep7b["input_qc"]["status"] == "fail" and abs(rep7b["input_qc"]["profile_correlation"]) < 0.1, rep7b["input_qc"]
+        assert rep7b["control_gate"] and rep7b["mutation_predictions"], "a failed QC must not stop the layers from running"
+
+        p_unif = td / "uniform.tsv"
+        _write_bulk_tsv(p_unif, syms, rng.integers(0, 1000, size=len(syms)))
+        rep7c, _, _ = _run_ingest(td, "r7c_uniform", ["--kind", "bulk", "--input", str(p_unif), "--name", "P_Uniform", "--age", "60"])
+        assert rep7c["input_qc"]["status"] == "fail" and rep7c["input_qc"]["notes"], rep7c["input_qc"]
+        print("PASS E2E 7: schema_version 2 + input_qc on bulk and sc runs, basename source; marrow-like ok, shuffled/uniform/synthetic fail but still run")
+
+        # 8. Round 8 M9: an all-zero table is unusable. The fusion caller and the deconvolution refuse, the gate
+        #    is unavailable, and no text reads "no APL / no high-confidence drivers" as if the checks had run.
+        p_zero = td / "allzero.tsv"
+        _write_bulk_tsv(p_zero, syms, np.zeros(len(syms), dtype=int))
+        rep8, log8, js8 = _run_ingest(td, "r8_all_zero", ["--kind", "bulk", "--input", str(p_zero), "--name", "P_AllZero", "--age", "60"],
+                                      allow_skipped_layers=True)
+        assert rep8["input_qc"]["status"] == "fail" and rep8["input_qc"]["degenerate"], rep8["input_qc"]
+        assert rep8["specimen_class"] == "unavailable", rep8["specimen_class"]
+        assert rep8["control_gate"]["available"] is False and rep8["control_gate"].get("reason"), rep8["control_gate"]
+        assert rep8["bulk_fusion_predictions"]["available"] is False, rep8["bulk_fusion_predictions"]
+        assert rep8["coarse_composition"]["available"] is False, rep8["coarse_composition"]
+        lead = json.dumps(rep8["consensus"]).lower()
+        assert "no high-confidence drivers" not in lead and "apl absent" not in lead and "no apl" not in lead, rep8["consensus"]
+        assert "could not run" in lead or "no result" in lead, rep8["consensus"]
+        assert not any("healthy marrow" in s.lower() and "no mutation" in s.lower() for s in js8["findings"]), js8["findings"]
+        print("PASS E2E 8: all-zero bulk table -> gate/fusion/deconvolution unavailable, specimen_class unavailable, no 'nothing found' text")
+
+        # 9. Round 8 B13: a control gate that CRASHES is reported as unavailable with a plain reason and the
+        #    raw exception kept apart in `error`; the run itself still finishes (bulk and single-cell).
+        sys.path.insert(0, str(PIPELINE))
+        import ingest_patient as IP
+        import bulk_fusion_gate_layer as BFG
+        import control_gate as CG
+
+        def _in_process(argv):
+            old_argv, old_cwd = sys.argv, os.getcwd()
+            os.chdir(PIPELINE)
+            sys.argv = ["ingest_patient.py", *argv, "--no-llm", "--dataset", "desktop", "--out-root", str(td)]
+            try:
+                return IP.main()
+            finally:
+                sys.argv = old_argv
+                os.chdir(old_cwd)
+
+        orig_bulk_gate, orig_sc_gate = BFG.score_bulk_control_gate, CG.score_gate
+
+        def _boom(*_a, **_k):
+            raise ValueError("synthetic gate failure: shape (3,) vs (5,)")
+
+        try:
+            BFG.score_bulk_control_gate = _boom
+            assert _in_process(["--bulk", str(p_ref), "--name", "P_CrashBulk", "--run-id", "r9a_gate_crash_bulk"]) == 0
+            CG.score_gate = _boom
+            assert _in_process(["--sample", str(p_sc), "--name", "P_CrashSc", "--run-id", "r9b_gate_crash_sc"]) == 0, \
+                "a crashed single-cell control gate must not abort the whole ingest"
+        finally:
+            BFG.score_bulk_control_gate, CG.score_gate = orig_bulk_gate, orig_sc_gate
+        for rid, what in (("r9a_gate_crash_bulk", "bulk"), ("r9b_gate_crash_sc", "sc")):
+            rep9 = json.loads((td / rid / "patient_report.json").read_text(encoding="utf-8"))
+            assert not report_schema.validate_patient_report(rep9), report_schema.validate_patient_report(rep9)
+            cg = rep9["control_gate"]
+            assert cg["available"] is False, (what, cg)
+            assert "ValueError" not in cg["reason"] and "shape" not in cg["reason"] and "could not run" in cg["reason"], (what, cg)
+            assert "synthetic gate failure" in cg["error"] and "ValueError" in cg["error"], (what, cg)
+            assert rep9["specimen_class"] == "unavailable", (what, rep9["specimen_class"])
+        print("PASS E2E 9: crashed control gate (bulk and single-cell) -> available=false, plain reason, exception in `error`, run completes")
+
+    print("\nALL 9 CROSS-LAYER PYTHON->SCHEMA->JS E2E INVARIANT SCENARIOS PASSED.")
     return 0
 
 

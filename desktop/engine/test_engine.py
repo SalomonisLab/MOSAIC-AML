@@ -646,6 +646,220 @@ def test_round4_hostile_review_fixes(tmp_path):
     assert float(mf_srsf["SRSF2"].iloc[0]) == 1.0, "SRSF2_P95 must populate COMPASS SRSF2 column"
 
 
+# ----------------------------------------------------------------------------------------------------------------
+# Round 8 (input quality control, caller coverage floor, engine report fields). Each test below FAILS on the
+# 07679c3 code and passes on the fix.
+# ----------------------------------------------------------------------------------------------------------------
+def _load_bp():
+    sys.path.insert(0, str(M.PIPELINE))
+    from amlmm.bulk_predictor import BulkMutationPredictor
+    return BulkMutationPredictor.load(str(M.PIPELINE / "bulk_mutation_predictor.pkl"))
+
+
+def test_r8_m4_mutation_caller_abstains_below_95pct_gene_overlap_and_warns_up_to_97pct():
+    import numpy as np, pandas as pd
+    bp = _load_bp()
+    rng = np.random.RandomState(5)
+    full = pd.Series(rng.lognormal(1.5, 1.5, len(bp.genes)), index=bp.genes)
+    # 80% of the genes (old floor: 10%, so it used to call every category): abstains on every category
+    out80 = bp.predict(full.sample(frac=0.80, random_state=1), ref="beataml")
+    assert out80 and all(v["confidence"].startswith("abstain: insufficient genes matched") and v["call"] == "absent"
+                         and v["calibrated_probability"] is None for v in out80.values()), out80
+    # the floor is never below the clinical-response layer's 75%, and is set from the measured coverage curve
+    assert bp.MIN_GENE_FRACTION >= 0.75 and bp.MIN_GENE_FRACTION < bp.LOW_COVERAGE_FRACTION <= 1.0
+    # 96%: the caller answers, and every call carries the low-coverage warning
+    out96 = bp.predict(full.sample(frac=0.96, random_state=2), ref="beataml")
+    assert not any(v["confidence"].startswith("abstain: insufficient genes") for v in out96.values())
+    assert all((v.get("coverage_warning") or {}).get("flag") == "low gene coverage" for v in out96.values())
+    assert 0.95 <= out96[next(iter(out96))]["coverage_warning"]["gene_overlap"] < 0.97
+    # full coverage: nothing added (real marrow reports must not change)
+    out100 = bp.predict(full, ref="beataml")
+    assert not any("coverage_warning" in v for v in out100.values())
+
+
+def test_r8_m8_input_qc_passes_marrow_like_and_fails_noise_shuffle_and_zero():
+    import numpy as np, pandas as pd
+    sys.path.insert(0, str(M.PIPELINE))
+    from amlmm import input_qc as Q
+    bp = Q.load_predictor(str(M.PIPELINE / "bulk_mutation_predictor.pkl"))
+    mu = np.asarray(bp.refs["beataml"][0], float)               # the reference cohort's mean profile
+    rng = np.random.RandomState(3)
+    real_like = pd.Series(np.exp(2.0 * mu + rng.normal(0, 0.5, len(mu))) * 100.0, index=bp.genes)
+    ok = Q.assess(real_like, bp, ref="beataml")
+    assert ok["status"] == "ok" and ok["profile_correlation"] > 0.9 and ok["gene_overlap"] == 1.0 and ok["notes"] == []
+    negatives = {
+        "uniform random": pd.Series(rng.uniform(0, 1000, len(mu)), index=bp.genes),
+        "gene-label shuffled": pd.Series(real_like.values, index=rng.permutation(real_like.index.values)),
+        "gene column shifted one row": pd.Series(real_like.values, index=np.roll(real_like.index.values, 1)),
+        "all zero": pd.Series(np.zeros(len(mu)), index=bp.genes),
+        "constant": pd.Series(np.full(len(mu), 3.0), index=bp.genes),
+        "no known gene ids": pd.Series(real_like.values, index=["X%d" % i for i in range(len(mu))]),
+        "half of the genes": real_like.sample(frac=0.5, random_state=0),
+    }
+    for name, ser in negatives.items():
+        r = Q.assess(ser, bp, ref="beataml")
+        assert r["status"] == "fail" and r["notes"], (name, r)
+    assert Q.assess(negatives["all zero"], bp)["degenerate"] is True
+    assert Q.assess(real_like, bp)["degenerate"] is False
+    # 96% of the genes: still scored, flagged low coverage
+    r96 = Q.assess(real_like.sample(frac=0.96, random_state=4), bp)
+    assert r96["status"] == "warn" and any("Low coverage" in n for n in r96["notes"]), r96
+    # the correlation bands (calibrated on 1,050 real specimens, see input_qc.py): 0.707 was the lowest real value
+    T = Q.THRESHOLDS
+    assert T["correlation_fail"] < 0.707 - 0.15 and 0.707 - 0.15 < T["correlation_warn"] < 0.707
+    for rho, want in ((0.90, "ok"), (0.70, "ok"), (0.60, "warn"), (0.45, "fail")):
+        assert Q.classify(1.0, rho, 14000, 13000, None, 14237, "beataml")[0] == want, rho
+
+
+def test_r8_m17_bulk_parser_keeps_dotted_symbols_and_strips_only_ensembl_versions(tmp_path):
+    sys.path.insert(0, str(M.PIPELINE))
+    import ingest_patient as IP
+    p = tmp_path / "dots.tsv"
+    p.write_text("gene\tS1\nAC09.1\t10\nAC09\t200\nAL.1.2\t7\nENSG00000000003.15\t300\nENST00000000233.10\t40\n"
+                 "ENSG00000002586.20_PAR_Y\t0\nENSG00000002586.20\t90\nHLA-A\t500\n", encoding="utf-8")
+    ser, _, scale = IP.parse_bulk_expression(str(p))
+    assert scale == "linear"
+    # symbols with a dot are different genes: no collision with AC09, no truncation of AL.1.2
+    assert float(ser["AC09.1"]) == 10.0 and float(ser["AC09"]) == 200.0 and float(ser["AL.1.2"]) == 7.0
+    # Ensembl versions are stripped (and the GDC Y-copy of a pseudo-autosomal gene still merges into its X copy)
+    assert float(ser["ENSG00000000003"]) == 300.0 and float(ser["ENST00000000233"]) == 40.0
+    assert float(ser["ENSG00000002586"]) == 90.0 and "ENSG00000002586.20_PAR_Y" not in ser.index
+    assert float(ser["HLA-A"]) == 500.0
+
+
+def test_r8_m16_non_intensive_cr_abstains_when_loco_auroc_is_missing_or_zero():
+    import copy, numpy as np, pandas as pd
+    sys.path.insert(0, str(M.PIPELINE))
+    import clinical_response_layer as CRL
+    orig = CRL._load()
+    ser = pd.Series(np.linspace(1.0, 1000.0, len(orig["genes"])), index=orig["genes"])
+    saved = CRL._CACHE
+    try:
+        for loco, want_missing in ((None, True), (0.0, False)):
+            b = copy.deepcopy(orig)
+            b["non_intensive_cr"]["mean_loco_auroc_expr"] = loco   # cv_auroc stays 0.6374, above the 0.60 floor
+            CRL._CACHE = b
+            ni = [r for r in CRL.predict(ser, age=68)["treatment_response"] if r.get("name") == "non_intensive_cr"][0]
+            assert ni["available"] is False and ni["abstained"] is True, (loco, ni)
+            assert ("missing" in ni["reason"]) == want_missing, ni["reason"]
+            assert ni["held_out"]["auroc"] == loco                   # never a made-up stand-in value
+    finally:
+        CRL._CACHE = saved
+
+
+def test_r8_m15_secondary_disease_stage_uses_a_real_training_level_and_says_so():
+    import numpy as np, pandas as pd
+    sys.path.insert(0, str(M.PIPELINE))
+    import predict_drugs as PD
+    from amlmm.drug import features as DF
+    levels = set(DF._CLIN_CAT["diseaseStageAtSpecimenCollection"])
+    assert levels == {"Initial Diagnosis", "Relapse", "Residual"}
+    base = {"is_denovo": False, "is_relapse": False, "is_transformed": False, "prior_mds": False}
+    app_values = {"denovo": dict(base, is_denovo=True),
+                  "relapse": dict(base, is_relapse=True),
+                  "secondary": dict(base, is_transformed=True, prior_mds=True)}
+    fs = DF.FeatureSpace(["ENSG00000181163"], n_pc=1, var_genes=1)
+    for name, clin in app_values.items():
+        stage = PD._clinical_frame(clin)["diseaseStageAtSpecimenCollection"].iloc[0]
+        assert stage in levels, (name, stage)                  # 'Transformed' (old) is not a level: all-zero dummies
+        C, cn = fs._clin_block(PD._clinical_frame(clin), 1)
+        assert sum(C[0, cn.index("diseaseStageAtSpecimenCollection=%s" % lv)] for lv in levels) == 1.0, name
+    assert PD._clinical_frame(app_values["relapse"])["diseaseStageAtSpecimenCollection"].iloc[0] == "Relapse"
+    assert PD._clinical_frame(app_values["denovo"])["diseaseStageAtSpecimenCollection"].iloc[0] == "Initial Diagnosis"
+    # the secondary mapping is announced, the others are not
+    notes = PD._clinical_encoding_notes(app_values["secondary"])
+    assert len(notes) == 1 and "secondary" in notes[0] and "no level of its own" in notes[0]
+    assert PD._clinical_encoding_notes(app_values["denovo"]) == [] and PD._clinical_encoding_notes(app_values["relapse"]) == []
+    bp = _load_bp()
+    ser = pd.Series(np.random.RandomState(9).lognormal(1.5, 1.5, len(bp.genes)), index=bp.genes)
+    rep = PD.run(bulk=ser, clinical=dict(app_values["secondary"], age=61), coverage=1.0)
+    assert rep["patient"]["clinical_encoding_notes"] == notes
+    assert "clinical_encoding_notes" not in PD.run(bulk=ser, clinical={"age": 61}, coverage=1.0)["patient"]
+
+
+def test_r8_m9_all_zero_table_is_unavailable_in_the_fusion_caller_and_deconvolution():
+    import numpy as np, pandas as pd
+    sys.path.insert(0, str(M.PIPELINE))
+    import bulk_fusion_gate_layer as BFG
+    from amlmm import bulk as _bulk
+    bp = _load_bp()
+    zeros = pd.Series(np.zeros(len(bp.genes)), index=bp.genes)
+    fus = BFG.predict_bulk_fusions(zeros)
+    assert fus["available"] is False and "zero variance" in fus["reason"] and not fus.get("predictions")
+    coarse = _bulk.deconvolve_coarse(zeros)
+    assert coarse["available"] is False and "zero variance" in coarse["reason"]
+    # a real-looking vector still works (guard is not a blanket refusal)
+    ok = pd.Series(np.random.RandomState(2).lognormal(1.5, 1.5, len(bp.genes)), index=bp.genes)
+    assert _bulk.deconvolve_coarse(ok)["available"] is True
+
+
+def test_r8_b5_b21_stamp_report_and_atomic_write(tmp_path):
+    import os
+    rep = {"ingest": {"source": "C:\\Users\\Jane Doe\\Desktop\\patient 7\\sample.tsv", "name": "P"},
+           "provenance": {"source": "/home/jane/data/sample.h5ad"}}
+    out = M.stamp_report(rep)
+    assert out["schema_version"] == 2
+    assert out["ingest"]["source"] == "sample.tsv" and out["provenance"]["source"] == "sample.h5ad"
+    assert out["input_qc"]["status"] in ("ok", "warn", "fail")             # never missing
+    assert M.stamp_report({"ingest": {"source": "/data/10x_dir/"}})["ingest"]["source"] == "10x_dir"
+    target = tmp_path / "patient_report.json"
+    target.write_text('{"old": true}', encoding="utf-8")
+    M.write_report_atomic(target, {"a": 1, "nested": {"b": [1, 2]}})
+    assert json.loads(target.read_text(encoding="utf-8")) == {"a": 1, "nested": {"b": [1, 2]}}
+    assert [p.name for p in tmp_path.iterdir()] == ["patient_report.json"]  # temp file replaced, none left behind
+    # a report that cannot be serialised (NaN) leaves the previous file untouched and no temp file behind
+    try:
+        M.write_report_atomic(target, {"bad": float("nan")})
+        raise AssertionError("NaN must be rejected")
+    except ValueError:
+        pass
+    assert json.loads(target.read_text(encoding="utf-8")) == {"a": 1, "nested": {"b": [1, 2]}}
+    assert [p.name for p in tmp_path.iterdir()] == ["patient_report.json"]
+    # a failure while writing (read-only target directory entry replaced by a directory) also cleans up
+    blocker = tmp_path / "blocked.json"
+    blocker.mkdir()
+    try:
+        M.write_report_atomic(blocker, {"a": 1})
+        raise AssertionError("replacing a directory must fail")
+    except OSError:
+        pass
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["blocked.json", "patient_report.json"]
+
+
+def test_r8_b13_crashed_control_gate_has_a_plain_reason_and_keeps_the_error():
+    sys.path.insert(0, str(M.PIPELINE))
+    import ingest_patient as IP
+    from amlmm import report_schema
+    g = IP._gate_crashed(KeyError("signature 'blast_prim'"))
+    assert g["available"] is False and "call" not in g
+    assert g["error"] == "KeyError: \"signature 'blast_prim'\""
+    assert "KeyError" not in g["reason"] and g["reason"].endswith(".") and len(g["reason"]) < 220
+    # the schema accepts a plain reason and rejects a raw exception as the reason
+    errs = report_schema.validate_patient_report({"control_gate": g})
+    assert not any("control_gate" in e for e in errs), errs
+    raw = {"available": False, "reason": "KeyError: 'x'"}
+    assert any("plain-language reason" in e for e in report_schema.validate_patient_report({"control_gate": raw}))
+
+
+def test_r8_report_schema_requires_version_and_input_qc():
+    sys.path.insert(0, str(M.PIPELINE))
+    from amlmm import report_schema as RS
+    assert RS.SCHEMA_VERSION == 2
+    errs = RS.validate_patient_report({"mode": "bulk_panel", "calibration_applied_in_pipeline": True})
+    assert any("schema_version" in e for e in errs) and any("input_qc" in e for e in errs), errs
+    base = {"mode": "bulk_panel", "calibration_applied_in_pipeline": True, "schema_version": 2,
+            "ingest": {"source": "C:\\Users\\x\\f.tsv"}}
+    assert any("file name only" in e for e in RS.validate_patient_report(base))
+    bad_qc = dict(base, ingest={"source": "f.tsv"}, input_qc={"status": "meh", "notes": []})
+    assert any("input_qc.status" in e for e in RS.validate_patient_report(bad_qc))
+    silent = dict(base, ingest={"source": "f.tsv"}, input_qc={"status": "fail", "notes": []})
+    assert any("at least one note" in e for e in RS.validate_patient_report(silent))
+    degenerate = dict(base, ingest={"source": "f.tsv"}, specimen_class=None, bulk_fusion_predictions={"available": True},
+                      input_qc={"status": "fail", "notes": ["all zero"], "degenerate": True})
+    e2 = RS.validate_patient_report(degenerate)
+    assert any("specimen_class 'unavailable'" in e for e in e2) and any("bulk_fusion_predictions.available" in e for e in e2)
+
+
 if __name__ == "__main__":       # no pytest on this machine: a minimal runner with the same test functions
     import inspect, tempfile, traceback
     failed = 0
