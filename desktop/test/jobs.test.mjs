@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
@@ -135,9 +136,104 @@ test("B22: the watchdog kills the whole process tree, not only the process it st
   assert.deepEqual(pids.map(alive), [false, false]);
 });
 
+// ------------------------------------------------------------------------- the real thing: python.exe starting python.exe
+// The engine is a python.exe that starts python.exe children (ingest_patient.py, then worker processes). If one of them
+// survives a cancel, python.exe stays locked and the analysis keeps running. The fixture above is node; these tests use Python.
+// Every level of this tree writes a heartbeat to its own file every 100 ms and keeps that file open, with the shared folder as
+// its working directory, so a survivor shows three ways: its PID still exists, its heartbeat file still grows, and the folder
+// cannot be deleted (Windows refuses while a process has it as its working directory or holds a file in it).
+function findPython() {
+  for (const [cmd, args] of [[process.env.MOSAIC_TEST_PYTHON, []], ["python", []], ["py", ["-3"]], ["python3", []]]) {
+    if (!cmd) continue;
+    const r = spawnSync(cmd, [...args, "-c", "import sys, subprocess"], { encoding: "utf8" });
+    if (r.status === 0) return { cmd, args };
+  }
+  return null;
+}
+const PY = findPython();
+const PY_SKIP = process.platform !== "win32" ? "tree kill is a Windows taskkill /T feature" : !PY && !process.env.CI ? "needs a Python 3 on PATH" : false;
+const ROLES = ["engine", "ingest", "worker"];                    // engine (run by jobs.js) -> ingest -> worker: three Pythons deep
+const TREE_PY = String.raw`
+import json, os, subprocess, sys, time
+
+ROLES = ["engine", "ingest", "worker"]
+out = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--out-root=")), None)   # jobs.js starts the engine like this
+role = "engine"
+if out is None:
+    out, role = sys.argv[1], sys.argv[2]                                                      # the engine starts the others like this
+os.chdir(out)
+with open(role + ".pid", "w") as f:
+    f.write(str(os.getpid()))
+below = ROLES.index(role) + 1
+if role == "engine":
+    print(json.dumps({"event": "progress", "stage": "starting", "message": "engine started", "pct": 1}), flush=True)
+if below < len(ROLES):
+    subprocess.Popen([sys.executable, "-u", os.path.join(out, "tree.py"), out, ROLES[below]])
+if role == "engine":                                  # report while the tree starts and once the deepest process is beating, then stay silent like a hung job
+    last = 0.0
+    while not (os.path.exists("worker.hb") and open("worker.hb").read().count("\n") >= 2):
+        if time.time() - last > 0.4:                  # a slow start must not run into the watchdog: it counts from the last event
+            print(json.dumps({"event": "progress", "stage": "starting", "message": "waiting for the worker", "pct": 2}), flush=True)
+            last = time.time()
+        time.sleep(0.05)
+    print(json.dumps({"event": "progress", "stage": "running", "message": "tree is up", "pct": 5}), flush=True)
+beat = open(role + ".hb", "a", buffering=1)
+while True:
+    beat.write("%d\n" % time.time_ns())
+    time.sleep(0.1)
+`;
+
+// how: "cancel" (the user closes the window or deletes the patient: handle.kill()) or "watchdog" (no output for watchdogMs)
+async function pythonTree(how) {
+  assert.ok(PY, "no Python 3 found (MOSAIC_TEST_PYTHON, python, py -3, python3): CI must have one");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jobs-py-")); TEMP.push(dir);
+  fs.writeFileSync(path.join(dir, "tree.py"), TREE_PY);
+  const events = [];
+  let handle;
+  const finished = new Promise((resolve) => {
+    handle = runIngest({ python: PY, engine: path.join(dir, "tree.py"), pipeline: "PIPE-DIR", outRoot: dir, runId: "run",
+                         watchdogMs: how === "watchdog" ? 2500 : undefined, job: { kind: "bulk", input: "in.tsv", name: "tree" } },
+                       (ev) => { events.push(ev); if (ev.event !== "progress") resolve(ev); });
+  });
+  const beats = (role) => { try { return fs.readFileSync(path.join(dir, `${role}.hb`), "utf8").split("\n").length - 1; } catch { return 0; } };
+  const pids = () => ROLES.map((role) => { try { return Number(fs.readFileSync(path.join(dir, `${role}.pid`), "utf8")); } catch { return NaN; } });
+  try {
+    await until(() => ROLES.every((role) => beats(role) >= 3), 20000);              // the whole tree is up and beating
+    const all = pids();
+    assert.ok(all.every((p) => Number.isInteger(p) && p > 0 && alive(p)), `three live Python processes before the kill, got ${all}`);
+    assert.equal(new Set(all).size, 3);
+    assert.ok(Number.isInteger(handle.pid) && alive(handle.pid), "runIngest hands out the PID of the process it started");
+    if (how === "cancel") handle.kill();
+    const end = await within({ finished, handle }, 15000);
+    assert.equal(end.event, "error");
+    assert.match(end.message, how === "cancel" ? /was cancelled/ : /stopped responding/);
+    assert.equal(events.filter((e) => e.event !== "progress").length, 1);
+
+    // every level is gone within a few seconds, and nothing keeps running or keeps a handle
+    try { await until(() => all.every((p) => !alive(p)), 8000); } catch { /* reported below */ }
+    assert.deepEqual(all.filter(alive), [], "these processes of the engine's tree survived the kill");
+    assert.equal(alive(handle.pid), false, "the process jobs.js started is gone");
+    const before = ROLES.map(beats);
+    await sleep(600);                                                                // six heartbeat periods
+    assert.deepEqual(ROLES.map(beats), before, "a heartbeat was written after the kill");
+    fs.rmSync(dir, { recursive: true, maxRetries: 10, retryDelay: 100 });            // EBUSY / EPERM that does not go away in a second = a process still holds the folder (a virus scanner lets go sooner)
+    assert.equal(fs.existsSync(dir), false);
+  } finally {
+    for (const p of [...pids(), handle.pid]) if (Number.isInteger(p) && alive(p)) { try { process.kill(p, "SIGKILL"); } catch { /* gone */ } }   // never leave this test's own processes behind
+  }
+}
+
+test("B22: cancelling a job ends a real Python tree (python.exe -> python.exe -> python.exe): no process, heartbeat or handle is left", { skip: PY_SKIP }, async () => {
+  await pythonTree("cancel");
+});
+
+test("B22: the watchdog ends a real Python tree the same way", { skip: PY_SKIP }, async () => {
+  await pythonTree("watchdog");
+});
+
 test("B22: every output event pushes the deadline back, so a slow but working job is not killed", async () => {
-  const r = run("chatty", { watchdogMs: 400 });
-  await sleep(1400);                                             // more than three deadlines of steady output
+  const r = run("chatty", { watchdogMs: 1000 });                 // the fixture reports every 80 ms: 12 times the margin, so a loaded machine cannot trip it
+  await sleep(3200);                                             // more than three deadlines of steady output
   assert.equal(terminal(r.events).length, 0, "a job that keeps reporting is left alone");
   assert.ok(r.events.length >= 8);
   const pid = Number(fs.readFileSync(path.join(r.outRoot, "pid.txt"), "utf8"));
@@ -151,9 +247,9 @@ test("B22: every output event pushes the deadline back, so a slow but working jo
 });
 
 test("B22: a job that finished normally is never reported as hung afterwards", async () => {
-  const r = run("ok", { watchdogMs: 250 });
+  const r = run("ok", { watchdogMs: 1500 });                     // long enough that a slow start of the fixture on a loaded machine is not "hung"
   await r.finished;
-  await sleep(700);
+  await sleep(2500);                                             // past the deadline: a watchdog that was not disarmed would have fired by now
   assert.equal(terminal(r.events).length, 1);
   assert.ok(!r.events.some((e) => /stopped responding/.test(e.message || "")));
 });

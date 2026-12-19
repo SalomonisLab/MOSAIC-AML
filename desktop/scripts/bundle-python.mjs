@@ -6,13 +6,15 @@
 //                      desktop engine, and the data files the traced runs opened. Research, training and benchmark
 //                      scripts, shell/PowerShell files and everything else in pipeline/ stay out of the installer.
 // After assembling, the bundle is checked with its own Python (PATH limited to System32): every model file is
-// unpickled and the engine's modules are imported. Any file that carries a developer's private path is a build error
-// unless it is listed in KNOWN_PATH_CARRIERS.
+// unpickled and the engine's modules are imported. Any shipped file that carries an API key, a developer's private
+// path or an institutional host name is a build error unless scripts/private-paths.mjs allow-lists that exact
+// (file, string) pair.
 // Usage: node scripts/bundle-python.mjs [--python C:\path\to\Python312] [--out DIR] [--no-verify]
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { sanitizeStagedTree } from "./private-paths.mjs";
 
 const DESKTOP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = path.resolve(DESKTOP, "..");
@@ -203,30 +205,12 @@ for (const rel of manifest.files) {
 }
 fs.copyFileSync(path.join(DESKTOP, "engine", "calibration.json"), path.join(mo, "desktop", "engine", "calibration.json"));
 
-// Ensure the desktop build never ships any API key or secret token in bundled text files.
-const llm = path.join(mo, "pipeline", "amlmm", "llm.py");
-if (fs.existsSync(llm)) {
-  fs.writeFileSync(llm, fs.readFileSync(llm, "utf8").replace(/^DEFAULT_API_KEY\s*=.*$/m, 'DEFAULT_API_KEY = ""  # desktop runs offline (--no-llm)'));
-}
-const KEYLIKE = /\b(sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|xox[bp]-[A-Za-z0-9-]{10,})/;
-const moFiles = fs.readdirSync(mo, { withFileTypes: true, recursive: true }).filter((e) => e.isFile())
-  .map((e) => path.join(e.parentPath ?? e.path, e.name));
-for (const f of moFiles) {
-  if (!/\.(py|json|txt|tsv|md|cfg|ini|env)$/i.test(f)) continue;
-  if (KEYLIKE.test(fs.readFileSync(f, "utf8"))) throw new Error(`key-like string found in ${path.relative(OUT, f)}; not bundling`);
-}
-
-// No file in the installer may carry a developer's private path (checked in every shipped file, binary ones too).
-// A module that is imported at run time cannot simply be dropped, so the few that carry one are named here with the reason.
-const PRIVATE_PATHS = [/C:[\\/]+Users[\\/]+krog5w/i, /\/data\/salomonis-archive/];
-const KNOWN_PATH_CARRIERS = new Map([
-  ["pipeline/amlmm/scrna.py", "last-resort fallback for the cellHarmony marrow reference on the lab cluster; the copy shipped under engine-code/ is found first"],
-]);
-const carriers = moFiles.map((f) => asPosix(path.relative(mo, f)))
-  .filter((rel) => { const text = fs.readFileSync(path.join(mo, rel)).toString("latin1"); return PRIVATE_PATHS.some((re) => re.test(text)); });
-const unexpected = carriers.filter((rel) => !KNOWN_PATH_CARRIERS.has(rel));
-if (unexpected.length) throw new Error(`these shipped files carry a private path (C:\\Users\\krog5w... or /data/salomonis-archive...); remove them from the bundle or fix them: ${unexpected.join(", ")}`);
-for (const rel of carriers) console.log(`note: ${rel} still carries a lab path: ${KNOWN_PATH_CARRIERS.get(rel)}`);
+// The installer must not carry an API key, the internal LLM gateway host, a user's profile path or any other private
+// path or institutional host name, in any shipped file (binary ones, pickles and zip/gzip contents included).
+// sanitizeStagedTree() (scripts/private-paths.mjs, run on planted canaries and on the real files by test/bundle.test.mjs)
+// first blanks the gateway key and host in the staged copy of llm.py, then fails the build on a key-like string or on
+// any private path that is not allow-listed there as an exact (file, string) pair. The allow-listed ones are printed.
+for (const note of sanitizeStagedTree(mo)) console.log(note);
 
 const size = (d) => fs.readdirSync(d, { withFileTypes: true, recursive: true }).filter((e) => e.isFile())
   .reduce((s, e) => s + fs.statSync(path.join(e.parentPath ?? e.path, e.name)).size, 0);
@@ -236,6 +220,10 @@ for (const [pkl, mods] of Object.entries(closure.from_pickles)) if (mods.length)
 
 // Prove the bundle works on its own: the bundled Python, with nothing on PATH but System32, unpickles every shipped
 // model and imports the engine's modules (the first thing the CI smoke test does, here at build time).
+// Importing writes .pyc files, and a .pyc records the absolute path of its source on the machine that built it. They are
+// written after the private-path guard above, so the guard never sees them. Releases are built only by GitHub Actions,
+// where that path is D:\a\... and private to nobody; a build made on a personal computer would carry that computer's
+// profile path, so never publish one. (Not deleted: the first start of the app would then compile every module again.)
 if (VERIFY) {
   const sysRoot = process.env.SystemRoot || process.env.SYSTEMROOT || "C:\\Windows";
   const code = String.raw`
