@@ -565,6 +565,26 @@ test("credits: exactly the three sources the project has named, and no invented 
   assert.equal((CREDITS_FOOTER.match(/\(/g) || []).length, 3, "the footer names each source once, in brackets");
 });
 
+test("the sidebar shows the MOSAIC-AML logo (the app icon's 3 x 3 mosaic), not a lettered placeholder", async () => {
+  const ui = await loadUi();
+  const side = html(ui, ui.createElement(ui.App));
+  const brand = side.slice(side.indexOf('class="brand"'), side.indexOf("runs on this computer"));
+  assert.match(brand, /<svg class="logo" data-logo="true" viewBox="0 0 512 512"/, "the brand row draws the logo");
+  assert.doesNotMatch(brand, /class="logo"[^>]*>\s*M\s*</, "the old lettered 'M' placeholder is gone");
+  assert.match(brand, /MOSAIC-AML/);
+  const logo = html(ui, ui.createElement(ui.Logo, { size: 34 }));
+  assert.equal((logo.match(/<rect/g) || []).length, 10, "a rounded square and nine tiles");
+  assert.equal((logo.match(/fill-opacity="0\.98"/g) || []).length, 4, "four solid tiles");
+  assert.equal((logo.match(/fill-opacity="0\.36"/g) || []).length, 5, "five faded tiles");
+  assert.match(logo, /stop-color="#257de0"/);
+  assert.match(logo, /stop-color="#6a4ce2"/);
+  assert.match(logo, /aria-hidden="true"/, "decorative next to the name unless given a title");
+  const named = html(ui, ui.createElement(ui.Logo, { title: "MOSAIC-AML" }));
+  assert.match(named, /role="img"/);
+  assert.match(named, /aria-label="MOSAIC-AML"/);
+  assert.doesNotMatch(named, /aria-hidden/);
+});
+
 test("PDF: the print page says when it is ready or when the report is missing or corrupt, never a silent blank page", async () => {
   const ui = await loadUi();
   const fake = (meta, report) => ({ getMeta: async () => meta, getReport: async () => report, appInfo: async () => ({ version: "0.2.0" }) });

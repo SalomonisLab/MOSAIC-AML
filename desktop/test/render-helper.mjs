@@ -24,6 +24,8 @@ export async function loadUi() {
     'export * from "./components/ReportMeta.jsx";',
     'export { default as PatientList } from "./views/PatientList.jsx";',
     'export { default as AboutView } from "./views/AboutView.jsx";',
+    'export { default as Logo } from "./components/Logo.jsx";',
+    'export { default as App } from "./App.jsx";',
     'export { PrintDocument, isUsableReport, loadPrintData, setPrintReady } from "./views/PrintReport.jsx";',
   ].join("\n");
   const out = await build({

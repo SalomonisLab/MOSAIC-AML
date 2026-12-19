@@ -4,6 +4,7 @@ import PatientList from "./views/PatientList.jsx";
 import AddPatient from "./views/AddPatient.jsx";
 import PatientPage from "./views/PatientPage.jsx";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
+import Logo from "./components/Logo.jsx";
 import PrintReport from "./views/PrintReport.jsx";
 import AboutView from "./views/AboutView.jsx";
 
@@ -45,7 +46,7 @@ export default function App() {
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="logo" aria-hidden>M</div>
+          <Logo />
           <div><div className="brand-name">MOSAIC-AML</div><div className="brand-sub">runs on this computer</div></div>
         </div>
         <button className="btn primary wide" onClick={() => setAdding(true)}><Plus size={16} /> Add patient</button>
