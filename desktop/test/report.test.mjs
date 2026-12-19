@@ -1050,7 +1050,7 @@ test("Fusion screen: when no signature is called present the heading says screen
   const page = text(await render("Mutations", { report: fusionReport(FUSION_ROWS()) }));
   assert.match(page, /Cytogenetic fusion screen \(bulk RNA signature/);
   assert.doesNotMatch(page, /Predicted cytogenetic fusions/);
-  assert.match(page, /No fusion signature was called present \(5 screened\)\. Signatures called absent with a likelihood under 20% are hidden\./);
+  assert.match(page, /No fusion signature was called present \(5 screened\)\. Other rearrangements are not screened\. Signatures called absent with a likelihood under 20% are hidden\./);
   for (const label of ["PML::RARA", "RUNX1::RUNX1T1", "CBFB::MYH11", "KMT2A rearranged", "Complex karyotype"]) assert.doesNotMatch(page, new RegExp(label.replace(/[()]/g, "\\$&")), label);
   assert.match(page, /Show all 5 fusions screened/);
   // the mutation table above it is untouched

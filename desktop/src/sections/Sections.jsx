@@ -258,6 +258,7 @@ export function Mutations({ report, showAll = false }) {
             {fusionCalled === 0
               ? `No fusion signature was called present (${fusionRows.length} screened).`
               : `${fusionCalled} of ${fusionRows.length} fusion signatures screened ${fusionCalled === 1 ? "was" : "were"} called present.`}
+            {" Other rearrangements are not screened."}
             {fusionShown.length < fusionRows.length ? " Signatures called absent with a likelihood under 20% are hidden." : ""}
           </p>
           {fusionShown.length > 0 && (
