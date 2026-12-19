@@ -56,6 +56,12 @@ def main():
     print("sc_sample reference: %d samples x %d inhibitors (%.0fs)" % (P.shape[0], P.shape[1], time.time() - t0))
 
     # ---------- 2. individual cell states ----------
+    if not os.path.exists(H5):
+        raise FileNotFoundError(
+            f"Required single-cell state pseudobulk file not found: {H5}. "
+            "Model B per-state calibration ('sc_state') cannot be built without it; "
+            "run build_drug_score_refs.py on a host with data/RNA/pseudobulk_counts_hashed.h5ad."
+        )
     with h5py.File(H5, "r") as f:
         ds, sm = obs_column(f, "Dataset"), obs_column(f, "Sample")
         st = obs_column(f, STATE_COL)

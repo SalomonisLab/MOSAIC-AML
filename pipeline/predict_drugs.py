@@ -60,40 +60,68 @@ def _expected_error_at(coverage):
 
 
 def _apply_coverage(scored, coverage):
-    """Keep the most confident `coverage` fraction; decline the rest with the reason stated."""
+    """Keep the most confident `coverage` fraction WITHIN EACH CLINICAL TIER separately so
+    FDA-approved AML drugs are never silently evicted by research tool compounds (Round 4 H2 fix).
+    Declined calls are returned with explicit tier and confidence reasons."""
     if not scored or coverage is None or coverage >= 1.0:
-        return scored, []
-    rows = [(d, v.get("_confidence")) for d, v in scored.items()]
-    rank = sorted([r for r in rows if r[1] is not None], key=lambda r: -r[1])
-    keep_n = max(1, int(round(coverage * len(rank))))
-    keep = {d for d, _ in rank[:keep_n]}
-    exp = _expected_error_at(coverage)
+        out = {}
+        for d, v in (scored or {}).items():
+            vc = dict(v); vc.pop("_confidence", None); out[d] = vc
+        return out, []
+    by_tier = {}
+    for d, v in scored.items():
+        try:
+            ct = TG.get(d)["clinical_tier"]
+        except Exception:
+            ct = "unknown"
+        by_tier.setdefault(str(ct), []).append((d, v))
+    keep = set()
+    for ct, items in by_tier.items():
+        # Always retain all eligible drugs in the tiny FDA-approved AML tier (<=4 drugs); apply
+        # confidence-coverage filtering strictly within each larger clinical tier.
+        if ct == "approved_AML" or len(items) <= 4:
+            keep.update(d for d, _ in items)
+            continue
+        rank = sorted([(d, v.get("_confidence")) for d, v in items if v.get("_confidence") is not None],
+                      key=lambda r: -r[1])
+        keep_n = max(1, int(round(coverage * len(rank))))
+        keep.update(d for d, _ in rank[:keep_n])
     out, declined = {}, []
     for d, v in scored.items():
         if v.get("_confidence") is None or d in keep:
-            v.pop("_confidence", None)
-            out[d] = v
+            vc = dict(v)
+            vc.pop("_confidence", None)
+            out[d] = vc
         else:
             declined.append({"inhibitor": d, "reason": (
-                "declined to reach %.0f%% coverage: this call sits in the least-confident %.0f%% of the "
-                "panel, where the measured error rate is materially higher"
+                "declined to reach %.0f%% within-tier coverage: this call sits in the least-confident %.0f%% "
+                "of its clinical tier, where measured error rate is higher"
                 % (100 * coverage, 100 * (1 - coverage))),
                 "confidence": round(float(v["_confidence"]), 4)})
     return out, declined
 
 
 def _tier_accuracy(mod, drugs):
-    """Held-out accuracy for the tier the report actually recommends from.
-
-    The all-118 average understates the deployed use case: the product ranks within clinical tier and
-    a clinician acts on the approved ones. Computed from the model's own metrics rather than hardcoded,
-    so it stays correct across retraining.
-    """
+    """Held-out accuracy for the rankable drugs in each clinical tier (excluding hard-abstained
+    ex-vivo/cross-assay discordant agents and below-floor drugs so reported accuracy matches the
+    drugs actually eligible for ranking)."""
     oofm = getattr(mod, "oof_metrics", {}) or {}
+    oof_inter = getattr(mod, "oof_interaction_metrics", {}) or {}
     buckets = {}
     for d in drugs:
-        a = (oofm.get(d) or {}).get("auroc")
+        if d in EXVIVO_CLINICAL_DISCORDANT or d in CROSS_ASSAY_DISCORDANT:
+            continue
+        om = oofm.get(d) or {}
+        im = oof_inter.get(d) or {}
+        a = om.get("auroc")
+        sp = om.get("spearman")
+        ai = im.get("auroc")
+        si = im.get("spearman")
         if a is None:
+            continue
+        if (a < MIN_OOF_AUROC) or (sp is not None and sp < MIN_OOF_SPEARMAN):
+            continue
+        if (ai is not None and ai < MIN_OOF_INTERACTION_AUROC) or (si is not None and si < MIN_OOF_INTERACTION_SPEARMAN):
             continue
         # the CLINICAL tier the report ranks within, not mod.drug_tier which records the data wave
         try:
@@ -107,9 +135,9 @@ def _tier_accuracy(mod, drugs):
     allv = [a for v in buckets.values() for a in v]
     if act:
         out["_actionable"] = {"n_drugs": len(act), "mean_auroc": round(float(np.mean(act)), 4),
-                              "definition": "clinical tier approved_AML or approved_other"}
+                              "definition": "rankable drugs in clinical tier approved_AML or approved_other"}
     if allv:
-        out["_all_modelled"] = {"n_drugs": len(allv), "mean_auroc": round(float(np.mean(allv)), 4)}
+        out["_all_rankable"] = {"n_drugs": len(allv), "mean_auroc": round(float(np.mean(allv)), 4)}
     return out
 
 
@@ -133,8 +161,9 @@ def atlas_sample(name):
 
 
 # ------------------------------------------------------------------- run ----
-# Coverage the report is scored at. 0.50 is the measured knee: error 0.283 -> 0.167, AUROC
-# 0.794 -> 0.880 on 18,919 held-out calls. Set to 1.0 to score every modelled agent.
+# Coverage the report is scored at. Keeps the most decisive 50% of calls symmetrically by
+# |predicted_percentile - 0.5| (retaining both strongly sensitive AND strongly resistant calls
+# while abstaining on ambiguous mid-cohort calls). Set to 1.0 to score every modelled agent.
 DEFAULT_COVERAGE = 0.50
 # Ex-vivo predictive-skill floor: decline inhibitors whose OOF predictive skill is near chance
 # (replacing the legacy family-correlation heuristic that falsely banned Dasatinib, 17-AAG,
@@ -144,12 +173,26 @@ MIN_OOF_SPEARMAN = 0.08
 MIN_OOF_INTERACTION_AUROC = 0.60
 MIN_OOF_INTERACTION_SPEARMAN = 0.08
 EXVIVO_CLINICAL_DISCORDANT = {"Cytarabine", "Azacytidine"}
+# Cross-assay discordant inhibitors whose sign inverts across ex-vivo viability platforms
+# (Panobinostat: MTS-based BeatAML/FIMM vs CTG-based Lee 2018 r = -0.566, n=30).
+CROSS_ASSAY_DISCORDANT = {"Panobinostat"}
 
 
 def _clinical_frame(clinical):
     """Map patient clinical dict onto BeatAML clinical schema for Model A's clin block."""
     if not clinical:
         return None
+    # diseaseStageAtSpecimenCollection has the levels "Initial Diagnosis", "Relapse" and "Residual" in the model's
+    # clinical block (features._CLIN_CAT); "Transformed" is NOT one of them, so it used to encode as all zeros.
+    # Secondary AML has no stage level of its own: it is carried by isTransformed / priorMDS and, as the app has no
+    # separate specimen-timepoint field, takes the stage most training specimens of that origin have.
+    stage_str = None
+    if clinical.get("is_relapse"):
+        stage_str = "Relapse"
+    elif clinical.get("is_transformed") or clinical.get("prior_mds"):
+        stage_str = "Initial Diagnosis"
+    elif clinical.get("is_denovo"):
+        stage_str = "Initial Diagnosis"
     row = {
         "ageAtSpecimenAcquisition": clinical.get("age"),
         "%.Blasts.in.BM": clinical.get("blasts_bm"),
@@ -157,6 +200,7 @@ def _clinical_frame(clinical):
         "wbcCount": clinical.get("wbc"),
         "consensus_sex": clinical.get("sex"),
         "ELN2017": clinical.get("eln"),
+        "diseaseStageAtSpecimenCollection": stage_str,
         "isRelapse": "TRUE" if clinical.get("is_relapse") else None,
         "isDenovo": "TRUE" if clinical.get("is_denovo") else None,
         "isTransformed": "TRUE" if clinical.get("is_transformed") else None,
@@ -165,6 +209,19 @@ def _clinical_frame(clinical):
     if all(v is None for v in row.values()):
         return None
     return pd.DataFrame([row])
+
+
+def _clinical_encoding_notes(clinical):
+    """Plain-language notes on how a supplied clinical value was fitted onto the model's training levels."""
+    notes = []
+    if clinical and not clinical.get("is_relapse") and (clinical.get("is_transformed") or clinical.get("prior_mds")):
+        notes.append(
+            "Disease stage 'secondary' (post-MDS / therapy-related) has no level of its own in the BeatAML2 training "
+            "data (diseaseStageAtSpecimenCollection levels: Initial Diagnosis, Relapse, Residual). It is encoded with the "
+            "isTransformed / priorMDS indicators and the stage 'Initial Diagnosis', which is where 87 of the 156 "
+            "transformed training specimens sit (Residual 51, Remission 12, Relapse 6). This assumes the specimen is "
+            "from diagnosis; use 'relapse' for a relapsed specimen.")
+    return notes
 
 
 _PRIMARY_VARIANT_BY_GENE = {
@@ -196,12 +253,17 @@ def _mut_frame(mutations, mut_cols):
                 if gp not in explicit_genes and gp in mut_upper and mut_upper[gp] >= 0.99:
                     if cu == _PRIMARY_VARIANT_BY_GENE.get(gp, "").upper():
                         v = mut_upper[gp]
+            elif v is None and "_" not in cu:
+                # Map variant-specific token (e.g. SRSF2_P95) back to whole-gene model column (SRSF2) (Round 5 C5)
+                prefix_matches = [val for mk, val in mut_upper.items() if mk.startswith(cu + "_")]
+                if prefix_matches:
+                    v = max(prefix_matches)
         row[c] = float(v) if isinstance(v, (int, float)) else 0.0
     return pd.DataFrame([row])
 
 
 def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=None,
-        model_path=MODEL, top=10, prob_cut=0.5, coverage=DEFAULT_COVERAGE, rank_unreliable=False):
+        model_path=MODEL, top=10, prob_cut=0.35, coverage=DEFAULT_COVERAGE, rank_unreliable=False):
     with open(model_path, "rb") as f:
         mod = pickle.load(f)
     fs = mod.fs
@@ -209,11 +271,13 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
     bundle = np.load(BUNDLE, allow_pickle=True) if os.path.exists(BUNDLE) else None
 
     # ---- the whole-sample expression vector, however it arrived ----
-    if state_counts is not None:
+    # When BOTH bulk (all-cell pseudobulk) and state_counts (>=20-cell states) are provided,
+    # use the full all-cell bulk for Model A so <20-cell states are never dropped (Round 6 M2).
+    if bulk is not None:
+        vec = pd.DataFrame([bulk.values], index=["bulk"], columns=bulk.index)
+    elif state_counts is not None:
         lin = SM.cp10k(state_counts.values.sum(0, keepdims=True))
         vec = pd.DataFrame(lin, index=["bulk"], columns=state_counts.columns)
-    elif bulk is not None:
-        vec = pd.DataFrame([bulk.values], index=["bulk"], columns=bulk.index)
     else:
         raise SystemExit("need --pseudobulk / --atlas-sample or --bulk")
     is_sc = state_counts is not None
@@ -222,6 +286,17 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
 
     sr = SM.StateResponse(mod)
     Zb, n_shared = sr._z(vec, ref=expr_ref)
+
+    # Refuse to emit 52 ranked drugs from a 0-gene-overlap or constant/all-zero upload (Round 6 H4 / Round 7 H8)
+    min_genes = max(500, int(0.10 * len(fs.genes)))
+    if int(n_shared) < min_genes:
+        raise ValueError(
+            "COMPASS-AML requires >=%d matched model genes (got %d/%d — check gene identifiers)"
+            % (min_genes, int(n_shared), len(fs.genes))
+        )
+    v_arr = np.asarray(vec.values, dtype=np.float64)
+    if not np.isfinite(v_arr).any() or float(np.nanstd(v_arr)) < 1e-12:
+        raise ValueError("COMPASS-AML refused constant or all-zero expression input (zero variance across genes)")
 
     # Wire clinical metadata & calibrated mutation posteriors into Model A (previously hardcoded None).
     meta_df = _clinical_frame(clinical)
@@ -253,12 +328,23 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
         ref_source = "missing"
 
     if mech_model is not None:
-        x_lin = np.zeros(len(mech_model.genes))
-        gidx = mech_model.gidx
+        # Normalise to CP10k strictly over the 14,237 model genes (matching model.py:attach_mechanism_refs)
+        # so bulk tables (20k-60k genes) and scRNA pseudobulk share the exact same CP10k denominator.
+        fs_gidx = {str(g): i for i, g in enumerate(fs.genes)}
+        x_model_genes = np.zeros(len(fs.genes), dtype=np.float64)
         for g, v in zip(vec.columns, vec.values[0]):
-            g = str(g); k = g if g in gidx else mod.sym2ens.get(g)
-            if k in gidx:
-                x_lin[gidx[k]] = v
+            gs = str(g).strip()
+            k = gs if gs in fs_gidx else mod.sym2ens.get(gs)
+            if k is None and gs.startswith("ENSG") and "." in gs:
+                k = gs.split(".")[0] if gs.split(".")[0] in fs_gidx else None
+            if k in fs_gidx and np.isfinite(v) and v > 0:
+                x_model_genes[fs_gidx[k]] = float(v)
+        v_model_cp10k = MC._cp10k_1d(x_model_genes)
+        x_lin = np.zeros(len(mech_model.genes), dtype=np.float64)
+        gidx = mech_model.gidx
+        for ens_id, v_cp in zip(fs.genes, v_model_cp10k):
+            if ens_id in gidx:
+                x_lin[gidx[ens_id]] = v_cp
     else:
         x_lin = None
     Sb, snames = fs._state_block(Zb)
@@ -267,7 +353,10 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
     state_scores = {}
     if "state_monocytic" in snames:
         state_scores["monocytic"] = float(Sb[0, snames.index("state_monocytic")])
-    mech = {} if mech_model is None else {dr: mech_model.evaluate(dr, x_lin, mutations, state_scores or None) for dr in drugs}
+    mech = {} if mech_model is None else {
+        dr: mech_model.evaluate(dr, x_lin, mutations, state_scores or None, already_cp10k=True)
+        for dr in drugs
+    }
 
     # ---- OOD + differentiation-state percentile, both against the MATCHED cohort ----
     nb = mod.neighbours(Zb, k=20, cohort=("sc" if is_sc else "beataml"))
@@ -312,6 +401,15 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
                     "kind": "exvivo_clinical_discordant",
                 })
                 continue
+            if dr in CROSS_ASSAY_DISCORDANT:
+                abstained.append({
+                    "inhibitor": dr,
+                    "reason": ("Cross-assay viability discordance: %s predictions inverted on unseen "
+                               "CellTiter-Glo validation (Lee et al. 2018 r = -0.566 vs MTS-trained BeatAML/FIMM); "
+                               "quarantined until assay-harmonized." % dr),
+                    "kind": "cross_assay_discordant",
+                })
+                continue
             weak_total = (auc_oof is not None and auc_oof < MIN_OOF_AUROC) or (sp_oof is not None and sp_oof < MIN_OOF_SPEARMAN)
             weak_inter = (auc_int is not None and auc_int < MIN_OOF_INTERACTION_AUROC) or (sp_int is not None and sp_int < MIN_OOF_INTERACTION_SPEARMAN)
             if weak_total or weak_inter:
@@ -330,7 +428,7 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
         s = U.score(dr, p.get("prob_sensitive"), auc_oof, p.get("n_train"),
                     mech_evidence=mech.get(dr), state_metrics=sm_, clinical=clinical,
                     ood_distance=ood_dist, ood_reference=ood_ref,
-                    assay_reliability=None)
+                    assay_reliability=None, percentile=p.get("percentile"), prob_cut=prob_cut)
         s["same_family_concordance"] = rel.get(dr)
         s["same_family_concordance_tier"] = rel_tier.get(dr)
         s["model_oof_auroc"] = auc_oof
@@ -344,8 +442,14 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
             abstained.append({"inhibitor": dr, "reason": "uncertainty %.2f above the abstention "
                                                          "threshold" % s["components"]["uncertainty"]})
             continue
+        pct = p.get("percentile")
         pr = p.get("prob_sensitive")
-        s["_confidence"] = None if pr is None else abs(float(pr) - 0.5)
+        if pct is not None:
+            s["_confidence"] = abs(float(pct) - 0.5)
+        elif pr is not None:
+            s["_confidence"] = abs(float(pr) - 0.20)
+        else:
+            s["_confidence"] = None
         scored[dr] = s
         per_ev[dr] = {"response": resp_by_drug.get(dr), "state": sm_, "mechanism": mech.get(dr),
                       "challenges": ch}
@@ -375,17 +479,26 @@ def run(state_counts=None, n_cells=None, bulk=None, mutations=None, clinical=Non
             "n_abstained": len(abstained),
             "coverage": {"target": coverage, "n_scored": len(scored), "n_declined": len(abstained),
                          "expected": _expected_error_at(coverage),
-                         "note": ("the least-confident agents are declined rather than ranked badly; "
-                                  "confidence is |P(sensitive) - 0.5|, the same measure the published "
-                                  "abstention curve uses")},
+                         "expected_approved_aml_full_coverage": _expected_error_at(1.0),
+                         "note": ("the least-confident agents within each large tier are declined rather than "
+                                  "ranked badly; approved_AML (<=4 eligible drugs) is kept at 100% coverage so "
+                                  "FDA-approved AML agents are not evicted by research compounds (see "
+                                  "expected_approved_aml_full_coverage for 100%-coverage error rate).")},
             "accuracy_by_tier": _tier_accuracy(mod, drugs),
             "patient": {"genes_shared_with_model": int(n_shared),
                         "ood_distance": ood_dist, "ood_percentile": ood_q,
                         "differentiation_axis_percentile": None if axis_q is None else round(axis_q, 3),
-                        "single_cell_states": None if state_result is None else len(state_result["states"])},
+                        "single_cell_states": None if state_result is None else len(state_result["states"]),
+                        **({"clinical_encoding_notes": _clinical_encoding_notes(clinical)}
+                           if _clinical_encoding_notes(clinical) else {})},
             "reference_bundle": ("present" if mech_model is not None else
                                  "missing: mechanism evidence and the differentiation-axis percentile were not computed"),
             "reference_source": ref_source,
+            "model_b": (None if state_result is None else {
+                "state_ref_calibrated": state_result.get("state_ref_calibrated"),
+                "state_ref_status": state_result.get("state_ref_status"),
+                "state_ref_warning": state_result.get("state_ref_warning"),
+            }),
             "ranked": ranked, "abstained": abstained, "agents": agents,
             "per_drug": per_ev}
 
@@ -409,15 +522,25 @@ def markdown(rep, title="COMPASS-AML drug prioritisation"):
         if not blk["ranked"]:
             continue
         L += ["## %s  (%d considered)" % (blk["label"], blk["n"]), "",
-              "| # | inhibitor | utility | P(sensitive) | model AUROC | blast cov. | LSC cov. | mech | challenges |",
-              "|---|---|---|---|---|---|---|---|---|"]
+              "| # | inhibitor | utility | P(sensitive) | model AUROC | blast cov. | LSC cov. | mech | challenges | contraindications |",
+              "|---|---|---|---|---|---|---|---|---|---|"]
+        tier_contras = []
         for i, r in enumerate(blk["ranked"][:10], 1):
             c = r["components"]
-            L.append("| %d | %s | %.3f | %s | %s | %s | %s | %s | %d |"
-                     % (i, r["inhibitor"], r["utility"],
+            contras = r.get("contraindications") or []
+            name_disp = ("%s **[CONTRAINDICATED]**" % r["inhibitor"]) if contras else r["inhibitor"]
+            contra_cell = "; ".join(str(x) for x in contras) if contras else "—"
+            if contras:
+                tier_contras.append((r["inhibitor"], contra_cell))
+            L.append("| %d | %s | %.3f | %s | %s | %s | %s | %s | %d | %s |"
+                     % (i, name_disp, r["utility"],
                         _f(c["sensitivity"]), _f((rep["per_drug"].get(r["inhibitor"], {}).get("response") or {}).get("model_oof_auroc")),
                         _f(c["coverage_blast"]), _f(c["coverage_LSC_like"]), _f(c["mechanistic"]),
-                        len(r.get("challenges") or [])))
+                        len(r.get("challenges") or []), contra_cell))
+        if tier_contras:
+            L.append("")
+            for inh, msg in tier_contras:
+                L.append("> **CONTRAINDICATION — %s:** %s" % (inh, msg))
         L.append("")
     comb = next((a for a in rep["agents"] if a["name"] == "combination"), None)
     if comb and comb["evidence"].get("pairs"):

@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld("mosaic", {
   getReport: (id) => ipcRenderer.invoke("patients:report", id),
   getMeta: (id) => ipcRenderer.invoke("patients:meta", id),
   addPatient: (fields) => ipcRenderer.invoke("patients:add", fields),
-  retryPatient: (id) => ipcRenderer.invoke("patients:retry", id),
+  retryPatient: (id, opts) => ipcRenderer.invoke("patients:retry", id, opts),
   deletePatient: (id) => ipcRenderer.invoke("patients:delete", id),
   pickInput: (kind) => ipcRenderer.invoke("dialog:pick", kind),
   bulkColumns: (filePath) => ipcRenderer.invoke("bulk:columns", filePath),

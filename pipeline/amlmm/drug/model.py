@@ -91,7 +91,7 @@ def apply_norm(long, norm):
 
 # ------------------------------------------------------------------ model ----
 class DrugResponseModel:
-    VERSION = "1.0"
+    VERSION = "2.5-multicohort-hybrid-twotower"
 
     def __init__(self, fs, kappa=KAPPA, alphas=ALPHAS):
         self.fs = fs                 # fitted FeatureSpace
@@ -99,6 +99,7 @@ class DrugResponseModel:
         self.alphas = alphas
         self.group_models = {}       # family_group -> {est, alpha, n}
         self.drug_models = {}        # inhibitor -> {est, w, n, group}
+        self.twotower = None         # optional pure-NumPy TwoTowerEnsembleNumpy (50/50 hybrid)
         self.calib = {}              # inhibitor -> {a, b} Platt on OOF scores
         self.norm = {}
         self.drug_group = {}
@@ -222,7 +223,7 @@ class DrugResponseModel:
         except Exception:
             return None
 
-    def fit(self, long, Xp, row_of, drugs, slices, inner_folds=3):
+    def fit(self, long, Xp, row_of, drugs, slices, inner_folds=3, drug_chem=None, tt_weight=0.50, tt_seeds=(0, 1, 2)):
         """Per-block ridges fused by non-negative least squares on inner donor-grouped OOF predictions.
 
         A single ridge over the concatenated blocks loses to RNA alone: the blocks differ by orders of
@@ -282,6 +283,15 @@ class DrugResponseModel:
 
         self._fit_mf(long, Xp, row_of, drugs)
 
+        self.twotower = None
+        if drug_chem is not None and tt_weight > 0:
+            from .twotower_numpy import fit_two_tower_numpy
+            X_drug, drug_index = drug_chem
+            self.twotower = fit_two_tower_numpy(
+                long, Xp, row_of, drugs, getattr(self, "_tgt", {}),
+                X_drug, drug_index, seeds=tt_seeds, epochs=40, weight=float(tt_weight),
+            )
+
         for d in drugs:
             r = self._rows_raw(long, Xp, row_of, [d])
             if r is None:
@@ -294,6 +304,9 @@ class DrugResponseModel:
                                    "group": self.drug_group[d]}
         self.meta = {"n_group_models": len(self.group_models), "n_drug_models": len(self.drug_models),
                      "kappa": self.kappa, "blocks": self.blocks,
+                     "hybrid_twotower": bool(self.twotower is not None),
+                     "hybrid_twotower_weight": float(self.twotower.weight) if self.twotower is not None else 0.0,
+                     "hybrid_twotower_seeds": len(self.twotower.seeds) if self.twotower is not None else 0,
                      "fusion_weights": {g: v["w"] for g, v in self.group_models.items()}}
         return self
 
@@ -336,13 +349,19 @@ class DrugResponseModel:
         return tot
 
     def _predict_drug_vec(self, gm, dm, Xp, rows, T, drug):
-        """Unified prediction for one drug (base hierarchical ridge + MF blend) used across
-        predict_rows, predict_patient, predict_matrix (score_refs), and Model B (StateResponse)."""
+        """Unified prediction for one drug (base hierarchical ridge + MF blend + optional pure-NumPy
+        Two-Tower NN 50/50 hybrid) used across predict_rows, predict_patient, predict_matrix, and Model B."""
         base = self._shared_pred(gm, Xp, rows, T) + dm["w"] * dm["est"].predict(Xp[rows])
         mfp = self._mf_pred(Xp, rows, drug)
         if mfp is not None:
             w = (getattr(self, "mf", None) or {}).get("weight", 0.0)
             base = (1.0 - w) * base + w * mfp
+        tt = getattr(self, "twotower", None)
+        if tt is not None:
+            ttp = tt.predict_drug(Xp, rows, T, drug)
+            if ttp is not None:
+                w_tt = float(getattr(tt, "weight", 0.50))
+                base = (1.0 - w_tt) * base + w_tt * ttp
         return base
 
     def predict_rows(self, long, Xp, row_of):

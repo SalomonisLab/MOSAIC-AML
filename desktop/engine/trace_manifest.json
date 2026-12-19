@@ -1,6 +1,9 @@
 {
   "files": [
+    "deliverables/b6000_multiplatform_10x_mil_v5.json",
+    "deliverables/bulk_fusion_and_gate_validation.json",
     "deliverables/drug_model_validation.json",
+    "deliverables/nonintensive_multicohort_validation.json",
     "deliverables/survival_time_validation.json",
     "deliverables/validation_tcga_laml.json",
     "desktop/engine/calibration.json",
@@ -14,6 +17,8 @@
     "pipeline/amlmm/knowledge/biomarker_drug.tsv",
     "pipeline/amlmm/knowledge/drug_annotation.tsv",
     "pipeline/amlmm/knowledge/validation_rules.tsv",
+    "pipeline/bulk_control_gate.pkl",
+    "pipeline/bulk_fusion_caller.pkl",
     "pipeline/bulk_mutation_predictor.pkl",
     "pipeline/clinical_response_model.pkl",
     "pipeline/coarse_deconv.pkl",
@@ -21,8 +26,8 @@
     "pipeline/drug_response_model.pkl",
     "pipeline/holdout_samples.txt",
     "pipeline/ingest_patient.py",
-    "pipeline/survival_model.pkl",
-    "pipeline/trace_manifest.json"
+    "pipeline/sc_multiplatform_mil_weights.npz",
+    "pipeline/survival_model.pkl"
   ],
   "modules": [
     "_csparsetools",

@@ -1,7 +1,7 @@
 {
   "name": "mosaic-aml-desktop",
   "productName": "MOSAIC-AML",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MOSAIC-AML on your own computer: add a patient, run the analysis locally, read the report.",
   "main": "electron/main.js",
   "private": true,
@@ -9,7 +9,7 @@
     "dev": "vite build && electron .",
     "build": "vite build",
     "start": "electron .",
-    "test": "node --test test/store.test.mjs test/report.test.mjs test/updater.test.mjs",
+    "test": "node --test test/store.test.mjs test/report.test.mjs test/updater.test.mjs test/jobs.test.mjs test/main-helpers.test.mjs test/release-workflow.test.mjs test/bundle.test.mjs",
     "bundle-python": "node scripts/bundle-python.mjs",
     "dist": "vite build && node scripts/bundle-python.mjs && electron-builder --win nsis"
   },

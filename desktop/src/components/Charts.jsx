@@ -3,10 +3,11 @@ import { pct } from "../lib/report.js";
 
 // Horizontal likelihood bar with a 50% and 90% tick; the number is always printed beside it.
 export function LikelihoodBar({ value, label }) {
-  if (value == null) return <span className="muted small">not calibrated</span>;
+  if (value == null || !Number.isFinite(value)) return <span className="muted small">not calibrated</span>;
+  const clamped = Math.min(100, Math.max(2, value * 100));
   return (
     <span className="lbar" title={label}>
-      <span className="lbar-track"><span className="lbar-fill" style={{ width: `${Math.max(2, value * 100)}%` }} />
+      <span className="lbar-track"><span className="lbar-fill" style={{ width: `${clamped}%` }} />
         <span className="lbar-tick" style={{ left: "50%" }} /><span className="lbar-tick" style={{ left: "90%" }} /></span>
       <span className="lbar-num">{pct(value)}</span>
     </span>
@@ -32,24 +33,35 @@ export function SurvivalChart({ points, width = 520, height = 220 }) {
           <circle cx={x(p.years)} cy={y(p.p)} r="5" className="dot" />
           <circle cx={x(p.years)} cy={y(p.p)} r="14" fill="transparent" />
         </g>))}
-      {hover && (
-        <g><rect x={Math.min(x(hover.years) + 10, width - 150)} y={y(hover.p) - 30} width="138" height="24" rx="5" className="tip-bg" />
-          <text x={Math.min(x(hover.years) + 18, width - 142)} y={y(hover.p) - 14} className="tip-text">{hover.years} year{hover.years === 1 ? "" : "s"}: {pct(hover.p)} alive</text></g>)}
+      {hover && (() => {
+        const tipX = Math.min(x(hover.years) + 10, width - 150);
+        const tipY = Math.max(4, y(hover.p) - 30);
+        return (
+          <g><rect x={tipX} y={tipY} width="138" height="24" rx="5" className="tip-bg" />
+            <text x={tipX + 8} y={tipY + 16} className="tip-text">{hover.years} year{hover.years === 1 ? "" : "s"}: {pct(hover.p)} alive</text></g>
+        );
+      })()}
     </svg>
   );
 }
 
 // Horizontal bars for fractions (cell states), labels on the left, values on the right.
 export function FractionBars({ items, max }) {
-  const m = max || Math.max(...items.map((i) => i.value), 0.01);
+  const safeVal = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
+  const vals = items.map((i) => safeVal(i.value));
+  const m = (typeof max === "number" && Number.isFinite(max) && max > 0) ? max : Math.max(...vals, 0.01);
   return (
     <div className="fbars">
-      {items.map((i) => (
-        <div className="fbar" key={i.label} title={`${i.label}: ${pct(i.value, 1)}`}>
-          <span className="fbar-label">{i.label}</span>
-          <span className="fbar-track"><span className="fbar-fill" style={{ width: `${(i.value / m) * 100}%` }} /></span>
-          <span className="fbar-num">{pct(i.value, 1)}</span>
-        </div>))}
+      {items.map((i, idx) => {
+        const v = vals[idx];
+        return (
+          <div className="fbar" key={i.label} title={`${i.label}: ${pct(v, 1)}`}>
+            <span className="fbar-label">{i.label}</span>
+            <span className="fbar-track"><span className="fbar-fill" style={{ width: `${Math.min(100, (v / m) * 100)}%` }} /></span>
+            <span className="fbar-num">{pct(v, 1)}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }

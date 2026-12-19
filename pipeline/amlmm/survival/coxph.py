@@ -22,16 +22,22 @@ def _order(time, event):
 
 
 def cox_neg_loglik(beta, X, time, event, alpha):
-    """Ridge-penalised negative Breslow partial log-likelihood and its gradient."""
+    """Ridge-penalised negative Breslow partial log-likelihood and its gradient.
+    Exact order-invariant Breslow tie handling: all subjects at the same event time t_i
+    share the full risk set {j : t_j >= t_i} (Round 7 M2)."""
     eta = X @ beta
     eta = eta - eta.max()                      # shift for numerical stability; cancels in the ratio
     exp_eta = np.exp(eta)
-    # risk set sums computed by reverse cumulative sum over time-sorted data
-    csum = np.cumsum(exp_eta[::-1])[::-1]
+    # Reverse cumsum over time-sorted data; for tied times, every tied row must use the
+    # risk set starting at the FIRST index of that time value (`first_idx`), making likelihood
+    # and gradient strictly invariant to row permutation among tied deaths/censorings.
+    csum_raw = np.cumsum(exp_eta[::-1])[::-1]
+    wx_raw = np.cumsum((exp_eta[:, None] * X)[::-1], axis=0)[::-1]
+    first_idx = np.searchsorted(time, time, side="left")
+    csum = csum_raw[first_idx]
+    wx = wx_raw[first_idx]
     ev = event.astype(bool)
     ll = np.sum(eta[ev] - np.log(csum[ev]))
-    # gradient: sum_i d_i * (x_i - weighted mean of risk set)
-    wx = np.cumsum((exp_eta[:, None] * X)[::-1], axis=0)[::-1]
     mean_x = wx / csum[:, None]
     grad = np.sum(X[ev] - mean_x[ev], axis=0)
     n_ev = max(1, int(ev.sum()))
@@ -72,15 +78,26 @@ class CoxPH:
         return self
 
     def _breslow(self, Z, t, e, ):
-        """Cumulative baseline hazard H0(t) = sum over event times of d_j / sum_{risk set} exp(eta)."""
+        """Cumulative baseline hazard H0(t) = sum over unique event times of d_u / sum_{t_j >= u} exp(eta_j)."""
         eta = Z @ self.beta
         exp_eta = np.exp(eta - eta.max())
-        csum = np.cumsum(exp_eta[::-1])[::-1]
+        csum_raw = np.cumsum(exp_eta[::-1])[::-1]
+        first_idx = np.searchsorted(t, t, side="left")
+        csum = csum_raw[first_idx]
         ts, Hs, H = [], [], 0.0
-        for i in range(len(t)):
-            if e[i]:
-                H += 1.0 / csum[i]
+        n = len(t)
+        i = 0
+        while i < n:
+            j = i
+            d_u = 0
+            while j < n and t[j] == t[i]:
+                if e[j]:
+                    d_u += 1
+                j += 1
+            if d_u > 0:
+                H += d_u / csum[i]
                 ts.append(t[i]); Hs.append(H)
+            i = j
         # exp(-eta.max()) was folded into exp_eta, so fold it back out of H0
         scale = np.exp(-eta.max())
         self.baseline_t = np.asarray(ts, float)
@@ -176,17 +193,25 @@ def _censoring_km(time, event):
     return km(time, 1 - np.asarray(event, int))
 
 
+def _km_step_eval(gt, gs, x, left_limit=False):
+    """Evaluate Kaplan-Meier step function G(x) (right-continuous) or left-limit G(x-) (Round 7 M2)."""
+    if len(gt) == 0:
+        return 1.0
+    idx = int(np.searchsorted(gt, x, side="left" if left_limit else "right")) - 1
+    if idx < 0:
+        return 1.0
+    return float(gs[min(idx, len(gs) - 1)])
+
+
 def ipcw_brier(time, event, surv_prob, horizon):
-    """IPCW Brier score at one horizon. `surv_prob` = predicted P(alive at horizon)."""
+    """IPCW Brier score at one horizon using step-function left-limit G(t_i-) and G(horizon)."""
     t, e = np.asarray(time, float), np.asarray(event, int)
     gt, gs = _censoring_km(t, e)
-    def G(x):
-        return np.interp(x, gt, gs, left=1.0, right=gs[-1] if len(gs) else 1.0)
-    Gh = max(G(horizon), 1e-8)
+    Gh = max(_km_step_eval(gt, gs, horizon, left_limit=False), 1e-8)
     num = 0.0
     for i in range(len(t)):
         if t[i] <= horizon and e[i] == 1:                       # died before the horizon
-            gi = max(G(t[i]), 1e-8)
+            gi = max(_km_step_eval(gt, gs, t[i], left_limit=True), 1e-8)
             num += (surv_prob[i] - 0.0) ** 2 / gi
         elif t[i] > horizon:                                    # known alive at the horizon
             num += (surv_prob[i] - 1.0) ** 2 / Gh
@@ -196,8 +221,8 @@ def ipcw_brier(time, event, surv_prob, horizon):
 
 def td_auc(time, event, risk, horizon):
     """IPCW-weighted time-dependent AUC at a horizon (Uno/Hung-Chiang estimator):
-    cases = died by horizon (weighted by 1/G(t_i)), controls = known alive past horizon
-    (weighted by 1/G(horizon)), where G(t) is the Kaplan-Meier censoring distribution.
+    cases = died by horizon (weighted by 1/G(t_i-)), controls = known alive past horizon
+    (weighted by 1/G(horizon)), where G(t) is the step-function Kaplan-Meier censoring distribution.
     """
     from sklearn.metrics import roc_auc_score
     t, e, r = np.asarray(time, float), np.asarray(event, int), np.asarray(risk, float)
@@ -208,14 +233,12 @@ def td_auc(time, event, risk, horizon):
     if y.sum() < 5 or (1 - y).sum() < 5:
         return None, int(m.sum())
     gt, gs = _censoring_km(t, e)
-    def G(x):
-        return np.interp(x, gt, gs, left=1.0, right=gs[-1] if len(gs) else 1.0)
-    Gh = max(float(G(horizon)), 1e-4)
+    Gh = max(_km_step_eval(gt, gs, horizon, left_limit=False), 1e-4)
     w = np.empty(int(m.sum()), dtype=float)
     tm, cm = t[m], case[m]
     for i in range(len(w)):
         if cm[i]:
-            w[i] = 1.0 / max(float(G(tm[i])), 1e-4)
+            w[i] = 1.0 / max(_km_step_eval(gt, gs, tm[i], left_limit=True), 1e-4)
         else:
             w[i] = 1.0 / Gh
     return float(roc_auc_score(y, r[m], sample_weight=w)), int(m.sum())

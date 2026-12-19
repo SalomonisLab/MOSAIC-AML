@@ -26,7 +26,17 @@ function callStrength(r) {
 function remissionOf(report) {
   const tr = report && report.treatment_response;
   const list = Array.isArray(tr) ? tr : tr ? [tr] : [];
-  const ok = list.find((m) => m && m.available !== false && num(m.probability) !== null);
+  const induction =
+    (report && report.clinical_supplied && report.clinical_supplied.induction) ||
+    (report && report.survival && report.survival.clinical_supplied && report.survival.clinical_supplied.induction) ||
+    null;
+  const isNonInt = typeof induction === "string" && /non[_-]?intensive|palliat|hma|ven|ldac/i.test(induction);
+  if (isNonInt) {
+    const ni = list.find((m) => m && /non[_-]?intensive|venetoclax|hma/i.test(String(m.name || "")));
+    return (ni && ni.available !== false && num(ni.probability) !== null) ? ni.probability : null;
+  }
+  const ok = list.find((m) => m && m.available !== false && num(m.probability) !== null && /intensive_cr|^intensive$/i.test(String(m.name || "")))
+    || list.find((m) => m && m.available !== false && num(m.probability) !== null);
   return ok ? ok.probability : null;
 }
 
@@ -40,11 +50,37 @@ function summaryFromReport(report) {
     .filter((r) => r.call === "present" && !isWeakCall(r))
     .sort((a, b) => callStrength(b) - callStrength(a));
   const surv = (report && report.survival) || {};
-  return {
-    mutations: present.slice(0, 4).map((r) => r.mutation),
-    remission: remissionOf(report),
-    risk: surv.available === false ? null : surv.risk_group || null,
+  const seq = (report && report.sequencing_ingest) || {};
+  const supplied = ((report && report.ingest && report.ingest.mutations_supplied) || []).filter(Boolean);
+  const gated = Boolean(report && report.mutation_caller && report.mutation_caller.gated);
+  const consensus = (report && report.consensus) || {};
+  const emergencyApl = Boolean(
+    seq.emergency_apl || supplied.includes("t15_17")
+    || (seq.eln_2022_hint && seq.eln_2022_hint.emergency) || consensus.emergency_alert,
+  );
+  // A low-support PML::RARA read, or the RNA signature for APL, must outrank a "healthy marrow (gated)" label.
+  const bulkFusion = (report && report.bulk_fusion_predictions) || {};
+  const possibleApl = !emergencyApl && Boolean(
+    consensus.urgent_confirm_alert
+    || (Array.isArray(seq.fusions) && seq.fusions.some((f) => f && f.low_confidence_urgent_confirm))
+    || (bulkFusion.available && bulkFusion.suspected_apl),
+  );
+  const qc = report && report.input_qc && report.input_qc.status;
+  const qcFail = qc === "fail";
+  const out = {
+    mutations: qcFail ? [] : present.slice(0, 4).map((r) => r.mutation),
+    sequenced: supplied.slice(0, 4),
+    gated,
+    emergencyApl,
+    remission: qcFail ? null : remissionOf(report),
+    risk: qcFail || surv.available === false ? null : surv.risk_group || null,
   };
+  // Optional flags are only present when set, so an ordinary report keeps the compact headline shape.
+  if (possibleApl) out.possibleApl = true;
+  if (qc === "fail" || qc === "warn") out.inputQc = qc;
+  // the check failed only because the table lacks too many of the genes the models need (engine field input_qc.fail_cause)
+  if (qc === "fail" && report.input_qc.fail_cause === "coverage") out.inputQcCause = "coverage";
+  return out;
 }
 
 function readJSON(p) {
@@ -58,9 +94,16 @@ function writeJSON(p, obj) {
   fs.renameSync(tmp, p);
 }
 
+function assertSafeId(id) {
+  if (typeof id !== "string" || !/^[a-z0-9-]+$/.test(id)) {
+    throw new Error("bad id");
+  }
+  return id;
+}
+
 function createStore(root) {
   fs.mkdirSync(root, { recursive: true });
-  const dir = (id) => path.join(root, id);
+  const dir = (id) => path.join(root, assertSafeId(id));
   const metaPath = (id) => path.join(dir(id), "meta.json");
   const reportPath = (id) => path.join(dir(id), "run", "patient_report.json");
 
@@ -85,11 +128,16 @@ function createStore(root) {
     report: (id) => readJSON(reportPath(id)),
     list() {
       if (!fs.existsSync(root)) return [];
-      return fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory())
+      return fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && /^[a-z0-9-]+$/.test(d.name))
         .map((d) => readJSON(metaPath(d.name))).filter(Boolean)
         .map((m) => {
-          const rep = m.state === "done" ? readJSON(reportPath(m.id)) : null;
-          return { ...m, headline: rep ? summaryFromReport(rep) : null };
+          // One patient whose report cannot be summarised (an odd or damaged file) must not take the whole list, or app start-up,
+          // down with it: that patient simply has no headline, and its own page says what is wrong.
+          let headline = null;
+          if (m.state === "done") {
+            try { const rep = readJSON(reportPath(m.id)); headline = rep ? summaryFromReport(rep) : null; } catch { headline = null; }
+          }
+          return { ...m, headline };
         })
         .sort((a, b) => String(b.created).localeCompare(String(a.created)));
     },
@@ -102,7 +150,6 @@ function createStore(root) {
       }
     },
     remove(id) {
-      if (!/^[a-z0-9-]+$/.test(id)) throw new Error("bad id");
       fs.rmSync(dir(id), { recursive: true, force: true });
     },
   };

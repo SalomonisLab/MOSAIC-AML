@@ -49,14 +49,21 @@ def _unit(M, axis):
 
 def is_pre_log_normalized(X):
     """Detect whether a single-cell expression matrix is already log-normalized (e.g. Scanpy/GEO
-    log1p(CP10k) float matrix with non-integer entries and max <= 25) rather than raw UMI counts."""
+    log1p(CP10k) float matrix with non-integer entries and max <= 25) rather than raw UMI counts.
+    Evaluates non-integer fraction strictly over NON-ZERO entries so dense and sparse matrices
+    behave identically (Round 7 H4)."""
     if sparse.issparse(X):
         vals = X.data
     else:
         vals = np.asarray(X).ravel()
     if vals.size == 0:
         return False
-    samp = vals[:min(50000, vals.size)]
+    # Sample across the whole matrix if large (still fast), then restrict to finite non-zero entries
+    if vals.size > 200000:
+        step = max(1, vals.size // 200000)
+        samp = vals[::step]
+    else:
+        samp = vals
     samp = samp[np.isfinite(samp)]
     if samp.size == 0:
         return False
@@ -64,7 +71,10 @@ def is_pre_log_normalized(X):
     mn = float(np.min(samp))
     if mn < -0.01:
         return True
-    frac_nonint = float(np.mean(np.abs(samp - np.round(samp)) > 1e-4))
+    nz = samp[np.abs(samp) > 1e-9]
+    if nz.size == 0:
+        return False
+    frac_nonint = float(np.mean(np.abs(nz - np.round(nz)) > 1e-4))
     return (frac_nonint > 0.15 and mx <= 25.0)
 
 

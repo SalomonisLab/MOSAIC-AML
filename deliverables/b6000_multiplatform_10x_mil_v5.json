@@ -1,0 +1,42 @@
+{
+  "version": "5.0-bio-hybrid-mil-d0",
+  "runtime_sec": 307.6,
+  "weights_kb": 76.4,
+  "gate3_pass": false,
+  "n_donors_clean": 109,
+  "excluded_gse116256_followup_remission": 19,
+  "zero_shot_unseen_10x": {
+    "gse235857_auroc": 0.7778,
+    "gse235857_acc": 0.5833,
+    "gse235857_aml_sens": 0.1667,
+    "gse235857_ctrl_spec": 1.0,
+    "oetjen_gse120221_spec_0.5": 1.0,
+    "oetjen_gse120221_spec_0.35": 0.96,
+    "oetjen_mean_p": 0.2085,
+    "combined_unseen_10x_auroc": 0.7258,
+    "combined_unseen_10x_acc": 0.8649,
+    "mrd_10pct_auroc": 0.6,
+    "mrd_10pct_sens": 0.0,
+    "mrd_20pct_auroc": 0.642,
+    "mrd_20pct_sens": 0.0
+  },
+  "zero_shot_10x_to_seqwell_d0": {
+    "auroc": 0.9062,
+    "acc": 0.8,
+    "aml_sens": 1.0,
+    "healthy_spec": 0.0,
+    "cell_malignant_auroc": 0.6849,
+    "n_cell_donors": 16
+  },
+  "all_4_cohort_cv": {
+    "auroc": 0.9576,
+    "acc": 0.844,
+    "brier": 0.0955,
+    "tenx_spec": 0.9756,
+    "tenx_sens": 0.7708,
+    "seqwell_d0_spec": 0.0,
+    "seqwell_d0_sens": 0.9375,
+    "cell_mal_auroc_gse185381": 0.8262,
+    "cell_mal_auroc_gse116256_d0": 0.6886
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "seconds": 219.6,
+  "student_mlp_5seed_kb": 51.6,
+  "results": {
+    "phase1_linear": {
+      "mean_loco_auroc": 0.6734,
+      "pooled_brier": 0.2061,
+      "per_cohort": {
+        "32266596": {
+          "auroc": 0.6377,
+          "brier": 0.2274
+        },
+        "BeatAML2": {
+          "auroc": 0.7224,
+          "brier": 0.1924
+        },
+        "GSE106291": {
+          "auroc": 0.66,
+          "brier": 0.2058
+        }
+      }
+    },
+    "tabicl_teacher": {
+      "mean_loco_auroc": 0.7113,
+      "pooled_brier": 0.2039,
+      "per_cohort": {
+        "32266596": {
+          "auroc": 0.7315,
+          "brier": 0.2132
+        },
+        "BeatAML2": {
+          "auroc": 0.7177,
+          "brier": 0.1993
+        },
+        "GSE106291": {
+          "auroc": 0.6846,
+          "brier": 0.2026
+        }
+      }
+    },
+    "student_mlp_kd": {
+      "mean_loco_auroc": 0.7005,
+      "pooled_brier": 0.2128,
+      "per_cohort": {
+        "32266596": {
+          "auroc": 0.7207,
+          "brier": 0.2233
+        },
+        "BeatAML2": {
+          "auroc": 0.7055,
+          "brier": 0.2156
+        },
+        "GSE106291": {
+          "auroc": 0.6752,
+          "brier": 0.2043
+        }
+      }
+    },
+    "student_krr_kd": {
+      "mean_loco_auroc": 0.6891,
+      "pooled_brier": 0.2148,
+      "per_cohort": {
+        "32266596": {
+          "auroc": 0.7106,
+          "brier": 0.226
+        },
+        "BeatAML2": {
+          "auroc": 0.6979,
+          "brier": 0.2135
+        },
+        "GSE106291": {
+          "auroc": 0.6587,
+          "brier": 0.2096
+        }
+      }
+    },
+    "blend_linear_plus_student": {
+      "mean_loco_auroc": 0.7108,
+      "pooled_brier": 0.2027,
+      "per_cohort": {
+        "32266596": {
+          "auroc": 0.7216,
+          "brier": 0.2187
+        },
+        "BeatAML2": {
+          "auroc": 0.7278,
+          "brier": 0.1956
+        },
+        "GSE106291": {
+          "auroc": 0.6829,
+          "brier": 0.1996
+        }
+      }
+    }
+  }
+}

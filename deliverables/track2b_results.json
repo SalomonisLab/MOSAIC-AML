@@ -1,0 +1,390 @@
+{
+  "device": "cuda",
+  "seconds": 361.7,
+  "smiles_resolved": "117/118",
+  "beataml_sealed_holdout": {
+    "phase1_linear_ridge_svd": {
+      "n_rows": 6648,
+      "n_drugs_scored": 118,
+      "mean_spearman": 0.359,
+      "mean_auroc": 0.7768,
+      "mean_rmse_z": 1.143,
+      "interaction_mean_spearman": 0.2917,
+      "interaction_mean_auroc": 0.7241,
+      "patient_mean_spearman": 0.3047,
+      "n_patients_ranked": 68,
+      "approved_aml_drugs": {
+        "Venetoclax": {
+          "auroc": 0.963,
+          "spearman": 0.7169,
+          "inter_auroc": 0.95,
+          "inter_spearman": 0.6362
+        },
+        "Gilteritinib": {
+          "auroc": 0.6857,
+          "spearman": 0.4066,
+          "inter_auroc": 0.7031,
+          "inter_spearman": 0.2461
+        },
+        "Midostaurin": {
+          "auroc": 0.7333,
+          "spearman": 0.4567,
+          "inter_auroc": 0.5089,
+          "inter_spearman": 0.1566
+        },
+        "Quizartinib (AC220)": {
+          "auroc": 0.8158,
+          "spearman": 0.3906,
+          "inter_auroc": 0.6331,
+          "inter_spearman": 0.2634
+        },
+        "Sorafenib": {
+          "auroc": 0.8103,
+          "spearman": 0.5512,
+          "inter_auroc": 0.8469,
+          "inter_spearman": 0.5198
+        },
+        "Dasatinib": {
+          "auroc": 0.9882,
+          "spearman": 0.6507,
+          "inter_auroc": 0.8929,
+          "inter_spearman": 0.5613
+        },
+        "Cytarabine": {
+          "auroc": 0.9048,
+          "spearman": 0.4648,
+          "inter_auroc": 0.6049,
+          "inter_spearman": 0.1177
+        }
+      }
+    },
+    "two_tower_nn": {
+      "n_rows": 6648,
+      "n_drugs_scored": 118,
+      "mean_spearman": 0.3712,
+      "mean_auroc": 0.7879,
+      "mean_rmse_z": 1.1367,
+      "interaction_mean_spearman": 0.2998,
+      "interaction_mean_auroc": 0.7327,
+      "patient_mean_spearman": 0.326,
+      "n_patients_ranked": 68,
+      "approved_aml_drugs": {
+        "Venetoclax": {
+          "auroc": 0.9074,
+          "spearman": 0.6777,
+          "inter_auroc": 0.89,
+          "inter_spearman": 0.6043
+        },
+        "Gilteritinib": {
+          "auroc": 0.7714,
+          "spearman": 0.3966,
+          "inter_auroc": 0.5938,
+          "inter_spearman": 0.042
+        },
+        "Midostaurin": {
+          "auroc": 0.7667,
+          "spearman": 0.4312,
+          "inter_auroc": 0.5858,
+          "inter_spearman": 0.1872
+        },
+        "Quizartinib (AC220)": {
+          "auroc": 0.8895,
+          "spearman": 0.4779,
+          "inter_auroc": 0.6331,
+          "inter_spearman": 0.201
+        },
+        "Sorafenib": {
+          "auroc": 0.7795,
+          "spearman": 0.5634,
+          "inter_auroc": 0.7959,
+          "inter_spearman": 0.4502
+        },
+        "Dasatinib": {
+          "auroc": 0.9349,
+          "spearman": 0.5834,
+          "inter_auroc": 0.8418,
+          "inter_spearman": 0.5228
+        },
+        "Cytarabine": {
+          "auroc": 0.7262,
+          "spearman": 0.4393,
+          "inter_auroc": 0.5185,
+          "inter_spearman": 0.1113
+        }
+      }
+    },
+    "hybrid_50_50": {
+      "n_rows": 6648,
+      "n_drugs_scored": 118,
+      "mean_spearman": 0.3928,
+      "mean_auroc": 0.8024,
+      "mean_rmse_z": 1.1257,
+      "interaction_mean_spearman": 0.3191,
+      "interaction_mean_auroc": 0.7466,
+      "patient_mean_spearman": 0.3406,
+      "n_patients_ranked": 68,
+      "approved_aml_drugs": {
+        "Venetoclax": {
+          "auroc": 0.9537,
+          "spearman": 0.7329,
+          "inter_auroc": 0.95,
+          "inter_spearman": 0.6365
+        },
+        "Gilteritinib": {
+          "auroc": 0.8286,
+          "spearman": 0.4341,
+          "inter_auroc": 0.7031,
+          "inter_spearman": 0.1496
+        },
+        "Midostaurin": {
+          "auroc": 0.7667,
+          "spearman": 0.4685,
+          "inter_auroc": 0.5444,
+          "inter_spearman": 0.1891
+        },
+        "Quizartinib (AC220)": {
+          "auroc": 0.8737,
+          "spearman": 0.4767,
+          "inter_auroc": 0.6686,
+          "inter_spearman": 0.2774
+        },
+        "Sorafenib": {
+          "auroc": 0.7897,
+          "spearman": 0.5772,
+          "inter_auroc": 0.8265,
+          "inter_spearman": 0.4961
+        },
+        "Dasatinib": {
+          "auroc": 0.9645,
+          "spearman": 0.6113,
+          "inter_auroc": 0.8827,
+          "inter_spearman": 0.5605
+        },
+        "Cytarabine": {
+          "auroc": 0.8333,
+          "spearman": 0.5112,
+          "inter_auroc": 0.5309,
+          "inter_spearman": 0.1353
+        }
+      }
+    },
+    "bootstrap_patient_spearman_nn_minus_lin": {
+      "mean": 0.0208,
+      "ci95": [
+        -0.0119,
+        0.0528
+      ],
+      "p_one_sided": 0.104
+    },
+    "bootstrap_patient_spearman_hybrid_minus_lin": {
+      "mean": 0.0363,
+      "ci95": [
+        0.018,
+        0.0539
+      ],
+      "p_one_sided": 0.0
+    }
+  },
+  "leave_drug_out_zero_shot": {
+    "Venetoclax": {
+      "n_holdout_patients": 50,
+      "zero_shot_auroc": 0.5741,
+      "zero_shot_spearman": 0.1832,
+      "phase1_linear_unseen_drug_auroc": 0.5
+    },
+    "Gilteritinib": {
+      "n_holdout_patients": 37,
+      "zero_shot_auroc": 0.4571,
+      "zero_shot_spearman": 0.1954,
+      "phase1_linear_unseen_drug_auroc": 0.5
+    },
+    "Midostaurin": {
+      "n_holdout_patients": 63,
+      "zero_shot_auroc": 0.55,
+      "zero_shot_spearman": 0.3162,
+      "phase1_linear_unseen_drug_auroc": 0.5
+    },
+    "Quizartinib (AC220)": {
+      "n_holdout_patients": 63,
+      "zero_shot_auroc": 0.8789,
+      "zero_shot_spearman": 0.4503,
+      "phase1_linear_unseen_drug_auroc": 0.5
+    },
+    "Dasatinib": {
+      "n_holdout_patients": 67,
+      "zero_shot_auroc": 0.7633,
+      "zero_shot_spearman": 0.4237,
+      "phase1_linear_unseen_drug_auroc": 0.5
+    }
+  },
+  "external_fimm_aml": {
+    "available": true,
+    "cohort": "FIMM AML (Malani et al., Cancer Discovery 2022, Zenodo 7370747)",
+    "n_samples": 132,
+    "n_overlapping_drugs": 68,
+    "n_pairs": 8043,
+    "phase1_linear_ridge_svd": {
+      "n_rows": 8043,
+      "n_drugs_scored": 68,
+      "mean_spearman": 0.2684,
+      "mean_auroc": 0.6996,
+      "mean_rmse_z": 0.9736,
+      "interaction_mean_spearman": 0.177,
+      "interaction_mean_auroc": 0.6376,
+      "patient_mean_spearman": 0.1615,
+      "n_patients_ranked": 132,
+      "approved_aml_drugs": {
+        "Venetoclax": {
+          "auroc": 0.785,
+          "spearman": 0.4986,
+          "inter_auroc": 0.7325,
+          "inter_spearman": 0.3772
+        },
+        "Midostaurin": {
+          "auroc": 0.8384,
+          "spearman": 0.4967,
+          "inter_auroc": 0.6976,
+          "inter_spearman": 0.3081
+        },
+        "Quizartinib (AC220)": {
+          "auroc": 0.9407,
+          "spearman": 0.59,
+          "inter_auroc": 0.7558,
+          "inter_spearman": 0.2442
+        },
+        "Sorafenib": {
+          "auroc": 0.7821,
+          "spearman": 0.4532,
+          "inter_auroc": 0.5254,
+          "inter_spearman": -0.0222
+        },
+        "Dasatinib": {
+          "auroc": 0.8464,
+          "spearman": 0.4478,
+          "inter_auroc": 0.9479,
+          "inter_spearman": 0.4718
+        },
+        "Cytarabine": {
+          "auroc": 0.7937,
+          "spearman": 0.3578,
+          "inter_auroc": 0.6831,
+          "inter_spearman": 0.2137
+        }
+      }
+    },
+    "two_tower_nn": {
+      "n_rows": 8043,
+      "n_drugs_scored": 68,
+      "mean_spearman": 0.2645,
+      "mean_auroc": 0.6988,
+      "mean_rmse_z": 1.0081,
+      "interaction_mean_spearman": 0.1597,
+      "interaction_mean_auroc": 0.628,
+      "patient_mean_spearman": 0.1635,
+      "n_patients_ranked": 132,
+      "approved_aml_drugs": {
+        "Venetoclax": {
+          "auroc": 0.87,
+          "spearman": 0.6121,
+          "inter_auroc": 0.8925,
+          "inter_spearman": 0.5073
+        },
+        "Midostaurin": {
+          "auroc": 0.8624,
+          "spearman": 0.4749,
+          "inter_auroc": 0.792,
+          "inter_spearman": 0.3822
+        },
+        "Quizartinib (AC220)": {
+          "auroc": 0.8864,
+          "spearman": 0.4956,
+          "inter_auroc": 0.7394,
+          "inter_spearman": 0.1919
+        },
+        "Sorafenib": {
+          "auroc": 0.7534,
+          "spearman": 0.445,
+          "inter_auroc": 0.5789,
+          "inter_spearman": 0.0008
+        },
+        "Dasatinib": {
+          "auroc": 0.8889,
+          "spearman": 0.4979,
+          "inter_auroc": 0.9246,
+          "inter_spearman": 0.4521
+        },
+        "Cytarabine": {
+          "auroc": 0.6521,
+          "spearman": 0.257,
+          "inter_auroc": 0.5981,
+          "inter_spearman": 0.1188
+        }
+      }
+    },
+    "hybrid_50_50": {
+      "n_rows": 8043,
+      "n_drugs_scored": 68,
+      "mean_spearman": 0.2813,
+      "mean_auroc": 0.7078,
+      "mean_rmse_z": 0.9738,
+      "interaction_mean_spearman": 0.1831,
+      "interaction_mean_auroc": 0.6439,
+      "patient_mean_spearman": 0.1793,
+      "n_patients_ranked": 132,
+      "approved_aml_drugs": {
+        "Venetoclax": {
+          "auroc": 0.835,
+          "spearman": 0.5735,
+          "inter_auroc": 0.8375,
+          "inter_spearman": 0.4621
+        },
+        "Midostaurin": {
+          "auroc": 0.8608,
+          "spearman": 0.5038,
+          "inter_auroc": 0.7696,
+          "inter_spearman": 0.3801
+        },
+        "Quizartinib (AC220)": {
+          "auroc": 0.921,
+          "spearman": 0.5637,
+          "inter_auroc": 0.7805,
+          "inter_spearman": 0.244
+        },
+        "Sorafenib": {
+          "auroc": 0.7691,
+          "spearman": 0.4567,
+          "inter_auroc": 0.5542,
+          "inter_spearman": -0.0147
+        },
+        "Dasatinib": {
+          "auroc": 0.8916,
+          "spearman": 0.5021,
+          "inter_auroc": 0.9479,
+          "inter_spearman": 0.4899
+        },
+        "Cytarabine": {
+          "auroc": 0.7381,
+          "spearman": 0.3385,
+          "inter_auroc": 0.6612,
+          "inter_spearman": 0.1919
+        }
+      }
+    },
+    "bootstrap_patient_spearman_nn_minus_lin": {
+      "mean": 0.0019,
+      "ci95": [
+        -0.0246,
+        0.0294
+      ],
+      "p_one_sided": 0.44
+    },
+    "bootstrap_patient_spearman_hybrid_minus_lin": {
+      "mean": 0.0177,
+      "ci95": [
+        0.0016,
+        0.0344
+      ],
+      "p_one_sided": 0.013
+    }
+  }
+}

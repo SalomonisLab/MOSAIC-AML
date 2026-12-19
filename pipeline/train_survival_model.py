@@ -113,7 +113,8 @@ def build_blocks(cl, X_lin, mut_all, rows, train_rows, genes, n_pc, var_genes, t
     eln = AE[:, 1:]
     kn = np.quantile(age[t_idx], [0.25, 0.5, 0.75])
     build_blocks.age_knots = [float(q) for q in kn]
-    AGS = np.hstack([age] + [np.clip(age - q, 0, None) ** 3 for q in kn])
+    age_s = np.clip(age, 0.0, 85.0)
+    AGS = np.hstack([age_s] + [np.clip(age_s - q, 0, None) ** 3 for q in kn])
     # Documented frontline treatment intent ONLY (2 columns: intensive vs documented non-intensive).
     # NEVER encode `typeInductionTx == NaN` (untreated/early death, med OS 53d) as a feature!
     reg_cls = _classify_frontline_regimen(cl)

@@ -1,0 +1,81 @@
+{
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "seconds": 184.5,
+  "smiles_resolved": "124/125",
+  "encoders": {
+    "rdkit_morgan": {
+      "beataml_holdout": {
+        "mean_auroc": 0.7911,
+        "mean_spearman": 0.3793,
+        "interaction_auroc": 0.7367,
+        "patient_spearman": 0.3334
+      },
+      "fimm_external": {
+        "mean_auroc": 0.654,
+        "mean_spearman": 0.2106,
+        "interaction_auroc": 0.6261,
+        "patient_spearman": 0.1546
+      }
+    },
+    "chemberta_77m": {
+      "beataml_holdout": {
+        "mean_auroc": 0.7676,
+        "mean_spearman": 0.3545,
+        "interaction_auroc": 0.7162,
+        "patient_spearman": 0.3325
+      },
+      "fimm_external": {
+        "mean_auroc": 0.6483,
+        "mean_spearman": 0.2027,
+        "interaction_auroc": 0.6286,
+        "patient_spearman": 0.1589
+      }
+    },
+    "chemberta_plus_rdkit": {
+      "beataml_holdout": {
+        "mean_auroc": 0.7754,
+        "mean_spearman": 0.3639,
+        "interaction_auroc": 0.7306,
+        "patient_spearman": 0.334
+      },
+      "fimm_external": {
+        "mean_auroc": 0.6546,
+        "mean_spearman": 0.2105,
+        "interaction_auroc": 0.6264,
+        "patient_spearman": 0.1568
+      }
+    }
+  },
+  "leave_drug_out": {
+    "Venetoclax": {
+      "rdkit_morgan": {"auroc": 0.44, "spearman": -0.0582},
+      "chemberta_77m": {"auroc": 0.89, "spearman": 0.6021},
+      "chemberta_plus_rdkit": {"auroc": 0.48, "spearman": 0.0426}
+    },
+    "Gilteritinib": {
+      "rdkit_morgan": {"auroc": 0.6875, "spearman": 0.2667},
+      "chemberta_77m": {"auroc": 0.5781, "spearman": 0.11},
+      "chemberta_plus_rdkit": {"auroc": 0.5781, "spearman": 0.152}
+    },
+    "Midostaurin": {
+      "rdkit_morgan": {"auroc": 0.6568, "spearman": 0.2731},
+      "chemberta_77m": {"auroc": 0.4734, "spearman": 0.0415},
+      "chemberta_plus_rdkit": {"auroc": 0.6331, "spearman": 0.2767}
+    },
+    "Quizartinib (AC220)": {
+      "rdkit_morgan": {"auroc": 0.7396, "spearman": 0.2621},
+      "chemberta_77m": {"auroc": 0.6627, "spearman": 0.1824},
+      "chemberta_plus_rdkit": {"auroc": 0.7633, "spearman": 0.2988}
+    },
+    "Dasatinib": {
+      "rdkit_morgan": {"auroc": 0.7092, "spearman": 0.311},
+      "chemberta_77m": {"auroc": 0.6531, "spearman": 0.2094},
+      "chemberta_plus_rdkit": {"auroc": 0.6786, "spearman": 0.2808}
+    },
+    "Sorafenib": {
+      "rdkit_morgan": {"auroc": 0.801, "spearman": 0.537},
+      "chemberta_77m": {"auroc": 0.7857, "spearman": 0.4733},
+      "chemberta_plus_rdkit": {"auroc": 0.801, "spearman": 0.4887}
+    }
+  }
+}

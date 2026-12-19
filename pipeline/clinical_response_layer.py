@@ -23,15 +23,27 @@ def available():
 def _load():
     global _CACHE
     if _CACHE is None:
-        _CACHE = pickle.load(open(MODEL, "rb"))
+        with open(MODEL, "rb") as _f:
+            _CACHE = pickle.load(_f)
     return _CACHE
+
+
+def _external_meta():
+    """Read audited FIMM 4th-cohort & 3-cohort non-intensive validation metrics from deliverables JSON."""
+    p = os.path.join(os.path.dirname(HERE), "deliverables", "nonintensive_multicohort_validation.json")
+    try:
+        import json as _json
+        with open(p, encoding="utf-8") as _f:
+            return _json.load(_f)
+    except Exception:
+        return {}
 
 
 def _align_rank(bundle, expr_series):
     """Compute within-sample rank-probit STRICTLY over matched genes (never zero-filling missing
     genes before ranking, which would distort every expressed gene's rank!). Missing genes are set
     to cohort mean (0.0 in rank-probit space) AFTER ranking."""
-    from train_clinical_response import rank_probit_rows, curated_scores
+    from amlmm.clinical_features import rank_probit_rows, curated_scores
     genes = bundle["genes"]
     ens2sym = bundle.get("ens2sym") or {}
     gpos = {g: i for i, g in enumerate(genes)}
@@ -50,10 +62,11 @@ def _align_rank(bundle, expr_series):
             vec[j] = float(v)
     present_idx = np.where(np.isfinite(vec))[0]
     R = np.zeros((1, len(genes)), dtype=np.float64)
-    if len(present_idx):
+    has_variance = bool(len(present_idx) > 1 and float(np.nanstd(vec[present_idx])) >= 1e-12)
+    if has_variance:
         R[0, present_idx] = rank_probit_rows(vec[present_idx].reshape(1, -1))[0]
     bio, _ = curated_scores(R, gpos)
-    return R, bio, matched
+    return R, bio, matched, has_variance
 
 
 def predict(expr_series, age=None):
@@ -61,10 +74,14 @@ def predict(expr_series, age=None):
     if not available():
         return {"treatment_response": [], "multicohort_survival": None}
     b = _load()
-    R, bio, matched = _align_rank(b, expr_series)
+    R, bio, matched, has_variance = _align_rank(b, expr_series)
     cov = matched / max(1, len(b["genes"]))
-    if cov < 0.75:
-        reason = "only %.0f%% of the clinical response model's genes matched (need >=75%%)" % (100 * cov)
+    if cov < 0.75 or not has_variance:
+        reason = (
+            "constant or all-zero expression matrix (zero variance across genes)"
+            if not has_variance else
+            "only %.0f%% of the clinical response model's genes matched (need >=75%%)" % (100 * cov)
+        )
         return {
             "treatment_response": [{"name": "intensive_cr", "endpoint": "complete_remission",
                                     "applies_to": "intensive induction (7+3 / anthracycline + cytarabine)",
@@ -109,6 +126,13 @@ def predict(expr_series, age=None):
                     "LOCO AUROC on pre-selected intensive cohorts (0.673 vs 0.709); age IS used in survival."
                     if use_age else None)
     pct = float(np.searchsorted(m["oof_ref"], s, side="right") / max(1, len(m["oof_ref"])))
+    ext_v = _external_meta()
+    ni_ext = ext_v.get("non_intensive_cr") or {}
+    ni_best = ni_ext.get("best_candidate") or {}
+    ni_verified_loco = ni_best.get("mean_loco_auroc")
+    ni_verified_pooled = ni_best.get("pooled_oof_auroc")
+    ni_verified_brier = ni_best.get("pooled_oof_brier")
+    ni_verified_n = ni_ext.get("new_n")
     cr_rec = {
         "name": "intensive_cr",
         "endpoint": "complete_remission",
@@ -122,38 +146,74 @@ def predict(expr_series, age=None):
         "base_rate": ic["base_rate"],
         "cohort": "universal (BeatAML2 + 32266596 + GSE106291)",
         "training_cohorts": b["training_cohorts"],
-        "held_out": {"auroc": mean_auc, "mean_loco_auroc": mean_auc, "per_cohort": loco},
+        "held_out": {
+            "auroc": mean_auc,
+            "mean_loco_auroc": mean_auc,
+            "per_cohort": loco,
+        },
         "provenance": {"platform_invariant": True, "normalization": "within-sample rank-probit (matched genes)",
                        "genes_matched": int(matched), "gene_coverage": round(cov, 3),
                        "lsc17_coverage": b.get("lsc17_coverage")},
     }
 
     tr_list = [cr_rec]
-    # ---- Non-intensive CR (HMA / Venetoclax / LDAC; BeatAML2 + 32266596) ----
+    # ---- Non-intensive CR (HMA / Venetoclax / LDAC) — strict LOCO quality gate (>=0.60) ----
     nic = b.get("non_intensive_cr")
     if nic is not None and nic.get("expr"):
-        Zn = np.clip((R - nic["mu_r"]) / nic["sd_r"], -5.0, 5.0)
-        Bn = (bio - nic["mu_b"]) / nic["sd_b"]
-        Xn = np.hstack([Zn, Bn * 3.0])
-        mn = nic["expr"]
-        sn = float(np.dot(Xn[0], mn["coef"]) + mn["intercept"])
-        an, cn = mn["platt"]
-        pn = float(1.0 / (1.0 + np.exp(-(an * sn + cn))))
-        q_n = float(np.searchsorted(mn["oof_ref"], sn, side="right") / max(1, len(mn["oof_ref"])))
-        ni_auc = nic.get("mean_loco_auroc_expr") or nic.get("cv_auroc")
-        tr_list.append({
-            "name": "non_intensive_cr",
-            "endpoint": "complete_remission",
-            "applies_to": "non-intensive induction (HMA / venetoclax / LDAC)",
-            "available": True,
-            "model": "expression + LSC17 (small-n exploratory)",
-            "probability": round(pn, 3),
-            "score_percentile": round(q_n, 3),
-            "base_rate": nic["base_rate"],
-            "n_train": nic["n_train"],
-            "cohort": "BeatAML2 + 32266596 (n=%d)" % nic["n_train"],
-            "held_out": {"auroc": ni_auc, "cv_auroc": nic.get("cv_auroc"), "per_cohort": nic.get("loco_expr")},
-        })
+        # The quality gate is the cross-cohort (leave-one-cohort-out) AUROC, never the in-cohort CV AUROC: a missing
+        # or zero LOCO value must NOT fall through (`a or b`) to cv_auroc 0.6374 and quietly un-abstain the model.
+        ni_auc = nic.get("mean_loco_auroc_expr")
+        ni_auc_missing = ni_auc is None
+        if ni_auc_missing or float(ni_auc) < 0.60:
+            v_str = (
+                "verified 3-cohort n=%d BeatAML2 + FIMM + 32266596 mean LOCO=%.3f, pooled OOF AUROC=%.3f, Brier=%.3f"
+                % (int(ni_verified_n), float(ni_verified_loco), float(ni_verified_pooled), float(ni_verified_brier))
+                if (ni_verified_n and ni_verified_loco is not None and ni_verified_pooled is not None and ni_verified_brier is not None)
+                else "multi-cohort non-intensive CR below reliability floor"
+            )
+            tr_list.append({
+                "name": "non_intensive_cr",
+                "endpoint": "complete_remission",
+                "applies_to": "non-intensive induction (HMA / venetoclax / LDAC)",
+                "available": False,
+                "abstained": True,
+                "reason": (("Abstained: the multi-cohort leave-one-cohort-out AUROC of the non-intensive CR model is missing "
+                            "from the model file, so its cross-cohort quality cannot be verified (the in-cohort CV AUROC "
+                            "is not accepted in its place; %s). Refusing to emit an unverified CR estimate." % v_str)
+                           if ni_auc_missing else
+                           ("Abstained: multi-cohort non-intensive CR LOCO AUROC is %.3f (%s; near/below chance due to "
+                            "regimen heterogeneity between HMA monotherapy and VEN+AZA). Refusing to emit an unreliable CR estimate."
+                            % (float(ni_auc), v_str))),
+                "held_out": {
+                    "auroc": ni_auc,
+                    "verified_3cohort_loco_auroc": ni_verified_loco,
+                    "verified_3cohort_pooled_oof_auroc": ni_verified_pooled,
+                    "verified_3cohort_pooled_oof_brier": ni_verified_brier,
+                    "n_verified": ni_verified_n,
+                },
+            })
+        else:
+            Zn = np.clip((R - nic["mu_r"]) / nic["sd_r"], -5.0, 5.0)
+            Bn = (bio - nic["mu_b"]) / nic["sd_b"]
+            Xn = np.hstack([Zn, Bn * 3.0])
+            mn = nic["expr"]
+            sn = float(np.dot(Xn[0], mn["coef"]) + mn["intercept"])
+            an, cn = mn["platt"]
+            pn = float(1.0 / (1.0 + np.exp(-(an * sn + cn))))
+            q_n = float(np.searchsorted(mn["oof_ref"], sn, side="right") / max(1, len(mn["oof_ref"])))
+            tr_list.append({
+                "name": "non_intensive_cr",
+                "endpoint": "complete_remission",
+                "applies_to": "non-intensive induction (HMA / venetoclax / LDAC)",
+                "available": True,
+                "model": "expression + LSC17",
+                "probability": round(pn, 3),
+                "score_percentile": round(q_n, 3),
+                "base_rate": nic["base_rate"],
+                "n_train": nic["n_train"],
+                "cohort": "multi-cohort (n=%d)" % nic["n_train"],
+                "held_out": {"auroc": ni_auc, "cv_auroc": nic.get("cv_auroc"), "per_cohort": nic.get("loco_expr")},
+            })
 
     # ---- Multi-cohort Overall Survival ----
     osb = b["multicohort_os"]

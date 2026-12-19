@@ -15,6 +15,7 @@ BeatAML-trained model and percentile-mapped to [0,1] against the training score 
   Predict: P.predict(bulk_series, ref="sc")  # series indexed by ENSG or gene symbol -> {cat: {prob, call, ...}}
 """
 from __future__ import annotations
+import math
 import pickle
 import numpy as np
 
@@ -65,8 +66,9 @@ class BulkMutationPredictor:
             return self._rank_probit(x_lin)
         return self._clog(x_lin)
 
-    def _align(self, sample):
-        """sample: dict / pandas Series keyed by ENSG or gene symbol -> linear vector over self.genes."""
+    def _align_with_mask(self, sample):
+        """sample: dict / pandas Series keyed by ENSG or gene symbol -> (linear vector over self.genes,
+        boolean mask of the genes the sample actually supplied). Genes the sample lacks are 0.0 in the vector."""
         if not hasattr(self, "_gidx"):
             self._gidx = set(self.genes)
         if hasattr(sample, "to_dict"):
@@ -81,7 +83,19 @@ class BulkMutationPredictor:
                 e = self.sym2ens.get(k)
                 if e in self._gidx:
                     g2v[e] = v
-        return np.array([float(g2v.get(g, 0.0)) for g in self.genes], float)
+        vec = np.array([float(g2v.get(g, 0.0)) for g in self.genes], float)
+        mask = np.array([g in g2v for g in self.genes], bool)
+        return vec, mask
+
+    def _align_with_count(self, sample):
+        """sample: dict / pandas Series keyed by ENSG or gene symbol -> (linear vector, n_matched_genes)."""
+        vec, mask = self._align_with_mask(sample)
+        return vec, int(mask.sum())
+
+    def _align(self, sample):
+        """sample: dict / pandas Series keyed by ENSG or gene symbol -> linear vector over self.genes."""
+        vec, _ = self._align_with_count(sample)
+        return vec
 
     def _z(self, scaled, ref):
         mu, sd = self.refs[ref]
@@ -147,7 +161,31 @@ class BulkMutationPredictor:
             self._gidx = set(self.genes)
         if ref not in self.refs:
             ref = next(iter(self.refs))
-        scaled = self._scale(self._align(sample))
+        vec, mask = self._align_with_mask(sample)
+        n_matched = int(mask.sum())
+        cov_stats = self.coverage_stats(mask, ref)
+        is_empty_or_const = (cov_stats["level"] == "abstain") or (not np.isfinite(vec).any()) or (float(np.nanstd(vec)) < 1e-12)
+        if is_empty_or_const:
+            reason = (
+                "abstain: " + cov_stats["abstain_reason"]
+                if cov_stats["level"] == "abstain" else
+                "abstain: constant or all-zero expression input"
+            )
+            return {
+                cat: {
+                    "probability": 0.0,
+                    "cohort_percentile": 0.0,
+                    "calibrated_probability": None,
+                    "calibration_basis": None,
+                    "call": "absent",
+                    "threshold": round(float(self.models[cat]["threshold"]), 3),
+                    "cv_auroc": self.models[cat]["cv_auroc"],
+                    "n_pos_train": self.models[cat]["n_pos"],
+                    "confidence": reason,
+                }
+                for cat in self.categories
+            }
+        scaled = self._scale(vec)
         z = self._z(scaled, ref)
         out = {}
         for cat in self.categories:
@@ -167,7 +205,160 @@ class BulkMutationPredictor:
             for r in out.values():
                 if (r.get("cohort_adapter") or {}).get("applied") and "shipped" in r:
                     r.pop("reference_mismatch", None)
+        if cov_stats["level"] == "warn":
+            cw = self.coverage_warning(cov_stats)
+            for r in out.values():
+                r["coverage_warning"] = cw
         return dict(sorted(out.items(), key=lambda kv: -(kv[1]["probability"] or 0)))
+
+    # ---- gene coverage: WHICH genes are missing, not how many (Round 9) ----------------------------------------
+    # A gene the sample lacks is scored as zero and the within-sample rank transform then puts it at the bottom.
+    # That costs almost nothing when the gene really is lowly expressed (a table filtered to detected genes, genes
+    # with zero reads dropped) and a lot when it is not (a random or protein-coding-only subset). Two numbers,
+    # both computed from the genes that are missing and what the model stores about them:
+    #   missing_mass          sum over missing model genes of their mean rank percentile in the reference cohort,
+    #                         divided by the number of model genes (percentile = Phi(mu / sqrt(1 + sd^2)) from the
+    #                         stored per-gene mean and sd of the rank-probit). It is exactly the mean amount by
+    #                         which the genes that ARE present move up the ranking when the missing genes are
+    #                         zero-filled: ~0 for the lowest-expressed genes, half the missing fraction for a
+    #                         random subset.
+    #   missing_model_weight  share of the mutation models' squared coefficient weight (usable categories, CV
+    #                         AUROC >= 0.65) that sits on the missing genes.
+    # Measured on 20 real BeatAML2 specimens (the 50-category probability vector, Spearman against the complete-
+    # table result; every number is a mean over specimens and, for random removal, 3 draws each):
+    #   random removal of 1% / 2% / 3% / 4% / 5% / 6% / 8% / 10% / 20% of the genes (missing_mass 0.005 / 0.010 /
+    #     0.015 / 0.020 / 0.025 / 0.030 / 0.040 / 0.050 / 0.100):  0.984 / 0.963 / 0.947 / 0.929 / 0.913 / 0.885 /
+    #     0.849 / 0.809 / 0.623
+    #   the sample's own lowest-expressed genes removed (a detection-filtered table), 5% / 10% / 15% / 20% / 30%:
+    #     0.993 / 0.969 / 0.934 / 0.892 / 0.792;  genes under 5 / 10 / 30 reads dropped (8% / 12% / 19% of the
+    #     genes): 0.979 / 0.957 / 0.905;  the 5% / 10% / 15% lowest of the reference removed: 0.957 / 0.919 / 0.843
+    #   non-protein-coding genes removed (6% of the genes): 0.883;  the genes absent from the FIMM AML table (6%):
+    #     0.881;  the genes absent from GSE155431 (17%, 41% of the model weight): 0.775
+    #   the same filters applied to 20 TCGA-LAML STAR tables (symbol keyed): zero-count genes dropped 1.000, genes
+    #     under 10 reads dropped 0.982, under 30 reads 0.957, protein-coding only 0.898
+    # The abstain limits sit where random removal stops agreeing at 0.90 (missing_mass 0.0275, as much as losing
+    # 5.5% of the genes at random) and where the missing genes carry 40% of the model weight (the three filter
+    # families cross 0.90 at 36-46%); the warn limits where random removal drops under ~0.97 (missing_mass 0.010)
+    # and where they carry 30% of the weight (the filter families agree at 0.92-0.97 there). Of the 920 tables
+    # measured with genes removed, none of the 186 rated 'ok' agreed below 0.90. Real specimens (707 BeatAML2,
+    # 151 TCGA-LAML STAR, 192 single-cell bulk-equivalents) have
+    # missing_mass <= 0.0039 and missing_model_weight <= 0.014, so nothing that was 'ok' before changes. Known cost:
+    # the reference's percentile overstates what a TCGA table loses by an aggressive per-specimen filter (genes
+    # under 30 reads: abstains on 123 of 151 although 20 tested agreed at 0.957), which is the safe direction.
+    #
+    # Round 10, zero-filled genes. A gene the table supplies as exactly 0 (or NaN) is scored by the model exactly like
+    # an absent gene, but it is "supplied", so it costs nothing in the two numbers above: a table with 10% of its genes
+    # zero-filled was rated 'ok' (Spearman 0.76 on the profile, one call, no warning) while the same genes deleted fail.
+    # Counting those zeros as missing (the same sums over the supplied-as-zero genes) was MEASURED AND NOT ADOPTED: real
+    # tables hold many natural zeros (genes per specimen, min / median / max: BeatAML2 78 / 396 / 1,164, TCGA-LAML STAR
+    # 74 / 222 / 537, single-cell bulk-equivalents 715 / 1,519 / 4,793 = up to 34% of the model's genes), so the rule moved
+    # 166 of the 1,050 real specimens out of 'ok' (BeatAML2 1 of 707 to warn; TCGA 0 of 151; single-cell 165 of 192, 146 to
+    # warn and 19 to abstain; missing_mass up to 0.0112 / 0.0095 / 0.0811, missing_model_weight up to 0.24 / 0.12 / 0.63
+    # against the old maxima 0.0039 and 0.014). What does separate zero-filling from natural zeros is WHICH genes are
+    # zero. Of the supplied genes that are exactly 0, those in the top fifth of the reference (percentile >= 0.8: 2,404
+    # model genes with the beataml reference, 2,291 with sc) number at most 1 (BeatAML2), 4 (TCGA) and 3 (single-cell)
+    # in the 1,050 real specimens, against 135 / 226 / 341 when 5% / 10% / 15% of the genes of a marrow-like table are
+    # zero-filled at random (at least 97 / 209 / 332 on 30 real BeatAML2 specimens zero-filled the same way), and 0 for a
+    # table filtered to the detected genes whether the unexpressed genes are zeroed or dropped. `n_zero_well_expressed`
+    # is that count; from ZERO_WELL_EXPRESSED_WARN = 20 genes (5x the real maximum, about a fifth of the fewest found at
+    # 5% zero-fill) the input check is raised to 'warn' with a plain note (input_qc.classify). It never abstains and never
+    # fails a table: re-measured with the final code, all 1,050 real specimens are still 'ok' (coverage 'ok', missing_mass
+    # <= 0.0039, missing_model_weight <= 0.014, the note fires on none) and all 562 negative controls still 'fail'.
+    COVERAGE_ABSTAIN_MASS = 0.0275
+    COVERAGE_ABSTAIN_WEIGHT = 0.40
+    COVERAGE_WARN_MASS = 0.010
+    COVERAGE_WARN_WEIGHT = 0.30
+    MIN_MATCHED_GENES = 500
+    ZERO_WELL_EXPRESSED_PCT = 0.8
+    ZERO_WELL_EXPRESSED_WARN = 20
+    # (missing_mass, Spearman) for random removal, from the measurement above; used only to word the warning
+    RANDOM_REMOVAL_AGREEMENT = ((0.005, 0.984), (0.010, 0.963), (0.015, 0.947), (0.020, 0.929), (0.025, 0.913),
+                                (0.030, 0.885), (0.040, 0.849), (0.050, 0.809), (0.100, 0.623))
+
+    def _coverage_weights(self, ref):
+        """(mean reference rank percentile per model gene, normalised model weight per model gene), cached."""
+        from scipy.special import ndtr
+        pct_cache = self.__dict__.setdefault("_cov_pct", {})
+        if ref not in pct_cache:
+            mu, sd = (np.asarray(a, float) for a in self.refs[ref])
+            pct_cache[ref] = ndtr(mu / np.sqrt(1.0 + sd ** 2))
+        if "_cov_wmodel" not in self.__dict__:
+            w = np.zeros(len(self.genes), float)
+            for cat in self.categories:
+                m = self.models[cat]
+                ca = m.get("cv_auroc")
+                if ca is None or ca < 0.65:
+                    continue                                  # a weak category abstains whatever the input is
+                w[np.asarray(m["sel"])] += np.asarray(m["est"].coef_[0], float) ** 2
+            self._cov_wmodel = w / w.sum() if w.sum() > 0 else w
+        return pct_cache[ref], self._cov_wmodel
+
+    def coverage_stats(self, mask, ref="beataml", vec=None):
+        """What the genes this table lacks cost the mutation caller. `mask` is the boolean vector over self.genes
+        of the genes the table supplies (see _align_with_mask). Returns gene_overlap, missing_mass,
+        missing_model_weight, level ('ok' | 'warn' | 'abstain') and, when it abstains, `abstain_reason`.
+        With `vec` (the aligned values of _align_with_mask) it also counts, for the input check's note only, the
+        supplied genes that are exactly 0 or not finite (`n_zero`) and, of those, the genes in the top fifth of the
+        reference (`n_zero_well_expressed`, see the comment above COVERAGE_ABSTAIN_MASS). Neither count touches `level`."""
+        if ref not in self.refs:
+            ref = next(iter(self.refs))
+        mask = np.asarray(mask, bool)
+        n_genes = max(len(self.genes), 1)
+        n_matched = int(mask.sum())
+        pct, wmodel = self._coverage_weights(ref)
+        miss = ~mask
+        mass = float(pct[miss].sum() / n_genes)
+        weight = float(wmodel[miss].sum())
+        # the share of the genes whose loss AT RANDOM would cost the same (a random gene has mean percentile ~0.5)
+        eq = mass / max(float(pct.mean()), 1e-9)
+        out = {"n_model_genes": len(self.genes), "n_matched": n_matched, "n_missing": n_genes - n_matched,
+               "gene_overlap": n_matched / n_genes, "missing_mass": mass, "missing_model_weight": weight,
+               "random_equivalent": eq, "random_equivalent_limit": self.COVERAGE_ABSTAIN_MASS / max(float(pct.mean()), 1e-9),
+               "level": "ok", "abstain_reason": None, "n_zero": None, "n_zero_well_expressed": None}
+        if vec is not None:
+            v = np.asarray(vec, float)
+            zero = mask & ~(np.isfinite(v) & (v != 0.0))
+            out["n_zero"] = int(zero.sum())
+            out["n_zero_well_expressed"] = int((zero & (pct >= self.ZERO_WELL_EXPRESSED_PCT)).sum())
+        if n_matched < self.MIN_MATCHED_GENES:
+            out["level"] = "abstain"
+            out["abstain_reason"] = ("insufficient genes matched (%d of the model's %d, at least %d are needed)"
+                                     % (n_matched, len(self.genes), self.MIN_MATCHED_GENES))
+        elif mass >= self.COVERAGE_ABSTAIN_MASS or weight >= self.COVERAGE_ABSTAIN_WEIGHT:
+            out["level"] = "abstain"
+            out["abstain_reason"] = (
+                "too many of the genes the models need are missing (%d of the model's %d genes absent; losing them "
+                "costs as much as losing %.1f%% of the genes at random, limit %.1f%%, and they carry %.0f%% of the "
+                "model weight, limit %.0f%%)" % (out["n_missing"], len(self.genes), 100 * eq,
+                                                 100 * out["random_equivalent_limit"], 100 * weight,
+                                                 100 * self.COVERAGE_ABSTAIN_WEIGHT))
+        elif mass >= self.COVERAGE_WARN_MASS or weight >= self.COVERAGE_WARN_WEIGHT:
+            out["level"] = "warn"
+        return out
+
+    def _random_removal_agreement(self, mass):
+        xs, ys = zip(*self.RANDOM_REMOVAL_AGREEMENT)
+        return float(np.interp(mass, xs, ys))
+
+    def coverage_warning(self, cov):
+        """`cov` is the dict from coverage_stats. The wording states what was measured, nothing more."""
+        mass, weight = cov["missing_mass"], cov["missing_model_weight"]
+        agree = self._random_removal_agreement(mass)
+        return {"flag": "low gene coverage", "gene_overlap": round(float(cov["gene_overlap"]), 3),
+                "missing_mass": round(mass, 4), "missing_model_weight": round(weight, 3),
+                "random_equivalent_missing": round(float(cov["random_equivalent"]), 4),
+                "abstain_at": {"missing_mass": self.COVERAGE_ABSTAIN_MASS, "missing_model_weight": self.COVERAGE_ABSTAIN_WEIGHT},
+                "detail": ("this table lacks %d of the model's %d genes (%.1f%%); a missing gene is scored as zero. "
+                           "Together they cost as much as losing %.1f%% of the genes at random (the caller abstains "
+                           "at %.1f%%) and carry %.0f%% of the model weight (it abstains at %.0f%%). On 20 BeatAML2 "
+                           "specimens, losing random genes at that level left the 50 category scores correlated at "
+                           "about %.2f (Spearman) with the complete-table result; tables that lack genes the models "
+                           "rely on agreed less (0.78 to 0.88: protein-coding genes only, the FIMM AML table, "
+                           "GSE155431) and tables filtered to the detected genes agreed more (0.92 to 0.99). Treat "
+                           "these calls as leads to confirm by sequencing."
+                           % (cov["n_missing"], cov["n_model_genes"], 100.0 * cov["n_missing"] / cov["n_model_genes"],
+                              100 * cov["random_equivalent"], 100 * cov["random_equivalent_limit"], 100 * weight,
+                              100 * self.COVERAGE_ABSTAIN_WEIGHT, agree))}
 
     # E|N(0,1)| -- what mean|z| must be for a specimen the reference actually describes
     EXPECTED_ABS_Z = 0.7979

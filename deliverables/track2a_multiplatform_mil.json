@@ -1,0 +1,46 @@
+{
+  "device": "cuda",
+  "seconds": 243.4,
+  "cohorts": {
+    "seq_well": "GSE116256 (35 AML + 6 Healthy)",
+    "10x_chromium": "GSE120221 (8 Healthy BM)"
+  },
+  "n_aspirates": 49,
+  "n_donors": 29,
+  "n_cells_total": 38056,
+  "zero_shot_cross_platform_seqwell_to_10x": {
+    "n_unseen_10x_healthy_donors": 8,
+    "raw_logcp10k_specificity_at_0.5": 0.0,
+    "raw_logcp10k_mean_p_aml": 0.9644,
+    "l2_norm_specificity_at_0.5": 0.125,
+    "l2_norm_mean_p_aml": 0.8868
+  },
+  "multiplatform_donor_cv": {
+    "pseudobulk_linear": {
+      "auroc": 0.8898,
+      "auprc": 0.935,
+      "brier": 0.1152,
+      "healthy_spec_all_at_0.5": 0.7857,
+      "healthy_spec_10x_at_0.5": 1.0,
+      "healthy_spec_seqwell_at_0.5": 0.5
+    },
+    "attention_mil_uncalibrated": {
+      "auroc": 0.9265,
+      "auprc": 0.9692,
+      "brier": 0.1357,
+      "healthy_spec_all_at_0.5": 0.6429,
+      "healthy_spec_10x_at_0.5": 1.0,
+      "healthy_spec_seqwell_at_0.5": 0.1667
+    },
+    "attention_mil_oof_platt_calibrated": {
+      "auroc": 0.8143,
+      "auprc": 0.8958,
+      "brier": 0.1398,
+      "healthy_spec_all_at_0.5": 0.7143,
+      "healthy_spec_10x_at_0.5": 1.0,
+      "healthy_spec_seqwell_at_0.5": 0.3333
+    }
+  },
+  "numpy_single_seed_kb": 413.1,
+  "numpy_3seed_kb": 1239.3
+}

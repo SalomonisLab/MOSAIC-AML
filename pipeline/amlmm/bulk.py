@@ -172,6 +172,8 @@ def deconvolve_coarse(bulk, model_path=_COARSE_PKL):
         return {"available": False, "reason": "too few matched genes (%d/%d; need >=70%%)" % (matched, len(genes))}
     # Compute rank-probit STRICTLY over matched genes (never zero-fill missing genes before ranking!)
     present_idx = np.where(np.isfinite(vec))[0]
+    if float(np.std(vec[present_idx])) < 1e-12:
+        return {"available": False, "reason": "constant or all-zero expression matrix (zero variance across genes)"}
     rp = np.zeros(len(genes), dtype=float)
     rp[present_idx] = _rank_probit_1d(vec[present_idx])
     z = np.clip((rp - m["mu"]) / m["sd"], -5.0, 5.0)

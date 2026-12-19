@@ -1,6 +1,6 @@
 {
- "generated": "2026-12-15 18:47",
- "cohort": "TCGA-LAML (GDC STAR + NCH clinical, zero refit, rank_z)",
+ "generated": "2026-12-16 19:52",
+ "cohort": "TCGA-LAML (GDC STAR + NCH clinical, rank_z \u2014 transductive cohort-z-matched + true n=1 frozen-ref)",
  "n": 142,
  "deaths": 89,
  "censored": 53,
@@ -11,6 +11,7 @@
   "of": 14237,
   "fraction": 1.0
  },
+ "normalization_regime": "cohort_z_matched_transductive (see true_n1_zero_refit_arms for strict n=1 frozen BeatAML ref)",
  "frozen": [
   "cox coefficients",
   "PCA rotation",
@@ -18,7 +19,7 @@
   "stacking weights"
  ],
  "refit_on_tcga": [
-  "per-gene cohort z-reference (mean/sd on rank-probit)"
+  "per-gene cohort z-reference (mean/sd on rank-probit) \u2014 transductive arms only; NOT refit in true_n1_zero_refit_arms"
  ],
  "arms": {
   "deployed": {
@@ -170,6 +171,140 @@
     0.0483
    ],
    "p_one_sided": 0.139
+  }
+ },
+ "true_n1_zero_refit_arms": {
+  "deployed": {
+   "blocks": [
+    "rna",
+    "state",
+    "mut",
+    "clin",
+    "age_spline",
+    "txbase"
+   ],
+   "n_scored": 142,
+   "c_index": 0.7329,
+   "c_index_ci95": [
+    0.6766,
+    0.784
+   ],
+   "auc_1y": 0.764,
+   "auc_2y": 0.7999,
+   "auc_5y": 0.8733
+  },
+  "deployed_no_tx": {
+   "blocks": [
+    "rna",
+    "state",
+    "mut",
+    "clin",
+    "age_spline"
+   ],
+   "n_scored": 142,
+   "c_index": 0.7331,
+   "c_index_ci95": [
+    0.6773,
+    0.7829
+   ],
+   "auc_1y": 0.7652,
+   "auc_2y": 0.8003,
+   "auc_5y": 0.87
+  },
+  "full": {
+   "blocks": [
+    "rna",
+    "state",
+    "mut",
+    "clin"
+   ],
+   "n_scored": 142,
+   "c_index": 0.7145,
+   "c_index_ci95": [
+    0.6539,
+    0.7703
+   ],
+   "auc_1y": 0.7453,
+   "auc_2y": 0.7799,
+   "auc_5y": 0.847
+  },
+  "molecular": {
+   "blocks": [
+    "rna",
+    "state",
+    "mut"
+   ],
+   "n_scored": 142,
+   "c_index": 0.7042,
+   "c_index_ci95": [
+    0.6455,
+    0.7576
+   ],
+   "auc_1y": 0.7205,
+   "auc_2y": 0.759,
+   "auc_5y": 0.7863
+  },
+  "clin": {
+   "blocks": [
+    "clin"
+   ],
+   "n_scored": 142,
+   "c_index": 0.6845,
+   "c_index_ci95": [
+    0.6211,
+    0.7442
+   ],
+   "auc_1y": 0.7143,
+   "auc_2y": 0.7467,
+   "auc_5y": 0.8416
+  },
+  "age_eln": {
+   "blocks": [
+    "age_eln"
+   ],
+   "n_scored": 142,
+   "c_index": 0.7032,
+   "c_index_ci95": [
+    0.641,
+    0.7593
+   ],
+   "auc_1y": 0.7364,
+   "auc_2y": 0.7636,
+   "auc_5y": 0.8901
+  }
+ },
+ "true_n1_zero_refit_gain_over_age_eln": {
+  "molecular": {
+   "delta_c": 0.0012,
+   "ci95": [
+    -0.061,
+    0.065
+   ],
+   "p_one_sided": 0.486
+  },
+  "full": {
+   "delta_c": 0.011,
+   "ci95": [
+    -0.0225,
+    0.0441
+   ],
+   "p_one_sided": 0.2555
+  },
+  "deployed_no_tx": {
+   "delta_c": 0.0295,
+   "ci95": [
+    -0.001,
+    0.0595
+   ],
+   "p_one_sided": 0.029
+  },
+  "deployed": {
+   "delta_c": 0.0294,
+   "ci95": [
+    -0.0022,
+    0.0602
+   ],
+   "p_one_sided": 0.0355
   }
  },
  "multicohort_universal_os": {

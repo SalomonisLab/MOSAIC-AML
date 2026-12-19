@@ -1,0 +1,52 @@
+{
+  "device": "cuda",
+  "seconds": 582.3,
+  "cohort": "Van Galen et al. (Cell 2019, GSE116256) Primary AML + Healthy BM scRNA-seq",
+  "n_aspirates": 41,
+  "n_single_cells": 28604,
+  "n_donors": 21,
+  "donor_grouped_cv_aml_vs_healthy": {
+    "pseudobulk_linear_baseline": {
+      "auroc": 0.7095,
+      "auprc": 0.9166,
+      "brier": 0.1454
+    },
+    "cell_level_gated_attention_mil": {
+      "auroc": 0.7762,
+      "auprc": 0.956,
+      "brier": 0.1573
+    },
+    "scvae_32d_gated_attention_mil": {
+      "auroc": 0.7048,
+      "auprc": 0.9184,
+      "brier": 0.1544
+    }
+  },
+  "biological_attention_validation": {
+    "n_heldout_aml_aspirates_evaluated": 21,
+    "mean_malignant_vs_normal_cell_auroc": 0.6246,
+    "median_malignant_vs_normal_cell_auroc": 0.62,
+    "mean_blast_vs_lymphoid_bystander_attention_ratio": 3.54,
+    "median_blast_vs_lymphoid_bystander_attention_ratio": 2.51
+  },
+  "low_blast_dilution_stress_test": {
+    "blast_fraction_5pct": {
+      "n_test_bags": 52,
+      "pseudobulk_linear_auroc": 0.6007,
+      "cell_level_attention_mil_auroc": 0.8299,
+      "delta_mil_minus_pseudobulk": 0.2292
+    },
+    "blast_fraction_10pct": {
+      "n_test_bags": 52,
+      "pseudobulk_linear_auroc": 0.6424,
+      "cell_level_attention_mil_auroc": 0.9045,
+      "delta_mil_minus_pseudobulk": 0.2621
+    },
+    "blast_fraction_20pct": {
+      "n_test_bags": 52,
+      "pseudobulk_linear_auroc": 0.7812,
+      "cell_level_attention_mil_auroc": 0.9531,
+      "delta_mil_minus_pseudobulk": 0.1719
+    }
+  }
+}

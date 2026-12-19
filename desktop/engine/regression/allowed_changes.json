@@ -1,0 +1,111 @@
+{
+  "_comment": "Changes that are EXPECTED and approved after review. Empty on purpose; the lead fills it. Each rule: case glob, path glob, kinds (default [\"CHANGED\"]; may include \"REMOVED-FIELD\" or \"NEW-FIELD\"), reason.",
+  "allowed": [
+    {
+      "case": "*",
+      "path": "qc.report.input_qc.thresholds.overlap_*",
+      "kinds": [
+        "REMOVED-FIELD"
+      ],
+      "reason": "Round 9 follow-up (P2): the flat 95% fail / 97% warn gene-overlap floor is gone. Coverage is judged by which genes are missing (thresholds.coverage_abstain_mass/_weight, coverage_warn_mass/_weight). The desktop UI never read overlap_fail/overlap_warn."
+    },
+    {
+      "case": "*",
+      "path": "qc.report.input_qc.*",
+      "kinds": [
+        "NEW-FIELD"
+      ],
+      "reason": "Round 9 follow-up (P2): input_qc gains missing_mass, missing_model_weight, degenerate_reason and the coverage_* thresholds (fields are only added; status, notes, gene_overlap, degenerate keep their meaning)."
+    },
+    {
+      "case": "11b*",
+      "path": "survival.*",
+      "kinds": [
+        "CHANGED",
+        "REMOVED-FIELD",
+        "NEW-FIELD"
+      ],
+      "reason": "Round 9 follow-up (P2): an all-zero table no longer yields a survival risk group and probabilities (was risk 'high', 2-year 0.086, computed from nothing). survival.available is false with a plain reason."
+    },
+    {
+      "case": "11b*",
+      "path": "qc.survival.genes_matched",
+      "kinds": [
+        "REMOVED-FIELD"
+      ],
+      "reason": "Round 9 follow-up (P2): the survival layer is not run on a degenerate table, so it reports no matched-gene count."
+    },
+    {
+      "case": "11b*",
+      "path": "eln.survival_eln_supplied",
+      "kinds": [
+        "REMOVED-FIELD"
+      ],
+      "reason": "Round 9 follow-up (P2): survival.eln_supplied exists only on an available survival block (every unavailable survival block omits it); nothing reads it."
+    },
+    {
+      "case": "11b*",
+      "path": "drugs.reason",
+      "kinds": [
+        "CHANGED"
+      ],
+      "reason": "Round 9 follow-up (P2): a plain reason ('the expression table is unusable (all-zero expression ...)') replaces the raw 'ValueError: COMPASS-AML refused constant or all-zero expression input' text. drugs.available stays false."
+    },
+    {
+      "case": "11b*",
+      "path": "warnings*COMPASS-AML drug layer skipped*",
+      "kinds": [
+        "REMOVED-FIELD"
+      ],
+      "reason": "Round 9 follow-up (P2): the drug layer is no longer started on a degenerate table, so it no longer logs a refusal warning; the input check (status fail, degenerate_reason) carries the explanation."
+    },
+    {
+      "case": "11b*",
+      "path": "headline.leading_hypothesis",
+      "kinds": [
+        "CHANGED"
+      ],
+      "reason": "Round 10 (Medium 5): the consensus of a degenerate bulk table (all-zero, constant, or no gene matched) now says why it has no result: 'no result: the expression table is unusable (<the input check's reason>), so the absence of predicted drivers cannot be interpreted'. It used to say 'the healthy-marrow check could not run on this input', which named a symptom, not the cause. It is still 'no result'; no driver, call or probability changes."
+    },
+    {
+      "case": "11b*",
+      "path": "headline.overall_confidence",
+      "kinds": [
+        "CHANGED"
+      ],
+      "reason": "Round 10 (Medium 5): the confidence line of a degenerate bulk table now reads 'unverified (the expression table is unusable; see the input check)' instead of 'unverified (the healthy-marrow check could not run on this input)'. Both say 'unverified'; the new one names the cause."
+    },
+    {
+      "case": "10_typed*",
+      "path": "drugs.top5_by_tier.*",
+      "kinds": [
+        "CHANGED"
+      ],
+      "reason": "Round 9 follow-up (P1b): the typed tokens 'FLT3 ITD' and 'TP53 mut' used to be unrecognized and ignored; the typed-mutation grammar now reads them as FLT3_ITD and TP53, so they count as sequenced findings and reach the models that take supplied mutations. The drug-response ranking and probabilities move with them (FLT3 ITD raises the FLT3-inhibitor scores)."
+    },
+    {
+      "case": "10_typed*",
+      "path": "survival.*",
+      "kinds": [
+        "CHANGED"
+      ],
+      "reason": "Round 9 follow-up (P1b): the typed tokens 'FLT3 ITD' and 'TP53 mut' used to be unrecognized and ignored; the typed-mutation grammar now reads them as FLT3_ITD and TP53, so they count as sequenced findings and reach the models that take supplied mutations. The survival model takes the supplied mutations, so its risk score and probabilities move by a few percent."
+    },
+    {
+      "case": "10_typed*",
+      "path": "headline.leading_hypothesis",
+      "kinds": [
+        "CHANGED"
+      ],
+      "reason": "Round 9 follow-up (P1b): the typed tokens 'FLT3 ITD' and 'TP53 mut' used to be unrecognized and ignored; the typed-mutation grammar now reads them as FLT3_ITD and TP53, so they count as sequenced findings and reach the models that take supplied mutations. The headline now names them among the confirmed drivers."
+    },
+    {
+      "case": "10_typed*",
+      "path": "ingest.unrecognized_mutations*",
+      "kinds": [
+        "REMOVED-FIELD"
+      ],
+      "reason": "Round 9 follow-up (P1b): the typed tokens 'FLT3 ITD' and 'TP53 mut' used to be unrecognized and ignored; the typed-mutation grammar now reads them as FLT3_ITD and TP53, so they count as sequenced findings and reach the models that take supplied mutations. They are no longer listed as unrecognized; 'foo' still is."
+    }
+  ]
+}

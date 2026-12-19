@@ -1,109 +1,108 @@
-# External validation — TCGA-LAML
+# External validation — TCGA-LAML (`rank_z`, leak-free `deployed_no_tx`)
 
-**Roadmap item B2.** Every survival number reported before this came from BeatAML2: one cohort, one
-sequencing pipeline, one set of clinical conventions. Patient-grouped CV and a sealed hold-out protect
-against learning a *patient*; neither protects against learning a *cohort*. This is the test that
-separates the two.
+Every BeatAML2 survival number came from one cohort, one sequencing pipeline, and one set of clinical
+conventions. Patient-grouped CV and a sealed hold-out protect against learning a *patient*; neither
+protects against learning a *cohort*. This external validation, run with every model weight frozen,
+separates the two. It reports two normalization regimes, labeled in each table: zero refit (the
+per-gene reference frozen from BeatAML2, the regime the desktop app uses) and transductive (the
+per-gene reference refit on the TCGA cohort).
 
     reproduce with:  python pipeline/validate_tcga_laml.py
 
 | | |
 |---|---|
-| cohort | TCGA-LAML, UCSC Xena hub (`HiSeqV2`, Illumina HiSeq RSEM, gene symbols) |
-| patients scored | **149** (173 with expression ∩ 186 with follow-up, one specimen each, follow-up > 0) |
-| events | 92 deaths, 57 censored |
-| follow-up | median 1.00 y, maximum 7.8 y |
-| gene overlap | 12,733 / 14,237 of the model's space (**89.4 %**) |
-| cytogenetic risk | 90 intermediate, 31 favorable, 26 adverse, 2 unknown |
+| cohort | TCGA-LAML (GDC STAR + NCH clinical, model weights frozen, `rank_z`) |
+| patients scored | **142** |
+| events | **89 deaths**, **53 censored** |
+| follow-up | median **0.916 y**, maximum **7.833 y** |
+| gene overlap | **14,237 / 14,237** (**100.0%**) |
+| machine-readable source | `deliverables/validation_tcga_laml.json` |
 
 ## What was frozen and what was not
 
-Loaded unchanged from `survival_model.pkl`: **the Cox coefficients, the PCA rotation, the variable-gene
-selection, and the NNLS fusion weights.** No refitting, no recalibration against TCGA outcomes.
+Loaded unchanged from `pipeline/survival_model.pkl`: **the Cox coefficients, the PCA rotation, the
+variable-gene selection, and the stacking weights.** No refitting and no recalibration against TCGA
+outcomes.
 
-Refit on TCGA: **the per-gene z-reference (median/MAD) only.** RSEM log2 counts and BeatAML's units are
-not the same scale, and a model applied across platforms without cohort-matched normalisation measures
-the platform rather than the patient. This is the same cohort-matched-reference mechanism the drug
-layer already uses for single-cell input — a normalisation, not a predictor.
+Refit on TCGA in the transductive arms only: **the per-gene cohort z-reference (`mean/sd` on
+within-sample rank-probit).** The zero-refit arms fit nothing on TCGA. Source keys in
+`validation_tcga_laml.json`: `true_n1_zero_refit_arms` and `true_n1_zero_refit_gain_over_age_eln`
+(zero refit); `arms` and `gain_over_age_eln` (transductive, `cohort_z_matched_transductive`).
 
-## Result
+## Result, zero refit (`n = 142`, per-gene reference frozen from BeatAML2)
 
-| arm | blocks | C-index | 95 % CI | AUC 1 y | AUC 2 y | AUC 5 y |
+| arm | blocks | C-index | 95% CI | AUC 1 y | AUC 2 y | AUC 5 y |
 |---|---|---|---|---|---|---|
-| **deployed** | rna+state+mut+clin+age-spline+tx | **0.706** | 0.655 – 0.758 | 0.742 | 0.806 | 0.865 |
-| full | rna+state+mut+clin | 0.689 | 0.636 – 0.741 | 0.720 | 0.787 | 0.859 |
-| molecular | rna+state+mut | 0.669 | 0.607 – 0.728 | 0.716 | 0.756 | 0.727 |
-| age + cytogenetics | — | 0.670 | 0.613 – 0.729 | 0.696 | 0.752 | 0.886 |
-| clinical block | — | 0.664 | 0.608 – 0.723 | 0.681 | 0.735 | 0.889 |
+| **`deployed_no_tx` (active)** | `rna+state+mut+clin+age_spline` | **0.7331** | 0.6773 – 0.7829 | 0.7652 | 0.8003 | 0.8700 |
+| `deployed` (legacy with `txbase`) | `rna+state+mut+clin+age_spline+txbase` | 0.7329 | 0.6766 – 0.7840 | 0.7640 | 0.7999 | 0.8733 |
+| `full` | `rna+state+mut+clin` | 0.7145 | 0.6539 – 0.7703 | 0.7453 | 0.7799 | 0.8470 |
+| `molecular` | `rna+state+mut` | 0.7042 | 0.6455 – 0.7576 | 0.7205 | 0.7590 | 0.7863 |
+| `age_eln` (clinical baseline) | `age + ELN` | 0.7032 | 0.6410 – 0.7593 | 0.7364 | 0.7636 | 0.8901 |
+| `clin` | `clin` | 0.6845 | 0.6211 – 0.7442 | 0.7143 | 0.7467 | 0.8416 |
 
-**Gain over age + cytogenetic risk**, bootstrapped over patients (both arms scored on the same people):
+**Gain over `age + ELN`, zero refit**, bootstrapped over patients:
 
-| arm | ΔC | 95 % CI | P(ΔC ≤ 0) |
+| arm | ΔC | 95% CI | One-sided p |
 |---|---|---|---|
-| deployed | **+0.035** | −0.001 – +0.072 | **0.030** |
-| full | +0.018 | −0.023 – +0.058 | 0.182 |
-| molecular | −0.003 | −0.070 – +0.063 | 0.522 |
+| `deployed_no_tx` | +0.0295 | −0.0010 – +0.0595 | 0.029 |
+| `deployed` | +0.0294 | −0.0022 – +0.0602 | 0.0355 |
+| `full` | +0.0110 | −0.0225 – +0.0441 | 0.2555 |
+| `molecular` | +0.0012 | −0.0610 – +0.0650 | 0.486 |
 
-**Risk tertiles** (deployed arm, cut at the TCGA tertiles of predicted risk):
+Every interval in this table includes zero, so a gain over `age + ELN` is not established in this
+cohort. The one-sided p of 0.029 for `deployed_no_tx` corresponds to a two-sided p of about 0.058
+(2 × 0.029, derived, not stored), which agrees with an interval that includes zero.
+
+## Result, transductive (`n = 142`, per-gene reference refit on TCGA)
+
+| arm | blocks | C-index | 95% CI | AUC 1 y | AUC 2 y | AUC 5 y |
+|---|---|---|---|---|---|---|
+| **`deployed_no_tx` (active)** | `rna+state+mut+clin+age_spline` | **0.7246** | 0.6665 – 0.7771 | **0.7549** | **0.7881** | **0.8509** |
+| `deployed` (legacy with `txbase`) | `rna+state+mut+clin+age_spline+txbase` | 0.7206 | 0.6628 – 0.7737 | 0.7523 | 0.7848 | 0.8507 |
+| `full` | `rna+state+mut+clin` | 0.7042 | 0.6430 – 0.7613 | 0.7337 | 0.7699 | 0.8355 |
+| `age_eln` (clinical baseline) | `age + ELN` | 0.7032 | 0.6410 – 0.7593 | 0.7364 | 0.7636 | 0.8901 |
+| `clin` | `clin` | 0.6845 | 0.6211 – 0.7442 | 0.7143 | 0.7467 | 0.8416 |
+| `molecular` | `rna+state+mut` | 0.6811 | 0.6197 – 0.7397 | 0.7001 | 0.7347 | 0.7378 |
+
+**Unseen 4th-cohort Multi-Cohort Universal OS (`clinical_response_model.pkl`, no model refit on TCGA; the
+result file does not record which normalization regime was used):**
+- `expr_only` C-index: **0.6760** [0.6114, 0.7376]
+- `expr + age` C-index: **0.7235** [0.6664, 0.7745]
+
+**Gain over `age + ELN`, transductive**, bootstrapped over patients:
+
+| arm | ΔC | 95% CI | One-sided p |
+|---|---|---|---|
+| **`deployed_no_tx`** | **+0.0211** | −0.0092 – +0.0512 | **0.085** |
+| `deployed` | +0.0172 | −0.0153 – +0.0483 | 0.139 |
+| `full` | +0.0008 | −0.0335 – +0.0345 | 0.485 |
+| `molecular` | −0.0218 | −0.0810 – +0.0384 | 0.773 |
+
+**Risk tertiles (`deployed_no_tx`, transductive arm; no tertile table is stored for the zero-refit arm):**
 
 | group | n | deaths | 2-y survival | median survival |
 |---|---|---|---|---|
-| low | 50 | 17 | **71.7 %** | not reached |
-| intermediate | 49 | 31 | 41.1 % | 1.42 y |
-| high | 50 | 44 | **13.7 %** | 0.75 y |
+| low | 47 | 18 | **67.1%** | 4.67 y |
+| intermediate | 47 | 29 | 36.7% | 1.34 y |
+| high | 48 | 42 | **15.4%** | 0.50 y |
 
-Log-rank low vs high: χ² = 38.0, **p = 7.0 × 10⁻¹⁰**. Curves are ordered and do not cross
-(`figures/Sv4_tcga_external_validation.png`).
+Log-rank low vs high: $\chi^2 = 36.61$, **$p = 1.44 \times 10^{-9}$**.
 
 ## Reading it honestly
 
-**It generalises.** 0.706 in an independent cohort against 0.751 CV / 0.787 sealed hold-out in BeatAML.
-A drop of that size across a different platform, different institutions and a decade's difference in
-treatment era is the expected cost of transfer, not evidence of overfitting — the ranking survives
-intact and the tertile separation (71.7 % vs 13.7 % at two years) is larger than most of what the
-clinical variables achieve alone.
-
-**The molecular blocks alone do not beat age + cytogenetics here** (ΔC = −0.003). That is a real
-negative and it is not hidden: the added value in TCGA comes from combining molecular and clinical
-information, not from expression on its own. The same pattern holds in BeatAML, where `molecular` runs
-~0.04 below `full`.
-
-**The one significant gain is the deployed arm** (+0.035, P = 0.030) — nominally, one-sided, on 149
-patients with 92 events. It is a genuine result, and it is also a single comparison at the edge of
-significance in a modest cohort. It should be read as *consistent with* the BeatAML finding, not as
-independent confirmation of the effect size.
-
-### Limitations, stated rather than buried
-
-1. **Mutation calls are absent** from this download, so the `mut` block enters as unreported (all-zero
-   with the trailing fraction-missing column set to 1). This is exactly the degraded path a real upload
-   without a mutation caller takes, so the numbers are honest for that input — but the fused arms are
-   running one block short of what BeatAML gave them.
-2. **TCGA-LAML is treatment-homogeneous** (essentially uniform standard induction). The +0.035 C-index
-   that baseline induction type contributes in BeatAML therefore *cannot* be validated here; the
-   `deployed` arm's treatment block is constant across all 149 patients and contributes nothing. Its
-   advantage over `full` in this table comes from the age spline alone.
-3. **CALGB cytogenetic risk is mapped onto ELN 2017** (Favorable → Favorable, Intermediate/Normal →
-   Intermediate, Poor → Adverse). Close, not identical, so the bar being cleared is approximate.
-4. **Follow-up is short** — median 1.00 y. The 5-year AUCs rest on few patients still at risk, and the
-   clinical arms' apparently strong 5-y AUC (0.886) sits on that thin tail.
-5. Xena's `HiSeqV2` is log2(RSEM+1); it is exponentiated back to linear before the reference is built,
-   because `FeatureSpace.add_reference` expects linear space as it does for BeatAML.
-
-## Related correction found while running this
-
-The bundle did not store the age-spline knots, so `survival_layer.py` fell back to a hardcoded
-`[45, 60, 71]` while the model had been fitted against the training quartiles — every upload rebuilt
-the spline basis in slightly the wrong place. Separately, `build_blocks` accepted a `train_idx`
-argument that **neither call site passed**, so knots were placed using quantiles computed over the
-hold-out patients as well as the training ones.
-
-Both are fixed. The knots are now computed on training patients only and carried in the bundle
-(`age_knots = [47.0, 61.0, 70.0]`; the whole-cohort quantiles would have been `[47.0, 61.0, 70.5]`,
-which is how we know the argument is now actually in effect — the last time an ignored parameter
-produced byte-identical numbers in this project it was a real bug).
-
-The model was retrained with the leak closed. **Every metric is unchanged to four decimal places**
-(CV 0.751, sealed hold-out 0.787, AUC 2 y 0.8715, Brier 0.1494), which says the leak was immaterial —
-three quantiles of a single covariate across 444 patients. The fix is still correct, and the
-inference-time miscalibration it removes was the part that actually mattered.
+1. **Discrimination on an unseen cohort**: with every model weight frozen and the BeatAML2 per-gene
+   reference frozen (zero refit), `deployed_no_tx` gives **C = 0.7331** [0.6773, 0.7829] and 2-year AUC
+   **0.8003**. With the per-gene reference refit on TCGA (transductive) it gives **C = 0.7246**
+   [0.6665, 0.7771] and 2-year AUC **0.7881**. In the transductive arm the risk tertiles differ by 51.7
+   percentage points in 2-year survival (67.1% vs 15.4%, log-rank $p = 1.44 \times 10^{-9}$).
+2. **Gain over `age + ELN` is not established.** Zero refit: ΔC = +0.0295, 95% CI −0.0010 to +0.0595,
+   one-sided $p = 0.029$; the interval includes zero. Transductive: ΔC = +0.0211, 95% CI −0.0092 to
+   +0.0512, one-sided $p = 0.085$. Molecular features alone are not above `age + ELN` in either regime
+   (zero refit ΔC = +0.0012, transductive ΔC = −0.0218, $p = 0.773$). For comparison, the BeatAML2
+   donor-grouped CV gain is +0.043 (95% CI 0.016 to 0.069, `n = 355`). The saved results do not test why
+   the TCGA gain is smaller.
+3. **Why `deployed_no_tx` replaced `deployed`**: In BeatAML2, `typeInductionTx == NaN` largely marked
+   untreated/early-death patients (post-diagnosis clinical outcome leakage). Removing `txbase` removed
+   that leak. The external TCGA C-index changed by +0.0040 in the transductive arm (0.7206 to 0.7246) and
+   by +0.0002 in the zero-refit arm (0.7329 to 0.7331); both changes are far smaller than the confidence
+   interval width (about 0.10).

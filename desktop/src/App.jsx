@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, FolderOpen } from "lucide-react";
+import { Plus, FolderOpen, BookOpen } from "lucide-react";
 import PatientList from "./views/PatientList.jsx";
 import AddPatient from "./views/AddPatient.jsx";
 import PatientPage from "./views/PatientPage.jsx";
+import ErrorBoundary from "./components/ErrorBoundary.jsx";
+import Logo from "./components/Logo.jsx";
 import PrintReport from "./views/PrintReport.jsx";
+import AboutView from "./views/AboutView.jsx";
 
 const api = window.mosaic;
 
@@ -37,25 +40,29 @@ export default function App() {
 
   const m = hash.match(/^\/patient\/([a-z0-9-]+)$/);
   const selected = m ? m[1] : null;
+  const about = hash === "/about";
 
   return (
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="logo" aria-hidden>M</div>
+          <Logo />
           <div><div className="brand-name">MOSAIC-AML</div><div className="brand-sub">runs on this computer</div></div>
         </div>
         <button className="btn primary wide" onClick={() => setAdding(true)}><Plus size={16} /> Add patient</button>
         <PatientList patients={patients} live={live} selected={selected} />
         <div className="side-foot">
           <button className="btn ghost small" onClick={() => api.openDataDir()} title="Where reports are stored"><FolderOpen size={14} /> Data folder</button>
+          <button className={`btn ghost small ${about ? "active" : ""}`} onClick={() => go("/about")} title="Data credits and what this app is for"><BookOpen size={14} /> About and data credits</button>
           <UpdateLine />
         </div>
       </aside>
       <main className="main">
-        {selected
-          ? <PatientPage key={selected} id={selected} live={live[selected]} onChanged={refresh} />
-          : <Home count={patients.length} onAdd={() => setAdding(true)} />}
+        {about
+          ? <AboutView />
+          : selected
+            ? <ErrorBoundary key={selected} title="This patient's page could not be drawn."><PatientPage id={selected} live={live[selected]} onChanged={refresh} /></ErrorBoundary>
+            : <Home count={patients.length} onAdd={() => setAdding(true)} />}
       </main>
       {adding && <AddPatient onClose={() => setAdding(false)} onStarted={(id) => { setAdding(false); refresh(); go(`/patient/${id}`); }} />}
     </div>
@@ -81,7 +88,10 @@ function Home({ count, onAdd }) {
 const UPDATE_TEXT = {
   idle: () => "", checking: () => "checking for updates…", current: () => "up to date", off: () => "updates off",
   available: (u) => u.message, waiting: (u) => u.message, downloading: (u) => u.message, installing: (u) => u.message,
-  error: (u) => `update check failed: ${u.message}`,
+  // The updater's own messages are whole sentences ("Could not reach GitHub ...", "The update download stopped ..."); only a raw
+  // technical message (it starts in lower case) needs a few words in front of it.
+  error: (u) => (/^[A-Z]/.test(String(u.message)) ? u.message : `update problem: ${u.message}`),
+  failed: (u) => u.message,
 };
 
 function UpdateLine() {

@@ -1,6 +1,14 @@
 # MOSAIC-AML — survival layer: complete results
 
-Everything measured, including the results that do not favour the model. Reproduce any number with the
+> **Status: superseded (August 2026 model generation).** The numbers below describe an earlier
+> survival model: sealed hold-out C-index 0.787 and TCGA-LAML `n=149` (UCSC Xena) C-index 0.706. The
+> shipped model is the `deployed_no_tx` arm: sealed hold-out C-index 0.7705 (`n=89`) and TCGA-LAML
+> `n=142` (GDC STAR) C-index 0.7331 (95% CI 0.677 to 0.783) with the BeatAML2 reference frozen
+> (zero refit) or 0.7246 (0.667 to 0.777) with the reference refit on TCGA (transductive). Current
+> values and their sources are in `METHODS_survival.md`, `VALIDATION_TCGA_LAML.md`,
+> `survival_model_card.json` and `validation_tcga_laml.json`.
+
+Everything measured, including the results that do not favor the model. Reproduce any number with the
 commands in §9.
 
 ---
@@ -9,7 +17,7 @@ commands in §9.
 
 | question | answer |
 |---|---|
-| Can it rank who dies sooner? | **Yes.** C-index **0.756 ± 0.029** across 60 hold-out re-draws (the single sealed split gave 0.787); **0.706** on TCGA-LAML with every coefficient frozen. |
+| Can it rank who dies sooner? | **Yes.** C-index **0.756 (SD 0.029)** across 60 hold-out re-draws (the single sealed split gave 0.787); **0.706** on TCGA-LAML with every coefficient frozen. |
 | Does it beat age + ELN 2017? | **Yes, but only in combination.** +0.059 [+0.030, +0.088], P = 0.001. |
 | Does molecular data beat age + ELN on its own? | **No.** −0.003 in BeatAML *and* −0.003 in TCGA, independently. |
 | Calibrated probability of surviving to a horizon? | **Yes.** Mean absolute calibration gap 0.043–0.075. |
@@ -20,7 +28,7 @@ commands in §9.
 **Deployed output is a risk group, horizon probabilities and restricted mean survival — never a single
 predicted number of months for one patient.**
 
-> **Stability of the headline.** Re-drawing the sealed hold-out 60 times gives **0.756 ± 0.029** (5th–95th percentile 0.707–0.799); the single sealed split's 0.787 sits at the 86th percentile, so 0.756 is the honest expectation. The **gain** is the firmer claim: **+0.062 over age + ELN, positive on 100% of 60 draws**.
+> **Stability of the headline.** Re-drawing the sealed hold-out 60 times gives **0.756 (SD 0.029)** (5th–95th percentile 0.707–0.799); the single sealed split's 0.787 sits at the 86th percentile, so 0.756 is the honest expectation. The **gain** is the firmer claim: **+0.062 over age + ELN, positive on 100% of 60 draws**.
 
 ---
 
@@ -171,7 +179,7 @@ the end of follow-up and should not be quoted.
   model should not be trusted in that group.
 - **Not causal about treatment.** Induction type removes treatment as a *confounder*; it does not license
   counterfactuals. 529 of 535 patients received the same standard induction, and induction intensity
-  partly encodes clinician judgement about fitness rather than a randomised choice.
+  partly encodes clinician judgment about fitness rather than a randomized choice.
 - **Single-cell survival is a bridge, not a fit.** The atlas has vital status for **0** samples, so the
   layer is BeatAML-bulk-trained and reaches single-cell patients only through the bulk-equivalent
   bridge — a transfer not itself validated against observed survival.

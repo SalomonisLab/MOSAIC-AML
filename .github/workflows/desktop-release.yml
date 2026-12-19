@@ -1,16 +1,23 @@
 # Builds the MOSAIC-AML desktop app (Windows) on every change to it, the way LabDash releases itself.
-# Changes that land on main are released automatically once the build and its checks pass: the version in
-# desktop/package.json if it is newer than the latest release, else the next patch. Branches and PRs only build.
-# To choose the version or make a draft, run it by hand: Actions > "Build & release MOSAIC-AML desktop" > Run workflow.
+# A push to main is released automatically once the build and its checks pass, but only if that push changed the app
+# or what it ships (desktop/, pipeline/, labels/ or this workflow): the version in desktop/package.json if it is newer
+# than the latest release, else the next patch. A push that only touches deliverables/ or docs still builds and runs
+# every test (deliverables/ feeds the metric gates) and does not release. Branches and PRs only build.
+# To choose the version or make a draft, run it by hand ON main: Actions > "Build & release MOSAIC-AML desktop" >
+# Run workflow. Run from any other branch, it builds and tests only and never releases.
 # A release carries the installer under a fixed name (MOSAIC-AML-Setup-x64.exe) and SHA256SUMS; every installed
-# app checks the latest release, installs it only if the checksum matches, and restarts on it.
+# app checks the latest release, installs it only if the SHA-256 matches, and restarts on it. The installer is not
+# code-signed: the checksum file of the same release is the integrity check.
+# Every build also does what an installed app does to update itself: it installs the PREVIOUS release, runs this build's
+# installer over it (/S --updated --force-run) and checks the new version is on disk, the user's data is untouched and the app
+# starts again (desktop/scripts/smoke-upgrade.ps1). A build that cannot update the installed copies does not release.
 name: Build & release MOSAIC-AML desktop
 
 on:
   push:
-    paths: ["desktop/**", "pipeline/**", "labels/**", ".github/workflows/desktop-release.yml"]
+    paths: ["desktop/**", "pipeline/**", "deliverables/**", "labels/**", ".github/workflows/desktop-release.yml"]
   pull_request:
-    paths: ["desktop/**", "pipeline/**", "labels/**", ".github/workflows/desktop-release.yml"]
+    paths: ["desktop/**", "pipeline/**", "deliverables/**", "labels/**", ".github/workflows/desktop-release.yml"]
   workflow_dispatch:
     inputs:
       version:
@@ -39,19 +46,42 @@ jobs:
       release: ${{ steps.v.outputs.release }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0            # a push can carry several commits: the files it changed are diffed against the previous tip
       - id: v
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT: ${{ inputs.version }}
+          BEFORE: ${{ github.event.before }}
         run: |
           V="${INPUT#v}"; V="${V// /}"
           LATEST="$(gh release view -R "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null | sed 's/^v//')"
           PKG="$(node -p "require('./desktop/package.json').version")"
           newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }   # $1 > $2
+          # A release is only ever cut from main. A manual run from another ref builds and tests, nothing more.
+          if [ -n "$V" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::warning::version $V was given, but $GITHUB_REF is not refs/heads/main: building and testing only, no release"
+            V=""
+          fi
           if [ -z "$V" ] && [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
-            if [ -z "$LATEST" ] || newer "$PKG" "$LATEST"; then V="$PKG"
-            else IFS=. read -r MA MI PA <<< "$LATEST"; V="$MA.$MI.$((PA + 1))"; fi
-            echo "auto-release: latest v${LATEST:-none}, package.json $PKG -> releasing v$V"
+            # Release only when this push changed the app or what it ships. BEFORE is the tip before the push; it is all
+            # zeros for a new branch and can be missing after a force-push: then judge the pushed commit alone
+            # (its changes against its first parent, or all its files if it has none).
+            if [ -n "${BEFORE//0/}" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              FILES="$(git diff --name-only "$BEFORE" "$GITHUB_SHA")"
+            else
+              echo "no usable previous tip ('$BEFORE'): looking at the pushed commit only"
+              if git rev-parse -q --verify "$GITHUB_SHA^" >/dev/null; then FILES="$(git diff --name-only "$GITHUB_SHA^" "$GITHUB_SHA")"
+              else FILES="$(git ls-tree -r --name-only "$GITHUB_SHA")"; fi
+            fi
+            if printf '%s\n' "$FILES" | grep -Eq '^(desktop/|pipeline/|labels/|\.github/workflows/desktop-release\.yml$)'; then
+              if [ -z "$LATEST" ] || newer "$PKG" "$LATEST"; then V="$PKG"
+              else IFS=. read -r MA MI PA <<< "$LATEST"; V="$MA.$MI.$((PA + 1))"; fi
+              echo "auto-release: latest v${LATEST:-none}, package.json $PKG -> releasing v$V"
+            else
+              echo "this push changed nothing under desktop/, pipeline/, labels/ or this workflow: building and testing, not releasing"
+              printf '%s\n' "$FILES" | head -20
+            fi
           fi
           if [ -n "$V" ]; then
             echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::version must look like 0.2.0, got '$V'"; exit 1; }
@@ -82,65 +112,94 @@ jobs:
           node-version: "22"
       - name: Python packages (exact versions)
         run: python -m pip install -r desktop/engine/requirements.txt
-      - name: Node packages
+      - name: Node packages (exactly the versions in package-lock.json)
         working-directory: desktop
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Tests
         run: |
           (cd desktop && npm test)
           (cd desktop/engine && python test_engine.py)
+          python pipeline/amlmm/modalities/test_modalities.py
+          python pipeline/check_metric_gates.py
+          python desktop/engine/test_e2e_invariants.py
       - name: Stamp the version
         working-directory: desktop
-        run: npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
+        env:
+          APP_VERSION: ${{ needs.version.outputs.version }}
+        run: npm version "$APP_VERSION" --no-git-tag-version --allow-same-version
       - name: Build the installer
         working-directory: desktop
         run: |
           npx vite build
           node scripts/bundle-python.mjs --python "$pythonLocation"
           npx electron-builder --win nsis --publish never
-      - name: Smoke-test the packaged app
+      - name: Smoke-test the packaged app (win-unpacked)
         working-directory: desktop
         run: |
           set -e
-          PY=release/win-unpacked/resources/python/python.exe
-          "$PY" -c "import sys; sys.path.insert(0, 'release/win-unpacked/resources/mosaic/pipeline'); import ingest_patient, predict_drugs, survival_layer, control_gate; print('engine imports ok')"
-          # a bulk patient end to end on the bundled Python only: synthetic counts over the model's genes
-          "$PY" - <<'EOF'
-          import sys, pickle, numpy as np
-          sys.path.insert(0, "release/win-unpacked/resources/mosaic/pipeline")
-          bp = pickle.load(open("release/win-unpacked/resources/mosaic/pipeline/bulk_mutation_predictor.pkl", "rb"))
-          inv = {e: s for s, e in bp.sym2ens.items()}
-          rng = np.random.default_rng(0)
-          with open("smoke_bulk.tsv", "w") as f:
-              f.write("gene\tcounts\n")
-              for g in bp.genes:
-                  f.write("%s\t%d\n" % (inv.get(g, g), rng.poisson(200)))
-          EOF
-          MOSAIC_DATA_DIR="$PWD/smoke_data" MOSAIC_TEST_OUT="$PWD/smoke.json" \
-            MOSAIC_TEST_ADD="{\"name\":\"smoke\",\"kind\":\"bulk\",\"input\":\"$(cygpath -m "$PWD/smoke_bulk.tsv")\"}" \
-            timeout 600 ./release/win-unpacked/MOSAIC-AML.exe || true
-          cat smoke.json
-          node -e "const r=require('./smoke.json'); if (r.meta.state !== 'done' || !r.report) { console.error('smoke test failed: ' + r.meta.message); process.exit(1) }"
-          # a single-cell patient end to end on the bundled Python only: synthetic .h5ad over reference + model genes
-          "$PY" - <<'EOF'
-          import sys, pickle, numpy as np, anndata as ad
-          sys.path.insert(0, "release/win-unpacked/resources/mosaic/pipeline")
-          from amlmm import scrna
-          ref = scrna.load_reference()
-          bp = pickle.load(open("release/win-unpacked/resources/mosaic/pipeline/bulk_mutation_predictor.pkl", "rb"))
-          inv = {e: s for s, e in bp.sym2ens.items()}
-          genes = list(dict.fromkeys(list(ref.index[:400]) + [inv.get(g, g) for g in bp.genes]))
-          rng = np.random.default_rng(1)
-          a = ad.AnnData(X=rng.poisson(2, size=(60, len(genes))).astype(np.float32))
-          a.obs_names = [f"C{i}" for i in range(60)]
-          a.var_names = genes
-          a.write_h5ad("smoke_sc.h5ad")
-          EOF
-          MOSAIC_DATA_DIR="$PWD/smoke_data" MOSAIC_TEST_OUT="$PWD/smoke_sc.json" \
-            MOSAIC_TEST_ADD="{\"name\":\"smoke-sc\",\"kind\":\"sc\",\"input\":\"$(cygpath -m "$PWD/smoke_sc.h5ad")\",\"age\":64,\"eln\":\"Adverse\",\"induction\":\"non_intensive\"}" \
-            timeout 600 ./release/win-unpacked/MOSAIC-AML.exe || true
-          cat smoke_sc.json
-          node -e "const r=require('./smoke_sc.json'); if (r.meta.state !== 'done' || !r.report) { console.error('sc smoke test failed: ' + r.meta.message); process.exit(1) }"
+          # the script is LF; a Windows checkout may have made it CRLF, which bash cannot run
+          tr -d '\r' < scripts/smoke-packaged.sh > "$RUNNER_TEMP/smoke-packaged.sh"
+          bash "$RUNNER_TEMP/smoke-packaged.sh" release/win-unpacked "$RUNNER_TEMP/smoke-unpacked"
+      - name: Install the installer silently into a temp folder
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "mosaic-installed"
+          if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
+          # NSIS: /S is silent; /D= sets the folder and must come last, unquoted, even with spaces in it
+          $p = Start-Process -FilePath (Resolve-Path "release/MOSAIC-AML-Setup-x64.exe").Path -ArgumentList @("/S", "/D=$dir") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "the installer exited with code $($p.ExitCode)" }
+          if (-not (Test-Path (Join-Path $dir "MOSAIC-AML.exe"))) { throw "the installer did not put MOSAIC-AML.exe in $dir" }
+          if (-not (Test-Path (Join-Path $dir "resources/python/python.exe"))) { throw "the installer did not put the bundled Python in $dir" }
+          Get-ChildItem $dir | Select-Object Name | Format-Table -HideTableHeaders
+      - name: Smoke-test the INSTALLED app (the same case, on what the installer put on disk)
+        working-directory: desktop
+        run: |
+          set -e
+          tr -d '\r' < scripts/smoke-packaged.sh > "$RUNNER_TEMP/smoke-packaged.sh"
+          bash "$RUNNER_TEMP/smoke-packaged.sh" "$RUNNER_TEMP/mosaic-installed" "$RUNNER_TEMP/smoke-installed"
+      - name: Uninstall
+        if: always()
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "mosaic-installed"
+          $un = Join-Path $dir "Uninstall MOSAIC-AML.exe"
+          if (Test-Path $un) {
+            # _?= keeps the uninstaller in place so that -Wait really waits (it normally copies itself away and returns at once)
+            $p = Start-Process -FilePath $un -ArgumentList @("/S", "_?=$dir") -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "the uninstaller exited with code $($p.ExitCode)" }
+            if (Test-Path (Join-Path $dir "MOSAIC-AML.exe")) { throw "the uninstaller left MOSAIC-AML.exe behind" }
+          } elseif (Test-Path (Join-Path $dir "MOSAIC-AML.exe")) { throw "installed, but there is no uninstaller" }
+      - name: Upgrade test (install the previous release, then update it with this build's installer, as the app's updater does)
+        id: upgrade
+        working-directory: desktop
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ needs.version.outputs.version }}
+        run: ./scripts/smoke-upgrade.ps1 -NewInstaller release/MOSAIC-AML-Setup-x64.exe -Version $env:APP_VERSION -Repo $env:GITHUB_REPOSITORY -Work (Join-Path $env:RUNNER_TEMP "upgrade")
+      - name: Smoke-test the UPGRADED app (the same case, on what the in-place update left on disk)
+        if: steps.upgrade.outputs.tested == 'true'
+        working-directory: desktop
+        env:
+          UPGRADED_DIR: ${{ steps.upgrade.outputs.dir }}
+        run: |
+          set -e
+          tr -d '\r' < scripts/smoke-packaged.sh > "$RUNNER_TEMP/smoke-packaged.sh"
+          bash "$RUNNER_TEMP/smoke-packaged.sh" "$UPGRADED_DIR" "$RUNNER_TEMP/smoke-upgraded"
+      - name: Uninstall the upgraded app
+        if: always() && steps.upgrade.outputs.tested == 'true'
+        shell: pwsh
+        env:
+          UPGRADED_DIR: ${{ steps.upgrade.outputs.dir }}
+        run: |
+          $dir = $env:UPGRADED_DIR
+          $un = Join-Path $dir "Uninstall MOSAIC-AML.exe"
+          if (Test-Path $un) {
+            $p = Start-Process -FilePath $un -ArgumentList @("/S", "_?=$dir") -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "the uninstaller exited with code $($p.ExitCode)" }
+            if (Test-Path (Join-Path $dir "MOSAIC-AML.exe")) { throw "the uninstaller left MOSAIC-AML.exe behind" }
+          } elseif (Test-Path (Join-Path $dir "MOSAIC-AML.exe")) { throw "updated, but there is no uninstaller" }
       - name: SHA256SUMS
         working-directory: desktop/release
         run: sha256sum MOSAIC-AML-Setup-x64.exe > SHA256SUMS && cat SHA256SUMS
@@ -155,7 +214,7 @@ jobs:
   release:
     name: Publish the release
     needs: [version, build]
-    if: needs.version.outputs.release == 'true'
+    if: needs.version.outputs.release == 'true' && github.ref == 'refs/heads/main'   # the version job decides too; this is the second lock
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -173,4 +232,4 @@ jobs:
           cd out && sha256sum -c SHA256SUMS
           gh release create "v$V" MOSAIC-AML-Setup-x64.exe SHA256SUMS -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "MOSAIC-AML desktop v$V" $DRAFT \
-            --notes "MOSAIC-AML desktop app for Windows. Install MOSAIC-AML-Setup-x64.exe; installed apps update themselves to new releases (the installer is checked against SHA256SUMS before it runs). The analysis runs on your computer; no patient data is sent anywhere. Research decision support, not medical advice. The installer is not code-signed, so Windows shows a warning the first time."
+            --notes "MOSAIC-AML desktop app for Windows. Install MOSAIC-AML-Setup-x64.exe (verified against SHA256SUMS). The installer is not code-signed, so Windows SmartScreen shows a warning the first time you run it. Installed apps update themselves: they download the newest release, run its installer only if its SHA-256 matches SHA256SUMS, and restart on it (never while an analysis is running). The analysis runs locally on your computer; no patient data leaves the machine. Research decision support, not medical advice."

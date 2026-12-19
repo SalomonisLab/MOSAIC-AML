@@ -229,7 +229,10 @@ def load_local_tcga(tcga_dir, bundle_npz):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-fig", action="store_true")
-    ap.add_argument("--local-dir", default=os.path.join(os.path.dirname(ROOT), "tcga_laml"))
+    _def_tcga = os.path.join(os.path.dirname(ROOT), "tcga_laml")
+    if not os.path.exists(os.path.join(_def_tcga, "manifest_star.json")):
+        _def_tcga = os.path.join(ROOT, "data", "external", "tcga_laml")
+    ap.add_argument("--local-dir", default=_def_tcga)
     ap.add_argument("--bundle-npz", default=os.path.join(os.path.dirname(ROOT), "aml-bakeoff", "bundle_data.npz"))
     a = ap.parse_args()
     t0 = time.time()
@@ -256,14 +259,19 @@ def main():
         TXB = np.tile(np.array([[1.0, 0.0]]), (n_s, 1))
         blocks = {"rna": P, "state": S, "mut": M, "clin": C, "age_eln": AE,
                   "age_spline": AGS, "txbase": TXB}
+        # TRUE n=1 zero-refit blocks using ONLY frozen BeatAML training reference (ZERO TCGA refit; fixes C7)
+        Z_n1 = fs.z(X_lin, "beataml")
+        blocks_n1 = {"rna": fs.pca.transform(Z_n1[:, fs.sel]), "state": fs._state_block(Z_n1)[0],
+                     "mut": M, "clin": C, "age_eln": AE, "age_spline": AGS, "txbase": TXB}
         matched, frac = len(genes), 1.0
-        cohort_label = "TCGA-LAML (GDC STAR + NCH clinical, zero refit, rank_z)"
+        cohort_label = "TCGA-LAML (GDC STAR + NCH clinical, rank_z — transductive cohort-z-matched + true n=1 frozen-ref)"
     else:
         ensure_data()
         E, cl, t, e = load_tcga()
         clf = tcga_clinical_frame(cl)
         blocks, frac, matched = build_blocks(bundle, E, clf)
-        cohort_label = "TCGA-LAML (UCSC Xena, HiSeqV2)"
+        blocks_n1 = None
+        cohort_label = "TCGA-LAML (UCSC Xena, HiSeqV2, cohort-z-matched)"
         genes, X_lin = None, None
     print("TCGA-LAML: %d patients, %d deaths, %d censored | median follow-up %.2f y"
           % (len(t), int(e.sum()), int((1 - e).sum()), float(np.median(t))))
@@ -276,8 +284,9 @@ def main():
            "max_followup_y": round(float(t.max()), 3),
            "gene_overlap": {"matched": matched, "of": len(bundle["feature_space"].genes),
                             "fraction": round(frac, 4)},
+           "normalization_regime": "cohort_z_matched_transductive (see true_n1_zero_refit_arms for strict n=1 frozen BeatAML ref)",
            "frozen": ["cox coefficients", "PCA rotation", "variable-gene selection", "stacking weights"],
-           "refit_on_tcga": ["per-gene cohort z-reference (mean/sd on rank-probit)"],
+           "refit_on_tcga": ["per-gene cohort z-reference (mean/sd on rank-probit) — transductive arms only; NOT refit in true_n1_zero_refit_arms"],
            "arms": {}}
 
     risks = {}
@@ -324,6 +333,42 @@ def main():
             d, lo, hi, p = boot_delta(t[m], e[m], risks[arm][m], risks["age_eln"][m])
             res["gain_over_age_eln"][arm] = {"delta_c": d, "ci95": [lo, hi], "p_one_sided": p}
             print("  %-14s dC = %+.3f  [%+.3f, %+.3f]  P(dC<=0) = %.3f" % (arm, d, lo, hi, p))
+
+    # TRUE n=1 zero-refit evaluation (strictly frozen BeatAML training reference — matches desktop n=1 deployment!)
+    if blocks_n1 is not None:
+        res["true_n1_zero_refit_arms"] = {}
+        risks_n1 = {}
+        print("\n== TRUE n=1 zero-refit arms (strictly frozen BeatAML rank_z reference; ZERO test-cohort refit) ==")
+        for arm, m in bundle["models"].items():
+            names = bundle["arm_blocks"][arm]
+            if not all(b in blocks_n1 for b in names):
+                continue
+            sub = {b: blocks_n1[b] for b in names}
+            try:
+                r = (m.risk(sub) if hasattr(m, "stack_blocks") else m.risk(sub[names[0]])).ravel()
+            except Exception as ex:
+                res["true_n1_zero_refit_arms"][arm] = {"error": str(ex)}; continue
+            ok = np.isfinite(r)
+            if ok.sum() < 30:
+                continue
+            risks_n1[arm] = r
+            ci = CX.c_index(t[ok], e[ok], r[ok])
+            lo, hi = boot_c(t[ok], e[ok], r[ok])
+            row = {"blocks": names, "n_scored": int(ok.sum()), "c_index": round(ci, 4), "c_index_ci95": [lo, hi]}
+            for h in HORIZONS:
+                au, n = CX.td_auc(t[ok], e[ok], r[ok], h)
+                row["auc_%gy" % h] = None if au is None else round(au, 4)
+            res["true_n1_zero_refit_arms"][arm] = row
+            print("  %-14s %8.3f  [%.3f, %.3f]  2y=%s  5y=%s" % (arm, row["c_index"], lo, hi, row.get("auc_2y"), row.get("auc_5y")))
+        if "age_eln" in risks_n1:
+            res["true_n1_zero_refit_gain_over_age_eln"] = {}
+            for arm in ("molecular", "full", "deployed_no_tx", "deployed"):
+                if arm not in risks_n1:
+                    continue
+                m = np.isfinite(risks_n1[arm]) & np.isfinite(risks_n1["age_eln"])
+                d, lo, hi, p = boot_delta(t[m], e[m], risks_n1[arm][m], risks_n1["age_eln"][m])
+                res["true_n1_zero_refit_gain_over_age_eln"][arm] = {"delta_c": d, "ci95": [lo, hi], "p_one_sided": p}
+                print("  n=1 %-10s dC = %+.3f  [%+.3f, %+.3f]  P(dC<=0) = %.3f" % (arm, d, lo, hi, p))
 
     # Also score the universal 3-cohort OS model on this unseen 4th cohort
     if genes is not None and X_lin is not None:

@@ -43,9 +43,99 @@ test("summaryFromReport: present calls by calibrated strength, skips weak abstai
   assert.equal(s.remission, 0.42); assert.equal(s.risk, "high");
 });
 
-test("summaryFromReport tolerates missing sections", () => {
+test("summaryFromReport tolerates missing sections and never shows intensive CR for abstained non-intensive patients", () => {
   const s = summaryFromReport({ survival: { available: false } });
-  assert.deepEqual(s, { mutations: [], remission: null, risk: null });
+  assert.deepEqual(s, { mutations: [], sequenced: [], gated: false, emergencyApl: false, remission: null, risk: null });
+  const gated = summaryFromReport({ mutation_caller: { gated: true }, survival: { available: false } });
+  assert.equal(gated.gated, true);
+  const apl = summaryFromReport({ sequencing_ingest: { emergency_apl: true }, ingest: { mutations_supplied: ["t15_17"] } });
+  assert.equal(apl.emergencyApl, true);
+  assert.deepEqual(apl.sequenced, ["t15_17"]);
+  const ni = summaryFromReport({
+    clinical_supplied: { induction: "non_intensive" },
+    treatment_response: [
+      { name: "intensive_cr", available: true, probability: 0.72 },
+      { name: "non_intensive_cr", available: false, abstained: true },
+    ],
+    survival: { available: true, risk_group: "intermediate" },
+  });
+  assert.equal(ni.remission, null);
+  assert.equal(ni.risk, "intermediate");
+});
+
+test("B2: a possible-APL alert reaches the sidebar headline even when the control gate gated the models", () => {
+  const gated = { mutation_caller: { gated: true }, control_gate: { call: "control", p_diseased: 0.08 } };
+  const consensus = summaryFromReport({ ...gated, consensus: { urgent_confirm_alert: "URGENT CONFIRMATION: low-support PML::RARA read" } });
+  assert.equal(consensus.possibleApl, true);
+  assert.equal(consensus.gated, true);
+  assert.equal(consensus.emergencyApl, false);
+  const fusion = summaryFromReport({ ...gated, sequencing_ingest: { fusions: [{ fusion: "PML::RARA", low_confidence_urgent_confirm: true }] } });
+  assert.equal(fusion.possibleApl, true);
+  const rna = summaryFromReport({ ...gated, bulk_fusion_predictions: { available: true, suspected_apl: true, predictions: [] } });
+  assert.equal(rna.possibleApl, true);
+  // no alert: the headline keeps its compact shape
+  assert.equal("possibleApl" in summaryFromReport(gated), false);
+});
+
+test("B2: every emergency source the report page honors also sets emergencyApl in the headline", () => {
+  assert.equal(summaryFromReport({ consensus: { emergency_alert: "CLINICAL EMERGENCY" } }).emergencyApl, true);
+  assert.equal(summaryFromReport({ sequencing_ingest: { eln_2022_hint: { emergency: true } } }).emergencyApl, true);
+  const both = summaryFromReport({ sequencing_ingest: { emergency_apl: true }, consensus: { urgent_confirm_alert: "x" } });
+  assert.equal(both.emergencyApl, true);
+  assert.equal("possibleApl" in both, false, "an emergency is not reported twice");
+});
+
+test("B4: a failed input check empties the sidebar's mutation, remission and risk; a warning keeps them", () => {
+  const rep = {
+    mutation_predictions: [{ mutation: "NPM1_exon12_frameshift", call: "present", calibrated_probability: 0.9, confidence: "ok" }],
+    treatment_response: [{ available: true, probability: 0.42 }],
+    survival: { available: true, risk_group: "high" },
+  };
+  const fail = summaryFromReport({ ...rep, input_qc: { status: "fail" } });
+  assert.deepEqual([fail.mutations, fail.remission, fail.risk, fail.inputQc], [[], null, null, "fail"]);
+  const warn = summaryFromReport({ ...rep, input_qc: { status: "warn" } });
+  assert.deepEqual([warn.mutations, warn.remission, warn.risk, warn.inputQc], [["NPM1_exon12_frameshift"], 0.42, "high", "warn"]);
+  assert.equal("inputQc" in summaryFromReport({ ...rep, input_qc: { status: "ok" } }), false);
+});
+
+test("L10: the sidebar headline records a check that failed only on gene coverage, and nothing else", () => {
+  const rep = { mutation_predictions: [], survival: { available: false } };
+  const cov = summaryFromReport({ ...rep, input_qc: { status: "fail", fail_cause: "coverage" } });
+  assert.equal(cov.inputQc, "fail");
+  assert.equal(cov.inputQcCause, "coverage");
+  for (const cause of ["profile", "degenerate", "unmatched", "both", null, undefined]) {
+    const s = summaryFromReport({ ...rep, input_qc: { status: "fail", fail_cause: cause } });
+    assert.equal("inputQcCause" in s, false, `a '${cause}' failure must keep the plain failed-check label`);
+  }
+  // only a failure carries it, even when the field is present
+  assert.equal("inputQcCause" in summaryFromReport({ ...rep, input_qc: { status: "warn", fail_cause: "coverage" } }), false);
+  assert.equal("inputQcCause" in summaryFromReport({ ...rep, input_qc: { status: "ok" } }), false);
+});
+
+test("B3: the sidebar headline lists only the mutations the engine accepted", () => {
+  const s = summaryFromReport({ ingest: { mutations_supplied: ["NPM1"], unrecognized_mutations: ["FOO1"] } });
+  assert.deepEqual(s.sequenced, ["NPM1"]);
+});
+
+test("Round 10 L4: one report that cannot be summarised leaves that patient without a headline and every other patient listed", () => {
+  const s = createStore(tmp());
+  const good = s.create({ name: "good" }), odd = s.create({ name: "odd" }), gone = s.create({ name: "gone" });
+  const put = (id, report) => {
+    s.update(id, { state: "done" });
+    fs.mkdirSync(path.dirname(s.reportPath(id)), { recursive: true });
+    fs.writeFileSync(s.reportPath(id), typeof report === "string" ? report : JSON.stringify(report));
+  };
+  put(good.id, { mutation_predictions: [{ mutation: "NPM1_exon12_frameshift", call: "present", calibrated_probability: 0.9, confidence: "ok" }] });
+  put(odd.id, { mutation_predictions: [null, 7, "x"], ingest: { mutations_supplied: "NPM1" }, survival: null });   // a null entry and a non-list used to throw
+  s.update(gone.id, { state: "done" });                                                                       // done, but its report file is missing
+  const listed = s.list();
+  assert.equal(listed.length, 3);
+  assert.deepEqual(listed.find((m) => m.id === good.id).headline.mutations, ["NPM1_exon12_frameshift"]);
+  assert.equal(listed.find((m) => m.id === odd.id).headline, null);
+  assert.equal(listed.find((m) => m.id === gone.id).headline, null);
+  assert.doesNotThrow(() => s.failStale(new Set()));                // start-up calls this; it must survive the odd report too
+  put(odd.id, "{ not json");
+  assert.equal(s.list().length, 3);
 });
 
 test("staleRunningBecomesFailed", () => {
@@ -56,7 +146,13 @@ test("staleRunningBecomesFailed", () => {
   assert.equal(s.meta(b.id).state, "running");
 });
 
-test("remove refuses path tricks", () => {
+test("store refuses path traversal on remove, meta, report, update, and runRoot (Round 7 H7)", () => {
   const s = createStore(tmp());
-  assert.throws(() => s.remove("../x"));
+  for (const bad of ["../x", "..\\x", "a/b", "BAD_ID", ""]) {
+    assert.throws(() => s.remove(bad));
+    assert.throws(() => s.meta(bad));
+    assert.throws(() => s.report(bad));
+    assert.throws(() => s.update(bad, { state: "done" }));
+    assert.throws(() => s.runRoot(bad));
+  }
 });
