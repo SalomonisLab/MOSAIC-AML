@@ -5,7 +5,8 @@ Control Gate & Malignant-Blast Localizer.
 Loads `pipeline/sc_multiplatform_mil_weights.npz` (trained on CCHMC Blackwell RTX PRO 6000
 across 4 independent scRNA cohorts spanning 10x Chromium v2/v3 + Seq-Well:
 GSE185381, GSE235857, GSE120221, GSE116256 — 109 clean diagnosis/healthy donors after excluding
-19 GSE116256 follow-up/remission specimens, >250,000 cells; advisory only, gate3_pass=False).
+19 GSE116256 follow-up/remission specimens; advisory only, gate3_pass=False; the weights file is
+version 5.0-bio-hybrid-mil-d0 and its metrics are in `deliverables/b6000_multiplatform_10x_mil_v5.json`).
 
 Supports BOTH:
   - v4 (`4.0-bio-hybrid-mil`): ZERO-RAW-GENES Chemistry-Invariant Bio-Module + Lymphocyte

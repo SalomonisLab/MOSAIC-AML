@@ -1,0 +1,4 @@
+{
+  "_comment": "Changes that are EXPECTED and approved after review. Empty on purpose; the lead fills it. Each rule: case glob, path glob, kinds (default [\"CHANGED\"]; may include \"REMOVED-FIELD\" or \"NEW-FIELD\"), reason.",
+  "allowed": []
+}

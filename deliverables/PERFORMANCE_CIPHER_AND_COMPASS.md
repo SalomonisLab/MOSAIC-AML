@@ -1,6 +1,12 @@
 # CIPHER-AML and COMPASS-AML — complete performance reference
 
-Every number here is pulled from a saved artefact, named at the end of each section. Where two figures
+> **Status: superseded for COMPASS-AML (August 2026 model generation).** The COMPASS-AML numbers below
+> are for the Phase 1 linear model (apparent AUROC 0.775). The shipped model is COMPASS-AML 2.5
+> (`2.5-multicohort-hybrid-twotower`): BeatAML2 sealed hold-out mean AUROC 0.8093 and Spearman 0.404,
+> Venetoclax hold-out AUROC 0.944. Current values and sources are in `drug_model_card.json` and the
+> README.
+
+Every number here is pulled from a saved artifact, named at the end of each section. Where two figures
 exist for the same quantity, both are given with the reason they differ.
 
 **One-line summary.** Both layers rank well and decide badly. CIPHER-AML reaches mean AUROC 0.908
@@ -55,7 +61,7 @@ Pooled across three external single-cell cohorts, **60 specimens, 2,046 scored c
 | **ALL held-out** | **60** | **2,046** | **0.492** | **0.898** | **0.336** | **0.399** | 0.860 |
 
 **Performance degrades monotonically with externality.** That gradient is the honest expectation for
-transfer, and the most external cohort is the most informative estimate of real-world behaviour.
+transfer, and the most external cohort is the most informative estimate of real-world behavior.
 
 **Drivers actually recovered** (gene-level, the informative half of the old "N/M correct" pill):
 Leucegene **210/364 = 0.577**, sealed single-cell **47/97 = 0.485**, Trumpp **30/44 = 0.682**.
@@ -94,7 +100,7 @@ of four cohorts. The in-sample oracle (0.67–0.76) is inflated: up to 29 free p
 ## 1.5 Where the modality gain comes from
 
 - Bulk-trained → single-cell transfer collapses: **0.664 → 0.673** (RNA-only vs multimodal, both far
-  below the 0.908 achieved when trained natively). Assay-matched modelling is required.
+  below the 0.908 achieved when trained natively). Assay-matched modeling is required.
 - Bulk **augmentation** of single-cell training helps: atlas-only 0.830 → atlas + 707 BeatAML **0.852**.
 - Imputed modalities add **nothing beyond a matched random nonlinear control**: rna_only 0.802,
   rna + imputed 0.860, rna + *random* 0.865. The imputed blocks supply capacity, not information.
@@ -166,9 +172,9 @@ Two independent confirmations:
 Reliability tiers across 118 inhibitors: **17 reproducible, 32 moderate, 29 weak, 38 unreliable,
 2 unmeasurable** (median reliability 0.274, median implied ceiling 0.520).
 
-## 2.4 Deployed matrix-factorisation blend
+## 2.4 Deployed matrix-factorization blend
 
-Rank-40 soft-impute factorisation with a features → patient-factors regression, blended 50/50:
+Rank-40 soft-impute factorization with a features → patient-factors regression, blended 50/50:
 
 | arm | interaction AUROC | interaction Spearman |
 |---|---|---|
@@ -252,14 +258,14 @@ Ordered by measured expected value, not by appeal.
 ## 3.1 CIPHER-AML
 
 **A. Per-cohort threshold calibration — largest measured gain in the platform.**
-Measured: +0.03 to +0.16 F1, precision 0.182 → 0.458 on the worst cohort. Requires labelled specimens
+Measured: +0.03 to +0.16 F1, precision 0.182 → 0.458 on the worst cohort. Requires labeled specimens
 from the target cohort; `calibrate_to_cohort.py` already does it (on GSE281087, fitting on 7 specimens
-raised held-out F1 0.240 → 0.333). **This is a deployment protocol decision, not a modelling problem** —
-it means asking each new site for 10–20 sequenced specimens. *Expected: large. Cost: organisational.*
+raised held-out F1 0.240 → 0.333). **This is a deployment protocol decision, not a modeling problem** —
+it means asking each new site for 10–20 sequenced specimens. *Expected: large. Cost: organizational.*
 
 **B. Raise sensitivity on the low-VAF tail.** Sensitivity is 0.290 below 10% VAF against 0.687 above
 40%. Options that have not been tried: a VAF-aware target (train to predict clonal lesions only, and
-report subclonal detection as out of scope), or explicitly modelling clonal fraction as a covariate so
+report subclonal detection as out of scope), or explicitly modeling clonal fraction as a covariate so
 the caller can abstain rather than miss. *Expected: moderate, and it converts a silent failure into a
 declared one. Cost: 2–3 days.*
 
@@ -304,11 +310,11 @@ Cost: a new cohort.*
 
 **F. Drop or down-weight the 38 unreliable inhibitors.** Their mean interaction Spearman is 0.184 and
 their assay does not reproduce. Scoring them at all implies a precision the measurement cannot support;
-the utility score already penalises low reliability, but they still appear in rankings.
+the utility score already penalizes low reliability, but they still appear in rankings.
 
 ## 3.3 Cross-cutting
 
 The same sentence describes both layers: **ranking is strong, thresholding is weak, and the external
 gradient is real.** The highest-value work in both cases is not a better model — it is (i) per-cohort
-calibration with a small labelled set, (ii) abstention instead of scoring everything, and (iii) honest
+calibration with a small labeled set, (ii) abstention instead of scoring everything, and (iii) honest
 tiering so a 0.58-AUROC category or a non-reproducing inhibitor cannot be read like a 0.98 one.

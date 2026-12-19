@@ -3,7 +3,11 @@
 
 Run after any model retrain or in CI so a refactor can NEVER silently regress external validation
 benchmarks, introduce NaN/Infinity JSON tokens, ship version-mismatched pickles, or break schema
-contracts.
+contracts. It also fails when the README or the bake-off report quotes a number that differs from
+the saved result files (pipeline/test_readme_claims.py).
+
+A saved value of 0.0 is a valid result. Missing values are reported as missing, never replaced by a
+default that would pass or fail the floor by accident.
 
 Usage:
     python pipeline/check_metric_gates.py
@@ -28,6 +32,29 @@ def _load_strict_json(path: str) -> dict:
         raise ValueError(f"Invalid JSON token {tok!r} in {path}")
     with open(path, encoding="utf-8") as f:
         return json.load(f, parse_constant=_reject)
+
+
+def _first(value):
+    """First element of a saved ``[value, n]`` pair, or None when the pair is missing or empty."""
+    if isinstance(value, (list, tuple)):
+        return value[0] if value else None
+    return value
+
+
+def _require_min(errs: list[str], label: str, value, floor: float) -> None:
+    """Record an error when ``value`` is missing or below ``floor``. A saved 0.0 is a real value."""
+    if value is None:
+        errs.append(f"{label} is missing from the saved results (expected a number >= {floor})")
+    elif value < floor:
+        errs.append(f"{label} regressed: {value} < {floor}")
+
+
+def _require_max(errs: list[str], label: str, value, ceiling: float) -> None:
+    """Record an error when ``value`` is missing or above ``ceiling``. A saved 0.0 is a real value."""
+    if value is None:
+        errs.append(f"{label} is missing from the saved results (expected a number <= {ceiling})")
+    elif value > ceiling:
+        errs.append(f"{label} regressed: {value} > {ceiling}")
 
 
 def run_gates() -> list[str]:
@@ -59,16 +86,12 @@ def run_gates() -> list[str]:
     bf = loaded.get("bulk_fusion_and_gate_validation.json") or {}
     gate = bf.get("bulk_control_gate") or {}
     g114 = gate.get("external_gse114868") or {}
-    if (gate.get("cv_auroc") or 0) < 0.99:
-        errs.append(f"bulk_control_gate CV AUROC regressed: {gate.get('cv_auroc')}")
-    if (g114.get("auroc") or 0) < 0.92:
-        errs.append(f"bulk_control_gate GSE114868 AUROC regressed: {g114.get('auroc')}")
-    if (g114.get("healthy_spec_at_0.35") or 0) < 0.50:
-        errs.append(f"bulk_control_gate GSE114868 Spec@0.35 regressed (<50%): {g114.get('healthy_spec_at_0.35')}")
-    if (g114.get("healthy_false_aml_ge_0.65") or 1.0) > 0.25:
-        errs.append(f"bulk_control_gate GSE114868 FalseAML>=0.65 regressed (>25%): {g114.get('healthy_false_aml_ge_0.65')}")
-    if (g114.get("aml_not_excluded_at_t_control") or 0) < 0.95:
-        errs.append(f"bulk_control_gate GSE114868 AML sens@0.35 regressed (<95%): {g114.get('aml_not_excluded_at_t_control')}")
+    # Explicit None checks: a saved 0.0 (for example a 0% false-AML rate) is a valid value, not a missing one.
+    _require_min(errs, "bulk_control_gate CV AUROC", gate.get("cv_auroc"), 0.99)
+    _require_min(errs, "bulk_control_gate GSE114868 AUROC", g114.get("auroc"), 0.92)
+    _require_min(errs, "bulk_control_gate GSE114868 Spec@0.35", g114.get("healthy_spec_at_0.35"), 0.50)
+    _require_max(errs, "bulk_control_gate GSE114868 FalseAML>=0.65", g114.get("healthy_false_aml_ge_0.65"), 0.25)
+    _require_min(errs, "bulk_control_gate GSE114868 AML sens@0.35", g114.get("aml_not_excluded_at_t_control"), 0.95)
 
     fcats = (bf.get("bulk_fusion_caller") or {}).get("categories") or {}
     for cat, min_cv, min_ext in [
@@ -78,45 +101,33 @@ def run_gates() -> list[str]:
         ("complex_or_del7", 0.88, 0.84),
     ]:
         row = fcats.get(cat) or {}
-        if (row.get("cv_auroc") or 0) < min_cv:
-            errs.append(f"bulk_fusion {cat} CV AUROC regressed: {row.get('cv_auroc')} < {min_cv}")
+        _require_min(errs, f"bulk_fusion {cat} CV AUROC", row.get("cv_auroc"), min_cv)
         ext_a = (row.get("external_fimm") or {}).get("auroc")
-        if ext_a is None or ext_a < min_ext:
-            errs.append(f"bulk_fusion {cat} FIMM external AUROC regressed: {ext_a} < {min_ext}")
+        _require_min(errs, f"bulk_fusion {cat} FIMM external AUROC", ext_a, min_ext)
     t15_fimm = (fcats.get("t15_17") or {}).get("external_fimm") or {}
-    t15_fpr = t15_fimm.get("fpr_at_threshold")
-    if t15_fpr is None or t15_fpr > 0.02:
-        errs.append(f"bulk_fusion t15_17 FIMM FPR regressed: {t15_fpr}")
+    _require_max(errs, "bulk_fusion t15_17 FIMM FPR", t15_fimm.get("fpr_at_threshold"), 0.02)
 
     # 3. COMPASS-AML 2.5 regression floors (BeatAML sealed holdout + true n=1 FIMM & Lee 2018)
     dmc = loaded.get("drug_model_card.json") or {}
     summ = dmc.get("summary") or {}
-    ho_auroc = (summ.get("holdout_mean_auroc") or [0])[0]
-    ho_sp = (summ.get("holdout_mean_spearman") or [0])[0]
-    if ho_auroc < 0.80:
-        errs.append(f"COMPASS BeatAML holdout AUROC regressed: {ho_auroc} < 0.80")
-    if ho_sp < 0.39:
-        errs.append(f"COMPASS BeatAML holdout Spearman regressed: {ho_sp} < 0.39")
+    _require_min(errs, "COMPASS BeatAML holdout AUROC", _first(summ.get("holdout_mean_auroc")), 0.80)
+    _require_min(errs, "COMPASS BeatAML holdout Spearman", _first(summ.get("holdout_mean_spearman")), 0.39)
     fho = dmc.get("fimm_sealed_holdout_validation") or {}
     if "true_n1_zero_refit" not in str(fho.get("normalization_regime") or ""):
         errs.append("COMPASS FIMM sealed holdout must report true_n1_zero_refit as primary")
-    if (fho.get("mean_auroc") or 0) < 0.76:
-        errs.append(f"COMPASS FIMM sealed holdout AUROC regressed: {fho.get('mean_auroc')} < 0.76")
+    _require_min(errs, "COMPASS FIMM sealed holdout AUROC", fho.get("mean_auroc"), 0.76)
     lee_d = (dmc.get("external_cohort_validation") or {}).get("discovery_microarray_n29") or {}
     if "true_n1_zero_refit" not in str(lee_d.get("normalization_regime") or ""):
         errs.append("COMPASS Lee 2018 Disc must report true_n1_zero_refit as primary")
-    if (lee_d.get("mean_auroc") or 0) < 0.64:
-        errs.append(f"COMPASS Lee 2018 Disc true n=1 AUROC regressed: {lee_d.get('mean_auroc')} < 0.64")
+    _require_min(errs, "COMPASS Lee 2018 Disc true n=1 AUROC", lee_d.get("mean_auroc"), 0.64)
 
     # 4. Survival regression floors (BeatAML sealed holdout + TCGA-LAML true n=1)
     smc = loaded.get("survival_model_card.json") or {}
-    ba_surv_c = ((smc.get("holdout") or {}).get("deployed_no_tx") or {}).get("c_index") or 0
-    if ba_surv_c < 0.765:
-        errs.append(f"Survival BeatAML holdout C-index regressed: {ba_surv_c} < 0.765")
+    ba_surv_c = ((smc.get("holdout") or {}).get("deployed_no_tx") or {}).get("c_index")
+    _require_min(errs, "Survival BeatAML holdout C-index", ba_surv_c, 0.765)
     tcga = loaded.get("validation_tcga_laml.json") or {}
-    n1_tcga_c = ((tcga.get("true_n1_zero_refit_arms") or {}).get("deployed_no_tx") or {}).get("c_index") or 0
-    if n1_tcga_c < 0.725:
-        errs.append(f"Survival TCGA-LAML true n=1 C-index regressed: {n1_tcga_c} < 0.725")
+    n1_tcga_c = ((tcga.get("true_n1_zero_refit_arms") or {}).get("deployed_no_tx") or {}).get("c_index")
+    _require_min(errs, "Survival TCGA-LAML true n=1 C-index", n1_tcga_c, 0.725)
 
     # 5. Safety-gate integrity checks
     mil = loaded.get("b6000_multiplatform_10x_mil_v5.json") or {}
@@ -227,6 +238,11 @@ def run_gates() -> list[str]:
     ll2, g2 = CX.cox_neg_loglik(beta_t, X_tie[swap], t_tie[swap], e_tie[swap], 0.1)
     if abs(ll1 - ll2) > 1e-12 or float(np.max(np.abs(g1 - g2))) > 1e-12:
         errs.append(f"R7-M2 CoxPH Breslow tie handling is order-dependent: dll={abs(ll1 - ll2)}")
+
+    # 9. README and bake-off report numbers must equal the saved results (claims table, file sizes,
+    #    removed unbacked numbers); see pipeline/test_readme_claims.py
+    import test_readme_claims as TRC
+    errs.extend("README claims: " + e for e in TRC.run_claims())
 
     return errs
 
