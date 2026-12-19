@@ -1265,6 +1265,26 @@ def test_r10_the_engine_checks_its_own_report_against_the_schema_before_it_write
     assert rc == 0 and "schema_errors" not in crashed and "warnings" not in crashed and crashed["control_gate"] == contradictory["control_gate"]
 
 
+def test_r10_the_smoke_script_builds_a_bulk_table_that_passes_the_input_check(tmp_path):
+    """desktop/scripts/smoke-packaged.sh builds the packaged app's bulk smoke patient and later prints its PDF. A table that FAILS
+    the input check folds the model sections out of the PDF (2 pages instead of 9), and CI would find that only after a 20-minute
+    installer build. So run the script's own generator block here and require its table to pass the check."""
+    import os, re
+    import pandas as pd
+    sys.path.insert(0, str(M.PIPELINE))
+    from amlmm import input_qc as Q
+    text = (HERE.parent / "scripts" / "smoke-packaged.sh").read_text(encoding="utf-8").replace("\r\n", "\n")
+    blocks = re.findall(r"\"\$PY\" - <<'EOF'\n(.*?)\nEOF\n", text, flags=re.S)
+    block = next((b for b in blocks if "smoke_bulk.tsv" in b), None)
+    assert block, "the smoke script no longer has the heredoc block that writes smoke_bulk.tsv"
+    env = dict(os.environ, PIPE_DIR=str(M.PIPELINE), WORK_DIR=str(tmp_path), PYTHONDONTWRITEBYTECODE="1")
+    run = subprocess.run([sys.executable, "-X", "utf8", "-c", block], env=env, capture_output=True, text=True, timeout=300)
+    assert run.returncode == 0, run.stderr
+    table = pd.read_csv(tmp_path / "smoke_bulk.tsv", sep="\t", index_col=0)["counts"].astype(float)
+    q = Q.assess(table, Q.load_predictor(str(M.PIPELINE / "bulk_mutation_predictor.pkl")))
+    assert q["status"] == "ok" and q["fail_cause"] is None and q["profile_correlation"] > 0.9, q
+
+
 if __name__ == "__main__":       # no pytest on this machine: a minimal runner with the same test functions
     import inspect, tempfile, traceback
     failed = 0

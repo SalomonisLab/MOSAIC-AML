@@ -26,10 +26,13 @@ sys.path.insert(0, pipe)
 bp = pickle.load(open(os.path.join(pipe, "bulk_mutation_predictor.pkl"), "rb"))
 inv = {e: s for s, e in bp.sym2ens.items()}
 rng = np.random.default_rng(0)
+# A profile drawn from the stored BeatAML reference mean passes the input check, so the report that is built and printed is a
+# full one. (A flat random table fails the check, and a failed check folds the model sections out of the PDF: 2 pages, not 9.)
+counts = rng.poisson(20.0 * np.exp(1.5 * np.asarray(bp.refs["beataml"][0], float)))
 with open(os.path.join(work, "smoke_bulk.tsv"), "w") as f:
     f.write("gene\tcounts\n")
-    for g in bp.genes:
-        f.write("%s\t%d\n" % (inv.get(g, g), rng.poisson(200)))
+    for g, v in zip(bp.genes, counts):
+        f.write("%s\t%d\n" % (inv.get(g, g), v))
 with open(os.path.join(work, "smoke_fusions.tsv"), "w") as f:
     f.write("#gene1\tgene2\tsplit_reads1\tsplit_reads2\tdiscordant_mates\tconfidence\n")
     f.write("PML\tRARA\t12\t10\t8\thigh\n")
