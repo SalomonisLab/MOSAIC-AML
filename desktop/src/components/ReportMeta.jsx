@@ -1,6 +1,6 @@
 import React from "react";
 import { AlertTriangle, OctagonAlert } from "lucide-react";
-import { inputQcOf, schemaInfo, headerMutations, versionLine, baseName, describeFailure, bridgeMessage, LEGACY_REPORT_TEXT, QC_FAIL_TEXT, QC_WARN_TEXT } from "../lib/report.js";
+import { inputQcOf, schemaInfo, headerMutations, ignoredMutationReasons, versionLine, baseName, describeFailure, bridgeMessage, LEGACY_REPORT_TEXT, QC_FAIL_TEXT, QC_WARN_TEXT } from "../lib/report.js";
 
 // The card for an analysis that did not finish. The message reads as one sentence; a raw engine error or traceback is folded
 // behind "details", and no folder path is shown.
@@ -20,6 +20,7 @@ export function ReportBanners({ meta, report, showQc = true, showLegacy = true, 
   const qc = inputQcOf(report);
   const schema = schemaInfo(report);
   const ignored = showIgnored ? headerMutations(meta, report).ignored : [];
+  const why = showIgnored ? ignoredMutationReasons(report) : {};
   return (
     <>
       {showQc && qc && qc.status === "fail" && (
@@ -45,7 +46,10 @@ export function ReportBanners({ meta, report, showQc = true, showLegacy = true, 
       {ignored.length > 0 && (
         <div className="warn-box" role="alert" data-banner="unrecognized">
           <AlertTriangle size={16} />
-          <span><b>Not recognized, ignored:</b> {ignored.join(", ")}. {ignored.length > 1 ? "These were" : "This was"} not used in the analysis.</span>
+          <div><b>Entered, but not used in the analysis:</b>
+            <ul className="banner-list">
+              {ignored.map((t) => <li key={t}><b>{t}</b>{why[t] ? `: ${why[t]}` : " (not recognized)"}</li>)}
+            </ul></div>
         </div>
       )}
     </>

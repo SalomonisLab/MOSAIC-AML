@@ -340,11 +340,36 @@ test("B3: the header lists only what the engine accepted and warns about every t
   assert.match(line, /sequenced: NPM1, FLT3_ITD/);
   assert.doesNotMatch(line, /FOO1|FLT3-ITD/);
   const banner = text(await render("ReportBanners", { meta, report }));
-  assert.match(banner, /Not recognized, ignored: FOO1/);
+  assert.match(banner, /Entered, but not used in the analysis:\s*FOO1 \(not recognized\)/);
   // before there is a report the typed text is shown as typed, never as "sequenced"
   const early = text(await render("MetaLine", { meta, report: null, whenLabel: "added", when: meta.created }));
   assert.match(early, /entered, not yet checked: NPM1, FOO1, FLT3-ITD/);
   assert.doesNotMatch(early, /sequenced:/);
+});
+
+test("typed mutations: the banner says WHY each one was not used, in the engine's words, and never calls an understood one 'not recognized'", async () => {
+  const meta = { name: "P", kind: "bulk", created: "2026-12-01T10:00:00Z" };
+  const why = {
+    "TP53 P72R": "recorded but not used (known polymorphism): TP53 P72R is a common germline polymorphism",
+    "PTPN11 E76K": "gene recognised (PTPN11) but the engine has no model category (anchor) for it: recorded only",
+    "foo": "not recognised as an AML gene, a fusion name or a karyotype",
+  };
+  const report = modelReport({ ingest: { mutations_supplied: ["TP53"], unrecognized_mutations: ["TP53 P72R", "PTPN11 E76K", "foo", "bar"], unrecognized_mutation_reasons: why } });
+  assert.deepEqual(R.ignoredMutationReasons(report), why);
+  const banner = text(await render("ReportBanners", { meta, report }));
+  assert.match(banner, /Entered, but not used in the analysis:/);
+  assert.match(banner, /TP53 P72R\s*: recorded but not used \(known polymorphism\)/);
+  assert.match(banner, /PTPN11 E76K\s*: gene recognised \(PTPN11\) but the engine has no model category/);
+  assert.match(banner, /foo\s*: not recognised as an AML gene/);
+  assert.match(banner, /bar \(not recognized\)/, "a token with no reason (an older report) is still listed");
+  assert.doesNotMatch(banner, /Not recognized, ignored/);
+  // the Summary card and the PDF repeat nothing the page banner already says (showIgnored is off there), and a clean report shows no banner
+  assert.doesNotMatch(text(await render("ReportBanners", { meta, report, showIgnored: false })), /Entered, but not used/);
+  assert.doesNotMatch(text(await render("ReportBanners", { meta, report: modelReport({ ingest: { mutations_supplied: ["NPM1"], unrecognized_mutations: [] } }) })), /Entered, but not used/);
+  for (const bad of [null, [], "x", 5, { a: 1 }, { a: "" }, { a: null }]) {
+    assert.deepEqual(R.ignoredMutationReasons({ ingest: { unrecognized_mutation_reasons: bad } }), {}, JSON.stringify(bad));
+  }
+  assert.deepEqual(R.ignoredMutationReasons(null), {});
 });
 
 test("B5: an old or unversioned report gets the re-run banner; a current one does not; the PDF footer carries both versions", async () => {
@@ -527,6 +552,17 @@ test("credits: the About view and the PDF footer name the three data sources and
   assert.match(pdf, /Data: BeatAML 2\.0 \(Bottomly et al\., Cancer Cell 2022\), TCGA-LAML \(TCGA Research Network, NEJM 2013\), AML single-cell cohort \(figshare item 32266596\)\. Terms of use are those of the original data providers\./);
   assert.doesNotMatch(pdf, /CC BY/);
   assert.match(pdf, /not a medical device or medical advice/);
+});
+
+test("credits: exactly the three sources the project has named, and no invented citation", async () => {
+  const { CREDITS, CREDITS_FOOTER } = await import("../src/lib/credits.js");
+  assert.deepEqual(CREDITS.map((c) => [c.name, c.citation]), [
+    ["BeatAML 2.0", "Bottomly et al., Cancer Cell 2022"],
+    ["TCGA-LAML", "TCGA Research Network, NEJM 2013"],
+    ["AML single-cell cohort", "figshare item 32266596"],
+  ]);
+  assert.equal(CREDITS.length, 3);
+  assert.equal((CREDITS_FOOTER.match(/\(/g) || []).length, 3, "the footer names each source once, in brackets");
 });
 
 test("PDF: the print page says when it is ready or when the report is missing or corrupt, never a silent blank page", async () => {

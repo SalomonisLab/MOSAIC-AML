@@ -66,6 +66,19 @@ export function headerMutations(meta, report) {
   return { checked: false, accepted: [], ignored: [], entered: meta && meta.mutations ? String(meta.mutations).trim() : "" };
 }
 
+// Why each typed mutation that was not used was left out: {token: reason}, in the engine's own plain words (empty for a report
+// made before the engine wrote reasons). A token can be understood and still unused (a variant of uncertain significance, a
+// gene the model has no category for), so "not recognized" is not always the reason.
+export function ignoredMutationReasons(report) {
+  const r = report && report.ingest && report.ingest.unrecognized_mutation_reasons;
+  if (!r || typeof r !== "object" || Array.isArray(r)) return {};
+  const out = {};
+  for (const [token, why] of Object.entries(r)) {
+    if (typeof why === "string" && why.trim()) out[String(token)] = stripPaths(why).trim();
+  }
+  return out;
+}
+
 // The version line names the build that MADE the report (the engine records it); the build that is showing it is added
 // only when it differs, so an older report is never labelled with today's version.
 export function versionLine(report, appVersion) {
