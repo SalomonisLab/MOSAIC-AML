@@ -121,7 +121,14 @@ function launchRerun(id, finish) {
   store.archiveRun(id);                                          // the result being replaced stays available for comparison
   const next = store.update(id, { state: "running", stage: "queued", pct: 0, message: "", rerunning: true, rerunError: null });
   send("job", { id, state: "running", stage: "queued", message: "", pct: 0 });
-  startJob(next, { rerun: { from }, onEnd: finish });
+  try {
+    startJob(next, { rerun: { from }, onEnd: finish });
+  } catch (e) {
+    // The analysis could not even start: the patient goes back to the result it had, and the queue goes on.
+    store.update(id, { state: "done", pct: 100, message: "", rerunning: false, rerunError: String((e && e.message) || e) });
+    send("job", { id, state: "done", message: "" });
+    finish(false);
+  }
 }
 const rerunQueue = createRerunQueue({ launch: launchRerun, onChange: (st) => send("rerun", st) });
 
