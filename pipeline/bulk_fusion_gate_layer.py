@@ -361,6 +361,12 @@ def score_bulk_control_gate(ser: pd.Series, model_path: str = GATE_PKL) -> dict:
         "cv_auc": cv_auc,
         "cv_auroc": cv_auc,
         "external_gse114868_auroc": (pkg.get("external_gse114868") or {}).get("auroc"),
+        # The numbers a reader needs next to the AUROC: how many healthy marrows the gate called healthy, and how many
+        # it called AML (GSE114868, 20 healthy marrows), and how it does on sorted healthy CD34+ cells (it does not).
+        "external_gse114868_n_healthy": (pkg.get("external_gse114868") or {}).get("n_healthy"),
+        "external_gse114868_healthy_specificity": (pkg.get("external_gse114868") or {}).get("healthy_spec_at_0.35"),
+        "external_gse114868_false_aml_rate": (pkg.get("external_gse114868") or {}).get("healthy_false_aml_ge_0.65"),
+        "external_fimm_auroc": (pkg.get("external_fimm") or {}).get("auroc"),
         "progenitor_enriched_warning": prog_warn,
         "signatures": {k: round(v, 3) for k, v in means.items()},
         "interpretation": note,
