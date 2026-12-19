@@ -1,12 +1,11 @@
 // MOSAIC-AML desktop: window, patient store, local analysis jobs, PDF export.
-const { app, BrowserWindow, Menu, ipcMain, dialog, shell } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, dialog, shell, net } = require("electron");
 const fs = require("fs");
 const path = require("path");
-const zlib = require("zlib");
 const { createStore } = require("./store");
 const { runIngest } = require("./jobs");
 const { createUpdater } = require("./updater");
-const { wantsSingleInstance, waitForPrintReady, createQuitGuard } = require("./main-helpers");
+const { wantsSingleInstance, renderReportPdf, readBulkColumns, createQuitGuard } = require("./main-helpers");
 
 const DEV_ROOT = path.resolve(__dirname, "..");               // desktop/
 const REPO = path.resolve(DEV_ROOT, "..");                       // MOSAIC-AML/
@@ -115,61 +114,6 @@ function optionalNum(v, label, min, max) {
   return n;
 }
 
-function readBulkColumns(filePath) {
-  try {
-    let raw;
-    const SNIFF_BYTES = 262144;
-    if (String(filePath).toLowerCase().endsWith(".gz")) {
-      // Read only the first 256 KB compressed chunk so huge .gz matrices never freeze the main UI thread
-      const fd = fs.openSync(filePath, "r");
-      const cbuf = Buffer.alloc(SNIFF_BYTES);
-      const n = fs.readSync(fd, cbuf, 0, cbuf.length, 0);
-      fs.closeSync(fd);
-      try {
-        raw = zlib.gunzipSync(cbuf.subarray(0, n), { finishFlush: zlib.constants.Z_SYNC_FLUSH }).toString("utf8", 0, SNIFF_BYTES);
-      } catch {
-        raw = zlib.gunzipSync(fs.readFileSync(filePath)).toString("utf8", 0, SNIFF_BYTES);
-      }
-    } else {
-      const fd = fs.openSync(filePath, "r");
-      const buf = Buffer.alloc(SNIFF_BYTES);
-      const n = fs.readSync(fd, buf, 0, buf.length, 0);
-      fs.closeSync(fd);
-      raw = buf.toString("utf8", 0, n);
-    }
-    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
-    if (lines.length < 2) return [];
-    const sep = lines[0].includes("\t") ? "\t" : (lines[0].includes(",") ? "," : /\s+/);
-    const splitRow = (line) => {
-      if (sep !== ",") return line.split(sep).map((s) => s.replace(/^"|"$/g, "").trim());
-      // RFC-4180 quote-aware CSV splitter (fixes Round 5 L3)
-      const out = []; let cur = "", inQ = false;
-      for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (ch === '"') { inQ = !inQ; continue; }
-        if (ch === "," && !inQ) { out.push(cur.trim()); cur = ""; } else cur += ch;
-      }
-      out.push(cur.trim());
-      return out;
-    };
-    const headers = splitRow(lines[0]);
-    const sampleRows = lines.slice(1, 100).map(splitRow);
-    // Support 1-sample R write.table where header has 1 column and data rows have 2 (rowname + value; Round 7 L4)
-    const rStyle = Boolean(sampleRows[0] && sampleRows[0].length === headers.length + 1);
-    if (headers.length < 1 || (!rStyle && headers.length < 2)) return [];
-    const offset = rStyle ? 0 : 1;
-    const cols = [];
-    for (let i = offset; i < headers.length; i++) {
-      const colIdx = offset === 0 ? i + 1 : i;
-      const numericHits = sampleRows.filter((r) => r[colIdx] !== undefined && r[colIdx] !== "" && Number.isFinite(Number(r[colIdx]))).length;
-      if (numericHits > 0) cols.push(headers[i]);
-    }
-    return cols;
-  } catch {
-    return [];
-  }
-}
-
 function registerIpc() {
   ipcMain.handle("patients:list", () => store.list());
   ipcMain.handle("patients:report", (_e, id) => store.report(id));
@@ -230,16 +174,9 @@ async function exportPdf(id, fixedPath = null) {
   const pw = new BrowserWindow({ show: false, width: 900, height: 1200,
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   lockDown(pw);
-  let pdf;
-  try {
-    await loadApp(pw, `/print/${id}`);
-    // PrintReport.jsx sets <html data-print-ready> to "1" when the report is drawn, "error" when it cannot be.
-    // Anything else after 20 s is an error: a PDF printed before that point would be blank.
-    await waitForPrintReady(() => pw.webContents.executeJavaScript("document.documentElement.dataset.printReady || ''"));
-    pdf = await pw.webContents.printToPDF({ pageSize: "Letter", printBackground: true, margins: { marginType: "default" } });
-  } finally {
-    if (!pw.isDestroyed()) pw.destroy();
-  }
+  // PrintReport.jsx sets <html data-print-ready> to "1" when the report is drawn, "error" when it cannot be. renderReportPdf prints
+  // only after that (anything else after 20 s is an error: a PDF printed earlier would be blank) and always destroys the window.
+  const pdf = await renderReportPdf({ win: pw, load: () => loadApp(pw, `/print/${id}`) });
   if (fixedPath) { fs.writeFileSync(fixedPath, pdf); return fixedPath; }
   const r = await dialog.showSaveDialog(win, { title: "Save report", defaultPath: `${meta.name.replace(/[^\w.-]+/g, "_")}_MOSAIC_report.pdf`,
                                                filters: [{ name: "PDF", extensions: ["pdf"] }] });
@@ -276,7 +213,9 @@ app.whenReady().then(() => {
   createWindow();
   updater = createUpdater({ currentVersion: app.getVersion(), isPackaged: app.isPackaged, isBusy: () => jobs.size > 0,
                             quit: () => { quitGuard.allow(); app.quit(); },        // the installer is already running: no question
-                            notify: (st) => send("update", st), stateDir: app.getPath("userData") });
+                            notify: (st) => send("update", st), stateDir: app.getPath("userData"),
+                            // Chromium's network stack (the Windows proxy settings and certificate store); plain Node fetch ignores both
+                            fetchImpl: (url, opts) => net.fetch(url, opts) });
   if (!process.env.MOSAIC_SNAPSHOT) updater.start();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

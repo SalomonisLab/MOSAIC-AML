@@ -60,16 +60,31 @@ class Boundary extends React.Component {
   render() { return this.state.failed ? <div className="print"><p>This report could not be drawn.</p></div> : this.props.children; }
 }
 
+// Says "ready" once the report has been painted (two animation frames after it mounted), unless the page already said "error".
+export function announceReady(doc, bridge, raf) {
+  raf(() => raf(() => {
+    if (doc.documentElement.dataset.printReady === "error") return;
+    setPrintReady(doc, "1");
+    bridge.printReady();
+  }));
+}
+
 // Rendered last inside the boundary: it only mounts when every section above it drew without throwing.
-function ReadySignal() {
-  useEffect(() => {
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (document.documentElement.dataset.printReady === "error") return;
-      signal("1");
-      api.printReady();
-    }));
-  }, []);
+export function ReadySignal() {
+  useEffect(() => { announceReady(document, api, (cb) => requestAnimationFrame(cb)); }, []);
   return null;
+}
+
+// The page as the PDF export sees it: the report inside the error boundary, and the ready signal last in the same boundary. A section
+// that throws takes the whole boundary down, so the signal never fires for a broken report and the boundary says "error" instead.
+// Exported so that a test can check this tree without a browser.
+export function PrintTree({ meta, report, appVersion }) {
+  return (
+    <Boundary>
+      <PrintDocument meta={meta} report={report} appVersion={appVersion} />
+      <ReadySignal />
+    </Boundary>
+  );
 }
 
 export default function PrintReport({ id }) {
@@ -87,10 +102,5 @@ export default function PrintReport({ id }) {
   }, [id]);
   if (state.phase === "error") return <div className="print"><p>The report for this patient is missing or could not be read.</p></div>;
   if (state.phase !== "ok") return null;
-  return (
-    <Boundary>
-      <PrintDocument meta={state.meta} report={state.report} appVersion={state.appVersion} />
-      <ReadySignal />
-    </Boundary>
-  );
+  return <PrintTree meta={state.meta} report={state.report} appVersion={state.appVersion} />;
 }

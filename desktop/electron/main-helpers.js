@@ -1,4 +1,6 @@
 // The decisions behind main.js that do not need Electron, kept here so the tests can run them.
+const fs = require("fs");
+const zlib = require("zlib");
 
 // Test hooks run a second copy next to a real one (CI smoke test, screenshots, PDF check): they skip the
 // single-instance lock, which would otherwise make them quit at once whenever the app is already open.
@@ -26,6 +28,88 @@ async function waitForPrintReady(evaluate, { timeoutMs = 20000, intervalMs = 150
   }
 }
 
+// What main.js asks the print page, and what it prints with.
+const PRINT_READY_PROBE = "document.documentElement.dataset.printReady || ''";
+const PDF_OPTIONS = { pageSize: "Letter", printBackground: true, margins: { marginType: "default" } };
+
+// Everything exportPdf does with the hidden print window, with the window handed in so that a test can drive it: load the print
+// page, wait until it says it is drawn ("1") or broken ("error"), only then print, and ALWAYS destroy the window.
+// `win` needs webContents.executeJavaScript / printToPDF, isDestroyed() and destroy(); `load` puts the print page into it;
+// `wait` is passed to waitForPrintReady (timeout, interval, clock).
+async function renderReportPdf({ win, load, wait = {}, options = PDF_OPTIONS }) {
+  try {
+    await load();
+    await waitForPrintReady(() => win.webContents.executeJavaScript(PRINT_READY_PROBE), wait);
+    return await win.webContents.printToPDF(options);       // awaited here, not returned: the window must not be destroyed while it prints
+  } finally {
+    if (!win.isDestroyed()) win.destroy();
+  }
+}
+
+// ---- the column list offered when a bulk RNA table is chosen (Add patient) -------------------------------------------------
+
+const SNIFF_BYTES = 262144;                              // only the start of the file is ever looked at, whatever its size
+
+// The start of the file as text, SNIFF_BYTES of it at most. Only the first SNIFF_BYTES bytes are read from the disk. A .gz is
+// decompressed as a stream that stops as soon as SNIFF_BYTES of text have come out, so a huge file, or a booby-trapped one (a few
+// KB that inflate to gigabytes), costs a bounded amount of time and memory and never blocks the main process.
+// finishFlush lets a file that is cut in the middle of its compressed data (every big file is, at 256 KB) give what was decoded.
+function sniffText(filePath, { fsImpl = fs, zlibImpl = zlib } = {}) {
+  return new Promise((resolve, reject) => {
+    const input = fsImpl.createReadStream(filePath, { start: 0, end: SNIFF_BYTES - 1 });
+    const gunzip = String(filePath).toLowerCase().endsWith(".gz") ? zlibImpl.createGunzip({ finishFlush: zlibImpl.constants.Z_SYNC_FLUSH }) : null;
+    const source = gunzip || input, parts = [];
+    let size = 0, finished = false;
+    const finish = (err) => {
+      if (finished) return;
+      finished = true;
+      input.destroy(); if (gunzip) gunzip.destroy();
+      if (err) reject(err); else resolve(Buffer.concat(parts).toString("utf8", 0, SNIFF_BYTES));
+    };
+    source.on("data", (chunk) => { if (finished) return; parts.push(chunk); size += chunk.length; if (size >= SNIFF_BYTES) finish(); });
+    source.on("end", () => finish());
+    input.on("error", finish);
+    if (gunzip) { gunzip.on("error", finish); input.pipe(gunzip); }
+  });
+}
+
+// The numeric sample columns in the text at the start of a table.
+function columnsFromText(raw) {
+  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+  if (lines.length < 2) return [];
+  const sep = lines[0].includes("\t") ? "\t" : (lines[0].includes(",") ? "," : /\s+/);
+  const splitRow = (line) => {
+    if (sep !== ",") return line.split(sep).map((s) => s.replace(/^"|"$/g, "").trim());
+    // RFC-4180 quote-aware CSV splitter (fixes Round 5 L3)
+    const out = []; let cur = "", inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') { inQ = !inQ; continue; }
+      if (ch === "," && !inQ) { out.push(cur.trim()); cur = ""; } else cur += ch;
+    }
+    out.push(cur.trim());
+    return out;
+  };
+  const headers = splitRow(lines[0]);
+  const sampleRows = lines.slice(1, 100).map(splitRow);
+  // Support 1-sample R write.table where header has 1 column and data rows have 2 (rowname + value; Round 7 L4)
+  const rStyle = Boolean(sampleRows[0] && sampleRows[0].length === headers.length + 1);
+  if (headers.length < 1 || (!rStyle && headers.length < 2)) return [];
+  const offset = rStyle ? 0 : 1;
+  const cols = [];
+  for (let i = offset; i < headers.length; i++) {
+    const colIdx = offset === 0 ? i + 1 : i;
+    const numericHits = sampleRows.filter((r) => r[colIdx] !== undefined && r[colIdx] !== "" && Number.isFinite(Number(r[colIdx]))).length;
+    if (numericHits > 0) cols.push(headers[i]);
+  }
+  return cols;
+}
+
+// Never throws and never blocks: a file that cannot be read, or that is not a table, gives [] (no columns found).
+async function readBulkColumns(filePath, opts) {
+  try { return columnsFromText(await sniffText(filePath, opts)); } catch { return []; }
+}
+
 // Closing the window (or quitting) while an analysis runs asks first, instead of silently killing it.
 // intercept(event, proceed) is called from the window's 'close' and the app's 'before-quit' handlers: with a job
 // running it cancels the event, asks, and calls proceed() only if the person chose to stop the analysis.
@@ -48,4 +132,5 @@ function createQuitGuard({ jobCount, confirmStop }) {
   };
 }
 
-module.exports = { TEST_HOOK_VARS, wantsSingleInstance, waitForPrintReady, createQuitGuard };
+module.exports = { TEST_HOOK_VARS, wantsSingleInstance, waitForPrintReady, createQuitGuard, renderReportPdf, PRINT_READY_PROBE, PDF_OPTIONS,
+                   readBulkColumns, columnsFromText, SNIFF_BYTES };

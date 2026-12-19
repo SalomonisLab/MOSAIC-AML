@@ -88,7 +88,9 @@ function Home({ count, onAdd }) {
 const UPDATE_TEXT = {
   idle: () => "", checking: () => "checking for updates…", current: () => "up to date", off: () => "updates off",
   available: (u) => u.message, waiting: (u) => u.message, downloading: (u) => u.message, installing: (u) => u.message,
-  error: (u) => `update check failed: ${u.message}`,
+  // The updater's own messages are whole sentences ("Could not reach GitHub ...", "The update download stopped ..."); only a raw
+  // technical message (it starts in lower case) needs a few words in front of it.
+  error: (u) => (/^[A-Z]/.test(String(u.message)) ? u.message : `update problem: ${u.message}`),
   failed: (u) => u.message,
 };
 
