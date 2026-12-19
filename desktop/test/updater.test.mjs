@@ -10,7 +10,7 @@ import crypto from "node:crypto";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { createUpdater, newer, expectedSum, sha256, ASSET, resolveConfig, signatureRequired, defaultVerifySignature,
-        ATTEMPTS_FILE, TMP_PREFIX, CHECK_EVERY_MS, API_TIMEOUT_MS, DOWNLOAD_STALL_MS, DOWNLOAD_TOTAL_MS } = require("../electron/updater.js");
+        ATTEMPTS_FILE, TMP_PREFIX, CHECK_EVERY_MS, API_TIMEOUT_MS, DOWNLOAD_FIRST_BYTE_MS, DOWNLOAD_STALL_MS, DOWNLOAD_TOTAL_MS } = require("../electron/updater.js");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TEMP = [];                                                     // everything the tests create in the system temp folder
@@ -627,15 +627,43 @@ test("M4: a download that keeps trickling is not a stall, but the total cap stil
 
 test("M4: a download body that arrives in one piece (no stream) is under the same limits", { timeout: 10000 }, async () => {
   const gh = githubWith(() => ({ status: 200, ok: true, headers: { get: () => null }, arrayBuffer: () => new Promise(() => {}) }));
-  const up = setup().mk({ fetchImpl: gh.fetchImpl, downloadStallMs: 50 });
+  const up = setup().mk({ fetchImpl: gh.fetchImpl, downloadStallMs: 50, downloadFirstByteMs: 50 });      // one piece: its wait is the first-byte wait
   assert.equal(await up.checkOnce(), "none");
   assert.match(up.state().message, /^The update download stopped \(no data for 1 second\)/);
 });
 
-test("M4: with no overrides the limits are 20 s for the release check, 60 s without a byte and 60 min in all for a download", { timeout: 20000 }, async (t) => {
+test("M4: with no overrides the limits are 20 s for the release check, 10 min for a download's first byte, 60 s without a byte after that and 60 min in all", { timeout: 20000 }, async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const flush = () => new Promise((r) => setImmediate(r));
-  assert.equal(API_TIMEOUT_MS, 20000); assert.equal(DOWNLOAD_STALL_MS, 60000); assert.equal(DOWNLOAD_TOTAL_MS, 3600000);
+  assert.equal(API_TIMEOUT_MS, 20000); assert.equal(DOWNLOAD_FIRST_BYTE_MS, 600000); assert.equal(DOWNLOAD_STALL_MS, 60000); assert.equal(DOWNLOAD_TOTAL_MS, 3600000);
+  {                                                                       // nothing at all arrives (a proxy that scans the whole file first, or a dead line): 10 minutes, not 60 seconds
+    const slowStart = { getReader: () => ({ read: () => new Promise(() => {}), cancel: async () => {} }) };
+    const gh = githubWith(() => ({ status: 200, ok: true, headers: { get: () => null }, body: slowStart }));
+    const up = setup().mk({ fetchImpl: gh.fetchImpl });
+    const p = up.checkOnce(); await flush();
+    t.mock.timers.tick(DOWNLOAD_STALL_MS * 5); await flush();
+    assert.equal(up.state().status, "downloading", "five minutes of silence before the first byte are allowed");
+    t.mock.timers.tick(DOWNLOAD_FIRST_BYTE_MS - DOWNLOAD_STALL_MS * 5 - 1); await flush();
+    assert.equal(up.state().status, "downloading", "not before 10 minutes");
+    t.mock.timers.tick(1);
+    assert.equal(await p, "none");
+    assert.match(up.state().message, /^The update download stopped \(no data for 10 minutes\)/);
+  }
+  {                                                                       // the first byte arrives late (4 minutes), and from then on the 60 s limit counts from that byte
+    let first; const arrives = new Promise((res) => { first = res; });
+    let n = 0;
+    const body = { getReader: () => ({ read: () => (n++ === 0 ? arrives : new Promise(() => {})), cancel: async () => {} }) };
+    const gh = githubWith(() => ({ status: 200, ok: true, headers: { get: () => null }, body }));
+    const up = setup().mk({ fetchImpl: gh.fetchImpl });
+    const p = up.checkOnce(); await flush();
+    t.mock.timers.tick(4 * 60 * 1000); await flush();
+    first({ done: false, value: new Uint8Array(1) }); await flush();
+    t.mock.timers.tick(DOWNLOAD_STALL_MS - 1); await flush();
+    assert.equal(up.state().status, "downloading", "60 s after the first byte, less a millisecond");
+    t.mock.timers.tick(1);
+    assert.equal(await p, "none");
+    assert.match(up.state().message, /^The update download stopped \(no data for 60 seconds\)/, "after the first byte the short limit applies, counted from it");
+  }
   {                                                                       // the release check
     const up = setup().mk({ fetchImpl: () => new Promise(() => {}) });
     const p = up.checkOnce(); await flush();
@@ -929,5 +957,39 @@ test("M4 (real sockets, plain fetch): a redirect to another host, a binary body,
     await until(() => stallClosed, 5000);
   } finally {
     await shut(api); await shut(cdn);
+  }
+});
+
+test("M4 (real sockets, plain fetch): an installer that starts to arrive late is not a stall, because the stall limit counts from the first byte", { timeout: 30000 }, async () => {
+  const INSTALLER = crypto.randomBytes(200 * 1024);
+  const SUMS = Buffer.from(`${sha256(INSTALLER)}  ${ASSET}\n`);
+  const srv = await listen((req, res) => {
+    if (req.url === "/repos/SalomonisLab/MOSAIC-AML/releases/latest") {
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ tag_name: "v0.2.0", assets: [{ name: ASSET, browser_download_url: `${base}/dl/inst` },
+                                                                  { name: "SHA256SUMS", browser_download_url: `${base}/dl/sums` }] }));
+    }
+    if (req.url === "/dl/sums") { res.writeHead(200); return res.end(SUMS); }
+    if (req.url === "/dl/inst") {                                                           // a proxy that scans the whole file before it lets any of it through: nothing at all for 700 ms
+      return void setTimeout(() => { res.writeHead(200, { "content-length": INSTALLER.length }); res.end(INSTALLER); }, 700);
+    }
+    res.writeHead(404); res.end();
+  });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const hooks = { MOSAIC_TEST_MODE: "1", MOSAIC_UPDATE_API: base };
+  try {
+    const got = [];
+    const child = () => { const c = new EventEmitter(); c.unref = () => {}; process.nextTick(() => c.emit("spawn")); return c; };
+    const s = setup({ spawnImpl: (file) => { got.push(sha256(fs.readFileSync(file))); return child(); } });
+    const patient = s.mk({ fetchImpl: undefined, env: hooks, downloadStallMs: 200, downloadFirstByteMs: 20000 });
+    assert.equal(await patient.checkOnce(), "installing");
+    assert.deepEqual(got, [sha256(INSTALLER)], "the installer that arrived after the silence is checked and started");
+
+    // the same server with a first-byte allowance as short as the stall limit (what the stall timer used to do from the start of the request)
+    const strict = setup().mk({ fetchImpl: undefined, env: hooks, downloadStallMs: 200, downloadFirstByteMs: 200 });
+    assert.equal(await strict.checkOnce(), "none");
+    assert.match(strict.state().message, /^The update download stopped \(no data for 1 second\)/);
+  } finally {
+    await shut(srv);
   }
 });

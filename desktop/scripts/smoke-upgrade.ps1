@@ -30,6 +30,10 @@ if ($env:GITHUB_ACTIONS -ne "true") {
   throw "smoke-upgrade.ps1 installs into the real per-user folders (install folder, registry, %APPDATA%); it only runs on a CI runner."
 }
 
+# The apps this test starts (the previous release, then the updated one) must not run their own updater: it would ask GitHub for the
+# newest release and could download 200 MB and start an installer in the middle of this test (both versions honour this variable).
+$env:MOSAIC_NO_AUTOUPDATE = "1"
+
 # The Actions wrapper for pwsh ends the step with $LASTEXITCODE: a native command that failed on purpose (gh finding no
 # release) must not turn a skip, or a pass, into a failed step.
 function Complete-Step() { $global:LASTEXITCODE = 0 }

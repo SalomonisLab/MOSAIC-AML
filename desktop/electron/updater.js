@@ -35,7 +35,8 @@ const CHECK_EVERY_MS = 60 * 60 * 1000;
 const RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;    // a tag that was already tried is not retried by itself within this time
 const SPAWN_TIMEOUT_MS = 15000;                  // the installer must report that it started within this time
 const API_TIMEOUT_MS = 20 * 1000;                // GitHub must answer the release question (a few KB) within this
-const DOWNLOAD_STALL_MS = 60 * 1000;             // a download is cancelled when no bytes arrive for this long ...
+const DOWNLOAD_FIRST_BYTE_MS = 10 * 60 * 1000;   // a download may take this long to deliver its FIRST byte (a proxy that scans the whole file before it passes any of it on needs minutes) ...
+const DOWNLOAD_STALL_MS = 60 * 1000;             // ... after that it is cancelled when no bytes arrive for this long ...
 const DOWNLOAD_TOTAL_MS = 60 * 60 * 1000;        // ... or when it has taken this long in all (190 MB in an hour is 0.4 Mbit/s: a slow line still finishes, the stall limit catches a dead one)
 const LIMIT_MIN_WAIT_MS = 60 * 1000;             // after "too many requests" no new request sooner than this ...
 const LIMIT_MAX_WAIT_MS = 2 * 60 * 60 * 1000;    // ... and none later than this is waited for (a wrong clock or an odd proxy must not switch checks off)
@@ -188,20 +189,24 @@ const TEXT = {
 // One network exchange that cannot hang. Its AbortSignal goes to fetch. When a timer runs out it aborts that signal AND rejects
 // `dead`, and every wait goes through race(): so a fetch or a body read that never finishes, or a fetch that ignores the
 // signal, still ends. totalMs ends the exchange at that time whatever is happening; stallMs (downloads) ends it when touch()
-// has not been called for that long, that is when no bytes arrived.
-function makeWatchdog({ totalMs, totalError, stallMs = 0, stallError }) {
+// has not been called for that long, that is when no bytes arrived. Until the first touch() (the first byte) the longer
+// firstByteMs applies instead, so that a proxy that holds the whole file back while it scans it is not taken for a dead line.
+function makeWatchdog({ totalMs, totalError, stallMs = 0, stallError, firstByteMs = stallMs }) {
   const ctl = new AbortController();
   let tripped = null, stopped = false, failAll, totalTimer, stallTimer;
   const dead = new Promise((_, reject) => { failAll = reject; });
   dead.catch(() => {});                                  // an exchange that already ended must not leave an unhandled rejection
   const trip = (err) => { if (tripped || stopped) return; tripped = err; ctl.abort(err); failAll(err); };
+  const arm = (ms) => {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => trip(stallError(ms)), ms);
+  };
   const touch = () => {
     if (!stallMs || tripped || stopped) return;
-    clearTimeout(stallTimer);
-    stallTimer = setTimeout(() => trip(stallError()), stallMs);
+    arm(stallMs);
   };
   totalTimer = setTimeout(() => trip(totalError()), totalMs);
-  touch();
+  if (stallMs) arm(Math.max(firstByteMs, stallMs));
   return {
     signal: ctl.signal,
     get tripped() { return tripped; },
@@ -224,7 +229,7 @@ function createUpdater({ currentVersion, isPackaged, isBusy, quit, notify, fetch
                          spawnImpl = spawn, verifySignatureImpl = defaultVerifySignature, stateDir = null, env = process.env,
                          requireSigned = signatureRequired(env), now = Date.now, quitDelayMs = QUIT_DELAY_MS,
                          spawnTimeoutMs = SPAWN_TIMEOUT_MS, apiTimeoutMs = API_TIMEOUT_MS, downloadStallMs = DOWNLOAD_STALL_MS,
-                         downloadTotalMs = DOWNLOAD_TOTAL_MS }) {
+                         downloadFirstByteMs = DOWNLOAD_FIRST_BYTE_MS, downloadTotalMs = DOWNLOAD_TOTAL_MS }) {
   const { repo: REPO, api: API } = resolveConfig({ isPackaged, env });
   const attempts = createAttemptStore(stateDir, now);
   const triedThisLaunch = new Map();                 // tag -> attempt record: one download per tag per launch
@@ -246,7 +251,8 @@ function createUpdater({ currentVersion, isPackaged, isBusy, quit, notify, fetch
     const w = check
       ? makeWatchdog({ totalMs: apiTimeoutMs, totalError: () => new UpdateNetError("timeout", TEXT.apiTimeout(apiTimeoutMs)) })
       : makeWatchdog({ totalMs: downloadTotalMs, totalError: () => new UpdateNetError("too-slow", TEXT.tooSlow(downloadTotalMs), { retry: true }),
-                       stallMs: downloadStallMs, stallError: () => new UpdateNetError("stalled", TEXT.stalled(downloadStallMs), { retry: true }) });
+                       stallMs: downloadStallMs, firstByteMs: downloadFirstByteMs,
+                       stallError: (ms) => new UpdateNetError("stalled", TEXT.stalled(ms), { retry: true }) });
     const cut = (e) => new UpdateNetError("unreachable", check ? TEXT.unreachable : TEXT.downloadCut, { retry: !check, cause: e });
     // no cache (Chromium would keep a 190 MB installer on disk and could answer from it) and no cookies: nothing about the person is sent
     const get = async (url, init) => {
@@ -485,5 +491,5 @@ function createUpdater({ currentVersion, isPackaged, isBusy, quit, notify, fetch
 }
 
 module.exports = { createUpdater, newer, parseVer, expectedSum, sha256, ASSET, resolveConfig, signatureRequired,
-                   defaultVerifySignature, ATTEMPTS_FILE, TMP_PREFIX, CHECK_EVERY_MS, API_TIMEOUT_MS, DOWNLOAD_STALL_MS,
-                   DOWNLOAD_TOTAL_MS };
+                   defaultVerifySignature, ATTEMPTS_FILE, TMP_PREFIX, CHECK_EVERY_MS, API_TIMEOUT_MS, DOWNLOAD_FIRST_BYTE_MS,
+                   DOWNLOAD_STALL_MS, DOWNLOAD_TOTAL_MS };

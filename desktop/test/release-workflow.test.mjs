@@ -346,3 +346,60 @@ test("smoke-upgrade.ps1 parses, and refuses to run outside GitHub Actions", { sk
       "the script created its folders before it refused");
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+// ---- the names and checks that installed apps and the release depend on: lines that no other test would miss -----------------
+const DESKTOP_DIR = path.join(HERE, "..");
+const UPDATER_JS = fs.readFileSync(path.join(DESKTOP_DIR, "electron", "updater.js"), "utf8");
+const PACKAGE_JSON = JSON.parse(fs.readFileSync(path.join(DESKTOP_DIR, "package.json"), "utf8"));
+const UPGRADE_TEXT = fs.readFileSync(UPGRADE_SCRIPT, "utf8").replace(/\r\n/g, "\n");
+
+test("the installer's file name is one name in the updater, the build configuration, the workflow and the upgrade script, and it is the name installed apps already ask for", () => {
+  const NAME = "MOSAIC-AML-Setup-x64.exe";          // v0.1.x apps ask GitHub for exactly this asset: a rename strands every installed copy
+  assert.equal((UPDATER_JS.match(/^const ASSET = "([^"]+)";/m) || [])[1], NAME, "electron/updater.js ASSET");
+  const artifactName = PACKAGE_JSON.build && PACKAGE_JSON.build.artifactName;
+  assert.ok(artifactName, "package.json has no build.artifactName");
+  assert.equal(String(artifactName).replace("${ext}", "exe"), NAME, "package.json build.artifactName");
+  const inWorkflow = [...TEXT.matchAll(/MOSAIC-AML-Setup-\S*/g)].map((m) => m[0]);
+  assert.ok(inWorkflow.length >= 5, `expected the install, upgrade, checksum, artifact and release steps to name the installer, found ${inWorkflow.length}`);
+  for (const s of inWorkflow) assert.match(s, /^MOSAIC-AML-Setup-x64\.exe/, `the workflow names the installer ${s}`);
+  const inScript = [...UPGRADE_TEXT.matchAll(/MOSAIC-AML-Setup-\S*/g)].map((m) => m[0]);
+  assert.ok(inScript.length >= 4, `expected smoke-upgrade.ps1 to name the installer at least four times, found ${inScript.length}`);
+  for (const s of inScript) assert.match(s, /^MOSAIC-AML-Setup-x64\\?\.exe/, `smoke-upgrade.ps1 names the installer ${s}`);
+});
+
+test("a release is public by default: a draft only when the manual run asks for one", () => {
+  assert.match(TEXT, /workflow_dispatch:[\s\S]*?draft:\n\s+description:[^\n]*\n\s+type: boolean\n\s+default: false\n/, "the draft input must be a boolean that defaults to false");
+  assert.match(JOBS.release, /DRAFT: \$\{\{ inputs\.draft && '--draft' \|\| '' \}\}/, "DRAFT must be --draft only when inputs.draft is true");
+  const create = JOBS.release.slice(JOBS.release.indexOf("gh release create"));
+  assert.match(create.split("\n--notes")[0].split("--notes")[0], /\$DRAFT\b/, "gh release create must pass $DRAFT, and nothing else may make a release a draft");
+  assert.ok(!/--draft/.test(create.replace(/DRAFT: [^\n]*/, "")), "gh release create must not hard-code --draft");
+});
+
+// The upgrade script is the only thing that proves an installed copy can update in place. Its checks are plain text in a script
+// that only runs on a CI runner, so each of them is pinned here: delete one and a broken update could pass.
+test("smoke-upgrade.ps1 keeps every check that makes it a gate", () => {
+  const must = [
+    ["it runs THIS build's installer exactly as the updater does", /\$newInstaller -ArgumentList @\("\/S", "--updated", "--force-run"\)/],
+    ["the previous release is installed silently, into a folder it names", /\$oldInstaller -ArgumentList @\("\/S", "\/D=\$installDir"\)/],
+    ["the previous release must carry both assets", /if \(\$assets -notcontains \$need\) \{ throw "the latest release \$\(\$prev\.tagName\) has no \$need/],
+    ["an outage or a bad token is an error, not 'no earlier release'", /throw "could not read the latest release of \$\{Repo\}/],
+    ["only 'no release' skips the test", /\$gh\.Text -match "release not found\|no releases found\|HTTP 404"/],
+    ["the previous installer must match its own SHA256SUMS", /throw "the \$\(\$prev\.tagName\) installer does not match its own SHA256SUMS"/],
+    ["the new installer must exit 0", /if \(\$inst\.ExitCode -ne 0\) \{ throw "the new installer exited with code/],
+    ["the installed version must be the version this build carries", /if \(-not \(Test-IsVersion \$newVersion \$Version\)\) \{ throw "after the update the app is version/],
+    ["the bundled Python and the engine must be on disk", /resources\\python\\python\.exe", "resources\\mosaic\\pipeline\\ingest_patient\.py"/],
+    ["the user's data must be byte for byte unchanged", /if \(\$dataBefore -ne \(Get-TreeFingerprint \$canary\)\) \{ throw "the update changed the user's data/],
+    ["the installer must start the app again", /if \(\$running\.Count -eq 0\) \{ throw "the app did not start again after the update \(--force-run\)" \}/],
+    ["and the app must stay up", /if \(\$running\.Count -eq 0\) \{ throw "the app that started after the update exited again within 6 seconds" \}/],
+    ["the app must stop so the smoke test and the uninstall can follow", /throw "the app would not stop/],
+    ["the apps under test do not run their own updater", /\$env:MOSAIC_NO_AUTOUPDATE = "1"/],
+  ];
+  for (const [what, re] of must) assert.match(UPGRADE_TEXT, re, `smoke-upgrade.ps1 lost this check: ${what}`);
+  // the order that gives them their meaning: the data is fingerprinted before the update, the update runs, then it is compared
+  const at = (s) => { const i = UPGRADE_TEXT.indexOf(s); assert.ok(i >= 0, `smoke-upgrade.ps1 has no ${s}`); return i; };
+  assert.ok(at("$dataBefore = Get-TreeFingerprint $canary") < at("$oldApp = Start-Process") &&
+            at("$oldApp = Start-Process") < at("$inst = Start-Process -FilePath $newInstaller") &&
+            at("$inst = Start-Process -FilePath $newInstaller") < at("$newVersion = Get-AppVersion $exe") &&
+            at("$newVersion = Get-AppVersion $exe") < at("if ($dataBefore -ne (Get-TreeFingerprint $canary))"),
+  "the upgrade script must fingerprint the data, start the old app, run the new installer, then read the version and compare the data");
+});
