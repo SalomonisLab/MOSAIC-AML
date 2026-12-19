@@ -193,6 +193,8 @@ def _parse_protein_change(hgvsp: Any, consequence: Any = "") -> dict[str, Any]:
         if m:
             a1, p1, _a2, p2, rest = m.groups()
             out.update(pos=int(p1), pos_end=int(p2) if p2 else int(p1), ref_aa=a1)
+            if rest in ("X", "TER"):
+                rest = "*"                        # a stop written X (ANNOVAR, older papers) or Ter (p.R342Ter): the same as p.R342*
             if "FS" in rest:
                 out["kind"] = "frameshift"
             elif "EXT" in rest:
@@ -213,8 +215,12 @@ def _parse_protein_change(hgvsp: Any, consequence: Any = "") -> dict[str, Any]:
                     out["kind"] = "start_lost"
                 else:
                     out["kind"] = "missense"
-    trunc_frame = any(("frameshift" in t or "frame_shift" in t) for t in cons)
-    trunc_stop = any(("stop_gained" in t or "nonsense" in t) for t in cons)
+    # Consequence words are compared as bare letters, so 'stop_gained' (VEP / SnpEff), 'stopgain' (ANNOVAR) and 'stop gain' read
+    # alike. ANNOVAR's 'nonframeshift insertion / deletion' is an IN-FRAME change: it contains the text 'frameshift' but is
+    # never a frameshift.
+    letters = [re.sub(r"[^a-z]", "", t) for t in cons]
+    trunc_frame = any(("frameshift" in t and "nonframeshift" not in t) for t in letters)
+    trunc_stop = any(("stopgain" in t or "nonsense" in t) for t in letters)
     trunc_splice = any(("splice_acceptor" in t or "splice_donor" in t or "splice_site" in t) for t in cons)
     if (trunc_frame or trunc_stop or trunc_splice) and out["kind"] not in _TRUNCATING_KINDS:
         out["kind"] = "frameshift" if trunc_frame else ("nonsense" if trunc_stop else "splice")
@@ -225,7 +231,7 @@ def _parse_protein_change(hgvsp: Any, consequence: Any = "") -> dict[str, Any]:
             out["kind"] = "inframe_indel"
         elif any(("start_lost" in t or "translation_start" in t) for t in cons):
             out["kind"] = "start_lost"
-        elif any(("stop_lost" in t or "nonstop" in t) for t in cons):
+        elif any(("stoplost" in t or "stoploss" in t or "nonstop" in t) for t in letters):
             out["kind"] = "stop_lost"
         elif any(t in ("synonymous_variant", "silent") for t in cons):
             out["kind"] = "synonymous"
@@ -451,7 +457,11 @@ _TYPED_MUT_WORDS = {"MUT", "MUTATED", "MUTANT", "MUTATION", "MUTATIONS", "MUTPOS
 # A negative / wild-type statement is never a finding. Matched as WHOLE words only (the text is cut on every
 # non-alphanumeric, so the gene WT1 is not 'WT'), plus a trailing '-' (clinical shorthand "FLT3-ITD-", "NPM1-").
 _TYPED_NEGATION_WORDS = {"NO", "NOT", "NON", "NEG", "NEGATIVE", "WT", "WILDTYPE", "WILD", "UNMUTATED", "NOTMUTATED",
-                         "NONMUTATED", "ABSENT", "WITHOUT", "NORMAL", "NONE", "NIL"}
+                         "NONMUTATED", "ABSENT", "WITHOUT", "NORMAL", "NONE", "NIL", "EXCLUDED", "RULED"}   # 'ruled out'
+# An uncertain statement is not a finding either: only what is confirmed present is used. '?' counts too, except where it is
+# part of the HGVS text itself (fs*?, M1?, p.?, ext*?).
+_TYPED_UNCERTAIN_WORDS = {"POSSIBLE", "PENDING", "SUSPECTED", "LIKELY"}
+_TYPED_HGVS_QUESTION_RE = re.compile(r"FS(?:\*|X|TER)\?|EXT\*?\?|(?<![A-Z0-9])(?:M|MET)1\?|P\.\(?\?\)?|P\.0\??", re.IGNORECASE)
 _TYPED_CEBPA_GENE_WORDS = {"BIALLELIC", "BI-ALLELIC", "DM", "DOUBLEMUTANT", "DOUBLE-MUTANT", "MONOALLELIC", "SM"}
 _TYPED_CONSEQUENCE_WORDS = {
     "FS": "frameshift_variant", "FRAMESHIFT": "frameshift_variant",
@@ -473,7 +483,7 @@ _TYPED_NOT_GENE_WORDS = {
     "DELETION", "INS", "INSERTION", "DUP", "DUPLICATION", "FS", "FRAMESHIFT", "NONSENSE", "MISSENSE", "STOP", "SPLICE",
     "TRUNCATING", "LOF", "VUS", "BENIGN", "PATHOGENIC", "POLYMORPHISM", "TYPE", "EXON", "DOMAIN", "BZIP", "BIALLELIC",
     "MONOALLELIC", "HIGH", "LOW", "KARYOTYPE", "CYTOGENETICS", "FISH", "PCR", "GENE", "AND", "WITH", "OR",
-} | _TYPED_NEGATION_WORDS | _TYPED_FUSION_TRAILERS
+} | _TYPED_NEGATION_WORDS | _TYPED_UNCERTAIN_WORDS | _TYPED_FUSION_TRAILERS
 _TYPED_SYMBOL_RE = re.compile(r"^[A-Z][A-Z0-9]{1,9}$")
 # '<amino acid><digits>' in one- or three-letter code: "N125K", "ARG175HIS" are protein changes, never gene symbols
 _TYPED_PROTEIN_LIKE_RE = re.compile(r"^(?:[A-Z]|%s)\d+" % "|".join(sorted(_AA3_TO_1)))
@@ -489,11 +499,13 @@ _TYPED_KMT2A_PARTNERS = {
 # not a variant of the driver gene whose name they begin with ('RUNX1T1.fs' is not a RUNX1 frameshift)
 _TYPED_FUSION_PARTNER_SYMBOLS = (set().union(*(genes for genes, *_rest in FUSION_RULES)) | _TYPED_KMT2A_PARTNERS
                                  | set(_TYPED_FUSION_GENE_ALIASES.values())) - AML_DRIVER_GENES - {"MECOM", "NUP98"}
-# translocation chromosome pairs -> flag (the 11q23 partners of KMT2A; t(16;16) is the inv(16) equivalent)
+# translocation chromosome pairs -> flag (the 11q23 partners of KMT2A; t(16;16) is the inv(16) equivalent). A t(11;x) is a KMT2A
+# rearrangement only at 11q23: when bands are written, the band of chromosome 11 must be q23 (see _match_typed_karyotype)
 _TYPED_TRANSLOCATIONS = {(15, 17): "t15_17", (8, 21): "t8_21", (16, 16): "inv16", (6, 9): "t6_9", (9, 22): "t9_22",
                          (3, 3): "inv3", (9, 11): "kmt2a", (11, 19): "kmt2a", (6, 11): "kmt2a", (10, 11): "kmt2a",
                          (4, 11): "kmt2a", (1, 11): "kmt2a"}
-_TYPED_TRANSLOCATION_RE = re.compile(r"^T\(?(\d{1,2})[;:/\-_](\d{1,2})\)?(?:\(.*\))?$")
+_TYPED_TRANSLOCATION_RE = re.compile(r"^T\(?(\d{1,2})[;:/\-_](\d{1,2})\)?(?:\((.*)\))?$")     # group 3: the bands, if written
+_TYPED_Q23_RE = re.compile(r"Q23\.?\d*")                       # 11q23 with or without a sub-band: q23, q23.3, q23.1
 # karyotype notation that IS cytogenetics but that the engine has no category for (-17, del(17p), t(3;5), +13 ...)
 _TYPED_KARYOTYPE_LIKE_RE = re.compile(r"^(?:[+\-]\d{1,2}[PQ]?|\d{1,2}[PQ][+\-]|(?:DEL|DER|ADD|INV|INS|DUP|IDIC|DIC|I|T|R)\(.*)$")
 _TYPED_PTD_REASON = "KMT2A partial tandem duplication is not an 11q23 rearrangement and is not modelled as an anchor"
@@ -514,16 +526,44 @@ def _typed_result(raw: str, **kw: Any) -> dict[str, Any]:
     return out
 
 
+def _typed_chromosome_band(bands: str, which: int) -> str | None:
+    """The band written for the `which`-th (0 or 1) chromosome of 't(a;b)(band;band)': 'p22;q23', 'p22q23' and '9p22;11q23' give
+    'P22' and 'Q23'. None when the bands cannot be read as exactly one band per chromosome. Only the first bracket counts:
+    't(9;11)(p21;q23)(MLLT3::KMT2A)' gives its bands from '(p21;q23)'."""
+    pieces = [p for p in re.split(r"[;:,/]", re.sub(r"\s+", "", bands.upper()).split(")")[0]) if p]
+    if len(pieces) == 1:                                                  # 'p22q23': written without a separator
+        pieces = re.findall(r"[PQ]\d+(?:\.\d+)?", pieces[0])
+    if len(pieces) != 2:
+        return None
+    return re.sub(r"^\d{1,2}(?=[PQ])", "", pieces[which])                 # '11q23' -> 'Q23'
+
+
 def _match_typed_karyotype(s: str) -> tuple[str | None, str | None]:
     """(flag, reason) for cytogenetic notation of a fixed shape: t(a;b), inv(16), inv(3), -7 / del(7q), -5 / del(5q), +8,
     complex karyotype. `flag` is the engine's cytogenetic flag. `reason` is set (flag None) for notation that is clearly
     cytogenetics but that the engine has no category for (-17, del(17p), t(3;5) ...). Every pattern is anchored to the
-    whole text, so appended words ("-7 negative") never match."""
+    whole text, so appended words ("-7 negative") never match.
+
+    A t(11;x) is a KMT2A rearrangement only when chromosome 11 breaks at q23 (any sub-band) or when no bands are written:
+    t(9;11)(p22;q23) and t(9;11) are, t(10;11)(p13;q14) and t(11;19)(p15;p13) are not. A recognised translocation that no
+    model flag covers gets a reason and is not used; no other flag is guessed for it."""
     k = re.sub(r"\s+", "", s.upper())
     m = _TYPED_TRANSLOCATION_RE.match(k)
     if m:
-        a, b = sorted((int(m.group(1)), int(m.group(2))))
+        c1, c2 = int(m.group(1)), int(m.group(2))
+        a, b = sorted((c1, c2))
         flag = _TYPED_TRANSLOCATIONS.get((a, b))
+        if flag == "kmt2a" and m.group(3):                                # bands are written: chromosome 11 must break at q23
+            band = _typed_chromosome_band(m.group(3), 0 if c1 == 11 else 1)
+            if band is None or not _TYPED_Q23_RE.fullmatch(band):
+                if band is None:
+                    where = ("does not give one band for each chromosome, so the chromosome 11 band cannot be read "
+                             "(write it like t(%d;%d)(p22;q23))" % (c1, c2))
+                else:
+                    where = "breaks chromosome 11 at %s, not at 11q23 where KMT2A lies" % band.lower()
+                return None, ("%s %s, so it is not read as a KMT2A rearrangement; the models have no category for it, so it was "
+                              "not used (if it is an 11q23 / KMT2A rearrangement, type t(%d;%d) without bands or KMT2A "
+                              "rearranged)" % (s.strip(), where, c1, c2))
         if flag:
             return flag, None
         return None, ("translocation t(%d;%d) is not mapped to a model category (the engine models t(15;17), t(8;21), "
@@ -625,6 +665,87 @@ def _typed_negative_marker(text: str, trailing_dash: bool = True) -> str | None:
     return "-" if trailing_dash and re.search(r"-\s*$", text) else None
 
 
+def _typed_uncertain_marker(text: str) -> str | None:
+    """The word (or '?') that makes a typed token an uncertain statement ('NPM1 possible', 'TP53 R175H ?'), else None. A '?'
+    that belongs to the HGVS text (fs*?, M1?, p.?) does not count."""
+    for w in re.split(r"[^A-Za-z0-9]+", text.upper()):
+        if w in _TYPED_UNCERTAIN_WORDS:
+            return w
+    return "?" if "?" in _TYPED_HGVS_QUESTION_RE.sub("", text) else None
+
+
+def _typed_not_a_finding(text: str, trailing_dash: bool = True) -> str | None:
+    """The plain-language reason when a typed token is a negative / wild-type or an uncertain statement, else None."""
+    neg = _typed_negative_marker(text, trailing_dash=trailing_dash)
+    if neg:
+        return ("a negative / wild-type statement ('%s'), not a finding: only what is present is used, so leave it out of "
+                "the box" % neg)
+    unc = _typed_uncertain_marker(text)
+    if unc:
+        return ("an uncertain statement ('%s'), not a finding: only what is confirmed present is used, so leave it out of "
+                "the box until it is confirmed" % unc)
+    return None
+
+
+# What may follow the position(s) of a frameshift or in-frame change: fs, Cfs, fs*12, fsTer12, fsX12, fs*? (a stop that is not
+# known yet) or fs12; ins / delins plus the inserted amino acids; dup; del; the spelled-out words. Digits are allowed, anything
+# else is text that is not part of the change ('NPM1 W288Cfs*12 FLT3 ITD', 'TP53 R175fs excluded').
+_TYPED_OPERATOR_TAIL_RE = re.compile(
+    r"[A-Z*]?FS(?:(?:\*|X|TER)(?:\d+|\?)?|\d+)?|(?:DELINS|INS)[ACDEFGHIKLMNPQRSTVWY]*\d*|DUP\d*|DEL\d*|DELETION|INSERTION|DUPLICATION")
+# An allele-fraction phrase may end the entry: 'VAF 35%', 'VAF=0.35', 'AF 35', 'at 35%', '@35%', '(35%)', '35%', '35% VAF'
+# (a bare number is not one: it cannot be told from a second finding or from the digits of the change)
+_TYPED_VAF_RE = re.compile(
+    r"(?:(?<=\s)|(?<=\()|(?<=,)|^)\(?\s*(?:(?:VAF|AF|ALLELE\s*FRACTION|ALLELE\s*FREQUENCY|AT|@)\s*[:=]?\s*\d+(?:\.\d+)?\s*%?"
+    r"|\d+(?:\.\d+)?\s*%(?:\s*(?:VAF|AF))?)\s*\)?$", re.IGNORECASE)
+
+
+def _typed_change_text(ch: str) -> str:
+    """A typed protein change without brackets, white space and the leading 'p.' ('p.(W288Cfs*12)' -> 'W288Cfs*12')."""
+    return re.sub(r"^p\.", "", re.sub(r"[()\[\]\s]", "", ch), flags=re.IGNORECASE)
+
+
+def _typed_operator_tail_ok(h: str) -> bool:
+    """True when what follows the position(s) of the protein change `h` ('CFS*12' for W288Cfs*12) is only a frameshift / in-frame
+    operator (see _TYPED_OPERATOR_TAIL_RE). Read as _parse_protein_change reads it (three-letter amino acids folded to one
+    letter, upper case); a one-letter position followed by three-letter residues ('R175CysfsTer12') is read both ways."""
+    h = h.strip()
+    if re.match(r"^[A-Za-z*]{3}\d", h):
+        h = _AA3_RE.sub(lambda m: _AA3_TO_1[m.group(0).upper()], h)
+    m = re.match(r"^[A-Z*]\d+(?:_[A-Z*]\d+)?(.*)$", h.upper())
+    if not m:
+        return False
+    rest = m.group(1)
+    folded = _AA3_RE.sub(lambda mm: _AA3_TO_1[mm.group(0).upper()], rest).upper()
+    return any(_TYPED_OPERATOR_TAIL_RE.fullmatch(r) for r in (rest, folded))
+
+
+def _typed_operator_is_complete(ch: str) -> bool:
+    """True when `ch` is a frameshift / in-frame change and nothing else."""
+    if re.search(r"\d[\s()\[\]]+\d", ch):          # '*12 35' / '*12 (35)' must not run together into '*1235'
+        return False
+    return _typed_operator_tail_ok(_typed_change_text(ch))
+
+
+def _typed_operator_check(ch: str) -> tuple[str, str]:
+    """(protein change to use, text left over) for a typed frameshift / duplication / insertion / deletion. The change may be
+    followed by an allele-fraction phrase; `left` is '' then, and otherwise the part after the change that is not understood."""
+    core = ch
+    m = _TYPED_VAF_RE.search(core)
+    if m:
+        core = core[:m.start()].rstrip(" ,;")
+    if _typed_operator_is_complete(core):
+        return _typed_change_text(core), ""
+    words = core.split()
+    for k in range(len(words) - 1, 0, -1):         # 'W288Cfs*12 FLT3 ITD': the change is the longest start that is complete
+        if _typed_operator_is_complete(" ".join(words[:k])):
+            return "", " ".join(words[k:])
+    flat = _typed_change_text(core).upper()        # nothing separates it ('W288Cfs*12FLT3ITD')
+    for i in range(len(flat) - 1, 0, -1):
+        if _typed_operator_tail_ok(flat[:i]):
+            return "", flat[i:]
+    return "", core
+
+
 def parse_typed_mutation(raw: Any) -> dict[str, Any]:
     """Parse one clinician-typed mutation / cytogenetic token (see the block comment above).
 
@@ -647,15 +768,12 @@ def parse_typed_mutation(raw: Any) -> dict[str, Any]:
         return _typed_result(str(raw), status=TYPED_ACCEPTED, kind="cytogenetic", token=flag,
                              reason="cytogenetic finding mapped to the engine flag %s" % flag)
     if why:
-        neg = _typed_negative_marker(text, trailing_dash=False)    # 't(15;17) negative' is a negative, not an unmodelled t()
-        return _typed_result(str(raw), reason=why if not neg else
-                             "a negative / wild-type statement ('%s'), not a finding: only what is present is used, so "
-                             "leave it out of the box" % neg)
+        not_found = _typed_not_a_finding(text, trailing_dash=False)    # 't(15;17) negative' is a negative, not an unmodelled t()
+        return _typed_result(str(raw), reason=not_found or why)
 
-    neg = _typed_negative_marker(text)
-    if neg:
-        return _typed_result(str(raw), reason="a negative / wild-type statement ('%s'), not a finding: only what is "
-                                              "present is used, so leave it out of the box" % neg)
+    not_found = _typed_not_a_finding(text)
+    if not_found:
+        return _typed_result(str(raw), reason=not_found)
 
     flag, why = _match_typed_fusion(text)
     if flag:
@@ -715,6 +833,19 @@ def parse_typed_mutation(raw: Any) -> dict[str, Any]:
         one = re.match(r"^[A-Za-z*]\d+", h)
         if (three and three.group(1).upper() in _AA3_TO_1) or one:
             pc = _parse_protein_change(h, "")
+            if pc["kind"] in ("frameshift", "inframe_indel"):
+                # after the operator only *N / fsTerN / digits and an allele-fraction phrase may follow: 'NPM1 W288Cfs*12 FLT3 ITD'
+                # is two findings, 'TP53 R175fs excluded' is not a finding. (The lenient reading of fs / dup / ins / del used to
+                # ignore whatever came next.)
+                h, left = _typed_operator_check(ch)
+                if left:
+                    if _split_typed_gene(re.sub(r"^(?:and|with|plus)\b[\s,]*", "", left.lstrip(" +&;/,-"), flags=re.I))[0]:
+                        why = "two findings in one entry ('%s'): separate them with commas" % text
+                    else:
+                        why = ("gene recognised (%s), but the text after the change is not understood ('%s'): after a "
+                               "frameshift, duplication, insertion or deletion only an allele fraction such as 'VAF 35%%' "
+                               "may follow; separate a second finding with a comma" % (gene, left.strip()))
+                    return _typed_result(str(raw), kind="variant", gene=gene, change=label, reason=why)
             # codon only ("TP53 R175", "IDH1 R132"): the position is stated, the change is not. It is judged as a
             # missense at that codon (a truncating change at the same codon would be pathogenic as well).
             codon_only = (pc["pos"] is not None and pc["kind"] == "unknown"
@@ -782,9 +913,12 @@ def _parse_header_format(header_line: str) -> list[str] | None:
 # (NON_TUMOR, NO-TUMOR, NONTUMOR). A bare T0 / T1 / T2 is a time point, not 'tumor', and counts for nothing; N1 is a
 # weak normal. St Jude names (G germline / D diagnosis), NB / TB (normal / tumor blood-bone-marrow) are recognised, and a
 # TCGA barcode is read by its sample-type code (01-09 tumor, 10-19 normal, e.g. -03A blood tumor vs -10A blood normal).
+# A lone T is 'tumor' only when the name does not describe T cells: in T-cells / CD3_T / T_lymphocytes the T means T cell, which
+# are the normal cells of a sorted pair (the blasts are the tumor), so it is no tumor signal there (see _TCELL_CONTEXT_TOKENS).
 _TUMOR_STRONG = ("TUMOR", "TUMOUR", "TUM", "T", "TB", "D", "PRIMARY", "LEUK", "AML", "DIAGNOSIS", "DIAG", "DX",
-                 "RELAPSE", "BLAST", "CASE")
+                 "RELAPSE", "BLAST", "BLASTS", "CASE")
 _TUMOR_WEAK = ("MARROW", "BM")
+_TCELL_CONTEXT_TOKENS = ("CELL", "CELLS", "LYMPH", "LYMPHS", "LYMPHOCYTE", "LYMPHOCYTES", "TCELL", "TCELLS")
 _NORMAL_STRONG = ("NORMAL", "NORM", "N", "NB", "G", "GERMLINE", "GERM", "CONTROL", "CTRL", "REMISSION", "REMIS", "SKIN",
                   "BUCCAL", "SALIVA", "FIBROBLAST")
 _NORMAL_WEAK = ("BLOOD", "PB", "PBMC")
@@ -818,6 +952,8 @@ def _name_levels(name: str) -> tuple[int, int]:
         return (2, 0) if 1 <= code <= 9 else ((0, 2) if 10 <= code <= 19 else (0, 0))
     tl = _name_tokens(name)
     tumor_words = set(_TUMOR_STRONG + _TUMOR_WEAK)
+    t_cells = (any(w in _TCELL_CONTEXT_TOKENS for w in tl)               # T-cells, T_lymphocytes, T cell
+               or any(a == "CD" and b == "3" for a, b in zip(tl, tl[1:])))   # CD3 / CD3_T / CD3T (CD34 is a blast marker, not this)
     t_lvl = n_lvl = 0
     i = 0
     while i < len(tl):
@@ -837,6 +973,9 @@ def _name_levels(name: str) -> tuple[int, int]:
         if re.fullmatch(r"N\d+", w):
             n_lvl = max(n_lvl, 1)
             i += 1
+            continue
+        if w == "T" and t_cells:
+            i += 1                                # the T of 'T cells' / 'CD3 T', not 'tumor'
             continue
         if w in _TUMOR_STRONG:
             t_lvl = max(t_lvl, 2)
@@ -999,8 +1138,11 @@ def _select_best_annotation(
     raw_entries: str,
     fmt_fields: list[str] | None,
     is_vep: bool,
+    allele_ok: Any = None,
 ) -> tuple[str, str, str, str]:
-    """Iterate ALL comma-separated ANN/CSQ transcripts and pick the highest-impact AML driver transcript."""
+    """Iterate ALL comma-separated ANN/CSQ transcripts and pick the highest-impact AML driver transcript.
+    `allele_ok` (optional): a function of the entry's allele text; only entries it accepts are considered (the annotation of
+    one ALT allele of a multi-allelic record)."""
     if fmt_fields:
         idx_allele = next((i for i, f in enumerate(fmt_fields) if f == "ALLELE"), 0)
         idx_cons = next((i for i, f in enumerate(fmt_fields) if f in ("CONSEQUENCE", "ANNOTATION")), 1)
@@ -1024,6 +1166,8 @@ def _select_best_annotation(
         imp = parts[idx_imp].strip().upper() if idx_imp < len(parts) else ""
         hgvsp = parts[idx_hgvsp].strip() if idx_hgvsp < len(parts) else ""
         allele = parts[idx_allele].strip() if idx_allele < len(parts) else ""
+        if allele_ok is not None and not allele_ok(allele):
+            continue
         score = (impact_rank.get(imp, 1), 1 if hgvsp else 0)
         if best is None or score > best[0]:
             best = (score, gene, cons, hgvsp, allele)
@@ -1068,6 +1212,228 @@ def _gt_has_alt(fmt_keys: list[str], sample_vals: list[str], alt_idx: int) -> bo
     if numeric and target_allele not in numeric:
         return False
     return True
+
+
+def _matching_alt_indexes(allele: str, ref: str, alts: list[str]) -> list[int]:
+    """The ALT numbers (0-based) that the allele text of an annotation entry stands for: the ALT itself or, because VEP strips the
+    shared first base of an indel, the ALT without its anchor base ('-' when nothing is left). An exact match wins."""
+    if not allele or not alts:
+        return []
+    exact = [i for i, a in enumerate(alts) if a == allele]
+    if exact:
+        return exact
+    return [i for i, a in enumerate(alts) if ref and a and ref[0] == a[0] and allele == (a[1:] if len(a) > 1 else "-")]
+
+
+def _carried_alt_indexes(fmt_keys: list[str], sample_vals: list[str], n_alts: int) -> list[int] | None:
+    """The ALT numbers (0-based) that the genotype of the used sample carries: GT 0/1 -> [0], 0/2 -> [1], 1/2 -> [0, 1].
+    None when the genotype says nothing about it (no GT, './.', 0/0)."""
+    fmap = dict(zip(fmt_keys, sample_vals)) if fmt_keys and sample_vals else {}
+    gt = fmap.get("GT")
+    if not gt or gt == ".":
+        return None
+    nums = sorted({int(a) for a in re.split(r"[/|]", gt) if a.strip().isdigit() and 0 < int(a) <= n_alts})
+    return [n - 1 for n in nums] or None
+
+
+def _alt_reads_state(fmt_keys: list[str], sample_vals: list[str], alt_idx: int) -> bool | None:
+    """Does a sample column show the ALT allele number alt_idx + 1? True / False when the column says so (GT, else AD, else AF);
+    None when it says nothing ('./.', no FORMAT)."""
+    fmap = dict(zip(fmt_keys, sample_vals)) if fmt_keys and sample_vals else {}
+    gt = fmap.get("GT")
+    if gt and gt != ".":
+        numeric = [a.strip() for a in re.split(r"[/|]", gt) if a.strip().isdigit()]
+        if numeric:
+            return str(alt_idx + 1) in numeric
+    ad = fmap.get("AD")
+    if ad and ad != ".":
+        try:
+            counts = [float(x) for x in ad.split(",") if x != "."]
+        except ValueError:
+            counts = []
+        if len(counts) > alt_idx + 1:
+            return counts[alt_idx + 1] > 0
+    for k in ("AF", "VAF", "FA"):
+        raw = fmap.get(k)
+        if raw and raw != ".":
+            parts = raw.split(",")
+            try:
+                return float(parts[alt_idx] if alt_idx < len(parts) else parts[0]) > 0
+            except ValueError:
+                pass
+    return None
+
+
+def _column_name(names: list[str], col: int) -> str:
+    """Name of the sample column at VCF column index `col` (the first sample is column 9)."""
+    return names[col - 9] if 0 <= col - 9 < len(names) else "column %d" % (col - 8)
+
+
+def _columns_that_carry_instead(cols: list[str], s_col: int, names: list[str], fmt_keys: list[str],
+                                sample_vals: list[str], alt_idx: int) -> list[str]:
+    """For a variant the used tumor column does not carry: the names of the other sample columns that do. [] in a single-sample
+    VCF, and when the used column does not clearly lack the allele (no genotype, no read counts)."""
+    if len(cols) <= 10 or _alt_reads_state(fmt_keys, sample_vals, alt_idx) is not False:
+        return []
+    return [_column_name(names, j) for j in range(9, len(cols))
+            if j != s_col and _alt_reads_state(fmt_keys, cols[j].split(":"), alt_idx) is True]
+
+
+_GENE_WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9]{1,9}")
+_ENSEMBL_GENE_RE = re.compile(r"^ENS[A-Z]*G\d{6,}")
+
+
+def _names_driver_gene(info_text: str) -> bool:
+    """A cheap screen for the INFO text of a record dropped for its FILTER (a caller leaves most records of a large file filtered,
+    so this runs on every one of them): does it contain an AML driver gene symbol as a word? A superset test; the gene is then
+    resolved exactly from the annotation."""
+    return not AML_DRIVER_GENES.isdisjoint(w.upper() for w in _GENE_WORD_RE.findall(info_text))
+
+
+def _record_candidates(info: dict[str, str], csq_fmt: list[str] | None, ann_fmt: list[str] | None, ref: str,
+                       alts: list[str], carried: list[int] | None) -> list[tuple[str, str, str, int]]:
+    """What one VCF record says about a gene: [(gene, consequence, protein change, ALT number)], from the GENE / SYMBOL / HGVSP /
+    CONSEQUENCE keys, then the VEP CSQ and SnpEff ANN annotation (the highest-impact AML driver entry). One entry, for the ALT the
+    annotation names. A multi-allelic record whose genotype carries other ALT alleles (`carried`: GT 0/2 -> [1], 1/2 -> [0, 1])
+    gives one entry per carried ALT, each with the annotation of THAT allele: the annotation of the first ALT must not decide
+    for a sample that carries only the second."""
+    gene = info.get("GENE") or info.get("SYMBOL") or ""
+    hgvsp = info.get("HGVSP") or info.get("AA") or info.get("PROTEIN") or ""
+    consequence = info.get("CONSEQUENCE") or info.get("TYPE") or ""
+    info_cons, info_hgvsp = consequence, hgvsp
+    matched_allele = ""
+    src = None                              # the annotation that named the gene: (raw INFO text, header format, is VEP)
+    if "CSQ" in info and (not gene or not hgvsp):
+        g_c, c_c, p_c, al_c = _select_best_annotation(info["CSQ"], csq_fmt, is_vep=True)
+        if g_c:
+            gene, consequence, hgvsp, matched_allele = g_c, (c_c or consequence), (p_c or hgvsp), al_c
+            src = (info["CSQ"], csq_fmt, True)
+    if "ANN" in info and (not gene or not hgvsp):
+        g_a, c_a, p_a, al_a = _select_best_annotation(info["ANN"], ann_fmt, is_vep=False)
+        if g_a:
+            gene, consequence, hgvsp, matched_allele = g_a, (c_a or consequence), (p_a or hgvsp), al_a
+            src = (info["ANN"], ann_fmt, False)
+    if src is not None and len(alts) > 1 and carried:
+        per_allele = []
+        for ai in carried:
+            g2, c2, p2, _al = _select_best_annotation(
+                src[0], src[1], src[2], allele_ok=lambda a, ai=ai: ai in _matching_alt_indexes(a, ref, alts))
+            if g2:
+                per_allele.append((g2, c2 or info_cons, p2 or info_hgvsp, ai))
+        if per_allele:
+            return per_allele
+    return [(gene, consequence, hgvsp, _match_alt_index(matched_allele, ref, alts))]
+
+
+def _annotation_lacks_symbol(raw_entries: str, fmt_fields: list[str] | None) -> bool:
+    """True when a VEP CSQ / SnpEff ANN annotation describes a gene effect that could matter but names no gene: SYMBOL empty (VEP
+    was run without --symbol) or not in the format at all. An annotation with only intergenic / regulatory / intron / UTR /
+    synonymous entries is not counted (those records are never read as variants, and regulatory ones have no gene anyway)."""
+    if fmt_fields:
+        gene_at = [fmt_fields.index(f) for f in ("SYMBOL", "GENE_NAME", "GENE") if f in fmt_fields]
+        cons_at = [fmt_fields.index(f) for f in ("CONSEQUENCE", "ANNOTATION") if f in fmt_fields]
+        idx_gene, idx_cons = (min(gene_at) if gene_at else None), (min(cons_at) if cons_at else 1)
+    else:
+        idx_gene, idx_cons = 3, 1
+    genic = False
+    start, n = 0, len(raw_entries)
+    while start <= n:                       # entry by entry: most records name their gene in the first one
+        end = raw_entries.find(",", start)
+        end = n if end < 0 else end
+        parts = raw_entries[start:end].split("|")
+        start = end + 1
+        symbol = parts[idx_gene].strip() if idx_gene is not None and idx_gene < len(parts) else ""
+        if symbol and not _ENSEMBL_GENE_RE.match(symbol.upper()):
+            return False
+        cons = parts[idx_cons].strip() if idx_cons < len(parts) else ""
+        if cons and not _is_benign_consequence(cons):
+            genic = True
+    return genic
+
+
+def _pct_text(frac: float) -> str:
+    """0.02 -> '2%', 0.015 -> '1.5%', 0.0199 -> '1.99%'."""
+    return ("%.2f" % (frac * 100)).rstrip("0").rstrip(".") + "%"
+
+
+def _short_list(items: list[str], limit: int = 5) -> str:
+    """'TP53, FLT3, NPM1' for up to `limit` names, 'TP53, FLT3, NPM1, IDH1, IDH2 and 4 more' beyond that."""
+    items = list(items)
+    if len(items) <= limit:
+        return ", ".join(items)
+    return "%s and %d more" % (", ".join(items[:limit]), len(items) - limit)
+
+
+class _DropLog:
+    """What a VCF / MAF parser left out and why, so that a file that gives few or no variants says so in plain words. The
+    thresholds are the parser's own (`min_vaf`, `min_dp`); only records that matter are reported: a FILTER drop only when an AML
+    driver gene was among the dropped records (a caller leaves most of the genome filtered, which is not news)."""
+
+    def __init__(self, unit: str, min_vaf: float, min_dp: int):
+        self.unit, self.min_vaf, self.min_dp = unit, min_vaf, min_dp       # unit: 'records' (VCF) / 'rows' (MAF)
+        self.n_filtered = 0
+        self.filter_names: dict[str, int] = {}
+        self.filtered_genes: list[str] = []         # AML driver genes among the records dropped for their FILTER
+        self.low: list[str] = []                    # 'TP53 (1.5%)', 'DNMT3A (read depth 9)'
+        self.no_symbol: dict[str, int] = {}         # 'VEP' / 'SnpEff' -> records
+        self.used_column = ""
+        self.other_columns: list[str] = []          # sample columns that carry what the used column lacks
+        self.other_column_genes: list[str] = []
+
+    def add_filtered(self, flt: str, gene: str = "") -> None:
+        self.n_filtered += 1
+        for name in re.split(r"[;,]", str(flt)):
+            if name.strip():
+                self.filter_names[name.strip()] = self.filter_names.get(name.strip(), 0) + 1
+        if gene:
+            self.filtered_genes.append(gene)
+
+    def add_low(self, gene: str, vaf: float | None, dp: int | None) -> None:
+        why = []
+        if vaf is not None and vaf < self.min_vaf:
+            why.append(_pct_text(vaf))
+        if dp is not None and dp < self.min_dp:
+            why.append("read depth %d" % dp)
+        self.low.append("%s (%s)" % (gene, ", ".join(why)))
+
+    def add_other_column(self, gene: str, used: str, carriers: list[str]) -> None:
+        self.used_column = used
+        self.other_column_genes.append(gene)
+        for c in carriers:
+            if c not in self.other_columns:
+                self.other_columns.append(c)
+
+    def messages(self, n_records: int) -> list[str]:
+        out: list[str] = []
+        if self.other_column_genes:
+            n = len(self.other_column_genes)
+            genes = _short_list(list(dict.fromkeys(self.other_column_genes)))
+            others = _short_list(["'%s'" % c for c in self.other_columns])
+            many = len(self.other_columns) > 1
+            out.append(
+                "The tumor column used for this VCF ('%s') shows no variant reads for %d variant%s in AML driver genes (%s) that %s %s, "
+                "so %s not used. If %s the tumor sample, name its column TUMOR (and the matched normal NORMAL), or send a "
+                "single-sample VCF."
+                % (self.used_column, n, "" if n == 1 else "s", genes, "other columns (%s)" % others if many else
+                   "another column (%s)" % others, "carry" if many else "carries", "it was" if n == 1 else "they were",
+                   "one of them is" if many else "%s is" % others))
+        if self.filtered_genes:
+            n = self.n_filtered
+            noun = self.unit[:-1] if n_records == 1 else self.unit
+            names = sorted(self.filter_names, key=lambda k: (-self.filter_names[k], k))
+            out.append("%d of %d %s %s dropped because %s FILTER was not PASS (%s); AML driver genes among them: %s"
+                       % (n, n_records, noun, "was" if n == 1 else "were", "its" if n == 1 else "their",
+                          _short_list(names), _short_list(list(dict.fromkeys(self.filtered_genes)))))
+        for kind, n in self.no_symbol.items():
+            what = ("no gene symbol in the VEP annotation (was VEP run with --symbol?)" if kind == "VEP" else
+                    "no gene name in the SnpEff annotation, so %s could not be matched to a gene" % ("it" if n == 1 else "they"))
+            out.append("%d record%s had %s" % (n, "" if n == 1 else "s", what))
+        if self.low:
+            n = len(self.low)
+            poss = "its" if n == 1 else "their"
+            out.append("%d variant%s dropped because %s allele fraction is under %s or %s read depth is under %d: %s"
+                       % (n, " was" if n == 1 else "s were", poss, _pct_text(self.min_vaf), poss, self.min_dp, _short_list(self.low)))
+        return out
 
 
 _POSITION_RULE_GENES = ("TP53", "RUNX1", "SRSF2", "SF3B1", "U2AF1", "PTPN11")   # rule needs the amino-acid position
@@ -1118,8 +1484,10 @@ def parse_vcf_variants(
     csq_fmt: list[str] | None = None
     ann_fmt: list[str] | None = None
     tumor_sample_offset = 0
+    names_h: list[str] = []
     n_records = 0              # variant lines read
     n_unannotated = 0          # PASS/unfiltered records with no gene annotation at all (no GENE/SYMBOL/CSQ/ANN)
+    drops = _DropLog("records", min_vaf, min_dp) if warnings is not None else None    # why records were left out (item 4)
 
     with _open_text(path) as f:
         for line in f:
@@ -1157,6 +1525,14 @@ def parse_vcf_variants(
             n_records += 1
             chrom, pos, _vid, ref, alt_raw, _qual, flt, info_s = cols[:8]
             if pass_only and flt not in ("PASS", ".", ""):
+                if drops is not None:          # a record in an AML driver gene is what makes a FILTER drop worth a warning
+                    gene_f = ""
+                    if _names_driver_gene(info_s):
+                        gene_f, cons_f, _hg, _ai = _record_candidates(_extract_info(info_s), csq_fmt, ann_fmt, "", [], None)[0]
+                        gene_f = gene_f.strip().upper()
+                        if gene_f not in AML_DRIVER_GENES or _is_benign_consequence(cons_f):
+                            gene_f = ""
+                    drops.add_filtered(flt, gene_f)
                 continue
             info = _extract_info(info_s)
             if info.get("GERMLINE") == "1" or info.get("SOMATIC") == "0":
@@ -1168,57 +1544,57 @@ def parse_vcf_variants(
             sample_vals = cols[s_col].split(":") if s_col >= 0 else []
 
             alts = [a.strip() for a in alt_raw.split(",") if a.strip()]
-            gene = info.get("GENE") or info.get("SYMBOL") or ""
-            hgvsp = info.get("HGVSP") or info.get("AA") or info.get("PROTEIN") or ""
-            consequence = info.get("CONSEQUENCE") or info.get("TYPE") or ""
-            matched_allele = ""
+            carried = _carried_alt_indexes(fmt_keys, sample_vals, len(alts)) if len(alts) > 1 else None
+            for gene, consequence, hgvsp, alt_idx in _record_candidates(info, csq_fmt, ann_fmt, ref, alts, carried):
+                g_up = str(gene).strip().upper()
+                if g_up not in AML_DRIVER_GENES:
+                    if drops is not None and not g_up:
+                        kind = ("VEP" if "CSQ" in info and _annotation_lacks_symbol(info["CSQ"], csq_fmt) else
+                                "SnpEff" if "ANN" in info and _annotation_lacks_symbol(info["ANN"], ann_fmt) else "")
+                        if kind:
+                            drops.no_symbol[kind] = drops.no_symbol.get(kind, 0) + 1
+                    continue
+                if _is_benign_consequence(consequence):
+                    continue
 
-            if "CSQ" in info and (not gene or not hgvsp):
-                g_c, c_c, p_c, al_c = _select_best_annotation(info["CSQ"], csq_fmt, is_vep=True)
-                if g_c:
-                    gene, consequence, hgvsp, matched_allele = g_c, (c_c or consequence), (p_c or hgvsp), al_c
-            if "ANN" in info and (not gene or not hgvsp):
-                g_a, c_a, p_a, al_a = _select_best_annotation(info["ANN"], ann_fmt, is_vep=False)
-                if g_a:
-                    gene, consequence, hgvsp, matched_allele = g_a, (c_a or consequence), (p_a or hgvsp), al_a
+                if not _gt_has_alt(fmt_keys, sample_vals, alt_idx=alt_idx):
+                    if drops is not None:
+                        carriers = _columns_that_carry_instead(cols, s_col, names_h, fmt_keys, sample_vals, alt_idx)
+                        if carriers:
+                            drops.add_other_column(g_up, _column_name(names_h, s_col), carriers)
+                    continue
+                alt_used = alts[alt_idx] if alt_idx < len(alts) else alt_raw
 
-            g_up = str(gene).strip().upper()
-            if g_up not in AML_DRIVER_GENES:
-                continue
-            if _is_benign_consequence(consequence):
-                continue
+                vaf, dp = _extract_vaf_dp(info, fmt_keys, sample_vals, alt_idx=alt_idx)
+                if (vaf is not None and vaf < min_vaf) or (dp is not None and dp < min_dp):
+                    if drops is not None:
+                        carriers = _columns_that_carry_instead(cols, s_col, names_h, fmt_keys, sample_vals, alt_idx)
+                        if carriers:           # the used column has no reads of it at all, another one does: reported as that
+                            drops.add_other_column(g_up, _column_name(names_h, s_col), carriers)
+                        else:
+                            drops.add_low(g_up, vaf, dp)
+                    continue
 
-            alt_idx = _match_alt_index(matched_allele, ref, alts)
-            if not _gt_has_alt(fmt_keys, sample_vals, alt_idx=alt_idx):
-                continue
-            alt_used = alts[alt_idx] if alt_idx < len(alts) else alt_raw
-
-            vaf, dp = _extract_vaf_dp(info, fmt_keys, sample_vals, alt_idx=alt_idx)
-            if vaf is not None and vaf < min_vaf:
-                continue
-            if dp is not None and dp < min_dp:
-                continue
-
-            tok = _canonical_token(g_up, hgvsp=hgvsp, variant_type=consequence, ref=ref, alt=alt_used)
-            cls = classify_variant(g_up, hgvsp, consequence, tok)
-            if cls["category"] in (VUS, BENIGN) and not tok.endswith(_NON_ACTIONABLE_SUFFIXES):
-                tok = f"{g_up}_other"          # never promoted to a gene-level anchor / ELN / gate token
-            variants.append({
-                "gene": g_up,
-                "token": tok,
-                "pathogenicity": cls["category"],
-                "pathogenicity_rule": cls["rule"],
-                "chrom": chrom,
-                "pos": int(pos) if pos.isdigit() else pos,
-                "ref": ref,
-                "alt": alt_used,
-                "hgvsp": hgvsp or None,
-                "consequence": consequence or None,
-                "vaf": None if vaf is None else round(float(vaf), 4),
-                "dp": dp,
-                "clonality": _clonality(vaf),
-                "source": "vcf",
-            })
+                tok = _canonical_token(g_up, hgvsp=hgvsp, variant_type=consequence, ref=ref, alt=alt_used)
+                cls = classify_variant(g_up, hgvsp, consequence, tok)
+                if cls["category"] in (VUS, BENIGN) and not tok.endswith(_NON_ACTIONABLE_SUFFIXES):
+                    tok = f"{g_up}_other"          # never promoted to a gene-level anchor / ELN / gate token
+                variants.append({
+                    "gene": g_up,
+                    "token": tok,
+                    "pathogenicity": cls["category"],
+                    "pathogenicity_rule": cls["rule"],
+                    "chrom": chrom,
+                    "pos": int(pos) if pos.isdigit() else pos,
+                    "ref": ref,
+                    "alt": alt_used,
+                    "hgvsp": hgvsp or None,
+                    "consequence": consequence or None,
+                    "vaf": None if vaf is None else round(float(vaf), 4),
+                    "dp": dp,
+                    "clonality": _clonality(vaf),
+                    "source": "vcf",
+                })
     if warnings is not None:
         name = os.path.basename(str(path))
         if n_records == 0:
@@ -1227,6 +1603,7 @@ def parse_vcf_variants(
         elif n_unannotated:
             warnings.append("%d variant records had no gene annotation (CSQ/ANN/GENE) and were skipped; annotate the VCF "
                             "with VEP/SnpEff" % n_unannotated)
+        warnings.extend(drops.messages(n_records))
         warnings.extend(_no_protein_change_warnings(variants))
     return variants
 
@@ -1303,10 +1680,17 @@ def parse_maf_variants(
 
     out = []
     n_no_gene = 0               # rows (passing the FILTER / status checks) whose gene cell is blank
+    drops = _DropLog("rows", min_vaf, min_dp) if warnings is not None else None       # why rows were left out (item 4)
+    n_rows = len(df)
     for _, row in df.iterrows():
         if pass_only and flt_c and not pd.isna(row.get(flt_c)):
             flt_val = str(row[flt_c]).strip().upper()
             if flt_val and flt_val not in ("PASS", ".", "NA", "NONE"):
+                if drops is not None:          # a row in an AML driver gene is what makes a FILTER drop worth a warning
+                    g_f = row.get(gene_c)
+                    g_f = "" if pd.isna(g_f) else str(g_f).strip().upper()
+                    vc_f = "" if (not vc_c or pd.isna(row.get(vc_c))) else str(row.get(vc_c)).strip()
+                    drops.add_filtered(str(row[flt_c]).strip(), g_f if g_f in AML_DRIVER_GENES and not _is_benign_consequence(vc_f) else "")
                 continue
         if mstat_c and not pd.isna(row.get(mstat_c)):
             ms_val = str(row[mstat_c]).strip().lower()
@@ -1343,15 +1727,17 @@ def parse_maf_variants(
         if t_alt_c and not pd.isna(row.get(t_alt_c)):
             t_alt_n = _safe_int(row[t_alt_c], default=-1)
             if t_alt_n == 0:
+                if drops is not None:
+                    drops.add_low(g, 0.0, dp)          # no tumor read carries the variant: an allele fraction of 0%
                 continue
         if vaf is None and t_alt_c and dp and dp > 0 and not pd.isna(row.get(t_alt_c)):
             try:
                 vaf = float(row[t_alt_c]) / float(dp)
             except (TypeError, ValueError):
                 pass
-        if vaf is not None and vaf < min_vaf:
-            continue
-        if dp is not None and dp < min_dp:
+        if (vaf is not None and vaf < min_vaf) or (dp is not None and dp < min_dp):
+            if drops is not None:
+                drops.add_low(g, vaf, dp)
             continue
         tok = _canonical_token(g, hgvsp=hgvsp, variant_type=vc, ref=ref, alt=alt)
         cls = classify_variant(g, hgvsp, vc, tok)
@@ -1374,6 +1760,7 @@ def parse_maf_variants(
     if warnings is not None:
         if n_no_gene:
             warnings.append("%d MAF rows had no gene (blank %s) and were skipped." % (n_no_gene, gene_c))
+        warnings.extend(drops.messages(n_rows))
         warnings.extend(_no_protein_change_warnings(out))
     return out
 
