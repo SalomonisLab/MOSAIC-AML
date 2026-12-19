@@ -338,7 +338,9 @@ test("smoke-upgrade.ps1 parses, and refuses to run outside GitHub Actions", { sk
       "-NewInstaller", path.join(root, "none.exe"), "-Version", "0.0.0", "-Repo", "o/r", "-Work", path.join(root, "work")],
     { encoding: "utf8", env });
     assert.notEqual(r.status, 0, "the script must fail when it is not on a CI runner");
-    assert.match(`${r.stdout}${r.stderr}`, /only runs on a CI runner/);
+    // PowerShell 7 draws an error in colour and wraps it at the console width with a "|" gutter: read the plain words
+    const plain = `${r.stdout}${r.stderr}`.replace(/\x1B\[[0-9;]*[A-Za-z]/g, "").replace(/\|/g, " ").replace(/\s+/g, " ");
+    assert.match(plain, /only runs on a CI runner/);
     // (PowerShell itself makes folders under %LOCALAPPDATA%/%APPDATA% for its own caches; the script's are Programs\\MOSAIC-AML, MOSAIC-AML and the work folder)
     assert.ok(!fs.existsSync(path.join(root, "local", "Programs")) && !fs.existsSync(path.join(root, "roaming", "MOSAIC-AML")) && !fs.existsSync(path.join(root, "work")),
       "the script created its folders before it refused");
