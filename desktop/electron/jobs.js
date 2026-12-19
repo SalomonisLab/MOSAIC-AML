@@ -19,8 +19,17 @@ function killProcessTree(child) {
   try { child.kill("SIGTERM"); } catch {}
 }
 
+// An analysis that prints nothing for this long is hung (the engine reports every stage change); it is stopped
+// so that it cannot block updates and the app for ever.
+const WATCHDOG_MS = 60 * 60 * 1000;
+
+function humanDuration(ms) {
+  return ms >= 60000 ? `${Math.round(ms / 60000)} minutes` : `${Math.max(1, Math.round(ms / 1000))} seconds`;
+}
+
 // python: {cmd, args} ; engine: path to mosaic_engine.py ; job: {kind, input, name, mutations, age, eln, ...}
-function runIngest({ python, engine, pipeline, outRoot, runId = "run", job }, onEvent) {
+// watchdogMs: stop the analysis (whole process tree) and report it as failed after this long without an output event.
+function runIngest({ python, engine, pipeline, outRoot, runId = "run", job, watchdogMs = WATCHDOG_MS }, onEvent) {
   // Use `--flag=value` for free-text arguments so hyphen-prefixed names/columns (e.g. "-1", "--foo")
   // never crash Python argparse (Round 7 M7).
   const args = [
@@ -52,22 +61,33 @@ function runIngest({ python, engine, pipeline, outRoot, runId = "run", job }, on
     setImmediate(() => onEvent({ event: "error", message: `could not start Python: ${e.message}` }));
     return { kill() {} };
   }
-  let out = "", err = "", finished = false;
-  const finish = (ev) => { if (!finished) { finished = true; onEvent(ev); } };
+  let out = "", err = "", finished = false, cancelled = false, watchdog = null;
+  const finish = (ev) => { if (!finished) { finished = true; clearTimeout(watchdog); onEvent(ev); } };
+  const arm = () => {                                   // every output event pushes the deadline back
+    if (finished) return;
+    clearTimeout(watchdog);
+    watchdog = setTimeout(() => {
+      killProcessTree(child);
+      finish({ event: "error", message: `the analysis stopped responding (no progress for ${humanDuration(watchdogMs)}) and was cancelled` });
+    }, watchdogMs);
+  };
+  arm();
   child.stdout.on("data", (d) => {
     out = parseLines(out + d.toString("utf8"), (line) => {
       let ev;
       try { ev = JSON.parse(line); } catch { return; }
+      arm();
       if (ev.event === "done" || ev.event === "error") finish(ev); else onEvent(ev);
     });
   });
   child.stderr.on("data", (d) => { err = (err + d.toString("utf8")).slice(-4000); });
   child.on("error", (e) => finish({ event: "error", message: `could not start Python (${python.cmd}): ${e.message}` }));
   child.on("close", (code) => {
-    if (code === 0) finish({ event: "error", message: "the analysis ended without a result" });
+    if (cancelled) finish({ event: "error", message: "the analysis was cancelled" });
+    else if (code === 0) finish({ event: "error", message: "the analysis ended without a result" });
     else finish({ event: "error", message: (err.trim().split(/\r?\n/).pop() || `the analysis stopped (exit code ${code})`) });
   });
-  return { kill: () => killProcessTree(child), pid: child.pid };
+  return { kill: () => { cancelled = true; killProcessTree(child); }, pid: child.pid };
 }
 
-module.exports = { runIngest, parseLines, killProcessTree };
+module.exports = { runIngest, parseLines, killProcessTree, WATCHDOG_MS };

@@ -1,11 +1,12 @@
 // MOSAIC-AML desktop: window, patient store, local analysis jobs, PDF export.
-const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, dialog, shell } = require("electron");
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
 const { createStore } = require("./store");
 const { runIngest } = require("./jobs");
 const { createUpdater } = require("./updater");
+const { wantsSingleInstance, waitForPrintReady, createQuitGuard } = require("./main-helpers");
 
 const DEV_ROOT = path.resolve(__dirname, "..");               // desktop/
 const REPO = path.resolve(DEV_ROOT, "..");                       // MOSAIC-AML/
@@ -27,6 +28,26 @@ let store = null;
 let updater = null;
 const jobs = new Map();                                          // id -> {kill}
 
+// A second copy of the app would mark the first copy's running analyses as failed (failStale) and write into the
+// same patient folders. The second launch quits and the first window comes to the front. Test hooks skip this.
+const gotLock = !wantsSingleInstance() || app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+else app.on("second-instance", () => {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+});
+
+async function confirmStop(n) {
+  const opts = { type: "warning", buttons: ["Keep running", "Stop and close"], defaultId: 0, cancelId: 0, noLink: true,
+                 title: "An analysis is still running",
+                 message: n === 1 ? "An analysis is still running." : `${n} analyses are still running.`,
+                 detail: "Closing MOSAIC-AML now stops it. The patient will show as failed and you can run it again, but the work done so far is lost." };
+  const r = win && !win.isDestroyed() ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts);
+  return r.response === 1;
+}
+const quitGuard = createQuitGuard({ jobCount: () => jobs.size, confirmStop });
+
 function send(channel, payload) {
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload);
 }
@@ -41,12 +62,14 @@ function loadApp(w, hash = "") {
 }
 
 function createWindow() {
+  Menu.setApplicationMenu(null);                 // no File/Edit/View/Window/Help bar: the app draws its own UI
   win = new BrowserWindow({
     width: 1360, height: 880, minWidth: 980, minHeight: 640, show: false, backgroundColor: "#f6f7f9",
     title: "MOSAIC-AML",
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   lockDown(win);
+  win.on("close", (e) => { quitGuard.intercept(e, () => win.close()); });
   const snap = process.env.MOSAIC_SNAPSHOT;                     // test hook: save a screenshot of a route and quit
   if (!snap) win.once("ready-to-show", () => win.show());
   loadApp(win, process.env.MOSAIC_SNAPSHOT_HASH || "").then(async () => {
@@ -198,7 +221,8 @@ function registerIpc() {
   ipcMain.handle("app:openDataDir", () => shell.openPath(store.root));
   ipcMain.handle("pdf:export", async (_e, id) => exportPdf(id));
   ipcMain.handle("update:state", () => (updater ? updater.state() : { status: "off", version: app.getVersion() }));
-  ipcMain.handle("update:check", async () => { if (updater) await updater.checkOnce(); return updater ? updater.state() : null; });
+  // the check button in the app is a person asking: it retries an update that failed earlier
+  ipcMain.handle("update:check", async () => { if (updater) await updater.checkOnce({ force: true }); return updater ? updater.state() : null; });
 }
 
 async function exportPdf(id, fixedPath = null) {
@@ -206,21 +230,14 @@ async function exportPdf(id, fixedPath = null) {
   const pw = new BrowserWindow({ show: false, width: 900, height: 1200,
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   lockDown(pw);
-  let readyHandler = null;
-  let readyTimer = null;
   let pdf;
   try {
-    const ready = new Promise((resolve) => {
-      readyHandler = (e) => { if (!pw.isDestroyed() && e.sender === pw.webContents) resolve(); };
-      ipcMain.on("print:ready", readyHandler);
-      readyTimer = setTimeout(resolve, 15000);
-    });
     await loadApp(pw, `/print/${id}`);
-    await ready;
+    // PrintReport.jsx sets <html data-print-ready> to "1" when the report is drawn, "error" when it cannot be.
+    // Anything else after 20 s is an error: a PDF printed before that point would be blank.
+    await waitForPrintReady(() => pw.webContents.executeJavaScript("document.documentElement.dataset.printReady || ''"));
     pdf = await pw.webContents.printToPDF({ pageSize: "Letter", printBackground: true, margins: { marginType: "default" } });
   } finally {
-    if (readyHandler) ipcMain.removeListener("print:ready", readyHandler);
-    if (readyTimer) clearTimeout(readyTimer);
     if (!pw.isDestroyed()) pw.destroy();
   }
   if (fixedPath) { fs.writeFileSync(fixedPath, pdf); return fixedPath; }
@@ -232,6 +249,7 @@ async function exportPdf(id, fixedPath = null) {
 }
 
 app.whenReady().then(() => {
+  if (!gotLock) return;                                            // a copy is already open (see above)
   store = createStore(process.env.MOSAIC_DATA_DIR || path.join(app.getPath("userData"), "patients"));
   store.failStale(new Set());
   registerIpc();
@@ -249,15 +267,23 @@ app.whenReady().then(() => {
     return;
   }
   if (process.env.MOSAIC_PDF_TEST) {                               // test hook: export one patient's PDF and quit
-    exportPdf(process.env.MOSAIC_PDF_TEST, process.env.MOSAIC_PDF_OUT).then(() => app.quit());
+    exportPdf(process.env.MOSAIC_PDF_TEST, process.env.MOSAIC_PDF_OUT).then(() => app.quit(), (e) => {
+      console.error(`PDF export failed: ${e && e.message || e}`);
+      app.exit(1);
+    });
     return;
   }
   createWindow();
   updater = createUpdater({ currentVersion: app.getVersion(), isPackaged: app.isPackaged, isBusy: () => jobs.size > 0,
-                            quit: () => app.quit(), notify: (st) => send("update", st) });
+                            quit: () => { quitGuard.allow(); app.quit(); },        // the installer is already running: no question
+                            notify: (st) => send("update", st), stateDir: app.getPath("userData") });
   if (!process.env.MOSAIC_SNAPSHOT) updater.start();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
-app.on("before-quit", () => { if (updater) updater.stop(); for (const j of jobs.values()) j.kill(); });
+app.on("before-quit", (e) => {
+  if (quitGuard.intercept(e, () => app.quit())) return;            // an analysis is running: ask first
+  if (updater) updater.stop();
+  for (const j of jobs.values()) j.kill();
+});
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });

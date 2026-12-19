@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Runs a packaged MOSAIC-AML on two synthetic patients, using only the Python that ships inside it, and checks the
+# reports: a bulk patient with an RNA fusion TSV, and a single-cell patient. CI runs it twice: on win-unpacked and on
+# the app the NSIS installer put on disk, so the installer itself is tested and not only the folder it was built from.
+#
+#   scripts/smoke-packaged.sh <folder holding MOSAIC-AML.exe and resources/> <empty work folder>
+set -euo pipefail
+
+APP="$(cd "$1" && pwd)"
+mkdir -p "$2"
+WORK="$(cd "$2" && pwd)"
+EXE="$APP/MOSAIC-AML.exe"
+PY="$APP/resources/python/python.exe"
+[ -f "$EXE" ] || { echo "no MOSAIC-AML.exe in $APP"; exit 1; }
+[ -f "$PY" ] || { echo "no bundled python.exe in $APP/resources"; exit 1; }
+export PIPE_DIR="$(cygpath -m "$APP/resources/mosaic/pipeline")"
+export WORK_DIR="$(cygpath -m "$WORK")"
+
+"$PY" -c "import os, sys; sys.path.insert(0, os.environ['PIPE_DIR']); import ingest_patient, predict_drugs, survival_layer, control_gate, bulk_fusion_gate_layer, sc_mil_gate, clinical_response_layer; from amlmm.modalities import vcf_fusion_ingest; print('engine imports ok')"
+
+# a bulk patient WITH VCF + RNA fusion TSV end to end on the bundled Python only
+"$PY" - <<'EOF'
+import os, sys, pickle, numpy as np
+pipe, work = os.environ["PIPE_DIR"], os.environ["WORK_DIR"]
+sys.path.insert(0, pipe)
+bp = pickle.load(open(os.path.join(pipe, "bulk_mutation_predictor.pkl"), "rb"))
+inv = {e: s for s, e in bp.sym2ens.items()}
+rng = np.random.default_rng(0)
+with open(os.path.join(work, "smoke_bulk.tsv"), "w") as f:
+    f.write("gene\tcounts\n")
+    for g in bp.genes:
+        f.write("%s\t%d\n" % (inv.get(g, g), rng.poisson(200)))
+with open(os.path.join(work, "smoke_fusions.tsv"), "w") as f:
+    f.write("#gene1\tgene2\tsplit_reads1\tsplit_reads2\tdiscordant_mates\tconfidence\n")
+    f.write("PML\tRARA\t12\t10\t8\thigh\n")
+EOF
+MOSAIC_DATA_DIR="$WORK_DIR/smoke_data" MOSAIC_TEST_OUT="$WORK_DIR/smoke.json" \
+  MOSAIC_TEST_ADD="{\"name\":\"smoke\",\"kind\":\"bulk\",\"input\":\"$WORK_DIR/smoke_bulk.tsv\",\"fusions\":\"$WORK_DIR/smoke_fusions.tsv\",\"age\":62}" \
+  timeout 600 "$EXE" || true
+cat "$WORK/smoke.json"
+node -e "const fs=require('fs'), path=require('path'); const W=process.env.WORK_DIR; const r=JSON.parse(fs.readFileSync(path.join(W,'smoke.json'),'utf8')); if (r.meta.state !== 'done' || !r.report) { console.error('smoke test failed: ' + r.meta.message); process.exit(1) } const rep=JSON.parse(fs.readFileSync(path.join(W, 'smoke_data', r.meta.id, 'run', 'patient_report.json'), 'utf8')); const log=fs.readFileSync(path.join(W, 'smoke_data', r.meta.id, 'run', 'engine.log'), 'utf8'); if (/WARN .* skipped:/i.test(log)) { console.error('bulk smoke had skipped layer:\n' + log); process.exit(1); } if (!rep.drug_response?.available || !rep.survival?.available || !rep.bulk_fusion_predictions?.available || !rep.sequencing_ingest?.emergency_apl || !rep.calibration_applied_in_pipeline || !rep.treatment_response?.some((x) => x.name === 'intensive_cr' && x.available)) { console.error('bulk smoke missing required layers'); process.exit(1); }"
+
+# a single-cell patient end to end on the bundled Python only: synthetic .h5ad over reference + model genes
+"$PY" - <<'EOF'
+import os, sys, pickle, numpy as np, anndata as ad
+pipe, work = os.environ["PIPE_DIR"], os.environ["WORK_DIR"]
+sys.path.insert(0, pipe)
+from amlmm import scrna
+ref = scrna.load_reference()
+bp = pickle.load(open(os.path.join(pipe, "bulk_mutation_predictor.pkl"), "rb"))
+inv = {e: s for s, e in bp.sym2ens.items()}
+genes = list(dict.fromkeys(list(ref.index[:400]) + [inv.get(g, g) for g in bp.genes]))
+rng = np.random.default_rng(1)
+a = ad.AnnData(X=rng.poisson(2, size=(60, len(genes))).astype(np.float32))
+a.obs_names = [f"C{i}" for i in range(60)]
+a.var_names = genes
+a.write_h5ad(os.path.join(work, "smoke_sc.h5ad"))
+EOF
+MOSAIC_DATA_DIR="$WORK_DIR/smoke_data" MOSAIC_TEST_OUT="$WORK_DIR/smoke_sc.json" \
+  MOSAIC_TEST_ADD="{\"name\":\"smoke-sc\",\"kind\":\"sc\",\"input\":\"$WORK_DIR/smoke_sc.h5ad\",\"age\":64,\"eln\":\"Adverse\",\"induction\":\"non_intensive\"}" \
+  timeout 600 "$EXE" || true
+cat "$WORK/smoke_sc.json"
+node -e "const fs=require('fs'), path=require('path'); const W=process.env.WORK_DIR; const r=JSON.parse(fs.readFileSync(path.join(W,'smoke_sc.json'),'utf8')); if (r.meta.state !== 'done' || !r.report) { console.error('sc smoke test failed: ' + r.meta.message); process.exit(1) } const rep=JSON.parse(fs.readFileSync(path.join(W, 'smoke_data', r.meta.id, 'run', 'patient_report.json'), 'utf8')); const log=fs.readFileSync(path.join(W, 'smoke_data', r.meta.id, 'run', 'engine.log'), 'utf8'); if (/WARN .* skipped:/i.test(log)) { console.error('sc smoke had skipped layer:\n' + log); process.exit(1); } if (!rep.drug_response?.available || !rep.survival?.available || !rep.control_gate?.mil_multiplatform?.available || !rep.bulk_fusion_predictions?.available || !rep.treatment_response?.some((x) => x.name === 'intensive_cr' && x.available)) { console.error('sc smoke missing required layers'); process.exit(1); }"
+echo "smoke ok: $APP"

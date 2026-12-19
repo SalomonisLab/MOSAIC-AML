@@ -1,0 +1,159 @@
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { runIngest, parseLines, WATCHDOG_MS } = require("../electron/jobs.js");
+
+const ENGINE = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "fake-engine.cjs");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(cond, ms = 5000) {
+  const t0 = Date.now();
+  while (!cond()) { if (Date.now() - t0 > ms) throw new Error("timed out waiting"); await sleep(10); }
+}
+const TEMP = [];
+after(() => { for (const d of TEMP) fs.rmSync(d, { recursive: true, force: true }); });
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+// Runs the fake engine (node playing Python) through the real runIngest: a real child process, real pipes.
+function run(name, { job = {}, watchdogMs, python = { cmd: process.execPath, args: [] } } = {}) {
+  const outRoot = fs.mkdtempSync(path.join(os.tmpdir(), "jobs-")); TEMP.push(outRoot);
+  const events = [];
+  let handle;
+  const finished = new Promise((resolve) => {
+    handle = runIngest({ python, engine: ENGINE, pipeline: "PIPE-DIR", outRoot, runId: "run", watchdogMs,
+                         job: { kind: "bulk", input: "in.tsv", name, ...job } },
+                       (ev) => { events.push(ev); if (ev.event !== "progress") resolve(ev); });
+  });
+  return { events, finished, handle, outRoot };
+}
+// a hung job must fail the test quickly (and not leave its process behind), never hang the suite
+async function within(r, ms = 8000) {
+  const end = await Promise.race([r.finished, sleep(ms).then(() => null)]);
+  if (end === null) { r.handle.kill(); assert.fail(`the job did not finish within ${ms} ms`); }
+  return end;
+}
+const terminal = (events) => events.filter((e) => e.event !== "progress");
+const argvOf = (events) => JSON.parse(events.find((e) => e.stage === "args").message);
+
+test("parseLines splits on LF and CRLF and returns the unfinished remainder", () => {
+  const got = [];
+  const rest = parseLines('{"a":1}\r\n\n{"b":2}\n{"c"', (l) => got.push(l));
+  assert.deepEqual(got, ['{"a":1}', '{"b":2}']);
+  assert.equal(rest, '{"c"');
+});
+
+test("a successful run streams progress events, ignores stray output, and ends with exactly one done", async () => {
+  const r = run("ok");
+  const end = await r.finished;
+  await sleep(150);                                              // the process exits after done: nothing more may arrive
+  assert.equal(end.event, "done");
+  assert.equal(end.run_dir, path.join(r.outRoot, "run"));
+  assert.deepEqual(r.events.filter((e) => e.event === "progress").map((e) => e.stage), ["args", "env", "drug_layer"]);
+  assert.equal(terminal(r.events).length, 1);
+  assert.equal(r.events.at(-1).event, "done");
+  const argv = argvOf(r.events);
+  assert.equal(argv[0], "ingest");
+  for (const want of ["--kind=bulk", "--input=in.tsv", "--name=ok", `--out-root=${r.outRoot}`, "--run-id=run"]) assert.ok(argv.includes(want), want);
+  const env = JSON.parse(r.events.find((e) => e.stage === "env").message);
+  assert.equal(env.MOSAIC_PIPELINE, "PIPE-DIR");
+  assert.equal(env.PYTHONIOENCODING, "utf-8");
+  assert.equal(env.PYTHONNOUSERSITE, "1");
+  assert.equal(env.PYTHONPATH, null);
+});
+
+test("free-text values that start with a hyphen reach the engine as --flag=value, and 0 is not dropped", async () => {
+  const r = run("ok", { job: { bulkColumn: "--odd", mutations: "-FLT3", age: 0, wbc: "", eln: "Adverse", sex: "F",
+                               blasts_bm: 0, forceAml: true, vcf: "-v.vcf", diseaseStage: "-x" } });
+  await r.finished;
+  const argv = argvOf(r.events);
+  for (const want of ["--bulk-column=--odd", "--mutations=-FLT3", "--age=0", "--eln=Adverse", "--sex=F", "--blasts-bm=0", "--force-aml",
+                      "--vcf=-v.vcf", "--disease-stage=-x"]) assert.ok(argv.includes(want), `${want} in ${argv}`);
+  assert.ok(!argv.some((a) => a.startsWith("--wbc")), "an empty field is not sent");
+  const dash = run("-1");                                        // a patient called "-1" must not become an option
+  await dash.finished;
+  assert.ok(argvOf(dash.events).includes("--name=-1"));
+});
+
+test("a crash ends the job once, with the last line the engine wrote to stderr", async () => {
+  const r = run("crash");
+  const end = await r.finished;
+  await sleep(100);
+  assert.equal(end.event, "error");
+  assert.equal(end.message, "ValueError: boom");
+  assert.equal(terminal(r.events).length, 1);
+});
+
+test("an error event from the engine is passed on once, not replaced by the exit code", async () => {
+  const r = run("engine-error");
+  const end = await r.finished;
+  await sleep(100);
+  assert.equal(end.message, "input not found: x.tsv");
+  assert.equal(terminal(r.events).length, 1);
+});
+
+test("an engine that exits 0 without a result is a failure, not a success", async () => {
+  const end = await run("silent-exit").finished;
+  assert.equal(end.event, "error");
+  assert.match(end.message, /ended without a result/);
+});
+
+test("a missing Python is reported as such", async () => {
+  const r = run("ok", { python: { cmd: path.join(os.tmpdir(), "no-such-python.exe"), args: [] } });
+  const end = await r.finished;
+  assert.equal(end.event, "error");
+  assert.match(end.message, /could not start Python/);
+});
+
+test("B22: WATCHDOG_MS is 60 minutes", () => {
+  assert.equal(WATCHDOG_MS, 60 * 60 * 1000);
+});
+
+test("B22: a job that prints nothing past the deadline is killed and reported as failed with a clear message", async () => {
+  const r = run("hang", { watchdogMs: 500 });
+  const end = await within(r);
+  assert.equal(end.event, "error");
+  assert.match(end.message, /stopped responding/);
+  assert.match(end.message, /no progress for/);
+  assert.match(end.message, /cancelled/);
+  assert.equal(terminal(r.events).length, 1);
+  const pid = Number(fs.readFileSync(path.join(r.outRoot, "pid.txt"), "utf8"));
+  await until(() => !alive(pid));
+  assert.equal(alive(pid), false, "the hung process must be gone");
+});
+
+test("B22: the watchdog kills the whole process tree, not only the process it started", { skip: process.platform !== "win32" && "tree kill is a Windows taskkill /T feature" }, async () => {
+  const r = run("hang-tree", { watchdogMs: 1200 });
+  await until(() => fs.existsSync(path.join(r.outRoot, "pid.txt")) && fs.existsSync(path.join(r.outRoot, "grandchild.txt")));
+  const pids = ["pid.txt", "grandchild.txt"].map((f) => Number(fs.readFileSync(path.join(r.outRoot, f), "utf8")));
+  assert.ok(pids.every(alive), "both processes run before the deadline");
+  await within(r);
+  await until(() => pids.every((p) => !alive(p)));
+  assert.deepEqual(pids.map(alive), [false, false]);
+});
+
+test("B22: every output event pushes the deadline back, so a slow but working job is not killed", async () => {
+  const r = run("chatty", { watchdogMs: 400 });
+  await sleep(1400);                                             // more than three deadlines of steady output
+  assert.equal(terminal(r.events).length, 0, "a job that keeps reporting is left alone");
+  assert.ok(r.events.length >= 8);
+  const pid = Number(fs.readFileSync(path.join(r.outRoot, "pid.txt"), "utf8"));
+  assert.ok(alive(pid));
+  r.handle.kill();                                               // what closing the window or deleting the patient does
+  const end = await r.finished;
+  assert.equal(end.event, "error");
+  assert.match(end.message, /cancelled/);
+  assert.doesNotMatch(end.message, /stopped responding/);
+  await until(() => !alive(pid));
+});
+
+test("B22: a job that finished normally is never reported as hung afterwards", async () => {
+  const r = run("ok", { watchdogMs: 250 });
+  await r.finished;
+  await sleep(700);
+  assert.equal(terminal(r.events).length, 1);
+  assert.ok(!r.events.some((e) => /stopped responding/.test(e.message || "")));
+});
