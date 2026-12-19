@@ -194,3 +194,153 @@ test("the release job itself also refuses anything that is not main", () => {
   const release = text.slice(text.indexOf("\n  release:"));
   assert.match(release, /if: needs\.version\.outputs\.release == 'true' && github\.ref == 'refs\/heads\/main'/);
 });
+
+// ---- the YAML itself is the release gate: these checks keep it from being weakened without a test noticing ------------------
+const TEXT = fs.readFileSync(WORKFLOW, "utf8").replace(/\r\n/g, "\n");
+
+function jobBlocks(text) {
+  const start = text.indexOf("\njobs:\n");
+  assert.ok(start >= 0, "the workflow has no jobs: block");
+  const parts = text.slice(start + "\njobs:\n".length).split(/\n(?=  [A-Za-z0-9_-]+:\n)/);   // a job starts at two-space indent
+  return Object.fromEntries(parts.map((p) => [p.match(/^\s*([A-Za-z0-9_-]+):/)[1], p]));
+}
+
+function stepsOf(jobText) {
+  const groups = [];
+  for (const l of jobText.split("\n")) {
+    if (/^      - /.test(l)) groups.push([l]); else if (groups.length) groups[groups.length - 1].push(l);
+  }
+  return groups.map((g) => {
+    const t = g.join("\n");
+    const name = (t.match(/^\s*(?:- )?name:\s*(.+)$/m) || [])[1];
+    const uses = (t.match(/^\s*(?:- )?uses:\s*(\S+)/m) || [])[1];
+    return { text: t, name: name ? name.trim() : null, uses: uses || null };
+  });
+}
+
+const JOBS = jobBlocks(TEXT);
+
+test("the workflow is read-only except for the release job, and no step may fail silently", () => {
+  assert.match(TEXT, /^permissions:\n  contents: read\n/m, "the top-level permissions must be contents: read");
+  const releaseAt = TEXT.indexOf("\n  release:\n");
+  assert.ok(releaseAt > 0, "no release job");
+  const writes = [...TEXT.matchAll(/contents:\s*write/g)].map((m) => m.index);
+  assert.ok(writes.length >= 1 && writes.every((i) => i > releaseAt), "contents: write is allowed in the release job only");
+  assert.ok(!/^    permissions:/m.test(JOBS.version) && !/^    permissions:/m.test(JOBS.build), "the version and build jobs take no permissions of their own");
+  assert.ok(!/continue-on-error/.test(TEXT), "continue-on-error would let a failed check pass");
+});
+
+test("every action is pinned to a full commit SHA", () => {
+  const uses = [...TEXT.matchAll(/^\s*(?:- )?uses:\s*(\S+)/gm)].map((m) => m[1]);
+  assert.ok(uses.length >= 5, "expected the checkout, python, node, upload and download actions");
+  for (const u of uses) assert.match(u, /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/, `${u} is not pinned to a 40-character commit SHA`);
+});
+
+test("the build job tests, installs, smoke-tests, uninstalls and upgrade-tests before it makes the checksum file and the artifact", () => {
+  const steps = stepsOf(JOBS.build);
+  const want = [
+    ["the tests", (s) => s.name && s.name.startsWith("Tests")],
+    ["the installer build", (s) => s.name && s.name.startsWith("Build the installer")],
+    ["the win-unpacked smoke test", (s) => s.name && s.name.startsWith("Smoke-test the packaged app")],
+    ["the silent install", (s) => s.name && s.name.startsWith("Install the installer silently")],
+    ["the installed-app smoke test", (s) => s.name && s.name.startsWith("Smoke-test the INSTALLED app")],
+    ["the uninstall", (s) => s.name === "Uninstall"],
+    ["the upgrade test", (s) => s.name && s.name.startsWith("Upgrade test")],
+    ["the upgraded-app smoke test", (s) => s.name && s.name.startsWith("Smoke-test the UPGRADED app")],
+    ["the uninstall of the upgraded app", (s) => s.name && s.name.startsWith("Uninstall the upgraded app")],
+    ["the checksum file", (s) => s.name === "SHA256SUMS"],
+    ["the artifact upload", (s) => s.uses && s.uses.startsWith("actions/upload-artifact@")],
+  ];
+  let last = -1;
+  for (const [label, match] of want) {
+    const i = steps.findIndex(match);
+    assert.ok(i >= 0, `the build job has no step for ${label}`);
+    assert.ok(i > last, `${label} must come after the step before it`);
+    last = i;
+  }
+});
+
+test("the upgrade test runs the script on THIS build's installer, and the smoke test of the upgraded app follows it", () => {
+  const steps = stepsOf(JOBS.build);
+  const up = steps.find((s) => s.name && s.name.startsWith("Upgrade test"));
+  assert.match(up.text, /id: upgrade\b/);
+  assert.match(up.text, /shell: pwsh/);
+  assert.match(up.text, /\.\/scripts\/smoke-upgrade\.ps1 -NewInstaller release\/MOSAIC-AML-Setup-x64\.exe -Version \$env:APP_VERSION -Repo \$env:GITHUB_REPOSITORY/);
+  assert.match(up.text, /APP_VERSION: \$\{\{ needs\.version\.outputs\.version \}\}/);
+  assert.ok(!/\bif:/.test(up.text), "the upgrade test itself is never skipped by the workflow; the script skips itself when there is no earlier release");
+  const smoke = steps.find((s) => s.name && s.name.startsWith("Smoke-test the UPGRADED app"));
+  assert.match(smoke.text, /if: steps\.upgrade\.outputs\.tested == 'true'/);
+  assert.match(smoke.text, /smoke-packaged\.sh" "\$UPGRADED_DIR"/);
+  const un = steps.find((s) => s.name && s.name.startsWith("Uninstall the upgraded app"));
+  assert.match(un.text, /steps\.upgrade\.outputs\.tested == 'true'/);
+  assert.ok(fs.existsSync(path.join(HERE, "..", "scripts", "smoke-upgrade.ps1")), "desktop/scripts/smoke-upgrade.ps1 is missing");
+});
+
+test("the checksum file is made from the installer that was tested, and the release job verifies it before it publishes the two fixed assets", () => {
+  const sums = stepsOf(JOBS.build).find((s) => s.name === "SHA256SUMS");
+  assert.match(sums.text, /working-directory: desktop\/release/);
+  assert.match(sums.text, /sha256sum MOSAIC-AML-Setup-x64\.exe > SHA256SUMS/);
+  const rel = JOBS.release;
+  assert.match(rel, /needs: \[version, build\]/);
+  const check = rel.indexOf("sha256sum -c SHA256SUMS");
+  const create = rel.indexOf("gh release create");
+  assert.ok(check >= 0 && create > check, "the release job must check the checksum before it creates the release");
+  assert.match(rel, /gh release create "v\$V" MOSAIC-AML-Setup-x64\.exe SHA256SUMS /);
+  assert.match(rel, /name: installer\b/, "the release job must download the artifact the build job uploaded");
+});
+
+// ---- smoke-upgrade.ps1: it installs into the real per-user folders, so it may only run on a CI runner ------------------------
+const UPGRADE_SCRIPT = process.env.UPGRADE_SCRIPT_FILE || path.join(HERE, "..", "scripts", "smoke-upgrade.ps1");   // UPGRADE_SCRIPT_FILE: test another copy
+
+function findPowerShell() {
+  for (const exe of process.platform === "win32" ? ["pwsh", "powershell"] : ["pwsh"]) {
+    const r = spawnSync(exe, ["-NoProfile", "-NonInteractive", "-Command", "$PSVersionTable.PSVersion.Major"], { encoding: "utf8" });
+    if (r.status === 0) return exe;
+  }
+  return null;
+}
+const PS = findPowerShell();
+const PS_SKIP = !PS && !process.env.CI ? "needs PowerShell (powershell.exe on Windows, or pwsh)" : false;
+
+test("smoke-upgrade.ps1 checks that it is on a CI runner before it does anything else", () => {
+  const text = fs.readFileSync(UPGRADE_SCRIPT, "utf8");
+  const guard = text.indexOf('if ($env:GITHUB_ACTIONS -ne "true")');
+  assert.ok(guard > 0, "the GITHUB_ACTIONS guard is missing");
+  for (const side of ['Invoke-Native "gh"', "Start-Process", "$env:LOCALAPPDATA", "$env:APPDATA", "Stop-Process", "New-Item"]) {
+    const at = text.indexOf(side);
+    assert.ok(at < 0 || at > guard || /^function /m.test(text.slice(text.lastIndexOf("\n", at) + 1, at + 9)),
+      `${side} appears before the CI-runner guard`);
+  }
+});
+
+test("smoke-upgrade.ps1 parses, and refuses to run outside GitHub Actions", { skip: PS_SKIP }, () => {
+  assert.ok(PS, "PowerShell is required to test the upgrade script in CI");
+  const quoted = UPGRADE_SCRIPT.replace(/'/g, "''");
+  const parse = spawnSync(PS, ["-NoProfile", "-NonInteractive", "-Command",
+    `$e = $null; $t = $null; [void][System.Management.Automation.Language.Parser]::ParseFile('${quoted}', [ref]$t, [ref]$e); if ($e.Count) { $e | ForEach-Object { $_.Message }; exit 1 }`],
+  { encoding: "utf8" });
+  assert.equal(parse.status, 0, `parse errors: ${parse.stdout}${parse.stderr}`);
+
+  // If the guard were ever lost, the script must still find nothing to install: its folders are redirected into a temp
+  // folder and the only `gh` it can find fails. The test never touches the real install folder or the real %APPDATA%.
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rw-ps-"));
+  try {
+    const bin = path.join(root, "bin");
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, "gh"), "#!/bin/sh\necho 'fake gh: not available in this test' >&2\nexit 1\n", { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "gh.cmd"), "@echo fake gh: not available in this test 1>&2\r\n@exit /b 1\r\n");
+    const env = {};
+    for (const [k, v] of Object.entries(process.env)) if (!/^(path|github_actions|github_output|localappdata|appdata)$/i.test(k)) env[k] = v;
+    env.PATH = `${bin}${process.platform === "win32" ? ";" : ":"}${process.env.PATH || process.env.Path || ""}`;
+    env.LOCALAPPDATA = path.join(root, "local");
+    env.APPDATA = path.join(root, "roaming");
+    const r = spawnSync(PS, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", UPGRADE_SCRIPT,
+      "-NewInstaller", path.join(root, "none.exe"), "-Version", "0.0.0", "-Repo", "o/r", "-Work", path.join(root, "work")],
+    { encoding: "utf8", env });
+    assert.notEqual(r.status, 0, "the script must fail when it is not on a CI runner");
+    assert.match(`${r.stdout}${r.stderr}`, /only runs on a CI runner/);
+    // (PowerShell itself makes folders under %LOCALAPPDATA%/%APPDATA% for its own caches; the script's are Programs\\MOSAIC-AML, MOSAIC-AML and the work folder)
+    assert.ok(!fs.existsSync(path.join(root, "local", "Programs")) && !fs.existsSync(path.join(root, "roaming", "MOSAIC-AML")) && !fs.existsSync(path.join(root, "work")),
+      "the script created its folders before it refused");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

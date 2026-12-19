@@ -8,6 +8,9 @@
 # A release carries the installer under a fixed name (MOSAIC-AML-Setup-x64.exe) and SHA256SUMS; every installed
 # app checks the latest release, installs it only if the SHA-256 matches, and restarts on it. The installer is not
 # code-signed: the checksum file of the same release is the integrity check.
+# Every build also does what an installed app does to update itself: it installs the PREVIOUS release, runs this build's
+# installer over it (/S --updated --force-run) and checks the new version is on disk, the user's data is untouched and the app
+# starts again (desktop/scripts/smoke-upgrade.ps1). A build that cannot update the installed copies does not release.
 name: Build & release MOSAIC-AML desktop
 
 on:
@@ -167,6 +170,36 @@ jobs:
             if ($p.ExitCode -ne 0) { throw "the uninstaller exited with code $($p.ExitCode)" }
             if (Test-Path (Join-Path $dir "MOSAIC-AML.exe")) { throw "the uninstaller left MOSAIC-AML.exe behind" }
           } elseif (Test-Path (Join-Path $dir "MOSAIC-AML.exe")) { throw "installed, but there is no uninstaller" }
+      - name: Upgrade test (install the previous release, then update it with this build's installer, as the app's updater does)
+        id: upgrade
+        working-directory: desktop
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ needs.version.outputs.version }}
+        run: ./scripts/smoke-upgrade.ps1 -NewInstaller release/MOSAIC-AML-Setup-x64.exe -Version $env:APP_VERSION -Repo $env:GITHUB_REPOSITORY -Work (Join-Path $env:RUNNER_TEMP "upgrade")
+      - name: Smoke-test the UPGRADED app (the same case, on what the in-place update left on disk)
+        if: steps.upgrade.outputs.tested == 'true'
+        working-directory: desktop
+        env:
+          UPGRADED_DIR: ${{ steps.upgrade.outputs.dir }}
+        run: |
+          set -e
+          tr -d '\r' < scripts/smoke-packaged.sh > "$RUNNER_TEMP/smoke-packaged.sh"
+          bash "$RUNNER_TEMP/smoke-packaged.sh" "$UPGRADED_DIR" "$RUNNER_TEMP/smoke-upgraded"
+      - name: Uninstall the upgraded app
+        if: always() && steps.upgrade.outputs.tested == 'true'
+        shell: pwsh
+        env:
+          UPGRADED_DIR: ${{ steps.upgrade.outputs.dir }}
+        run: |
+          $dir = $env:UPGRADED_DIR
+          $un = Join-Path $dir "Uninstall MOSAIC-AML.exe"
+          if (Test-Path $un) {
+            $p = Start-Process -FilePath $un -ArgumentList @("/S", "_?=$dir") -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "the uninstaller exited with code $($p.ExitCode)" }
+            if (Test-Path (Join-Path $dir "MOSAIC-AML.exe")) { throw "the uninstaller left MOSAIC-AML.exe behind" }
+          } elseif (Test-Path (Join-Path $dir "MOSAIC-AML.exe")) { throw "updated, but there is no uninstaller" }
       - name: SHA256SUMS
         working-directory: desktop/release
         run: sha256sum MOSAIC-AML-Setup-x64.exe > SHA256SUMS && cat SHA256SUMS
