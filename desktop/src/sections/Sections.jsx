@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { CheckCircle2, CircleAlert, FlaskConical, Info, AlertTriangle } from "lucide-react";
-import { mutationRows, summaryLines, remission, drugsOf, drugCautions, survivalCurve, compositionOf, referenceMismatchOf, consensusOf, sequencingOf, isUnusedVariant, UNUSED_LABEL, bulkFusionsOf, urgentConfirmOf, inputQcOf, gateExternalOf, describeFailure, baseName, stripPaths, pct, num, splitCategory } from "../lib/report.js";
+import { mutationRows, summaryLines, remission, drugsOf, drugCautions, survivalCurve, compositionOf, referenceMismatchOf, consensusOf, sequencingOf, isUnusedVariant, UNUSED_LABEL, NOT_ASSESSED_LABEL, bulkFusionsOf, urgentConfirmOf, inputQcOf, gateExternalOf, describeFailure, baseName, stripPaths, pct, num, splitCategory } from "../lib/report.js";
 import { LikelihoodBar, SurvivalChart, FractionBars } from "../components/Charts.jsx";
 import { ReportBanners } from "../components/ReportMeta.jsx";
 
@@ -15,7 +15,41 @@ export function Unavailable({ children, details }) {
   );
 }
 
-export function Summary({ report, showQc = true }) {
+// How many "confirm first" tests the screen lists before a button reveals the rest. The PDF lists them all.
+export const TESTS_SHOWN = 4;
+
+// When the input check failed, a section that reads a model's output as if the input were trustworthy is folded away behind one
+// click on screen, and left out of the PDF with a line saying so. Nothing is removed from the saved report.
+export function QcGate({ report, title, printMode = false, initiallyOpen = false, children }) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const qc = inputQcOf(report);
+  if (!qc || qc.status !== "fail") return children;
+  const lower = title.toLowerCase();
+  if (printMode) {
+    return (
+      <section className="card" data-qc-gate="omitted">
+        <h2>{title}</h2>
+        <Unavailable>Left out of this PDF because the input check failed: the {lower} numbers would not be reliable. They are still in the report saved on this computer.</Unavailable>
+      </section>
+    );
+  }
+  if (!open) {
+    return (
+      <section className="card" data-qc-gate="hidden">
+        <h2>{title}</h2>
+        <Unavailable>Hidden because the input check failed. {qc.notes[0] ? `${qc.notes[0]} ` : ""}The {lower} numbers would not be reliable.{" "}
+          <button type="button" className="btn ghost small" onClick={() => setOpen(true)}>Show anyway</button></Unavailable>
+      </section>
+    );
+  }
+  return (<>
+    <div className="warn-box bad" role="alert" data-qc-gate="shown"><AlertTriangle size={15} /><span><b>Shown anyway.</b> The input check failed, so treat the {lower} numbers below as unreliable.</span></div>
+    {children}
+  </>);
+}
+
+export function Summary({ report, showQc = true, printMode = false }) {
+  const [moreTests, setMoreTests] = useState(false);
   // The input check and the urgent APL alerts are drawn as banners, so they are not repeated as bullets.
   const f = summaryLines(report).filter((l) => l.kind !== "qc" && l.kind !== "urgent").map((l) => l.text);
   const qc = inputQcOf(report);
@@ -24,7 +58,9 @@ export function Summary({ report, showQc = true }) {
   const seq = sequencingOf(report);
   const bf = bulkFusionsOf(report);
   const urgentConfirm = urgentConfirmOf(report);
-  const tests = qcFail ? [] : (report.tests_panel || []).filter((t) => t.priority === "confirm").slice(0, 4);
+  const allTests = qcFail ? [] : (Array.isArray(report.tests_panel) ? report.tests_panel : []).filter((t) => t && t.priority === "confirm");
+  const tests = printMode || moreTests ? allTests : allTests.slice(0, TESTS_SHOWN);
+  const hiddenTests = allTests.length - tests.length;
   return (
     <section className="card">
       <h2>Summary</h2>
@@ -62,6 +98,9 @@ export function Summary({ report, showQc = true }) {
           <li key={i}><FlaskConical size={14} /> <b>{t.test}</b> <span className="muted">{t.why}</span>
             {t.reason && <span className="test-reason">Reason: {stripPaths(t.reason)}</span>}</li>
         ))}</ul>
+        {hiddenTests > 0 && (
+          <button type="button" className="btn ghost small" onClick={() => setMoreTests(true)}>Show {hiddenTests} more test{hiddenTests > 1 ? "s" : ""} to confirm</button>
+        )}
       </>)}
     </section>
   );
@@ -101,6 +140,7 @@ export function Sequencing({ report }) {
                   <td>
                     <span className="chip seq">{v.token}</span>
                     {isUnusedVariant(v) && <span className="chip warn" style={{ marginLeft: 6 }} title="Recorded, but not used for the ELN hint or the healthy-marrow check">not used: {UNUSED_LABEL[v.pathogenicity]}</span>}
+                    {NOT_ASSESSED_LABEL[v.pathogenicity] && <span className="chip" style={{ marginLeft: 6 }} title="The engine has no rule for this gene, or the input gave no protein change, so it could not judge whether the variant is pathogenic. It is used as supplied.">{NOT_ASSESSED_LABEL[v.pathogenicity]}</span>}
                   </td>
                   <td className="muted">{v.hgvsp || v.consequence || "–"}</td>
                   <td>{v.vaf != null ? pct(v.vaf, 1) : "–"}</td>
@@ -460,10 +500,10 @@ function GateValidation({ gate }) {
     <div className="gate-validation small" data-gate-validation>
       {x.hasExternal ? (
         <div>
-          <b>External validation</b> (GSE114868, not used for training):
+          <b>External check</b> (GSE114868: the model was not fit on this set, but its settings were chosen while looking at it, so read these figures as optimistic):
           {x.auroc !== null ? ` AUROC ${x.auroc.toFixed(2)}` : ""}
           {x.healthySpecificity !== null ? `${x.auroc !== null ? ";" : ""} healthy specificity ${pct(x.healthySpecificity)}` : ""}
-          {x.falseAmlRate !== null ? `${x.auroc !== null || x.healthySpecificity !== null ? ";" : ""} ${pct(x.falseAmlRate)} of unseen healthy samples were called AML` : ""}
+          {x.falseAmlRate !== null ? `${x.auroc !== null || x.healthySpecificity !== null ? ";" : ""} ${pct(x.falseAmlRate)} of the healthy samples were called AML` : ""}
           {x.nHealthy !== null ? ` (${x.nHealthy} healthy samples)` : ""}.
         </div>
       ) : <div className="muted">This report carries no external validation figure for the healthy-vs-AML check.</div>}

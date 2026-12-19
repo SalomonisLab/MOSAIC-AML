@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FileDown, Trash2, RotateCcw, Loader2, AlertTriangle } from "lucide-react";
-import { Summary, Sequencing, Mutations, Treatment, Survival, Evidence } from "../sections/Sections.jsx";
+import { Summary, Sequencing, Mutations, Treatment, Survival, Evidence, QcGate } from "../sections/Sections.jsx";
 import ErrorBoundary from "../components/ErrorBoundary.jsx";
-import { ReportBanners, MetaLine, VersionLine } from "../components/ReportMeta.jsx";
-import { confirmForceAml } from "../lib/report.js";
+import { ReportBanners, MetaLine, VersionLine, FailedCard } from "../components/ReportMeta.jsx";
+import { confirmForceAml, describeFailure, bridgeMessage } from "../lib/report.js";
 import { DISCLAIMER } from "../lib/credits.js";
 import { go } from "../App.jsx";
 
@@ -48,7 +48,7 @@ export default function PatientPage({ id, live, onChanged }) {
       const p = await api.exportPdf(id);
       setSaved(p ? `Saved to ${p}` : "");
     } catch (e) {
-      setSaved(`PDF export failed: ${String(e.message || e)}`);
+      setSaved(`PDF export failed: ${describeFailure(bridgeMessage(e), "the PDF could not be made.").text}`);
     }
   }
 
@@ -78,9 +78,7 @@ export default function PatientPage({ id, live, onChanged }) {
           <div><b>Analyzing on this computer…</b><div className="muted small">{(live && live.message) || meta.message || "starting"}</div>
             <div className="bar big"><span style={{ width: `${(live && live.pct) || meta.pct || 2}%` }} /></div></div></div>)}
 
-      {state === "failed" && (
-        <div className="card failed"><AlertTriangle size={18} />
-          <div><b>The analysis did not finish.</b><div className="small">{(live && live.message) || meta.message}</div></div></div>)}
+      {state === "failed" && <FailedCard message={(live && live.message) || meta.message} />}
 
       {state === "done" && !report && (
         <div className="card failed"><AlertTriangle size={18} />
@@ -92,9 +90,9 @@ export default function PatientPage({ id, live, onChanged }) {
         <nav className="tabs">{(report.sequencing_ingest ? ["Summary", "Sequencing", ...BASE_TABS.slice(1)] : BASE_TABS).map((t) => <button key={t} onClick={() => refs.current[t]?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t}</button>)}</nav>
         <div ref={(e) => (refs.current.Summary = e)}><ErrorBoundary title="The Summary could not be drawn."><Summary report={report} showQc={false} /></ErrorBoundary></div>
         <div ref={(e) => (refs.current.Sequencing = e)}><ErrorBoundary title="The Sequencing section could not be drawn."><Sequencing report={report} /></ErrorBoundary></div>
-        <div ref={(e) => (refs.current.Mutations = e)}><ErrorBoundary title="The Mutations section could not be drawn."><Mutations report={report} /></ErrorBoundary></div>
-        <div ref={(e) => (refs.current.Treatment = e)}><ErrorBoundary title="The Treatment section could not be drawn."><Treatment report={report} /></ErrorBoundary></div>
-        <div ref={(e) => (refs.current.Survival = e)}><ErrorBoundary title="The Survival section could not be drawn."><Survival report={report} /></ErrorBoundary></div>
+        <div ref={(e) => (refs.current.Mutations = e)}><ErrorBoundary title="The Mutations section could not be drawn."><QcGate report={report} title="Mutations"><Mutations report={report} /></QcGate></ErrorBoundary></div>
+        <div ref={(e) => (refs.current.Treatment = e)}><ErrorBoundary title="The Treatment section could not be drawn."><QcGate report={report} title="Treatment"><Treatment report={report} /></QcGate></ErrorBoundary></div>
+        <div ref={(e) => (refs.current.Survival = e)}><ErrorBoundary title="The Survival section could not be drawn."><QcGate report={report} title="Survival"><Survival report={report} /></QcGate></ErrorBoundary></div>
         <div ref={(e) => (refs.current.Evidence = e)}><ErrorBoundary title="The Evidence section could not be drawn."><Evidence report={report} /></ErrorBoundary></div>
       </>)}
     </div>

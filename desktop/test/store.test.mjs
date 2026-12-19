@@ -103,6 +103,27 @@ test("B3: the sidebar headline lists only the mutations the engine accepted", ()
   assert.deepEqual(s.sequenced, ["NPM1"]);
 });
 
+test("Round 10 L4: one report that cannot be summarised leaves that patient without a headline and every other patient listed", () => {
+  const s = createStore(tmp());
+  const good = s.create({ name: "good" }), odd = s.create({ name: "odd" }), gone = s.create({ name: "gone" });
+  const put = (id, report) => {
+    s.update(id, { state: "done" });
+    fs.mkdirSync(path.dirname(s.reportPath(id)), { recursive: true });
+    fs.writeFileSync(s.reportPath(id), typeof report === "string" ? report : JSON.stringify(report));
+  };
+  put(good.id, { mutation_predictions: [{ mutation: "NPM1_exon12_frameshift", call: "present", calibrated_probability: 0.9, confidence: "ok" }] });
+  put(odd.id, { mutation_predictions: [null, 7, "x"], ingest: { mutations_supplied: "NPM1" }, survival: null });   // a null entry and a non-list used to throw
+  s.update(gone.id, { state: "done" });                                                                       // done, but its report file is missing
+  const listed = s.list();
+  assert.equal(listed.length, 3);
+  assert.deepEqual(listed.find((m) => m.id === good.id).headline.mutations, ["NPM1_exon12_frameshift"]);
+  assert.equal(listed.find((m) => m.id === odd.id).headline, null);
+  assert.equal(listed.find((m) => m.id === gone.id).headline, null);
+  assert.doesNotThrow(() => s.failStale(new Set()));                // start-up calls this; it must survive the odd report too
+  put(odd.id, "{ not json");
+  assert.equal(s.list().length, 3);
+});
+
 test("staleRunningBecomesFailed", () => {
   const s = createStore(tmp());
   const a = s.create({ name: "a" }), b = s.create({ name: "b" });

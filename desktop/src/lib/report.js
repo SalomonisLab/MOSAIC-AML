@@ -19,6 +19,12 @@ export function stripPaths(text) {
 const EXCEPTION_TEXT = /Traceback \(most recent call last\)|\bFile "[^"]*", line \d+|(?:[A-Za-z_][\w.]*)?(?:Error|Exception)\s*[:(]|\bat [\w.$<>]+\([^)]*:\d+\)/;
 export const looksLikeException = (text) => EXCEPTION_TEXT.test(String(text == null ? "" : text));
 
+// An error thrown across the Electron bridge arrives as "Error invoking remote method 'x:y': Error: <message>"; the reader needs only <message>.
+export function bridgeMessage(e) {
+  const raw = e && typeof e === "object" && "message" in e ? e.message : e;
+  return String(raw == null ? "" : raw).replace(/^Error invoking remote method '[^']*':\s*(?:[A-Za-z]*Error:\s*)?/, "").trim();
+}
+
 // A layer failure as one readable sentence, with the raw text kept apart for a collapsible "details".
 export function describeFailure(raw, fallback) {
   const text = String(raw == null ? "" : raw).trim();
@@ -151,6 +157,10 @@ export function referenceMismatchOf(report) {
 // A variant the engine classified as a benign polymorphism or a variant of uncertain significance.
 export const isUnusedVariant = (v) => Boolean(v && (v.pathogenicity === "benign_polymorphism" || v.pathogenicity === "vus"));
 export const UNUSED_LABEL = { benign_polymorphism: "benign polymorphism", vus: "uncertain significance" };
+// Variants the engine used but could not judge: it had no rule for the gene, or the input gave no protein change.
+export const NOT_ASSESSED_LABEL = { not_assessed: "pathogenicity not assessed", unannotated: "no protein change given" };
+
+const isObj = (x) => Boolean(x) && typeof x === "object";
 
 export function sequencingOf(report) {
   const s = report && report.sequencing_ingest;
@@ -159,7 +169,8 @@ export function sequencingOf(report) {
     || (report && report.consensus && report.consensus.emergency_alert)
   );
   if (!s && !emerg) return null;
-  const variants = (s && Array.isArray(s.variants)) ? s.variants : [];
+  // A malformed entry (null, a bare string) is skipped, never allowed to break the whole section.
+  const variants = (s && Array.isArray(s.variants)) ? s.variants.filter(isObj) : [];
   return {
     available: Boolean(s),
     // The engine records benign polymorphisms and variants of uncertain significance but does not use them for ELN
@@ -170,13 +181,62 @@ export function sequencingOf(report) {
     maf: s && s.maf ? baseName(s.maf) : null,
     fusionsFile: s && s.fusions_file ? baseName(s.fusions_file) : null,
     warnings: (s && Array.isArray(s.warnings)) ? s.warnings.map((w) => stripPaths(w)).filter(Boolean) : [],
-    variants: (s && Array.isArray(s.variants)) ? s.variants : [],
-    fusions: (s && Array.isArray(s.fusions)) ? s.fusions : [],
+    variants,
+    fusions: (s && Array.isArray(s.fusions)) ? s.fusions.filter(isObj) : [],
     elnHint: (s && s.eln_2022_hint) ? s.eln_2022_hint : null,
     emergencyApl: emerg,
     emergencyAlert: (report && report.consensus && report.consensus.emergency_alert)
       || (emerg ? "CLINICAL EMERGENCY: PML::RARA fusion detected — initiate ATRA immediately and confirm by same-day FISH/RT-PCR." : null),
   };
+}
+
+// ---- the sequenced findings, as the Summary reads them ----------------------------------------------------------------
+
+// Most items the one-line Summary names before it says how many more there are.
+export const SEQ_LINE_MAX = 8;
+
+// The engine's ELN-2022 reasons name the genes and lesions that set the category, except the two reasons that list variants
+// it did NOT use. A variant in a gene those reasons name drives the call, so it is listed before the others.
+const ELN_NOT_DRIVER = /^(Not used for ELN-2022|Accepted as asserted)/;
+function elnDriverWords(seq) {
+  const words = new Set();
+  const reasons = seq.elnHint && Array.isArray(seq.elnHint.reasons) ? seq.elnHint.reasons : [];
+  for (const r of reasons) {
+    if (typeof r !== "string" || ELN_NOT_DRIVER.test(r)) continue;
+    for (const w of r.toUpperCase().split(/[^A-Z0-9]+/)) if (w) words.add(w);
+  }
+  return words;
+}
+
+// "TP53 p.R175H" when the engine's token is only the gene (or a catch-all such as TP53_other); the token itself when it names the lesion.
+const GENERIC_TOKEN = /_(other|SNV)$/;
+function variantText(v) {
+  const gene = String(v.gene || "");
+  const token = String(v.token || "");
+  const name = v.hgvsp && (!token || token === gene || GENERIC_TOKEN.test(token)) ? `${gene} ${v.hgvsp}`.trim() : (token || gene || "variant");
+  const bits = [];
+  if (num(v.vaf) !== null) bits.push(`VAF ${pct(v.vaf)}`);
+  if (NOT_ASSESSED_LABEL[v.pathogenicity]) bits.push(NOT_ASSESSED_LABEL[v.pathogenicity]);
+  return bits.length ? `${name} (${bits.join(", ")})` : name;
+}
+
+const fusionText = (f) => {
+  const name = String(f.fusion || f.cyto_flag || "fusion");
+  return f.low_confidence_urgent_confirm ? `${name} (low support, confirm)` : name;
+};
+
+// Every fusion and every variant the engine used, in the order a reader needs: fusions (emergencies first), then the variants that
+// set the ELN category, then the rest by VAF. Nothing is dropped here; whoever shows only some of them must count the rest.
+export function sequencedFindings(seq) {
+  const words = elnDriverWords(seq);
+  const vaf = (v) => (num(v.vaf) === null ? -1 : v.vaf);
+  const variants = seq.usedVariants
+    .map((v, i) => ({ v, i, drives: words.has(String(v.gene || "").toUpperCase()) }))
+    .sort((a, b) => (Number(b.drives) - Number(a.drives)) || (vaf(b.v) - vaf(a.v)) || (a.i - b.i));
+  const fusions = seq.fusions
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => (Number(Boolean(b.f.emergency)) - Number(Boolean(a.f.emergency))) || (a.i - b.i));
+  return [...fusions.map(({ f }) => fusionText(f)), ...variants.map(({ v }) => variantText(v))];
 }
 
 export function bulkFusionsOf(report) {
@@ -405,12 +465,11 @@ export function summaryLines(report) {
     }
   }
   if (hasSequencedFindings) {
-    const toks = [
-      ...seq.usedVariants.slice(0, 4).map((v) => `${v.token}${v.vaf != null ? ` (VAF ${pct(v.vaf)})` : ""}`),
-      ...seq.fusions.slice(0, 2).map((f) => f.fusion),
-    ];
+    // Observed in the supplied files, so it is pinned: the length cap never drops it. Every item is named, or counted.
+    const found = sequencedFindings(seq);
+    const more = found.length - SEQ_LINE_MAX;
     const elnStr = seq.elnHint && seq.elnHint.eln_2022 ? ` · ELN-2022: ${seq.elnHint.eln_2022}` : "";
-    add(`Confirmed sequencing findings: ${toks.join(", ")}${elnStr}.`);
+    add(`Found in the supplied sequencing files: ${found.slice(0, SEQ_LINE_MAX).join(", ")}${more > 0 ? ` (+${more} more, see Sequencing)` : ""}${elnStr}.`, true);
   }
   if (seq && seq.unusedVariants.length) {
     const u = seq.unusedVariants.slice(0, 3).map((v) => `${v.gene} ${v.hgvsp || v.token}${v.vaf != null ? ` (VAF ${pct(v.vaf)})` : ""}, ${UNUSED_LABEL[v.pathogenicity] || "not used"}`);
@@ -422,7 +481,8 @@ export function summaryLines(report) {
     const weak = allRows.filter((r) => r.present && r.weak);
     const likely = confident.filter((r) => (r.calibrated ?? 0) >= 0.5);
     if (likely.length) {
-      add(`Likely mutation${likely.length > 1 ? "s" : ""}: ${likely.slice(0, 3).map((r) => `${r.gene}${r.variant ? " " + r.variant : ""} (${pct(r.calibrated)})`).join(", ")}. Confirm by sequencing before acting.`);
+      const extra = likely.length - 3;
+      add(`Likely mutation${likely.length > 1 ? "s" : ""}: ${likely.slice(0, 3).map((r) => `${r.gene}${r.variant ? " " + r.variant : ""} (${pct(r.calibrated)})`).join(", ")}${extra > 0 ? `, and ${extra} more (see Mutations)` : ""}. Confirm by sequencing before acting.`);
     } else if (confident.length) {
       add(`${confident.length} mutation signal${confident.length > 1 ? "s" : ""} flagged, none above 50% likelihood; treat as leads for sequencing.`);
     } else if (weak.length) {
@@ -482,7 +542,8 @@ export function headlineLabel(h) {
   if (h.possibleApl) return { text: "possible APL: confirm PML::RARA same day", tone: "warn" };
   if (h.inputQc === "fail") return { text: "input is not bone marrow RNA", tone: "bad" };
   if (h.gated) return { text: "healthy marrow (gated)", tone: "" };
-  if (h.mutations && h.mutations.length) return { text: h.mutations.slice(0, 3).map((c) => splitCategory(c).gene).join(" · "), tone: "" };
-  if (h.sequenced && h.sequenced.length) return { text: `sequenced: ${h.sequenced.slice(0, 3).join(" · ")}`, tone: "" };
+  const plus = (n) => (n > 3 ? ` +${n - 3}` : "");          // the sidebar has room for three names; the rest are counted
+  if (h.mutations && h.mutations.length) return { text: `${h.mutations.slice(0, 3).map((c) => splitCategory(c).gene).join(" · ")}${plus(h.mutations.length)}`, tone: "" };
+  if (h.sequenced && h.sequenced.length) return { text: `sequenced: ${h.sequenced.slice(0, 3).join(" · ")}${plus(h.sequenced.length)}`, tone: "" };
   return { text: "no mutation calls", tone: "" };
 }

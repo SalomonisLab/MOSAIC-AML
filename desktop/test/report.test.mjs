@@ -389,7 +389,8 @@ test("B6: the gate card shows the external validation, labels the internal AUROC
   const gate = { call: "not_excluded", p_diseased: 0.9, cv_auc: 0.99, external_gse114868_auroc: 0.933,
     external_gse114868_healthy_specificity: 0.55, external_gse114868_false_aml_rate: 0.2 };
   const card = text(await render("Evidence", { report: v2({ control_gate: gate }) }));
-  assert.match(card, /External validation \(GSE114868, not used for training\): AUROC 0\.93; healthy specificity 55%; 20% of unseen healthy samples were called AML/);
+  assert.match(card, /External check \(GSE114868: the model was not fit on this set, but its settings were chosen while looking at it, so read these figures as optimistic\): AUROC 0\.93; healthy specificity 55%; 20% of the healthy samples were called AML/);
+  assert.doesNotMatch(card, /not used for training|unseen healthy/, "the card must not claim a clean hold-out: the gate's settings were tuned on this set");
   assert.match(card, /can be wrong on sorted CD34\+ cells/);
   assert.match(card, /Internal cross-validation AUROC 0\.99 \(internal only\)/);
   assert.doesNotMatch(card, /score 90%, AUROC 0\.99/);
@@ -510,16 +511,21 @@ test("B2: the sidebar label puts a possible-APL alert before 'healthy marrow (ga
   assert.match(R.headlineLabel({ inputQc: "fail", gated: true }).text, /not bone marrow RNA/);
 });
 
-test("credits: the About view and the PDF footer name the three data sources and the standing disclaimer, and nothing else", async () => {
+test("credits: the About view and the PDF footer name the three data sources and the standing disclaimer, claim no licence and no 'public' status", async () => {
   const about = text(await render("AboutView", {}));
-  for (const need of ["BeatAML 2.0", "Bottomly et al., Cancer Cell 2022", "CC BY 4.0", "biodev.github.io/BeatAML2", "TCGA-LAML", "TCGA Research Network, NEJM 2013",
+  for (const need of ["BeatAML 2.0", "Bottomly et al., Cancer Cell 2022", "biodev.github.io/BeatAML2", "TCGA-LAML", "TCGA Research Network, NEJM 2013",
     "GDC / cBioPortal", "AML single-cell cohort", "figshare item 32266596",
+    "Terms of use are those of the original data providers",
     "not a medical device or medical advice; the analysis runs on this computer"]) {
     assert.ok(about.includes(need), `About is missing: ${need}`);
   }
+  // Part of the BeatAML 2.0 data is controlled-access patient data, and nobody has confirmed the licence of the single-cell item,
+  // so the app must not describe either as public or as under a named licence.
+  assert.doesNotMatch(about, /CC BY|public data|licen[sc]e/i);
   const ui = await loadUi();
   const pdf = text(html(ui, ui.createElement(ui.PrintDocument, { meta: { name: "P", kind: "bulk", created: "2026-12-01T10:00:00Z" }, report: v2({ survival: {} }), appVersion: "0.2.0" })));
-  assert.match(pdf, /Data: BeatAML 2\.0 \(Bottomly et al\., Cancer Cell 2022; CC BY 4\.0\), TCGA-LAML \(TCGA Research Network, NEJM 2013\), AML single-cell cohort, figshare item 32266596 \(CC BY 4\.0\)/);
+  assert.match(pdf, /Data: BeatAML 2\.0 \(Bottomly et al\., Cancer Cell 2022\), TCGA-LAML \(TCGA Research Network, NEJM 2013\), AML single-cell cohort \(figshare item 32266596\)\. Terms of use are those of the original data providers\./);
+  assert.doesNotMatch(pdf, /CC BY/);
   assert.match(pdf, /not a medical device or medical advice/);
 });
 
@@ -558,7 +564,7 @@ test("Round 9: a benign polymorphism or a variant of uncertain significance is n
   assert.deepEqual(seq.usedVariants.map((v) => v.gene), ["NPM1"]);
   assert.deepEqual(seq.unusedVariants.map((v) => v.gene), ["TP53", "ASXL1"]);
   const f = summaryFindings(rep);
-  const confirmed = f.find((s) => /^Confirmed sequencing findings/.test(s));
+  const confirmed = f.find((s) => /^Found in the supplied sequencing files/.test(s));
   assert.ok(confirmed && /NPM1_exon12_frameshift/.test(confirmed) && !/TP53|ASXL1/.test(confirmed), confirmed);
   const unused = f.find((s) => /^Recorded but not used/.test(s));
   assert.ok(unused && /TP53 p\.P72R \(VAF 50%\), benign polymorphism/.test(unused) && /ASXL1 p\.A100T.*uncertain significance/.test(unused), unused);
@@ -610,4 +616,136 @@ test("Round 9: the survival line carries a caution for non-intensive treatment, 
   assert.ok(disagree.some((s) => /the two survival models disagree.*high vs low/.test(s)), disagree.join(" | "));
   const agree = summaryFindings(modelReport({ survival: base, cohort_survival: { available: true, risk_group: "intermediate" } }));
   assert.ok(!agree.some((s) => /two survival models disagree/.test(s)));
+});
+
+// ---- Round 10: nothing in the Summary is dropped silently; a failed input check gates the model sections ---------------
+
+const variant = (gene, extra = {}) => ({ gene, token: gene, pathogenicity: "pathogenic_like", ...extra });
+const FOUND = /^Found in the supplied sequencing files/;
+
+test("Round 10 H1: the Summary names every sequenced finding or counts the ones it leaves out, and lists the ELN-driving ones first", () => {
+  // The engine writes variants in file order. The two that set the ELN category (TP53 and the MDS-related genes) come LAST in this file,
+  // so a cut after the first four entries used to hide the very variants the ELN call rests on.
+  const variants = [
+    variant("DNMT3A", { token: "DNMT3A_R882", vaf: 0.40 }), variant("TET2", { vaf: 0.38 }), variant("IDH2", { token: "IDH2_R140", vaf: 0.30 }),
+    variant("WT1", { vaf: 0.25 }), variant("SRSF2", { token: "SRSF2_P95", vaf: 0.28 }), variant("STAG2", { vaf: 0.22 }),
+    variant("BCOR", { vaf: 0.20 }), variant("EZH2", { vaf: 0.18 }),
+    variant("TP53", { vaf: 0.35, hgvsp: "p.R175H" }), variant("NPM1", { token: "NPM1_exon12_frameshift", vaf: 0.34 }),
+  ];
+  const rep = modelReport({ sequencing_ingest: { variants, fusions: [], eln_2022_hint: { eln_2022: "Adverse", definite: true, emergency: false,
+    reasons: ["TP53 mutation (ELN-2022 Adverse, VAF >= 10% or VAF unannotated)", "Myelodysplasia-related gene mutation(s): BCOR, EZH2, SRSF2, STAG2"] } } });
+  const line = summaryFindings(rep).find((s) => FOUND.test(s));
+  assert.ok(line, "the sequencing line exists");
+  assert.match(line, /TP53 p\.R175H \(VAF 35%\)/, line);
+  assert.match(line, /ELN-2022: Adverse\.$/, line);
+  for (const driver of ["SRSF2_P95", "STAG2", "BCOR", "EZH2"]) assert.ok(line.includes(driver), `${driver} drives the ELN call and must be named: ${line}`);
+  // drivers first (highest VAF first), then the rest by VAF; eight are named, the other two are counted
+  assert.ok(line.indexOf("TP53 p.R175H") < line.indexOf("SRSF2_P95") && line.indexOf("SRSF2_P95") < line.indexOf("DNMT3A_R882"), line);
+  assert.match(line, /\(\+2 more, see Sequencing\)/, line);
+  const named = line.split(" (+")[0].replace(FOUND, "").split(/, (?![^(]*\))/).length;
+  assert.equal(named + 2, variants.length, `named ${named} + 2 counted must equal ${variants.length}: ${line}`);
+  // and the line is pinned: the cap on the Summary never drops observed genetics
+  assert.equal(R.summaryLines(rep).find((l) => FOUND.test(l.text)).pinned, true);
+  // few enough to name: no count is added
+  const few = summaryFindings(modelReport({ sequencing_ingest: { variants: variants.slice(0, 3), fusions: [] } })).find((s) => FOUND.test(s));
+  assert.doesNotMatch(few, /more, see Sequencing/);
+});
+
+test("Round 10 L1: a variant the engine could not judge is labelled as such; no sequenced finding is called 'confirmed'", () => {
+  const rep = modelReport({ sequencing_ingest: {
+    variants: [variant("RUNX1", { vaf: 0.2, pathogenicity: "unannotated" }), variant("GATA2", { vaf: 0.3, pathogenicity: "not_assessed", hgvsp: "p.T354M", token: "GATA2" })],
+    fusions: [{ fusion: "PML::RARA", cyto_flag: "t15_17", low_confidence_urgent_confirm: true }] } });
+  const f = summaryFindings(rep);
+  const line = f.find((s) => FOUND.test(s));
+  assert.match(line, /RUNX1 \(VAF 20%, no protein change given\)/, line);
+  assert.match(line, /GATA2 p\.T354M \(VAF 30%, pathogenicity not assessed\)/, line);
+  assert.match(line, /PML::RARA \(low support, confirm\)/, line);
+  assert.ok(!f.some((s) => /confirmed sequencing/i.test(s)), f.join(" | "));
+});
+
+test("Round 10: a malformed variant or fusion entry is skipped; the rest of the section still draws", async () => {
+  const rep = modelReport({ sequencing_ingest: { variants: [null, "TP53", 7, variant("NPM1", { token: "NPM1_exon12_frameshift", vaf: 0.3 })], fusions: [null, "x"] } });
+  const seq = sequencingOf(rep);
+  assert.equal(seq.variants.length, 1);
+  assert.equal(seq.fusions.length, 0);
+  assert.match(summaryFindings(rep).find((s) => FOUND.test(s)), /NPM1_exon12_frameshift \(VAF 30%\)/);
+  assert.match(text(await render("Sequencing", { report: rep })), /NPM1/);
+});
+
+test("Round 10: the 'likely mutations' line says how many more there are, and the sidebar label counts the names it has no room for", () => {
+  const row = (m, p) => ({ mutation: m, call: "present", calibrated_probability: p, confidence: "ok" });
+  const rep = modelReport({ mutation_predictions: [row("NPM1_exon12_frameshift", 0.95), row("FLT3_ITD", 0.9), row("DNMT3A_R882", 0.8), row("IDH2_R140", 0.7), row("TET2_LOF", 0.6)] });
+  const likely = summaryFindings(rep).find((s) => /^Likely mutations/.test(s));
+  assert.match(likely, /NPM1 exon 12 frameshift \(95%\), FLT3 ITD \(90%\), DNMT3A R882 \(80%\), and 2 more \(see Mutations\)\. Confirm by sequencing/, likely);
+  assert.doesNotMatch(summaryFindings(modelReport({ mutation_predictions: [row("NPM1_exon12_frameshift", 0.95)] })).find((s) => /^Likely mutation/.test(s)), /more/);
+  assert.equal(R.headlineLabel({ mutations: ["NPM1_exon12_frameshift", "FLT3_ITD", "DNMT3A_R882", "IDH2_R140", "TET2_LOF"] }).text, "NPM1 · FLT3 · DNMT3A +2");
+  assert.equal(R.headlineLabel({ mutations: ["NPM1_exon12_frameshift"] }).text, "NPM1");
+  assert.equal(R.headlineLabel({ sequenced: ["A", "B", "C", "D"] }).text, "sequenced: A · B · C +1");
+});
+
+test("Round 10: the Summary lists the first four tests to confirm and offers the rest; the PDF lists them all", async () => {
+  const tests_panel = Array.from({ length: 7 }, (_, i) => ({ test: `Test ${i + 1}`, why: "reason", priority: "confirm" }));
+  tests_panel.push({ test: "Resolve me", why: "reason", priority: "resolve" });
+  const rep = modelReport({ tests_panel });
+  const screen = text(await render("Summary", { report: rep }));
+  assert.match(screen, /Test 4\b/);
+  assert.doesNotMatch(screen, /Test 5\b/);
+  assert.match(screen, /Show 3 more tests to confirm/);
+  assert.doesNotMatch(screen, /Resolve me/);
+  const pdf = text(await render("Summary", { report: rep, printMode: true }));
+  for (let i = 1; i <= 7; i++) assert.match(pdf, new RegExp(`Test ${i}\\b`), `Test ${i} is missing from the PDF`);
+  assert.doesNotMatch(pdf, /more tests? to confirm/);
+  assert.doesNotMatch(text(await render("Summary", { report: modelReport({ tests_panel: tests_panel.slice(0, 4) }) })), /more tests? to confirm/);
+});
+
+test("Round 10 M1: a failed input check folds Mutations, Treatment and Survival away on screen and leaves them out of the PDF", async () => {
+  const ui = await loadUi();
+  const rep = modelReport({ input_qc: noiseQc });
+  const sections = { Mutations: /FLT3/, Treatment: /Midostaurin/, Survival: /Risk group/ };
+  for (const [title, probe] of Object.entries(sections)) {
+    const gate = (props) => html(ui, ui.createElement(ui.QcGate, { report: rep, title, ...props }, ui.createElement(ui[title], { report: rep })));
+    assert.match(text(html(ui, ui.createElement(ui[title], { report: rep }))), probe, `${title} shows its numbers when ungated`);
+    const screen = gate({});
+    assert.match(screen, /data-qc-gate="hidden"/);
+    assert.match(text(screen), new RegExp(`Hidden because the input check failed\\. only 5% of the genes the models use were found The ${title.toLowerCase()} numbers would not be reliable`));
+    assert.match(text(screen), /Show anyway/);
+    assert.doesNotMatch(text(screen), probe, `${title} must not show its numbers behind a failed check`);
+    const open = gate({ initiallyOpen: true });
+    assert.match(open, /data-qc-gate="shown"/);
+    assert.match(text(open), probe);
+    assert.match(text(open), /Shown anyway\. The input check failed/);
+    const pdf = gate({ printMode: true });
+    assert.match(pdf, /data-qc-gate="omitted"/);
+    assert.match(text(pdf), /Left out of this PDF because the input check failed/);
+    assert.doesNotMatch(text(pdf), probe, `${title} must not reach the PDF behind a failed check`);
+  }
+  const whole = html(ui, ui.createElement(ui.PrintDocument, { meta: { name: "P", kind: "bulk", created: "2026-12-01T10:00:00Z" }, report: rep, appVersion: "0.2.0" }));
+  assert.equal((whole.match(/data-qc-gate="omitted"/g) || []).length, 3);
+  assert.doesNotMatch(text(whole), /Midostaurin|Chance of complete remission|Risk group|FLT3/);
+  assert.match(text(whole), /Input check failed/);
+  // a passed or warned check, or none at all: no gate, and the numbers show
+  for (const input_qc of [{ status: "ok", notes: [] }, { status: "warn", notes: ["gene overlap is 61%"] }, undefined]) {
+    const ok = modelReport(input_qc ? { input_qc } : {});
+    const markup = html(ui, ui.createElement(ui.QcGate, { report: ok, title: "Treatment" }, ui.createElement(ui.Treatment, { report: ok })));
+    assert.doesNotMatch(markup, /data-qc-gate/);
+    assert.match(text(markup), /Midostaurin/);
+  }
+});
+
+test("Round 10 L5: a failed analysis reads as one sentence; the raw engine text and the bridge prefix are not shown", async () => {
+  assert.equal(R.bridgeMessage(new Error("Error invoking remote method 'patient:pdf': Error: the disk is full")), "the disk is full");
+  assert.equal(R.bridgeMessage("Error invoking remote method 'patient:retry': ValueError: no numeric columns"), "no numeric columns");
+  assert.equal(R.bridgeMessage("plain text"), "plain text");
+  assert.equal(R.bridgeMessage(null), "");
+  const trace = "ValueError: bulk matrix has no numeric columns in C:\\Users\\Jane Doe\\patients\\JD-1234\\marrow.tsv";
+  const shown = await render("FailedCard", { message: trace });
+  assert.match(text(shown), /The analysis did not finish\. The analysis stopped before it produced a report\./);
+  assert.ok(shown.includes("<details"), "the raw text sits behind a details fold");
+  assert.doesNotMatch(outsideDetails(shown), /ValueError|no numeric columns|Jane Doe|C:\\/);
+  assert.doesNotMatch(shown, /Jane Doe|JD-1234|C:\\Users/, "no folder path reaches the page, even inside details");
+  // a short, readable message is shown as it is
+  const plain = text(await render("FailedCard", { message: "the app closed before this analysis finished" }));
+  assert.match(plain, /the app closed before this analysis finished/);
+  assert.doesNotMatch(await render("FailedCard", { message: "the app closed before this analysis finished" }), /<details/);
+  assert.match(text(await render("FailedCard", { message: undefined })), /stopped before it produced a report/);
 });

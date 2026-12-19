@@ -129,8 +129,13 @@ function createStore(root) {
       return fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && /^[a-z0-9-]+$/.test(d.name))
         .map((d) => readJSON(metaPath(d.name))).filter(Boolean)
         .map((m) => {
-          const rep = m.state === "done" ? readJSON(reportPath(m.id)) : null;
-          return { ...m, headline: rep ? summaryFromReport(rep) : null };
+          // One patient whose report cannot be summarised (an odd or damaged file) must not take the whole list, or app start-up,
+          // down with it: that patient simply has no headline, and its own page says what is wrong.
+          let headline = null;
+          if (m.state === "done") {
+            try { const rep = readJSON(reportPath(m.id)); headline = rep ? summaryFromReport(rep) : null; } catch { headline = null; }
+          }
+          return { ...m, headline };
         })
         .sort((a, b) => String(b.created).localeCompare(String(a.created)));
     },

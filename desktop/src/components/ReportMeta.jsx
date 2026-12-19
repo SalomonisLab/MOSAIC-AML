@@ -1,6 +1,18 @@
 import React from "react";
 import { AlertTriangle, OctagonAlert } from "lucide-react";
-import { inputQcOf, schemaInfo, headerMutations, versionLine, baseName, LEGACY_REPORT_TEXT, QC_FAIL_TEXT, QC_WARN_TEXT } from "../lib/report.js";
+import { inputQcOf, schemaInfo, headerMutations, versionLine, baseName, describeFailure, bridgeMessage, LEGACY_REPORT_TEXT, QC_FAIL_TEXT, QC_WARN_TEXT } from "../lib/report.js";
+
+// The card for an analysis that did not finish. The message reads as one sentence; a raw engine error or traceback is folded
+// behind "details", and no folder path is shown.
+export function FailedCard({ message }) {
+  const why = describeFailure(bridgeMessage(message), "The analysis stopped before it produced a report.");
+  return (
+    <div className="card failed" data-failed-card><AlertTriangle size={18} />
+      <div><b>The analysis did not finish.</b><div className="small">{why.text}</div>
+        {why.details && <details className="fail-details"><summary>details</summary><pre>{why.details}</pre></details>}</div>
+    </div>
+  );
+}
 
 // Banners that must be seen before any number on the page: a failed or doubtful input check, an older report, and
 // mutation tokens the engine could not read (and therefore ignored).
