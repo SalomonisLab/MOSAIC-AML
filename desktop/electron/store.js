@@ -3,6 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { cleanVersion, versionOf } = require("./version");
 
 function slug(name) {
   const s = String(name || "patient").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
@@ -133,11 +134,15 @@ function createStore(root) {
         .map((m) => {
           // One patient whose report cannot be summarised (an odd or damaged file) must not take the whole list, or app start-up,
           // down with it: that patient simply has no headline, and its own page says what is wrong.
-          let headline = null;
+          let headline = null, analyzedWith = cleanVersion(m.analyzedWith);
           if (m.state === "done") {
-            try { const rep = readJSON(reportPath(m.id)); headline = rep ? summaryFromReport(rep) : null; } catch { headline = null; }
+            try {
+              const rep = readJSON(reportPath(m.id));
+              headline = rep ? summaryFromReport(rep) : null;
+              analyzedWith = versionOf(m, rep);          // which version made the result on disk (null when it never said)
+            } catch { headline = null; }
           }
-          return { ...m, headline };
+          return { ...m, headline, analyzedWith };
         })
         .sort((a, b) => String(b.created).localeCompare(String(a.created)));
     },
@@ -145,9 +150,34 @@ function createStore(root) {
     failStale(liveIds = new Set()) {
       for (const m of this.list()) {
         if (m.state === "running" && !liveIds.has(m.id)) {
-          this.update(m.id, { state: "failed", message: "the app closed before this analysis finished" });
+          if (m.rerunning && fs.existsSync(reportPath(m.id))) {
+            // A re-run that was cut short keeps the result it had before: the old report is still on disk.
+            this.update(m.id, { state: "done", rerunning: false, message: "", rerunError: "the app closed before the re-run finished, so this is the earlier result" });
+          } else {
+            this.update(m.id, { state: "failed", message: "the app closed before this analysis finished" });
+          }
         }
       }
+    },
+    // Before a re-run replaces a result, keep the one it replaces next to it (previous/), so the two can be compared.
+    archiveRun(id) {
+      const src = reportPath(id);
+      const rep = readJSON(src);
+      if (!rep) return false;
+      const to = path.join(dir(id), "previous");
+      fs.mkdirSync(to, { recursive: true });
+      const tmp = path.join(to, "patient_report.json.tmp");
+      fs.copyFileSync(src, tmp);
+      fs.renameSync(tmp, path.join(to, "patient_report.json"));
+      writeJSON(path.join(to, "info.json"), { version: versionOf(readJSON(metaPath(id)), rep), archived: new Date().toISOString() });
+      return true;
+    },
+    previous(id) {
+      const to = path.join(dir(id), "previous");
+      const report = readJSON(path.join(to, "patient_report.json"));
+      if (!report) return null;
+      const info = readJSON(path.join(to, "info.json")) || {};
+      return { version: cleanVersion(info.version), archived: info.archived || null, report };
     },
     remove(id) {
       fs.rmSync(dir(id), { recursive: true, force: true });

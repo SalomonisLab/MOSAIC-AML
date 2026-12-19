@@ -7,8 +7,12 @@ import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import Logo from "./components/Logo.jsx";
 import PrintReport from "./views/PrintReport.jsx";
 import AboutView from "./views/AboutView.jsx";
+import { RerunBanner } from "./components/RerunBanner.jsx";
 
 const api = window.mosaic;
+const DISMISS_KEY = "mosaic.rerunDismissed";   // holds the app version for which "Not now" was chosen
+const readDismissed = () => { try { return window.localStorage.getItem(DISMISS_KEY) || ""; } catch { return ""; } };
+const writeDismissed = (v) => { try { if (v) window.localStorage.setItem(DISMISS_KEY, v); else window.localStorage.removeItem(DISMISS_KEY); } catch { /* storage unavailable: the offer just comes back next time */ } };
 
 function useHash() {
   const [hash, setHash] = useState(window.location.hash.replace(/^#/, "") || "/");
@@ -27,13 +31,30 @@ export default function App() {
   const [patients, setPatients] = useState([]);
   const [adding, setAdding] = useState(false);
   const [live, setLive] = useState({});              // id -> latest job event
+  const [plan, setPlan] = useState(null);            // which patients an older version made, and which of those can be re-run now
+  const [rerun, setRerun] = useState(null);          // the re-run queue: {running,total,finished,failed,current,stopped,remaining}
+  const [acknowledged, setAcknowledged] = useState(true);
+  const [dismissed, setDismissed] = useState(() => readDismissed());
 
-  const refresh = useCallback(async () => setPatients(await api.listPatients()), []);
+  const refresh = useCallback(async () => {
+    setPatients(await api.listPatients());
+    try { setPlan(await api.rerunPlan()); } catch { setPlan(null); }
+  }, []);
   useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => { Promise.resolve(api.rerunState()).then((st) => { if (st) { setRerun(st); if (st.running) setAcknowledged(false); } }).catch(() => {}); }, []);
   useEffect(() => api.onJob((ev) => {
     setLive((m) => ({ ...m, [ev.id]: ev }));
     if (ev.state !== "running") refresh();
   }), [refresh]);
+  useEffect(() => api.onRerun((st) => {
+    setRerun(st);
+    if (st.running) setAcknowledged(false); else refresh();
+  }), [refresh]);
+
+  const startRerun = useCallback(() => { setAcknowledged(false); api.rerunStart(); }, []);
+  const dismissOffer = useCallback((version) => { writeDismissed(version); setDismissed(version); }, []);
+  const reopenOffer = useCallback(() => { writeDismissed(""); setDismissed(""); }, []);
+  const offerHidden = Boolean(plan && dismissed === plan.current);
 
   const print = hash.match(/^\/print\/([a-z0-9-]+)$/);
   if (print) return <PrintReport id={print[1]} />;
@@ -54,14 +75,21 @@ export default function App() {
         <div className="side-foot">
           <button className="btn ghost small" onClick={() => api.openDataDir()} title="Where reports are stored"><FolderOpen size={14} /> Data folder</button>
           <button className={`btn ghost small ${about ? "active" : ""}`} onClick={() => go("/about")} title="Data credits and what this app is for"><BookOpen size={14} /> About and data credits</button>
+          {plan && plan.eligible.length > 0 && offerHidden && !(rerun && rerun.running) && (
+            <button className="update-line rerun-link" onClick={reopenOffer} title="Some patients were analysed with an older version of this app">
+              {plan.eligible.length} older report{plan.eligible.length > 1 ? "s" : ""} · re-run
+            </button>
+          )}
           <UpdateLine />
         </div>
       </aside>
       <main className="main">
+        <RerunBanner plan={plan} state={rerun} patients={patients} dismissed={offerHidden} acknowledged={acknowledged}
+          onStart={startRerun} onStop={() => api.rerunStop()} onDismiss={() => plan && dismissOffer(plan.current)} onAcknowledge={() => setAcknowledged(true)} />
         {about
           ? <AboutView />
           : selected
-            ? <ErrorBoundary key={selected} title="This patient's page could not be drawn."><PatientPage id={selected} live={live[selected]} onChanged={refresh} /></ErrorBoundary>
+            ? <ErrorBoundary key={selected} title="This patient's page could not be drawn."><PatientPage id={selected} live={live[selected]} onChanged={refresh} plan={plan} /></ErrorBoundary>
             : <Home count={patients.length} onAdd={() => setAdding(true)} />}
       </main>
       {adding && <AddPatient onClose={() => setAdding(false)} onStarted={(id) => { setAdding(false); refresh(); go(`/patient/${id}`); }} />}
