@@ -144,6 +144,7 @@ const WHY = {
   "spawn-error": "the installer could not be started",
   "checksum-mismatch": "the download did not match its checksum",
   "signature-rejected": "the installer is not validly signed",
+  "download-failed": "the download or its temporary folder failed",
 };
 
 function createUpdater({ currentVersion, isPackaged, isBusy, quit, notify, fetchImpl = globalThis.fetch, tmpdir = os.tmpdir(),
@@ -208,6 +209,7 @@ function createUpdater({ currentVersion, isPackaged, isBusy, quit, notify, fetch
     if (running) return "busy";
     running = true;
     let dir = null;                                        // a temp dir this call made and still owns: removed on any exit
+    let downloadTag = null;                                // set once a ~190 MB download is about to start for this tag
     try {
       set({ status: "checking", message: "", retry: false });
       const rel = await latestRelease();
@@ -229,6 +231,7 @@ function createUpdater({ currentVersion, isPackaged, isBusy, quit, notify, fetch
         const assets = rel.assets || [];
         const inst = assets.find((a) => a.name === ASSET), sums = assets.find((a) => a.name === "SHA256SUMS");
         if (!inst || !sums) throw new Error(`release ${tag} has no ${inst ? "SHA256SUMS" : ASSET}`);
+        downloadTag = tag;
         set({ status: "downloading", message: `downloading ${tag}` });
         want = expectedSum((await download(sums.browser_download_url)).toString("utf8"), ASSET);
         if (!want) throw new Error(`SHA256SUMS has no line for ${ASSET}`);
@@ -279,6 +282,9 @@ function createUpdater({ currentVersion, isPackaged, isBusy, quit, notify, fetch
       setTimeout(quit, quitDelayMs);                       // only now, after the installer has started
       return "installing";
     } catch (e) {
+      // A failure after the download began (network cut, unwritable temp folder, full disk) is remembered like any other
+      // attempt, so the next hourly check does not fetch the installer again; the check button still forces a retry.
+      if (downloadTag && !triedThisLaunch.has(downloadTag)) noteRejected(downloadTag, "download-failed");
       set({ status: "error", message: String(e.message || e) });
       return "none";
     } finally {

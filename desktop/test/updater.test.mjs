@@ -292,6 +292,28 @@ test("B7: one launch downloads the installer once, even for repeated checks", as
   assert.equal(s.installerDownloads(), 1);
 });
 
+test("Round 9: an unwritable temp folder or a cut download is remembered, so later checks do not fetch the installer again; the button still retries", async () => {
+  // temp folder that cannot be created: the download finishes, mkdtemp throws
+  const s = setup();
+  const up = s.mk({ tmpdir: path.join(s.tmp, "no", "such", "folder") });
+  assert.equal(await up.checkOnce(), "none");                           // the error state
+  assert.equal(up.state().status, "error");
+  assert.equal(await up.checkOnce(), "failed");                         // not downloaded again
+  assert.equal(await up.checkOnce(), "failed");
+  assert.equal(s.installerDownloads(), 1);
+  assert.equal(attemptsOf(s.stateDir).some((a) => a.tag === "v0.2.0" && a.outcome === "download-failed"), true);
+  assert.equal(await up.checkOnce({ force: true }), "none");            // the check button still tries
+  assert.equal(s.installerDownloads(), 2);
+
+  // a connection cut part-way through the installer
+  let cut = true;
+  const s2 = setup({ onDownload: (url) => { if (cut && url === "u/inst") throw new Error("socket hang up"); } });
+  const up2 = s2.mk();
+  assert.equal(await up2.checkOnce(), "none");
+  assert.equal(await up2.checkOnce(), "failed");
+  assert.equal(s2.installerDownloads(), 1);
+});
+
 // ---- busy / race / dev builds ------------------------------------------------------------------------------------
 
 test("waits while an analysis is running, and never installs in development builds", async () => {

@@ -60,10 +60,17 @@ export function headerMutations(meta, report) {
   return { checked: false, accepted: [], ignored: [], entered: meta && meta.mutations ? String(meta.mutations).trim() : "" };
 }
 
+// The version line names the build that MADE the report (the engine records it); the build that is showing it is added
+// only when it differs, so an older report is never labelled with today's version.
 export function versionLine(report, appVersion) {
   const s = schemaInfo(report);
-  const app = appVersion ? `MOSAIC-AML desktop v${appVersion}` : "MOSAIC-AML desktop";
-  return `${app} · ${s.version === null ? "report version not recorded" : `report schema ${s.version}`}`;
+  const made = report && typeof report.app_version === "string" && report.app_version.trim() ? report.app_version.trim().replace(/^v/i, "") : "";
+  const schema = s.version === null ? "report version not recorded" : `report schema ${s.version}`;
+  if (made) {
+    const viewed = appVersion && String(appVersion) !== made ? ` · shown by v${appVersion}` : "";
+    return `Made by MOSAIC-AML desktop v${made} · ${schema}${viewed}`;
+  }
+  return `${appVersion ? `Shown by MOSAIC-AML desktop v${appVersion}` : "MOSAIC-AML desktop"} · ${schema} · version that made it not recorded`;
 }
 
 export const FORCE_AML_CONFIRM = "Re-run this patient as confirmed AML?\n\n"
@@ -141,6 +148,10 @@ export function referenceMismatchOf(report) {
   return other ? other.reference_mismatch : null;
 }
 
+// A variant the engine classified as a benign polymorphism or a variant of uncertain significance.
+export const isUnusedVariant = (v) => Boolean(v && (v.pathogenicity === "benign_polymorphism" || v.pathogenicity === "vus"));
+export const UNUSED_LABEL = { benign_polymorphism: "benign polymorphism", vus: "uncertain significance" };
+
 export function sequencingOf(report) {
   const s = report && report.sequencing_ingest;
   const emerg = Boolean(
@@ -148,8 +159,13 @@ export function sequencingOf(report) {
     || (report && report.consensus && report.consensus.emergency_alert)
   );
   if (!s && !emerg) return null;
+  const variants = (s && Array.isArray(s.variants)) ? s.variants : [];
   return {
     available: Boolean(s),
+    // The engine records benign polymorphisms and variants of uncertain significance but does not use them for ELN
+    // or the healthy-marrow check; the screens must not present them as findings.
+    usedVariants: variants.filter((v) => !isUnusedVariant(v)),
+    unusedVariants: variants.filter(isUnusedVariant),
     vcf: s && s.vcf ? baseName(s.vcf) : null,
     maf: s && s.maf ? baseName(s.maf) : null,
     fusionsFile: s && s.fusions_file ? baseName(s.fusions_file) : null,
@@ -304,10 +320,17 @@ export function drugsOf(report) {
 export const SUMMARY_MAX_LINES = 8;
 
 // Keep every pinned line, then fill the remaining room with ordinary lines in their original order.
+// When ordinary lines are dropped, one extra line says how many, so nothing disappears silently.
 function capSummary(lines, max = SUMMARY_MAX_LINES) {
   const pinned = lines.filter((l) => l.pinned).length;
-  let room = Math.max(max, pinned) - pinned;
-  return lines.filter((l) => l.pinned || room-- > 0);
+  const ordinary = lines.length - pinned;
+  const slots = Math.max(max, pinned) - pinned;
+  if (ordinary <= slots) return lines;
+  let room = slots;
+  const kept = lines.filter((l) => l.pinned || room-- > 0);
+  const dropped = ordinary - slots;
+  kept.push({ text: `${dropped} more finding${dropped > 1 ? "s" : ""} not shown here: see the sections below.`, pinned: true, kind: "more" });
+  return kept;
 }
 
 export const URGENT_CONFIRM_FALLBACK = "URGENT CONFIRMATION: Low-support PML::RARA RNA fusion read detected — order SAME-DAY PML::RARA FISH / RT-PCR to exclude hypocellular APL.";
@@ -363,7 +386,7 @@ export function summaryLines(report) {
   if (seq && seq.warnings.length) {
     add(`Sequencing input warning: ${seq.warnings[0]}${seq.warnings.length > 1 ? ` (+${seq.warnings.length - 1} more, see Sequencing)` : ""}`);
   }
-  const hasSequencedFindings = Boolean(seq && (seq.variants.length || seq.fusions.length));
+  const hasSequencedFindings = Boolean(seq && (seq.usedVariants.length || seq.fusions.length));
   const hasTextMutations = Boolean(report && report.ingest && Array.isArray(report.ingest.mutations_supplied) && report.ingest.mutations_supplied.length > 0);
   const forceAml = Boolean(report && report.clinical_supplied && report.clinical_supplied.force_aml);
   const modelsGated = Boolean(report && report.mutation_caller && report.mutation_caller.gated);
@@ -383,11 +406,15 @@ export function summaryLines(report) {
   }
   if (hasSequencedFindings) {
     const toks = [
-      ...seq.variants.slice(0, 4).map((v) => `${v.token}${v.vaf != null ? ` (VAF ${pct(v.vaf)})` : ""}`),
+      ...seq.usedVariants.slice(0, 4).map((v) => `${v.token}${v.vaf != null ? ` (VAF ${pct(v.vaf)})` : ""}`),
       ...seq.fusions.slice(0, 2).map((f) => f.fusion),
     ];
     const elnStr = seq.elnHint && seq.elnHint.eln_2022 ? ` · ELN-2022: ${seq.elnHint.eln_2022}` : "";
     add(`Confirmed sequencing findings: ${toks.join(", ")}${elnStr}.`);
+  }
+  if (seq && seq.unusedVariants.length) {
+    const u = seq.unusedVariants.slice(0, 3).map((v) => `${v.gene} ${v.hgvsp || v.token}${v.vaf != null ? ` (VAF ${pct(v.vaf)})` : ""}, ${UNUSED_LABEL[v.pathogenicity] || "not used"}`);
+    add(`Recorded but not used for ELN risk or the healthy-marrow check: ${u.join("; ")}${seq.unusedVariants.length > 3 ? ` (+${seq.unusedVariants.length - 3} more)` : ""}.`, true);
   }
   if (!qcFail) {
     const allRows = mutationRows(report);
@@ -423,7 +450,15 @@ export function summaryLines(report) {
     const s = (report && report.survival) || {};
     if (s.available && s.risk_group) {
       const two = num(s.survival_probability && s.survival_probability["2y"]);
-      add(`Survival risk group: ${s.risk_group}${two !== null ? ` (estimated 2-year survival ${pct(two)})` : ""}.`);
+      const nonIntensive = /non[-_ ]?intensive/i.test(String(s.arm_note || ""))
+        || /non[-_ ]?intensive/i.test(String((report && report.clinical_supplied && report.clinical_supplied.induction) || ""));
+      add(`Survival risk group: ${s.risk_group}${two !== null ? ` (estimated 2-year survival ${pct(two)})` : ""}.${nonIntensive ? " Caution: for non-intensive treatment this model ranks patients barely better than chance (C-index about 0.51-0.54 in validation); treat it as unreliable." : ""}`, nonIntensive);
+      const cs = report && report.cohort_survival;
+      const groupRank = { low: 0, intermediate: 1, high: 2 };
+      const a = groupRank[String(s.risk_group).toLowerCase()], b = cs && cs.available ? groupRank[String(cs.risk_group).toLowerCase()] : undefined;
+      if (a !== undefined && b !== undefined && Math.abs(a - b) >= 2) {
+        add(`Caution: the two survival models disagree for this patient (${s.risk_group} vs ${cs.risk_group} risk); neither survival estimate should be relied on.`, true);
+      }
     }
     const d = drugsOf(report);
     const isContra = (x) => Boolean(x.contraindications && x.contraindications.length);

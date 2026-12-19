@@ -97,6 +97,9 @@ def stamp_report(report):
         sys.path.insert(0, str(PIPELINE))
     from amlmm import report_schema, input_qc
     report["schema_version"] = report_schema.SCHEMA_VERSION
+    app_version = os.environ.get("MOSAIC_APP_VERSION", "").strip()
+    if app_version:                       # which desktop build made this report (a viewer may be a newer build)
+        report["app_version"] = app_version[:32]
     for key in ("ingest", "provenance"):
         blk = report.get(key)
         if isinstance(blk, dict) and blk.get("source"):

@@ -465,7 +465,8 @@ test("B16: the cap is 8, pinned lines are never dropped, and sequenced variants 
   assert.ok(f.some((s) => /indeterminate zone/.test(s)) && f.some((s) => /complete remission/.test(s)) && f.some((s) => /Survival risk group/.test(s)), f.join(" | "));
   assert.ok(f.some((s) => /FLT3_ITD \(VAF 30%\)/.test(s)));
   assert.ok(!f.some((s) => /\(30%\)/.test(s)));
-  assert.equal(f.length, 8);
+  assert.equal(f.length, 9, f.join(" | "));                       // 8 findings, and one line that says how many were left out
+  assert.match(f[8], /^1 more finding not shown here/);
 
   const crowded = modelReport({
     mutation_predictions: [NPM1_ROW, { ...NPM1_ROW, mutation: "FLT3_TKD_D835/I836", reference_mismatch: { reference: "beataml", mean_abs_z: 9, expected: 0.8 } }],
@@ -479,7 +480,8 @@ test("B16: the cap is 8, pinned lines are never dropped, and sequenced variants 
   for (const pinned of [/CLINICAL EMERGENCY/, /Input check warning/, /Out-of-distribution/, /indeterminate zone/, /Do not use: 1 approved drug is contraindicated/]) {
     assert.ok(g.some((s) => pinned.test(s)), `${pinned} was dropped: ${g.join(" | ")}`);
   }
-  assert.equal(g.length, 8);
+  assert.equal(g.length, 9, g.join(" | "));
+  assert.match(g[8], /more finding.* not shown here/, "dropped lines are announced, never silent");
   assert.ok(!g.some((s) => /Quizartinib/.test(s)), "the contraindicated drug is counted, never headlined");
 });
 
@@ -535,4 +537,77 @@ test("PDF: the print page says when it is ready or when the report is missing or
   assert.equal(doc.documentElement.dataset.printReady, "1");
   ui.setPrintReady(doc, "error");
   assert.equal(doc.documentElement.dataset.printReady, "error");
+});
+
+// ---- Round 9 ---------------------------------------------------------------------------------------------------------
+
+test("Round 9: a benign polymorphism or a variant of uncertain significance is never listed as a confirmed finding", () => {
+  const rep = modelReport({
+    mutation_predictions: [NPM1_ROW],
+    sequencing_ingest: {
+      variants: [
+        { gene: "NPM1", token: "NPM1_exon12_frameshift", pathogenicity: "pathogenic_like", vaf: 0.34, hgvsp: "p.W288Cfs*12" },
+        { gene: "TP53", token: "TP53_other", pathogenicity: "benign_polymorphism", vaf: 0.5, hgvsp: "p.P72R" },
+        { gene: "ASXL1", token: "ASXL1_other", pathogenicity: "vus", vaf: 0.2, hgvsp: "p.A100T" },
+      ],
+      fusions: [],
+    },
+  });
+  const seq = sequencingOf(rep);
+  assert.equal(seq.variants.length, 3);                       // the table still lists all three
+  assert.deepEqual(seq.usedVariants.map((v) => v.gene), ["NPM1"]);
+  assert.deepEqual(seq.unusedVariants.map((v) => v.gene), ["TP53", "ASXL1"]);
+  const f = summaryFindings(rep);
+  const confirmed = f.find((s) => /^Confirmed sequencing findings/.test(s));
+  assert.ok(confirmed && /NPM1_exon12_frameshift/.test(confirmed) && !/TP53|ASXL1/.test(confirmed), confirmed);
+  const unused = f.find((s) => /^Recorded but not used/.test(s));
+  assert.ok(unused && /TP53 p\.P72R \(VAF 50%\), benign polymorphism/.test(unused) && /ASXL1 p\.A100T.*uncertain significance/.test(unused), unused);
+  // a report from before the classification existed (no pathogenicity field) lists every variant as before
+  const old = sequencingOf(modelReport({ sequencing_ingest: { variants: [{ gene: "TP53", token: "TP53", vaf: 0.5 }], fusions: [] } }));
+  assert.equal(old.usedVariants.length, 1);
+  assert.equal(old.unusedVariants.length, 0);
+});
+
+test("Round 9: the version line names the build that made the report, and the viewing build only when it differs", () => {
+  assert.equal(R.versionLine({ schema_version: 2, app_version: "0.2.0" }, "0.2.0"), "Made by MOSAIC-AML desktop v0.2.0 · report schema 2");
+  assert.equal(R.versionLine({ schema_version: 2, app_version: "v0.2.0" }, "0.3.1"), "Made by MOSAIC-AML desktop v0.2.0 · report schema 2 · shown by v0.3.1");
+  assert.match(R.versionLine({ schema_version: 2 }, "0.3.1"), /Shown by MOSAIC-AML desktop v0\.3\.1 · report schema 2 · version that made it not recorded/);
+  assert.match(R.versionLine({}, ""), /report version not recorded/);
+});
+
+test("Round 9: left-out summary lines are announced with a count, never dropped silently", () => {
+  const many = modelReport({
+    mutation_predictions: [NPM1_ROW],
+    input_qc: { status: "warn", notes: [] },
+    sequencing_ingest: { variants: [{ gene: "FLT3", token: "FLT3_ITD", vaf: 0.3 }], fusions: [] },
+    control_gate: { call: "indeterminate", p_diseased: 0.5, progenitor_enriched_warning: true },
+    panel: [{ witness: "composition", evidence: { status: "ok", patient_prediction: "Inv16", patient_probability: 0.7, cohort_balanced_accuracy: 0.63, patient_top_cellstates: {} } }],
+    drug_response: { available: true, top_by_tier: { approved_AML: [{ inhibitor: "Midostaurin", prob_sensitive: 0.5 }] } },
+  });
+  const lines = R.summaryLines(many);
+  const more = lines.filter((l) => l.kind === "more");
+  const content = lines.filter((l) => l.kind !== "more");
+  if (more.length) {
+    assert.equal(more.length, 1);
+    assert.match(more[0].text, /^\d+ more findings? not shown here/);
+    assert.equal(lines[lines.length - 1], more[0]);
+  } else {
+    assert.ok(content.length <= R.SUMMARY_MAX_LINES);
+  }
+});
+
+test("Round 9: the survival line carries a caution for non-intensive treatment, and a pinned line when the two survival models disagree", () => {
+  const base = { available: true, risk_group: "high", survival_probability: { "2y": 0.13 } };
+  const ni = modelReport({ survival: { ...base, arm_note: "dedicated non_intensive stratum declined by quality gate (verified non-intensive OS C-index is 0.506)" } });
+  const line = summaryFindings(ni).find((s) => /^Survival risk group/.test(s));
+  assert.ok(line && /non-intensive treatment this model ranks patients barely better than chance/.test(line), line);
+  const plain = summaryFindings(modelReport({ survival: base })).find((s) => /^Survival risk group/.test(s));
+  assert.ok(plain && !/non-intensive/.test(plain), plain);
+  const typed = summaryFindings(modelReport({ survival: base, clinical_supplied: { induction: "non_intensive" } })).find((s) => /^Survival risk group/.test(s));
+  assert.match(typed, /non-intensive treatment/);
+
+  const disagree = summaryFindings(modelReport({ survival: base, cohort_survival: { available: true, risk_group: "low" } }));
+  assert.ok(disagree.some((s) => /the two survival models disagree.*high vs low/.test(s)), disagree.join(" | "));
+  const agree = summaryFindings(modelReport({ survival: base, cohort_survival: { available: true, risk_group: "intermediate" } }));
+  assert.ok(!agree.some((s) => /two survival models disagree/.test(s)));
 });

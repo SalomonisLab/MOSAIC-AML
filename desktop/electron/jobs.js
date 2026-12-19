@@ -29,7 +29,7 @@ function humanDuration(ms) {
 
 // python: {cmd, args} ; engine: path to mosaic_engine.py ; job: {kind, input, name, mutations, age, eln, ...}
 // watchdogMs: stop the analysis (whole process tree) and report it as failed after this long without an output event.
-function runIngest({ python, engine, pipeline, outRoot, runId = "run", job, watchdogMs = WATCHDOG_MS }, onEvent) {
+function runIngest({ python, engine, pipeline, outRoot, runId = "run", job, watchdogMs = WATCHDOG_MS, appVersion = "" }, onEvent) {
   // Use `--flag=value` for free-text arguments so hyphen-prefixed names/columns (e.g. "-1", "--foo")
   // never crash Python argparse (Round 7 M7).
   const args = [
@@ -54,6 +54,7 @@ function runIngest({ python, engine, pipeline, outRoot, runId = "run", job, watc
   const env = { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONNOUSERSITE: "1" };
   delete env.PYTHONPATH; delete env.PYTHONHOME;
   if (pipeline) env.MOSAIC_PIPELINE = pipeline;
+  if (appVersion) env.MOSAIC_APP_VERSION = String(appVersion);   // the engine writes it into the report it produces
   let child;
   try {
     child = spawn(python.cmd, args, { env, windowsHide: true });

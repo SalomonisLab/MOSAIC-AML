@@ -40,6 +40,16 @@ MOSAIC_DATA_DIR="$WORK_DIR/smoke_data" MOSAIC_TEST_OUT="$WORK_DIR/smoke.json" \
 cat "$WORK/smoke.json"
 node -e "const fs=require('fs'), path=require('path'); const W=process.env.WORK_DIR; const r=JSON.parse(fs.readFileSync(path.join(W,'smoke.json'),'utf8')); if (r.meta.state !== 'done' || !r.report) { console.error('smoke test failed: ' + r.meta.message); process.exit(1) } const rep=JSON.parse(fs.readFileSync(path.join(W, 'smoke_data', r.meta.id, 'run', 'patient_report.json'), 'utf8')); const log=fs.readFileSync(path.join(W, 'smoke_data', r.meta.id, 'run', 'engine.log'), 'utf8'); if (/WARN .* skipped:/i.test(log)) { console.error('bulk smoke had skipped layer:\n' + log); process.exit(1); } if (!rep.drug_response?.available || !rep.survival?.available || !rep.bulk_fusion_predictions?.available || !rep.sequencing_ingest?.emergency_apl || !rep.calibration_applied_in_pipeline || !rep.treatment_response?.some((x) => x.name === 'intensive_cr' && x.available)) { console.error('bulk smoke missing required layers'); process.exit(1); }"
 
+# The window and the PDF of that bulk patient: the installed app must draw the patient page and print its report.
+# (A broken dist/, preload or print route passes the engine checks above and would still be published without this.)
+BULK_ID="$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.env.WORK_DIR + '/smoke.json','utf8')).meta.id)")"
+MOSAIC_DATA_DIR="$WORK_DIR/smoke_data" MOSAIC_PDF_TEST="$BULK_ID" MOSAIC_PDF_OUT="$WORK_DIR/smoke_report.pdf" timeout 120 "$EXE" || { echo "PDF export failed"; exit 1; }
+# Git Bash rewrites an environment value that looks like a POSIX path ("/patient/x" becomes "C:/Program Files/Git/patient/x"),
+# which silently sent the window to the home screen; MSYS2_ENV_CONV_EXCL keeps this one value as written.
+MSYS2_ENV_CONV_EXCL="MOSAIC_SNAPSHOT_HASH" MOSAIC_DATA_DIR="$WORK_DIR/smoke_data" MOSAIC_SNAPSHOT="$WORK_DIR/smoke_window.png" MOSAIC_SNAPSHOT_HASH="/patient/$BULK_ID" MOSAIC_SNAPSHOT_WAIT=6000 \
+  timeout 120 "$EXE" || { echo "window snapshot failed"; exit 1; }
+node -e "const fs=require('fs'); const W=process.env.WORK_DIR; const pdf=fs.readFileSync(W+'/smoke_report.pdf'); if (pdf.slice(0,5).toString() !== '%PDF-' || pdf.length < 100000) { console.error('PDF too small or not a PDF: ' + pdf.length + ' bytes'); process.exit(1) } const png=fs.readFileSync(W+'/smoke_window.png'); if (png.slice(1,4).toString() !== 'PNG' || png.length < 40000) { console.error('window screenshot looks blank: ' + png.length + ' bytes'); process.exit(1) } console.log('pdf ' + pdf.length + ' bytes, window ' + png.length + ' bytes')"
+
 # a single-cell patient end to end on the bundled Python only: synthetic .h5ad over reference + model genes
 "$PY" - <<'EOF'
 import os, sys, pickle, numpy as np, anndata as ad

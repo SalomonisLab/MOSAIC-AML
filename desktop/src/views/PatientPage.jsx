@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FileDown, Trash2, RotateCcw, Loader2, AlertTriangle } from "lucide-react";
 import { Summary, Sequencing, Mutations, Treatment, Survival, Evidence } from "../sections/Sections.jsx";
+import ErrorBoundary from "../components/ErrorBoundary.jsx";
 import { ReportBanners, MetaLine, VersionLine } from "../components/ReportMeta.jsx";
 import { confirmForceAml } from "../lib/report.js";
 import { DISCLAIMER } from "../lib/credits.js";
@@ -89,12 +90,12 @@ export default function PatientPage({ id, live, onChanged }) {
         <ReportBanners meta={meta} report={report} />
         <div className="disclaimer">{DISCLAIMER}</div>
         <nav className="tabs">{(report.sequencing_ingest ? ["Summary", "Sequencing", ...BASE_TABS.slice(1)] : BASE_TABS).map((t) => <button key={t} onClick={() => refs.current[t]?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t}</button>)}</nav>
-        <div ref={(e) => (refs.current.Summary = e)}><Summary report={report} /></div>
-        <div ref={(e) => (refs.current.Sequencing = e)}><Sequencing report={report} /></div>
-        <div ref={(e) => (refs.current.Mutations = e)}><Mutations report={report} /></div>
-        <div ref={(e) => (refs.current.Treatment = e)}><Treatment report={report} /></div>
-        <div ref={(e) => (refs.current.Survival = e)}><Survival report={report} /></div>
-        <div ref={(e) => (refs.current.Evidence = e)}><Evidence report={report} /></div>
+        <div ref={(e) => (refs.current.Summary = e)}><ErrorBoundary title="The Summary could not be drawn."><Summary report={report} showQc={false} /></ErrorBoundary></div>
+        <div ref={(e) => (refs.current.Sequencing = e)}><ErrorBoundary title="The Sequencing section could not be drawn."><Sequencing report={report} /></ErrorBoundary></div>
+        <div ref={(e) => (refs.current.Mutations = e)}><ErrorBoundary title="The Mutations section could not be drawn."><Mutations report={report} /></ErrorBoundary></div>
+        <div ref={(e) => (refs.current.Treatment = e)}><ErrorBoundary title="The Treatment section could not be drawn."><Treatment report={report} /></ErrorBoundary></div>
+        <div ref={(e) => (refs.current.Survival = e)}><ErrorBoundary title="The Survival section could not be drawn."><Survival report={report} /></ErrorBoundary></div>
+        <div ref={(e) => (refs.current.Evidence = e)}><ErrorBoundary title="The Evidence section could not be drawn."><Evidence report={report} /></ErrorBoundary></div>
       </>)}
     </div>
   );

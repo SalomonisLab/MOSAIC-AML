@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { CheckCircle2, CircleAlert, FlaskConical, Info, AlertTriangle } from "lucide-react";
-import { mutationRows, summaryLines, remission, drugsOf, drugCautions, survivalCurve, compositionOf, referenceMismatchOf, consensusOf, sequencingOf, bulkFusionsOf, urgentConfirmOf, inputQcOf, gateExternalOf, describeFailure, baseName, stripPaths, pct, num, splitCategory } from "../lib/report.js";
+import { mutationRows, summaryLines, remission, drugsOf, drugCautions, survivalCurve, compositionOf, referenceMismatchOf, consensusOf, sequencingOf, isUnusedVariant, UNUSED_LABEL, bulkFusionsOf, urgentConfirmOf, inputQcOf, gateExternalOf, describeFailure, baseName, stripPaths, pct, num, splitCategory } from "../lib/report.js";
 import { LikelihoodBar, SurvivalChart, FractionBars } from "../components/Charts.jsx";
 import { ReportBanners } from "../components/ReportMeta.jsx";
 
@@ -96,9 +96,12 @@ export function Sequencing({ report }) {
             <thead><tr><th>Gene</th><th>Token</th><th>Protein change</th><th>VAF</th><th>Depth</th><th>Clonality</th></tr></thead>
             <tbody>
               {seq.variants.map((v, i) => (
-                <tr key={i} className="present">
+                <tr key={i} className={isUnusedVariant(v) ? "muted" : "present"}>
                   <td><b>{v.gene}</b></td>
-                  <td><span className="chip seq">{v.token}</span></td>
+                  <td>
+                    <span className="chip seq">{v.token}</span>
+                    {isUnusedVariant(v) && <span className="chip warn" style={{ marginLeft: 6 }} title="Recorded, but not used for the ELN hint or the healthy-marrow check">not used: {UNUSED_LABEL[v.pathogenicity]}</span>}
+                  </td>
                   <td className="muted">{v.hgvsp || v.consequence || "–"}</td>
                   <td>{v.vaf != null ? pct(v.vaf, 1) : "–"}</td>
                   <td className="muted">{v.dp != null ? `${v.dp}x` : "–"}</td>

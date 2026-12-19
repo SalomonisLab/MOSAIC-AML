@@ -3,6 +3,7 @@ import { Plus, FolderOpen, BookOpen } from "lucide-react";
 import PatientList from "./views/PatientList.jsx";
 import AddPatient from "./views/AddPatient.jsx";
 import PatientPage from "./views/PatientPage.jsx";
+import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import PrintReport from "./views/PrintReport.jsx";
 import AboutView from "./views/AboutView.jsx";
 
@@ -59,7 +60,7 @@ export default function App() {
         {about
           ? <AboutView />
           : selected
-            ? <PatientPage key={selected} id={selected} live={live[selected]} onChanged={refresh} />
+            ? <ErrorBoundary key={selected} title="This patient's page could not be drawn."><PatientPage id={selected} live={live[selected]} onChanged={refresh} /></ErrorBoundary>
             : <Home count={patients.length} onAdd={() => setAdding(true)} />}
       </main>
       {adding && <AddPatient onClose={() => setAdding(false)} onStarted={(id) => { setAdding(false); refresh(); go(`/patient/${id}`); }} />}

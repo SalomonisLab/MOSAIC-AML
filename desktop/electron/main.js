@@ -83,7 +83,7 @@ function createWindow() {
 function startJob(meta) {
   const p = enginePaths();
   let lastPct = meta.pct || 0;
-  const handle = runIngest({ ...p, outRoot: store.runRoot(meta.id), runId: "run", job: meta }, (ev) => {
+  const handle = runIngest({ ...p, outRoot: store.runRoot(meta.id), runId: "run", job: meta, appVersion: app.getVersion() }, (ev) => {
     if (ev.event === "progress") {
       if (typeof ev.pct === "number") lastPct = ev.pct;
       store.update(meta.id, { stage: ev.stage, message: ev.message, pct: ev.pct });
