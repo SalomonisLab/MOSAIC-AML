@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { CheckCircle2, CircleAlert, FlaskConical, Info, AlertTriangle } from "lucide-react";
-import { mutationRows, summaryLines, remission, drugsOf, drugCautions, survivalCurve, compositionOf, referenceMismatchOf, consensusOf, sequencingOf, isUnusedVariant, UNUSED_LABEL, NOT_ASSESSED_LABEL, bulkFusionsOf, urgentConfirmOf, inputQcOf, gateExternalOf, describeFailure, baseName, stripPaths, pct, num, splitCategory } from "../lib/report.js";
+import { mutationRows, summaryLines, remission, drugsOf, drugCautions, survivalCurve, compositionOf, compositionUnavailableOf, referenceMismatchOf, consensusOf, sequencingOf, isUnusedVariant, UNUSED_LABEL, NOT_ASSESSED_LABEL, bulkFusionsOf, urgentConfirmOf, inputQcOf, gateExternalOf, describeFailure, baseName, stripPaths, pct, num, splitCategory } from "../lib/report.js";
 import { LikelihoodBar, SurvivalChart, FractionBars } from "../components/Charts.jsx";
 import { ReportBanners } from "../components/ReportMeta.jsx";
 
@@ -20,26 +20,31 @@ export const TESTS_SHOWN = 4;
 
 // When the input check failed, a section that reads a model's output as if the input were trustworthy is folded away behind one
 // click on screen, and left out of the PDF with a line saying so. Nothing is removed from the saved report.
-export function QcGate({ report, title, printMode = false, initiallyOpen = false, children }) {
+// `nested`: the gate sits inside another section's card (Evidence), so the folded notice is a block with a small heading
+// rather than a card of its own.
+export function QcGate({ report, title, printMode = false, initiallyOpen = false, nested = false, children }) {
   const [open, setOpen] = useState(initiallyOpen);
   const qc = inputQcOf(report);
   if (!qc || qc.status !== "fail") return children;
   const lower = title.toLowerCase();
+  const Box = nested ? "div" : "section";
+  const boxClass = nested ? undefined : "card";
+  const Head = nested ? "h3" : "h2";
   if (printMode) {
     return (
-      <section className="card" data-qc-gate="omitted">
-        <h2>{title}</h2>
+      <Box className={boxClass} data-qc-gate="omitted">
+        <Head>{title}</Head>
         <Unavailable>Left out of this PDF because the input check failed: the {lower} numbers would not be reliable. They are still in the report saved on this computer.</Unavailable>
-      </section>
+      </Box>
     );
   }
   if (!open) {
     return (
-      <section className="card" data-qc-gate="hidden">
-        <h2>{title}</h2>
+      <Box className={boxClass} data-qc-gate="hidden">
+        <Head>{title}</Head>
         <Unavailable>Hidden because the input check failed. {qc.notes[0] ? `${qc.notes[0]} ` : ""}The {lower} numbers would not be reliable.{" "}
           <button type="button" className="btn ghost small" onClick={() => setOpen(true)}>Show anyway</button></Unavailable>
-      </section>
+      </Box>
     );
   }
   return (<>
@@ -514,8 +519,11 @@ function GateValidation({ gate }) {
   );
 }
 
-export function Evidence({ report }) {
+// `printMode`: the PDF. When the input check failed, the sample check and the cell makeup are folded away on screen and left
+// out of the PDF (QcGate), like Mutations, Treatment and Survival; the Input block below stays, because it says what failed.
+export function Evidence({ report, printMode = false }) {
   const comp = compositionOf(report);
+  const compWhy = compositionUnavailableOf(report);
   const coarse = report.coarse_composition && report.coarse_composition.available ? report.coarse_composition : null;
   const gateRaw = report.control_gate;
   const gate = gateRaw && gateRaw.available !== false ? gateRaw : null;
@@ -539,6 +547,7 @@ export function Evidence({ report }) {
       {ing.bulk_multi_sample_warning && (
         <div className="warn-box"><AlertTriangle size={15} /><span>{stripPaths(ing.bulk_multi_sample_warning)}</span></div>
       )}
+      <QcGate report={report} title="Sample check and cell makeup" printMode={printMode} nested><>
       <h3>Sample check</h3>
       {gate ? (<>
         <p>Healthy-vs-AML check: <b>{gateLabel}</b> (score {pct(gate.p_diseased)}). {gateText}</p>
@@ -567,7 +576,9 @@ export function Evidence({ report }) {
           {coarse.stemness && num(coarse.stemness.lsc17_rank_score) !== null ? ` · LSC17 index ${coarse.stemness.lsc17_rank_score.toFixed(2)}` : ""}
           {coarse.stemness && num(coarse.stemness.bcl2_vs_mcl1_index) !== null ? ` · BCL2/MCL1 ${coarse.stemness.bcl2_vs_mcl1_index.toFixed(2)}` : ""}).</p>
         <FractionBars items={Object.entries(coarse.lineages || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: k.replace(/_/g, " "), value: v }))} />
-      </>) : <Unavailable>Cell makeup needs a single-cell sample (or a bulk sample with enough matched genes for 9-lineage deconvolution).</Unavailable>}
+      </>) : compWhy ? <Unavailable>{compWhy}</Unavailable>
+        : <Unavailable>Cell makeup needs a single-cell sample (or a bulk sample with enough matched genes for 9-lineage deconvolution).</Unavailable>}
+      </></QcGate>
       <h3>Input</h3>
       <dl className="kv">
         <dt>Source</dt><dd><code>{baseName(ing.source || (report.provenance || {}).source) || "–"}</code></dd>

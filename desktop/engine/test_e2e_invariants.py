@@ -222,6 +222,9 @@ def main() -> int:
         assert rep1["input_qc"]["status"] == "fail" and rep1["input_qc"]["notes"], rep1["input_qc"]
         assert rep5["input_qc"]["status"] == "fail", rep5["input_qc"]        # 60 cells of Poisson(2) noise
         assert rep5["input_qc"]["reference"] == "sc" and rep1["input_qc"]["reference"] == "beataml"
+        # Round 10: the report says WHY the check failed (the app words the banner from it): these tables have every gene
+        # and a profile that does not resemble marrow, so the cause is the profile, never the coverage
+        assert rep5["input_qc"]["fail_cause"] == "profile" and rep1["input_qc"]["fail_cause"] == "profile", (rep5["input_qc"], rep1["input_qc"])
 
         # a profile drawn from the stored BeatAML reference mean (Poisson noise, ~0.75M reads) passes; the
         # same values on shuffled gene labels, and plain uniform noise, fail
@@ -237,6 +240,7 @@ def main() -> int:
         _write_bulk_tsv(p_shuf, list(rng.permutation(syms)), ref_cnt)
         rep7b, _, _ = _run_ingest(td, "r7b_shuffled", ["--kind", "bulk", "--input", str(p_shuf), "--name", "P_Shuffled", "--age", "60"])
         assert rep7b["input_qc"]["status"] == "fail" and abs(rep7b["input_qc"]["profile_correlation"]) < 0.1, rep7b["input_qc"]
+        assert rep7b["input_qc"]["fail_cause"] == "profile", rep7b["input_qc"]
         assert rep7b["control_gate"] and rep7b["mutation_predictions"], "a failed QC must not stop the layers from running"
 
         p_unif = td / "uniform.tsv"
@@ -312,7 +316,82 @@ def main() -> int:
             assert rep9["specimen_class"] == "unavailable", (what, rep9["specimen_class"])
         print("PASS E2E 9: crashed control gate (bulk and single-cell) -> available=false, plain reason, exception in `error`, run completes")
 
-    print("\nALL 9 CROSS-LAYER PYTHON->SCHEMA->JS E2E INVARIANT SCENARIOS PASSED.")
+        # 10. Round 10 (High 3): a single-cell matrix with nothing in it is "no result", not the subtype it happens to map
+        #     to. An all-zero 60-cell file used to give 'closest subtype TET2 (39%)' and a TET2 consensus, a constant one
+        #     NPM1. The counts of such a file are often kept in `.raw` or a layer: the report says so, and nothing is read
+        #     from there (no silent fallback).
+        def _sc_file(name, X, raw=None, layers=None):
+            a_ = ad.AnnData(X=np.asarray(X, dtype=np.float32))
+            a_.obs_names = [f"C{i}" for i in range(a_.n_obs)]
+            a_.var_names = sc_genes
+            if raw is not None:
+                a_.raw = ad.AnnData(X=np.asarray(raw, dtype=np.float32), obs=a_.obs, var=a_.var)
+            for k, v in (layers or {}).items():
+                a_.layers[k] = np.asarray(v, dtype=np.float32)
+            p_ = td / name
+            a_.write_h5ad(p_)
+            return p_
+
+        sc_counts = rng.poisson(2, size=(60, len(sc_genes)))
+        p_sc_zero = _sc_file("sc_all_zero.h5ad", np.zeros(sc_counts.shape), raw=sc_counts, layers={"counts": sc_counts})
+        p_sc_const = _sc_file("sc_constant.h5ad", np.full(sc_counts.shape, 3.0))
+        reps10 = {}
+        for rid, path, word in (("r10a_sc_all_zero", p_sc_zero, "all-zero"), ("r10b_sc_constant", p_sc_const, "constant")):
+            rep10, _, js10 = _run_ingest(td, rid, ["--kind", "sc", "--input", str(path), "--name", "P_" + rid, "--age", "60"],
+                                         allow_skipped_layers=True)
+            reps10[rid] = rep10
+            iq10 = rep10["input_qc"]
+            assert iq10["status"] == "fail" and iq10["degenerate"] and word in iq10["degenerate_reason"], iq10
+            assert iq10["fail_cause"] == "degenerate", iq10
+            comp10 = next(e for e in rep10["panel"] if e["witness"] == "composition")["evidence"]
+            assert comp10["status"] == "unavailable" and comp10["patient_prediction"] is None, comp10
+            assert comp10["patient_probability"] is None and not comp10["patient_top_cellstates"], comp10
+            assert str(comp10["reason"] or "").startswith("Cell makeup was not computed") and "Error" not in str(comp10["reason"]), comp10
+            cons10 = rep10["consensus"]
+            assert not cons10["leading_confirmed_by_genetics"], cons10
+            assert str(cons10["leading_hypothesis"] or "").startswith("no result") and cons10["subtype_call"] == "no result", cons10
+            assert str(cons10["overall_confidence"] or "").startswith("unverified"), cons10
+            assert not cons10["per_witness_consistency"] and not cons10["conflicts"] and cons10["concordance"] is None, cons10
+            said = " ".join(str(cons10.get(k)) for k in ("leading_hypothesis", "subtype_call", "rationale")) + " " + comp10["reason"]
+            assert not re.search(r"TET2|NPM1|HSC-1|MultiLin|single-witness", said), said   # what the old code answered with
+            assert rep10["specimen_class"] == "unavailable" and rep10["control_gate"]["available"] is False, rep10["control_gate"]
+            assert rep10["ingest"]["composition_quality"]["status"] == "unavailable", rep10["ingest"]["composition_quality"]
+            # the Summary the app shows: no cell-makeup line, no leading hypothesis
+            assert not any(re.search(r"Cell makeup most resembles|Leading hypothesis|TET2|NPM1", s) for s in js10["findings"]), js10["findings"]
+        zero_notes = " ".join(reps10["r10a_sc_all_zero"]["input_qc"]["notes"])
+        zero_why = next(e for e in reps10["r10a_sc_all_zero"]["panel"] if e["witness"] == "composition")["evidence"]["reason"]
+        for txt in (zero_notes, zero_why):    # where the counts are, in plain words, and that this app did not read them
+            assert "raw copy" in txt and "layer 'counts'" in txt and "reads only the main expression matrix" in txt, txt
+        assert "the expression matrix is empty (every value is 0)" in zero_why, zero_why
+        assert "reads only the main expression matrix" not in " ".join(reps10["r10b_sc_constant"]["input_qc"]["notes"]), "a constant matrix is not an empty one"
+        print("PASS E2E 10: all-zero and constant single-cell files -> composition and consensus say 'no result' (no TET2 / NPM1), where the counts may be is named, nothing read from raw / layers")
+
+        # 11. Round 10 (Medium 5): a table whose gene symbols are lower-case matches no model gene (matching stays exact: a
+        #     mouse Title-case table must never read as human). The input check says so in plain words, and every layer
+        #     agrees with it: the gate, fusion caller and consensus used to answer as if the table were usable (the gate
+        #     and the fusion caller match symbols without regard to letter case).
+        p_lower = td / "lowercase.tsv"
+        _write_bulk_tsv(p_lower, [s.lower() for s in syms], ref_cnt)
+        rep11, _, js11 = _run_ingest(td, "r11_lowercase", ["--kind", "bulk", "--input", str(p_lower), "--name", "P_Lower", "--age", "60"],
+                                     allow_skipped_layers=True)          # _run_ingest also runs the schema validator
+        iq11 = rep11["input_qc"]
+        assert iq11["status"] == "fail" and iq11["degenerate"] and iq11["fail_cause"] == "unmatched" and iq11["gene_overlap"] == 0.0, iq11
+        assert "lower-case" in iq11["degenerate_reason"] and "upper-case human (HGNC) symbols such as NPM1" in iq11["degenerate_reason"], iq11
+        assert iq11["symbol_case_hint"]["style"] == "lower-case" and iq11["symbol_case_hint"]["extra_genes"] > 0.9 * iq11["n_model_genes"], iq11
+        assert any("convert the symbols to upper case" in n for n in iq11["notes"]), iq11["notes"]
+        assert rep11["specimen_class"] == "unavailable"
+        for key in ("control_gate", "bulk_fusion_predictions", "coarse_composition", "survival", "drug_response"):
+            blk11 = rep11[key]
+            assert blk11["available"] is False and "lower-case" in blk11["reason"] and "Error" not in blk11["reason"], (key, blk11)
+        lead11 = str(rep11["consensus"]["leading_hypothesis"] or "")
+        assert lead11.startswith("no result") and "lower-case" in lead11 and "high-confidence drivers" not in lead11, rep11["consensus"]
+        assert str(rep11["consensus"]["overall_confidence"] or "").startswith("unverified"), rep11["consensus"]
+        assert not any(p["call"] == "present" for p in rep11["mutation_predictions"]), "nothing may be called from a table no gene of which matched"
+        assert "schema_errors" not in rep11 and "warnings" not in rep11, "a consistent report passes the engine's own check untouched"
+        assert not any(re.search(r"no mutation|No mutation", s) for s in js11["findings"]), js11["findings"]
+        print("PASS E2E 11: lower-case gene symbols -> input check names the letter case; gate, fusion, deconvolution, survival, drug and consensus all say 'no result'; the report passes its own schema check")
+
+    print("\nALL 11 CROSS-LAYER PYTHON->SCHEMA->JS E2E INVARIANT SCENARIOS PASSED.")
     return 0
 
 

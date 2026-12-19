@@ -109,6 +109,29 @@ def stamp_report(report):
     return report
 
 
+def check_report_schema(report):
+    """Run report_schema.validate_patient_report on the finished report, just before it is written (Round 10). The
+    validator used to run only in the tests, so a report that contradicted itself (a lower-case-symbol table passing
+    the healthy-marrow gate while the input check said 'unusable') reached the user unnoticed. It NEVER raises and
+    NEVER blocks the write: a problem is recorded in the new field `schema_errors` (the list of problems) and as one
+    plain warning in `warnings`. A report that passes is left exactly as it is."""
+    try:
+        if str(PIPELINE) not in sys.path:
+            sys.path.insert(0, str(PIPELINE))
+        from amlmm import report_schema
+        errs = [str(e) for e in report_schema.validate_patient_report(report)]
+        if errs:
+            report["schema_errors"] = errs
+            warn = ("This report failed the engine's own consistency check (%d problem%s; the list is in "
+                    "schema_errors). Treat its results with caution." % (len(errs), "" if len(errs) == 1 else "s"))
+            if not isinstance(report.get("warnings"), list):
+                report["warnings"] = []
+            report["warnings"].append(warn)
+    except Exception as e:                              # the check itself must never cost a finished run
+        print("WARN report schema check skipped: %s" % e, file=sys.stderr)
+    return report
+
+
 def _write_in_place(path, text):
     """Overwrite `path` with `text` directly (not atomic: a reader that opens it mid-write could see a short file)."""
     with open(path, "w", encoding="utf-8", newline="") as f:
@@ -267,7 +290,7 @@ def ingest(a):
         "induction": getattr(a, "induction", None), "disease_stage": getattr(a, "disease_stage", None),
         "force_aml": bool(getattr(a, "force_aml", False)),
     })
-    write_report_atomic(rep, stamp_report(report))
+    write_report_atomic(rep, check_report_schema(stamp_report(report)))
     emit(event="progress", stage="done", message="finished", pct=100)
     emit(event="done", run_dir=str(run_dir)); return 0
 

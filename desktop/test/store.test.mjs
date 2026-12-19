@@ -98,6 +98,20 @@ test("B4: a failed input check empties the sidebar's mutation, remission and ris
   assert.equal("inputQc" in summaryFromReport({ ...rep, input_qc: { status: "ok" } }), false);
 });
 
+test("L10: the sidebar headline records a check that failed only on gene coverage, and nothing else", () => {
+  const rep = { mutation_predictions: [], survival: { available: false } };
+  const cov = summaryFromReport({ ...rep, input_qc: { status: "fail", fail_cause: "coverage" } });
+  assert.equal(cov.inputQc, "fail");
+  assert.equal(cov.inputQcCause, "coverage");
+  for (const cause of ["profile", "degenerate", "unmatched", "both", null, undefined]) {
+    const s = summaryFromReport({ ...rep, input_qc: { status: "fail", fail_cause: cause } });
+    assert.equal("inputQcCause" in s, false, `a '${cause}' failure must keep the plain failed-check label`);
+  }
+  // only a failure carries it, even when the field is present
+  assert.equal("inputQcCause" in summaryFromReport({ ...rep, input_qc: { status: "warn", fail_cause: "coverage" } }), false);
+  assert.equal("inputQcCause" in summaryFromReport({ ...rep, input_qc: { status: "ok" } }), false);
+});
+
 test("B3: the sidebar headline lists only the mutations the engine accepted", () => {
   const s = summaryFromReport({ ingest: { mutations_supplied: ["NPM1"], unrecognized_mutations: ["FOO1"] } });
   assert.deepEqual(s.sequenced, ["NPM1"]);

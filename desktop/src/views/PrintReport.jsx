@@ -39,11 +39,12 @@ export function PrintDocument({ meta, report, appVersion }) {
       {legacy && <div className="warn-box" role="note" data-banner="legacy-note"><span>{LEGACY_REPORT_TEXT}</span></div>}
       <div className="disclaimer">{DISCLAIMER}</div>
       <Summary report={report} showQc={false} printMode /><Sequencing report={report} />
-      {/* A failed input check: the model sections are left out of the PDF, each with a line saying so. */}
+      {/* A failed input check: the model sections, and the Evidence sample check and cell makeup, are left out of the
+          PDF, each with a line saying so. */}
       <QcGate report={report} title="Mutations" printMode><Mutations report={report} showAll /></QcGate>
       <QcGate report={report} title="Treatment" printMode><Treatment report={report} printMode /></QcGate>
       <QcGate report={report} title="Survival" printMode><Survival report={report} /></QcGate>
-      <Evidence report={report} />
+      <Evidence report={report} printMode />
       <footer className="muted small">
         <div data-version-line>{versionLine(report, appVersion)}</div>
         <div>Generated on this computer by MOSAIC-AML desktop. No patient data left the machine.</div>

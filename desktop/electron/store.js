@@ -78,6 +78,8 @@ function summaryFromReport(report) {
   // Optional flags are only present when set, so an ordinary report keeps the compact headline shape.
   if (possibleApl) out.possibleApl = true;
   if (qc === "fail" || qc === "warn") out.inputQc = qc;
+  // the check failed only because the table lacks too many of the genes the models need (engine field input_qc.fail_cause)
+  if (qc === "fail" && report.input_qc.fail_cause === "coverage") out.inputQcCause = "coverage";
   return out;
 }
 

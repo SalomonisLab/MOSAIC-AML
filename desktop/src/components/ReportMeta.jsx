@@ -1,6 +1,6 @@
 import React from "react";
 import { AlertTriangle, OctagonAlert } from "lucide-react";
-import { inputQcOf, schemaInfo, headerMutations, ignoredMutationReasons, versionLine, baseName, describeFailure, bridgeMessage, LEGACY_REPORT_TEXT, QC_FAIL_TEXT, QC_WARN_TEXT } from "../lib/report.js";
+import { inputQcOf, schemaInfo, headerMutations, ignoredMutationReasons, versionLine, baseName, describeFailure, bridgeMessage, LEGACY_REPORT_TEXT, qcFailText, QC_WARN_TEXT } from "../lib/report.js";
 
 // The card for an analysis that did not finish. The message reads as one sentence; a raw engine error or traceback is folded
 // behind "details", and no folder path is shown.
@@ -26,7 +26,7 @@ export function ReportBanners({ meta, report, showQc = true, showLegacy = true, 
       {showQc && qc && qc.status === "fail" && (
         <div className="warn-box bad" role="alert" data-banner="qc-fail">
           <OctagonAlert size={16} />
-          <span><b>Input check failed.</b> {QC_FAIL_TEXT}
+          <span><b>Input check failed.</b> {qcFailText(qc)}
             {qc.notes.length > 0 && <span className="banner-notes"> {qc.notes.join(" ")}</span>}</span>
         </div>
       )}

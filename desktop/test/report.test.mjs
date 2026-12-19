@@ -536,6 +536,22 @@ test("B2: the sidebar label puts a possible-APL alert before 'healthy marrow (ga
   assert.match(R.headlineLabel({ inputQc: "fail", gated: true }).text, /not bone marrow RNA/);
 });
 
+test("L10: the sidebar label for a table that fails only on gene coverage does not blame the sample", () => {
+  const cov = R.headlineLabel(store.summaryFromReport(v2({ input_qc: { status: "fail", fail_cause: "coverage", notes: [] } })));
+  assert.equal(cov.text, "table is missing too many genes");
+  assert.equal(cov.tone, "bad");
+  // every other cause, and a report saved without the field, keeps the original wording
+  for (const cause of ["profile", "degenerate", "unmatched", "both", undefined]) {
+    const other = R.headlineLabel(store.summaryFromReport(v2({ input_qc: { status: "fail", fail_cause: cause, notes: [] } })));
+    assert.match(other.text, /not bone marrow RNA/, `cause ${cause}`);
+  }
+  // the label itself keys on the one cause only
+  assert.match(R.headlineLabel({ inputQc: "fail", inputQcCause: "profile" }).text, /not bone marrow RNA/);
+  assert.match(R.headlineLabel({ inputQc: "fail", inputQcCause: "" }).text, /not bone marrow RNA/);
+  // an APL alert still outranks it
+  assert.equal(R.headlineLabel({ emergencyApl: true, inputQc: "fail", inputQcCause: "coverage" }).text, "APL emergency (PML::RARA)");
+});
+
 test("credits: the About view and the PDF footer name the three data sources and the standing disclaimer, claim no licence and no 'public' status", async () => {
   const about = text(await render("AboutView", {}));
   for (const need of ["BeatAML 2.0", "Bottomly et al., Cancer Cell 2022", "biodev.github.io/BeatAML2", "TCGA-LAML", "TCGA Research Network, NEJM 2013",
@@ -776,7 +792,7 @@ test("Round 10 M1: a failed input check folds Mutations, Treatment and Survival 
     assert.doesNotMatch(text(pdf), probe, `${title} must not reach the PDF behind a failed check`);
   }
   const whole = html(ui, ui.createElement(ui.PrintDocument, { meta: { name: "P", kind: "bulk", created: "2026-12-01T10:00:00Z" }, report: rep, appVersion: "0.2.0" }));
-  assert.equal((whole.match(/data-qc-gate="omitted"/g) || []).length, 3);
+  assert.equal((whole.match(/data-qc-gate="omitted"/g) || []).length, 4, "Mutations, Treatment, Survival and the Evidence sample check / cell makeup");
   assert.doesNotMatch(text(whole), /Midostaurin|Chance of complete remission|Risk group|FLT3/);
   assert.match(text(whole), /Input check failed/);
   // a passed or warned check, or none at all: no gate, and the numbers show
@@ -804,4 +820,217 @@ test("Round 10 L5: a failed analysis reads as one sentence; the raw engine text 
   assert.match(plain, /the app closed before this analysis finished/);
   assert.doesNotMatch(await render("FailedCard", { message: "the app closed before this analysis finished" }), /<details/);
   assert.match(text(await render("FailedCard", { message: undefined })), /stopped before it produced a report/);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Round 10 follow-up: a single-cell file with nothing in it is "no result"; a failed input check also folds the Evidence
+// sample check and cell makeup; the failed-check banner says WHY (a table that only lacks genes is not blamed on the sample).
+// ---------------------------------------------------------------------------------------------------------------------
+const HEALTHY = { call: "control", p_diseased: 0.02, interpretation: "The profile is close to healthy marrow." };
+const scReport = (extra = {}) => modelReport({
+  control_gate: { call: "not_excluded", p_diseased: 0.97, interpretation: "AML is not excluded." },
+  panel: [{ witness: "composition", evidence: { status: "ok", patient_prediction: "TET2", patient_probability: 0.39, cohort_balanced_accuracy: 0.6,
+    patient_top_cellstates: { "HSC-1": 1 }, n_cells: 60, trained_classes: ["TET2", "NPM1"] } }],
+  consensus: { leading_hypothesis: "TET2", overall_confidence: "low", rationale: "Leading hypothesis: TET2 (single-witness prediction)." },
+  ...extra,
+});
+const emptyMatrixWhy = "Cell makeup was not computed: the expression matrix is empty (every value is 0), so any answer would come from nothing (see the input check). If the counts are stored elsewhere in the file (for example in its raw copy or in a layer), this app does not read them: it reads only the main expression matrix.";
+
+test("Round 10 H3: a failed input check folds the Evidence sample check and cell makeup on screen and leaves them out of the PDF; the input block stays", async () => {
+  const ui = await loadUi();
+  const probe = /healthy marrow|Closest subtype|TET2|HSC-1|AML not ruled out/;
+  const evidence = (report, props = {}) => html(ui, ui.createElement(ui.Evidence, { report, ...props }));
+  // passed, warned or unchecked: both blocks show, and no gate is drawn
+  for (const input_qc of [{ status: "ok", notes: [] }, { status: "warn", notes: ["gene overlap is 61%"] }, undefined]) {
+    const open = evidence(scReport({ control_gate: HEALTHY, ...(input_qc ? { input_qc } : {}) }));
+    assert.doesNotMatch(open, /data-qc-gate/);
+    assert.match(text(open), /looks like healthy marrow/);
+    assert.match(text(open), /Closest subtype by cell makeup: TET2 \(39%\), from 60 cells/);
+  }
+  // failed: folded on screen, with the reason and a way to look anyway
+  const failed = scReport({ control_gate: HEALTHY, input_qc: noiseQc });
+  const screen = evidence(failed);
+  assert.match(screen, /data-qc-gate="hidden"/);
+  assert.match(text(screen), /Sample check and cell makeup Hidden because the input check failed\. only 5% of the genes the models use were found The sample check and cell makeup numbers would not be reliable\. Show anyway/);
+  assert.doesNotMatch(text(screen), probe, "no healthy-marrow call, subtype or cell state behind a failed check");
+  // the Input block stays: it says what failed
+  assert.match(screen, /data-input-check/);
+  assert.match(text(screen), /Input check failed · gene overlap 5% · profile correlation 0\.01 only 5% of the genes the models use were found/);
+  // the PDF leaves them out, with a line saying so
+  const pdf = evidence(failed, { printMode: true });
+  assert.match(pdf, /data-qc-gate="omitted"/);
+  assert.match(text(pdf), /Left out of this PDF because the input check failed: the sample check and cell makeup numbers would not be reliable/);
+  assert.doesNotMatch(text(pdf), probe);
+  assert.match(pdf, /data-input-check/);
+  const whole = html(ui, ui.createElement(ui.PrintDocument, { meta: { name: "P", kind: "sc", created: "2026-12-01T10:00:00Z" }, report: failed, appVersion: "0.2.0" }));
+  assert.doesNotMatch(text(whole), /Closest subtype|looks like healthy marrow|HSC-1/);
+  assert.match(text(whole), /Left out of this PDF because the input check failed: the sample check and cell makeup numbers/);
+  // inside the Evidence card the folded notice is a block, not a second card
+  assert.doesNotMatch(screen.replace(/^<section class="card">/, ""), /<section/);
+  // a gate that is not nested keeps drawing the card it always drew (Mutations, Treatment, Survival)
+  assert.match(html(ui, ui.createElement(ui.QcGate, { report: failed, title: "Treatment" }, "x")), /<section class="card" data-qc-gate="hidden"><h2>Treatment<\/h2>/);
+});
+
+test("Round 10 H3: the Evidence says why a single-cell file has no cell makeup, in the engine's words", async () => {
+  const ui = await loadUi();
+  const noMakeup = { witness: "composition", evidence: { status: "unavailable", reason: emptyMatrixWhy, patient_prediction: null, n_cells: 60 } };
+  assert.equal(R.compositionUnavailableOf({ panel: [noMakeup] }), emptyMatrixWhy);
+  assert.equal(R.compositionOf({ panel: [noMakeup] }), null, "an unavailable witness gives no composition");
+  assert.equal(R.compositionUnavailableOf(scReport()), null, "a composition that was computed has no 'no result' reason");
+  assert.equal(R.compositionUnavailableOf({}), null);
+  assert.equal(R.compositionUnavailableOf({ panel: [{ witness: "composition", evidence: { status: "unavailable" } }] }), null, "no reason, nothing to show");
+  // shown when the check did not fail (a warning folds nothing); the generic "needs a single-cell sample" text is not used
+  const warn = text(html(ui, ui.createElement(ui.Evidence, { report: scReport({ input_qc: { status: "warn", notes: ["x"] }, panel: [noMakeup] }) })));
+  assert.match(warn, /Cell makeup was not computed: the expression matrix is empty \(every value is 0\)/);
+  assert.match(warn, /this app does not read them: it reads only the main expression matrix/);
+  assert.doesNotMatch(warn, /needs a single-cell sample|Closest subtype/);
+  // a report with no composition at all keeps the old sentence
+  assert.match(text(html(ui, ui.createElement(ui.Evidence, { report: v2({ panel: [] }) }))), /Cell makeup needs a single-cell sample/);
+});
+
+test("Round 10 H3: for a failed input check the Summary shows no consensus, leading hypothesis or cell makeup", async () => {
+  const ui = await loadUi();
+  const summary = async (report, props = {}) => text(await render("Summary", { report, ...props }));
+  const probe = /Leading hypothesis|TET2|Cell makeup most resembles|single-witness/;
+  const passed = await summary(scReport({ input_qc: { status: "ok", notes: [] } }));
+  assert.match(passed, /Leading hypothesis: TET2/);
+  assert.match(passed, /Cell makeup most resembles TET2 AML \(39%/);
+  for (const report of [scReport({ input_qc: noiseQc }),
+    // what the engine now writes for an all-zero file: no result, no cell makeup
+    scReport({ input_qc: { ...noiseQc, degenerate: true, fail_cause: "degenerate", notes: ["Input is unusable: all-zero expression (every matched gene is 0). No result for this specimen can be trusted."] },
+      consensus: { leading_hypothesis: "no result: the expression matrix is unusable (all-zero expression), so no subtype can be called from it", overall_confidence: "unverified (the expression matrix is unusable; see the input check)" },
+      panel: [{ witness: "composition", evidence: { status: "unavailable", reason: emptyMatrixWhy, patient_prediction: null } }] })]) {
+    for (const printMode of [false, true]) {
+      const t = await summary(report, { printMode });
+      assert.doesNotMatch(t, probe, "a failed check leaves no leading hypothesis or cell makeup in the Summary");
+      assert.doesNotMatch(t, /no result: the expression matrix/, "not even the engine's own 'no result' text is drawn as a hypothesis");
+      assert.match(t, /Input check failed/);
+    }
+    assert.doesNotMatch(R.summaryFindings(report).join(" | "), probe);
+  }
+  void ui;
+});
+
+// Reviewer B2: when the input check failed, Evidence still printed model numbers outside any fold, on screen and in the PDF (the subtype
+// probability, the healthy-vs-AML score, the 9-lineage composition with LSC17 and BCL2/MCL1). Every block computed from the table is now
+// behind the fold (screen) or left out (PDF). Only the ingest warning and the Input block, which says what failed, stay outside it.
+const FAILED_QC = { status: "fail", gene_overlap: 0.1, profile_correlation: 0.1, notes: ["synthetic failed check"] };
+const EVIDENCE_MODEL_TEXT = {                              // what the Evidence draws from the expression values of the table
+  "closest subtype by cell makeup": /Closest subtype by cell makeup/,
+  "cell state bars": /HSC-1/,
+  "healthy-vs-AML score": /Healthy-vs-AML check:.*\(score/,
+  "healthy-vs-AML call": /AML not ruled out|looks like healthy marrow|indeterminate \(borderline\)/,
+  "Attention-MIL check": /P\(AML\)|est\. malignant cell fraction/,
+  "progenitor-enriched warning": /progenitor-enriched/,
+  "9-lineage composition": /Estimated 9-lineage composition/,
+  "lineage bars": /erythroid/,
+  "LSC17 and BCL2/MCL1 indices": /LSC17 index|BCL2\/MCL1/,
+};
+const modelTextIn = (t) => Object.entries(EVIDENCE_MODEL_TEXT).filter(([, re]) => re.test(t)).map(([k]) => k);
+const INGEST_WARNING = "More than one sample column was found; the first was used.";
+const evidenceCases = {
+  "an older saved report (gate with the Attention-MIL check, cell makeup; no fail_cause)": {
+    report: (input_qc) => modelReport({
+      ...(input_qc ? { input_qc } : {}),
+      ingest: { bulk_multi_sample_warning: INGEST_WARNING },
+      control_gate: { call: "not_excluded", p_diseased: 0.97, interpretation: "AML is not excluded.", progenitor_enriched_warning: true,
+        mil_multiplatform: { available: true, call: "diseased", p_diseased: 0.91, estimated_malignant_cell_fraction: 0.42, top5pct_cell_malignancy_score: 0.88 } },
+      panel: [{ witness: "composition", evidence: { status: "ok", patient_prediction: "TET2", patient_probability: 0.39, cohort_balanced_accuracy: 0.6,
+        patient_top_cellstates: { "HSC-1": 1 }, n_cells: 60, trained_classes: ["TET2", "NPM1"] } }] }),
+    shown: ["closest subtype by cell makeup", "cell state bars", "healthy-vs-AML score", "healthy-vs-AML call", "Attention-MIL check", "progenitor-enriched warning"],
+  },
+  "a bulk report with the 9-lineage composition and the stemness indices": {
+    report: (input_qc) => modelReport({
+      ...(input_qc ? { input_qc } : {}),
+      control_gate: { call: "not_excluded", p_diseased: 0.97 },
+      coarse_composition: { available: true, dominant_lineage: "erythroid", lineages: { erythroid: 0.7, t_cell: 0.3 },
+        stemness: { lsc17_rank_score: 0.71, bcl2_vs_mcl1_index: 1.4 } } }),
+    shown: ["healthy-vs-AML score", "healthy-vs-AML call", "9-lineage composition", "lineage bars", "LSC17 and BCL2/MCL1 indices"],
+  },
+  "a single-cell report": {
+    report: (input_qc) => scReport({ ...(input_qc ? { input_qc } : {}), control_gate: HEALTHY }),
+    shown: ["closest subtype by cell makeup", "cell state bars", "healthy-vs-AML score", "healthy-vs-AML call"],
+  },
+};
+
+// one test per case, so each fails on its own against code that draws the Evidence outside the fold
+for (const [label, { report, shown }] of Object.entries(evidenceCases)) {
+  test(`Round 10 H3 (reviewer B2): a failed input check leaves no model number in the Evidence, on screen or in the PDF: ${label}`, async () => {
+    const ui = await loadUi();
+    const meta = { name: "P", kind: "bulk", created: "2026-12-01T10:00:00Z" };
+    const draw = (rep) => ({
+      screen: html(ui, ui.createElement(ui.Evidence, { report: rep })),
+      pdfEvidence: html(ui, ui.createElement(ui.Evidence, { report: rep, printMode: true })),
+      pdf: html(ui, ui.createElement(ui.PrintDocument, { meta, report: rep, appVersion: "0.2.0" })),
+    });
+    // a passed check, a warning, or no check at all: every block is drawn (so the probes below mean something), on screen and in the PDF
+    for (const input_qc of [{ status: "ok", notes: [] }, { status: "warn", notes: ["gene overlap is 61%"] }, undefined]) {
+      const open = draw(report(input_qc));
+      for (const where of ["screen", "pdfEvidence", "pdf"]) {
+        assert.deepEqual(shown.filter((k) => !modelTextIn(text(open[where])).includes(k)), [], `${where} shows ${shown.join(", ")} when the check did not fail`);
+        assert.doesNotMatch(open[where], /data-qc-gate/);
+      }
+    }
+    // a failed check: none of them, anywhere
+    const failed = draw(report(FAILED_QC));
+    for (const where of ["screen", "pdfEvidence", "pdf"]) {
+      assert.deepEqual(modelTextIn(text(failed[where])), [], `${where} must show no model number behind a failed check`);
+    }
+    assert.match(failed.screen, /data-qc-gate="hidden"/);
+    assert.match(text(failed.screen), /Sample check and cell makeup Hidden because the input check failed\. synthetic failed check The sample check and cell makeup numbers would not be reliable\. Show anyway/);
+    assert.match(failed.pdfEvidence, /data-qc-gate="omitted"/);
+    assert.match(text(failed.pdf), /Left out of this PDF because the input check failed: the sample check and cell makeup numbers would not be reliable/);
+    // what stays outside the fold: the Input block (what failed) and, where the report has one, the ingest warning
+    for (const where of ["screen", "pdfEvidence", "pdf"]) {
+      assert.match(failed[where], /data-input-check/, `${where} keeps the Input block`);
+      assert.match(text(failed[where]), /Input check failed · gene overlap 10% · profile correlation 0\.10 synthetic failed check/);
+    }
+    if (/older saved/.test(label)) for (const where of ["screen", "pdfEvidence"]) assert.match(text(failed[where]), new RegExp(INGEST_WARNING), `the ingest warning stays outside the fold (${where})`);
+  });
+}
+
+const COVERAGE_TEXT = "This table is missing too many of the genes the models need (1,424 of 14,237); results below are not reliable.";
+const coverageQc = { status: "fail", gene_overlap: 0.9, profile_correlation: 0.93, fail_cause: "coverage", n_model_genes: 14237, n_genes_matched: 12813,
+  notes: ["Too many of the genes the mutation models need are missing from this table: 90% of the model's 14237 genes are present."] };
+
+test("Round 10 L10: the failed-check banner blames the table, not the sample, when only the genes are missing", async () => {
+  const ui = await loadUi();
+  const rep = modelReport({ input_qc: coverageQc });
+  assert.deepEqual([R.inputQcOf(rep).failCause, R.inputQcOf(rep).nGenesMissing, R.inputQcOf(rep).nModelGenes], ["coverage", 1424, 14237]);
+  assert.equal(R.qcFailText(R.inputQcOf(rep)), COVERAGE_TEXT);
+  // the red banner (page and PDF header) and the pinned Summary line say it
+  const banner = text(await render("ReportBanners", { report: rep }));
+  assert.match(banner, /Input check failed\. This table is missing too many of the genes the models need \(1,424 of 14,237\); results below are not reliable\. Too many of the genes the mutation models need/);
+  assert.doesNotMatch(banner, /does not look like bone marrow RNA/);
+  const lines = R.summaryLines(rep).filter((l) => l.kind === "qc").map((l) => l.text);
+  assert.equal(lines.length, 1);
+  assert.ok(lines[0].startsWith(`Input check failed: ${COVERAGE_TEXT} Too many of the genes`), lines[0]);
+  assert.doesNotMatch(text(await render("Summary", { report: rep })), /does not look like bone marrow RNA/);
+  const pdf = text(html(ui, ui.createElement(ui.PrintDocument, { meta: { name: "P", kind: "bulk", created: "2026-12-01T10:00:00Z" }, report: rep, appVersion: "0.2.0" })));
+  assert.match(pdf, /This table is missing too many of the genes the models need \(1,424 of 14,237\)/);
+  assert.doesNotMatch(pdf, /does not look like bone marrow RNA/);
+  // without the counts the cause is still named, with no number
+  const noCounts = R.qcFailText(R.inputQcOf(modelReport({ input_qc: { ...coverageQc, n_model_genes: undefined, n_genes_matched: undefined } })));
+  assert.equal(noCounts, "This table is missing too many of the genes the models need; results below are not reliable.");
+  // what folds or hides does not change: a coverage failure is a failed check like any other
+  const gated = html(ui, ui.createElement(ui.QcGate, { report: rep, title: "Survival" }, "x"));
+  assert.match(gated, /data-qc-gate="hidden"/);
+  assert.doesNotMatch(R.summaryFindings(rep).join(" "), /FLT3|Survival risk|remission/);
+});
+
+test("Round 10 L10: every other cause, and a report saved without the field, keep the original wording", async () => {
+  const ORIGINAL = "This input does not look like bone marrow RNA; results below are not reliable.";
+  assert.equal(R.QC_FAIL_TEXT, ORIGINAL);
+  for (const fail_cause of ["profile", "both", "degenerate", "unmatched", "a cause a later version adds", null, undefined]) {
+    const rep = modelReport({ input_qc: { ...coverageQc, fail_cause } });
+    assert.equal(R.qcFailText(R.inputQcOf(rep)), ORIGINAL, String(fail_cause));
+    assert.match(text(await render("ReportBanners", { report: rep })), /Input check failed\. This input does not look like bone marrow RNA; results below are not reliable\./);
+    assert.ok(R.summaryLines(rep).some((l) => l.kind === "qc" && l.text.startsWith(`Input check failed: ${ORIGINAL}`)), String(fail_cause));
+  }
+  const old = { ...noiseQc };                                  // saved by a build that knew nothing of fail_cause
+  assert.equal(R.inputQcOf(modelReport({ input_qc: old })).failCause, null);
+  assert.equal(R.qcFailText(R.inputQcOf(modelReport({ input_qc: old }))), ORIGINAL);
+  assert.equal(R.qcFailText(null), ORIGINAL);
+  // a warning is not a failure: its wording does not move
+  assert.match(text(await render("ReportBanners", { report: modelReport({ input_qc: { ...coverageQc, status: "warn" } }) })), /Input check warning\. The input check found problems with this sample/);
 });

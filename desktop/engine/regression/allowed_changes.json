@@ -60,6 +60,22 @@
       "reason": "Round 9 follow-up (P2): the drug layer is no longer started on a degenerate table, so it no longer logs a refusal warning; the input check (status fail, degenerate_reason) carries the explanation."
     },
     {
+      "case": "11b*",
+      "path": "headline.leading_hypothesis",
+      "kinds": [
+        "CHANGED"
+      ],
+      "reason": "Round 10 (Medium 5): the consensus of a degenerate bulk table (all-zero, constant, or no gene matched) now says why it has no result: 'no result: the expression table is unusable (<the input check's reason>), so the absence of predicted drivers cannot be interpreted'. It used to say 'the healthy-marrow check could not run on this input', which named a symptom, not the cause. It is still 'no result'; no driver, call or probability changes."
+    },
+    {
+      "case": "11b*",
+      "path": "headline.overall_confidence",
+      "kinds": [
+        "CHANGED"
+      ],
+      "reason": "Round 10 (Medium 5): the confidence line of a degenerate bulk table now reads 'unverified (the expression table is unusable; see the input check)' instead of 'unverified (the healthy-marrow check could not run on this input)'. Both say 'unverified'; the new one names the cause."
+    },
+    {
       "case": "10_typed*",
       "path": "drugs.top5_by_tier.*",
       "kinds": [

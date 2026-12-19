@@ -40,6 +40,18 @@ export const LEGACY_REPORT_TEXT = "This report was made by an older version of M
 export const QC_FAIL_TEXT = "This input does not look like bone marrow RNA; results below are not reliable.";
 export const QC_WARN_TEXT = "The input check found problems with this sample; read the results below with caution.";
 
+// The failed-check sentence for THIS report. The engine says why the check failed (input_qc.fail_cause); a table that
+// fails only because it lacks too many of the genes the models need is not blamed on the sample. A report without the
+// field (saved by an older build) and every other cause keep the original wording.
+export function qcFailText(qc) {
+  if (qc && qc.failCause === "coverage") {
+    const n = qc.nGenesMissing, m = qc.nModelGenes;
+    const count = n !== null && m ? ` (${n.toLocaleString("en-US")} of ${m.toLocaleString("en-US")})` : "";
+    return `This table is missing too many of the genes the models need${count}; results below are not reliable.`;
+  }
+  return QC_FAIL_TEXT;
+}
+
 export function schemaInfo(report) {
   const version = num(report && report.schema_version);
   return { version, legacy: version === null || version < MIN_SCHEMA_VERSION };
@@ -48,11 +60,17 @@ export function schemaInfo(report) {
 export function inputQcOf(report) {
   const q = report && report.input_qc;
   if (!q || typeof q !== "object" || !["ok", "warn", "fail"].includes(q.status)) return null;
+  const modelGenes = num(q.n_model_genes), matched = num(q.n_genes_matched);
   return {
     status: q.status,
     geneOverlap: num(q.gene_overlap),
     profileCorrelation: num(q.profile_correlation),
     notes: (Array.isArray(q.notes) ? q.notes : []).map((n) => stripPaths(n)).filter(Boolean),
+    // why a failed check failed (engine field; null in a report saved by an older build) and how many model genes
+    // the table lacks
+    failCause: typeof q.fail_cause === "string" ? q.fail_cause : null,
+    nModelGenes: modelGenes,
+    nGenesMissing: modelGenes !== null && matched !== null && modelGenes >= matched ? modelGenes - matched : null,
   };
 }
 
@@ -318,6 +336,16 @@ export function compositionOf(report) {
   };
 }
 
+// Why a single-cell sample has no cell makeup, in the engine's words (a matrix with nothing in it gets "no result", not a
+// subtype); null when the report carries no such reason.
+export function compositionUnavailableOf(report) {
+  const panel = (report && report.panel) || [];
+  const c = panel.find((p) => p.witness === "composition");
+  const ev = c && c.evidence;
+  if (!ev || ev.status === "ok" || !ev.reason) return null;
+  return stripPaths(String(ev.reason));
+}
+
 export function remission(report) {
   const tr = report && report.treatment_response;
   const list = Array.isArray(tr) ? tr : tr ? [tr] : [];
@@ -450,7 +478,7 @@ export function summaryLines(report) {
     const apl = bf.predictions.find((p) => p.fusion === "t15_17");
     add(`Suspected PML::RARA (t(15;17) APL) from bulk RNA signature${apl ? ` (${pct(apl.calibrated_probability)})` : ""} — order SAME-DAY FISH / RT-PCR (predicted from RNA, not sequenced).`, true, "urgent");
   }
-  if (qc && qc.status === "fail") add(`Input check failed: ${QC_FAIL_TEXT}${qc.notes.length ? ` ${qc.notes[0]}` : ""}`, true, "qc");
+  if (qc && qc.status === "fail") add(`Input check failed: ${qcFailText(qc)}${qc.notes.length ? ` ${qc.notes[0]}` : ""}`, true, "qc");
   else if (qc && qc.status === "warn") add(`Input check warning: ${QC_WARN_TEXT}${qc.notes.length ? ` ${qc.notes[0]}` : ""}`, true, "qc");
   const gate = report && report.control_gate;
   if (gateDidNotRun(report)) {
@@ -553,7 +581,7 @@ export function headlineLabel(h) {
   if (!h) return null;
   if (h.emergencyApl) return { text: "APL emergency (PML::RARA)", tone: "bad" };
   if (h.possibleApl) return { text: "possible APL: confirm PML::RARA same day", tone: "warn" };
-  if (h.inputQc === "fail") return { text: "input is not bone marrow RNA", tone: "bad" };
+  if (h.inputQc === "fail") return { text: h.inputQcCause === "coverage" ? "table is missing too many genes" : "input is not bone marrow RNA", tone: "bad" };
   if (h.gated) return { text: "healthy marrow (gated)", tone: "" };
   const plus = (n) => (n > 3 ? ` +${n - 3}` : "");          // the sidebar has room for three names; the rest are counted
   if (h.mutations && h.mutations.length) return { text: `${h.mutations.slice(0, 3).map((c) => splitCategory(c).gene).join(" · ")}${plus(h.mutations.length)}`, tone: "" };

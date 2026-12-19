@@ -1021,14 +1021,111 @@ def _gate_crashed(exc):
                              "%s: %s" % (type(exc).__name__, exc))
 
 
+def _unusable_input_reason(what, input_qc):
+    """The plain sentence every layer quotes when its input is degenerate (an all-zero, constant or unmatched table,
+    see input_qc.degenerate): `what` was not computed, and why. An unmatched table whose gene symbols differ from the
+    model's only in letter case says so in the reason itself (input_qc.assess)."""
+    why = (input_qc or {}).get("degenerate_reason") or "the expression table is empty or constant"
+    return ("%s was not computed: the expression table is unusable (%s; see the input check), so any answer would "
+            "come from nothing." % (what, why))
+
+
 def _unusable_input_block(what, input_qc):
     """An expression-driven block (`what`: 'Survival', 'Drug response') for a run whose input is degenerate (an
     all-zero, constant or unmatched table, see input_qc.degenerate): the layer is not run, because whatever it
     returned would be computed from nothing (Round 9: survival said 'high risk, 2-year 0.086' for an all-zero table)."""
-    why = (input_qc or {}).get("degenerate_reason") or "the expression table is empty or constant"
-    return {"available": False,
-            "reason": "%s was not computed: the expression table is unusable (%s; see the input check), so any "
-                      "answer would come from nothing." % (what, why)}
+    return {"available": False, "reason": _unusable_input_reason(what, input_qc)}
+
+
+def _has_numbers(matrix):
+    """True when a matrix (dense or sparse) holds any non-zero value. Never raises."""
+    try:
+        import scipy.sparse as sp
+        if sp.issparse(matrix):
+            return bool(matrix.nnz) and bool(np.any(matrix.data != 0))
+        return bool(np.any(np.asarray(matrix) != 0))
+    except Exception:
+        return False
+
+
+def _other_stores_with_numbers(adata):
+    """Names of the other parts of an AnnData file that hold numbers: its `raw` copy and its layers. Used ONLY to tell
+    the reader where the counts may be; nothing is read from them (the engine analyses the main matrix, never a
+    silently chosen alternative)."""
+    found = []
+    try:
+        if getattr(adata, "raw", None) is not None and _has_numbers(adata.raw.X):
+            found.append("its raw copy")
+    except Exception:
+        pass
+    try:
+        for name in list(getattr(adata, "layers", {}).keys()):
+            if _has_numbers(adata.layers[name]):
+                found.append("the layer '%s'" % name)
+    except Exception:
+        pass
+    return found
+
+
+def _empty_matrix_hint(adata, input_qc):
+    """One plain sentence for a single-cell file whose main matrix is all zero (the common cause: counts kept in the
+    raw part or in a layer of an .h5ad). '' for any other kind of unusable input."""
+    if not str((input_qc or {}).get("degenerate_reason") or "").startswith("all-zero"):
+        return ""
+    found = _other_stores_with_numbers(adata)
+    if found:
+        return ("The file does hold numbers in %s, but this app reads only the main expression matrix, so they were "
+                "not used: save the file again with the counts in the main matrix." % " and ".join(found))
+    return ("If the counts are stored elsewhere in the file (for example in its raw copy or in a layer), this app "
+            "does not read them: it reads only the main expression matrix.")
+
+
+def _unusable_composition(adata, input_qc, meta):
+    """The composition witness for a single-cell run whose matrix is unusable (all-zero or constant): 'no result'.
+    The cell-makeup mapping and the cohort classifier would still return a label for such a matrix (the same one for
+    any all-zero file), so the witness is replaced: status 'unavailable', a plain reason, and NO patient_prediction,
+    so the arbiter has nothing to vote with. `meta` (ingest.composition_quality) gets status and reason too."""
+    why = (input_qc or {}).get("degenerate_reason") or "it is empty or constant"
+    if why.startswith("all-zero"):
+        what = "the expression matrix is empty (every value is 0)"
+    elif why.startswith("constant"):
+        what = "the expression matrix is constant (every gene has the same total across the cells)"
+    else:
+        what = "the expression matrix is unusable (%s)" % why
+    reason = "Cell makeup was not computed: %s, so any answer would come from nothing (see the input check)." % what
+    hint = _empty_matrix_hint(adata, input_qc)
+    if hint:
+        reason = "%s %s" % (reason, hint)
+    n_cells = int(meta.get("n_cells") or getattr(adata, "n_obs", 0) or 0)
+    evidence = {"witness": "composition", "kind": "measured", "status": "unavailable", "reason": reason,
+                "held_out": False, "patient_prediction": None, "patient_probability": None, "true_label": None,
+                "cohort_balanced_accuracy": None, "cohort_permutation_p": None, "patient_top_cellstates": {},
+                "n_cells": n_cells}
+    opinion = {"confidence": 0.0, "reliability_weight": 0.0,
+               "summary": "no result: %s" % what, "caveats": reason}
+    meta["status"] = "unavailable"
+    meta["reason"] = reason
+    return AgentResult("composition", "predictive", "honest_cv", "independent",
+                       status="skipped", evidence=evidence, opinion=opinion)
+
+
+def _no_result_consensus(consensus, input_qc):
+    """The consensus of a single-cell run whose matrix is unusable. A subtype that genetics confirmed stays (the
+    sequencing is independent of the matrix); anything else was computed from nothing, so the consensus says 'no
+    result' in plain words and carries no leading hypothesis (Round 10: an all-zero file said 'TET2', a constant one
+    'NPM1'). Every other field the arbiter wrote stays."""
+    if (consensus or {}).get("leading_confirmed_by_genetics"):
+        return consensus
+    why = (input_qc or {}).get("degenerate_reason") or "it is empty or constant"
+    out = dict(consensus or {})
+    out.update({
+        "leading_hypothesis": "no result: the expression matrix is unusable (%s), so no subtype can be called from it" % why,
+        "subtype_call": "no result",
+        "overall_confidence": "unverified (the expression matrix is unusable; see the input check)",
+        "concordance": None, "per_witness_consistency": {}, "conflicts": "",
+        "rationale": ("No subtype was called: the expression matrix is unusable (%s), so there is nothing to compare "
+                      "with the cohort. Confirm the subtype by sequencing." % why)})
+    return out
 
 
 def provenance(layout, sample_path, deferred):
@@ -1089,12 +1186,18 @@ def main_bulk(args, cfg, run_dir, sample_key):
         # Biological 3-zone bulk healthy-marrow control gate (rank_probit hematopoiesis signatures)
         _status(run_dir, "running", "control_gate", "evaluating bulk healthy-marrow biological gate")
         bulk_gate = None
-        try:
-            import bulk_fusion_gate_layer as BFG
-            bulk_gate = BFG.score_bulk_control_gate(ser)
-        except Exception as _e:
-            print("WARN bulk control gate skipped: %s" % _e, file=sys.stderr)
-            bulk_gate = _gate_crashed(_e)
+        if input_qc.get("degenerate"):
+            # an all-zero, constant or unmatched table: the gate would answer from nothing. (The gate matches gene
+            # symbols without regard to letter case, so a lower-case symbol column that the mutation models cannot read
+            # would otherwise pass as a normal table here; Round 10.)
+            bulk_gate = _gate_unavailable(_unusable_input_reason("The healthy-marrow control gate", input_qc))
+        else:
+            try:
+                import bulk_fusion_gate_layer as BFG
+                bulk_gate = BFG.score_bulk_control_gate(ser)
+            except Exception as _e:
+                print("WARN bulk control gate skipped: %s" % _e, file=sys.stderr)
+                bulk_gate = _gate_crashed(_e)
 
         has_confirmed_aml_lesion, chip_warn = _has_aml_defining_lesion(present, seq_summary, manual_tokens=manual_raw_tokens)
         if chip_warn and isinstance(bulk_gate, dict):
@@ -1171,8 +1274,12 @@ def main_bulk(args, cfg, run_dir, sample_key):
                 panels["tests"] = tests_list
             # Bulk RNA fusion-signature caller (t15_17 APL, inv16, t8_21, KMT2Ar, complex/-7)
             try:
-                import bulk_fusion_gate_layer as BFG
-                bulk_fusions = BFG.predict_bulk_fusions(ser)
+                if input_qc.get("degenerate"):                 # an unusable table: nothing to call a fusion from
+                    bulk_fusions = {"available": False,
+                                    "reason": _unusable_input_reason("Fusion-signature prediction", input_qc)}
+                else:
+                    import bulk_fusion_gate_layer as BFG
+                    bulk_fusions = BFG.predict_bulk_fusions(ser)
             except Exception as _e:
                 print("WARN bulk fusion caller skipped: %s" % _e, file=sys.stderr)
                 bulk_fusions = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
@@ -1206,8 +1313,12 @@ def main_bulk(args, cfg, run_dir, sample_key):
             # Coarse 9-lineage deconvolution + continuous stemness/differentiation axis for bulk RNA
             coarse_comp = None
             try:
-                from amlmm import bulk as _bulk
-                coarse_comp = _bulk.deconvolve_coarse(ser)
+                if input_qc.get("degenerate"):                 # an unusable table: nothing to deconvolve
+                    coarse_comp = {"available": False,
+                                   "reason": _unusable_input_reason("Coarse cell-type makeup", input_qc)}
+                else:
+                    from amlmm import bulk as _bulk
+                    coarse_comp = _bulk.deconvolve_coarse(ser)
             except Exception as _e:
                 print("WARN coarse bulk deconvolution skipped: %s" % _e, file=sys.stderr)
                 coarse_comp = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
@@ -1257,6 +1368,10 @@ def main_bulk(args, cfg, run_dir, sample_key):
             lead_bulk = "predicted fusion/drivers: " + ", ".join((bulk_fusions["called_fusions"] + top_present)[:4])
         elif top_present:
             lead_bulk = "predicted drivers: " + ", ".join(top_present[:4])
+        elif input_qc.get("degenerate"):
+            # an all-zero, constant or unmatched table: say why, in the reason the input check gave
+            lead_bulk = ("no result: the expression table is unusable (%s), so the absence of predicted drivers "
+                         "cannot be interpreted" % (input_qc.get("degenerate_reason") or "it is empty or constant"))
         elif specimen_class == "unavailable":
             # the gate did not run, so "nothing predicted" would read as a negative result it is not
             lead_bulk = ("no result: the healthy-marrow check could not run on this input, so the absence of "
@@ -1269,9 +1384,11 @@ def main_bulk(args, cfg, run_dir, sample_key):
                                    else ("high (sequenced PML::RARA APL emergency)" if is_apl_emergency
                                          else ("urgent confirmation needed (predicted PML::RARA RNA signature)" if suspected_apl_rna
                                                else ("genetic-anchored (bulk RNA + sequencing)" if present
-                                                     else ("unverified (the healthy-marrow check could not run on this input)"
-                                                           if specimen_class == "unavailable"
-                                                           else "bulk RNA mutation + fusion-signature panel (no single-cell subtype witness)"))))),
+                                                     else ("unverified (the expression table is unusable; see the input check)"
+                                                           if input_qc.get("degenerate")
+                                                           else ("unverified (the healthy-marrow check could not run on this input)"
+                                                                 if specimen_class == "unavailable"
+                                                                 else "bulk RNA mutation + fusion-signature panel (no single-cell subtype witness)")))))),
             "leading_confirmed_by_genetics": bool(present), "supplied_mutations": present,
             "emergency_alert": ("CLINICAL EMERGENCY: PML::RARA fusion detected — initiate ATRA immediately and confirm by same-day FISH/RT-PCR."
                                 if is_apl_emergency else None),
@@ -1476,6 +1593,11 @@ def main():
             gate_call = _gate_unavailable("The healthy-marrow control gate could not be applied: the expression "
                                           "matrix is empty or constant (see input quality control).")
             meta["control_gate"] = gate_call
+            # ... and neither does the cell makeup or the subtype the cohort classifier derives from it (Round 10)
+            comp_res = _unusable_composition(adata, input_qc, meta)
+            hint = _empty_matrix_hint(adata, input_qc)
+            if hint:
+                input_qc.setdefault("notes", []).append(hint)
         has_confirmed_aml_lesion, chip_warn_sc = _has_aml_defining_lesion(present, seq_summary, manual_tokens=manual_raw_tokens)
         if chip_warn_sc and isinstance(gate_call, dict):
             gate_call["chip_warning"] = chip_warn_sc
@@ -1572,6 +1694,8 @@ def main():
         led.persist(ctx)
 
         consensus = arbiter.reconcile_patient(client, ctx, led)
+        if input_qc.get("degenerate"):
+            consensus = _no_result_consensus(consensus, input_qc)
         led.set_arbiter(consensus, round=0)
         led.finalize("single_pass")
         led.persist(ctx)

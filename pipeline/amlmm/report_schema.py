@@ -96,6 +96,20 @@ def validate_patient_report(report: dict[str, Any]) -> list[str]:
                 if isinstance(blk, dict) and blk.get("available") is False and key in ("survival", "drug_response") \
                         and not str(blk.get("reason") or "").strip():
                     errs.append(f"degenerate input: {key} is unavailable but gives no reason")
+            # Round 10: the single-cell composition witness and the consensus built from it must not answer either (an
+            # all-zero matrix used to give 'closest subtype TET2 (39%)' and a TET2 consensus, a constant one NPM1).
+            # A subtype the genetics confirmed is independent of the matrix and may stay.
+            for i, e in enumerate(report.get("panel") or []):
+                ev = e.get("evidence") if isinstance(e, dict) else None
+                if isinstance(ev, dict) and e.get("witness") == "composition" and \
+                        (ev.get("status") == "ok" or ev.get("patient_prediction")):
+                    errs.append(f"degenerate input must not have a composition prediction (panel[{i}])")
+            cons = report.get("consensus")
+            if isinstance(cons, dict):
+                lead = str(cons.get("leading_hypothesis") or "").strip()
+                if lead and not cons.get("leading_confirmed_by_genetics") and not lead.lower().startswith("no result"):
+                    errs.append("degenerate input must not have a leading hypothesis that genetics did not confirm "
+                                f"(consensus.leading_hypothesis is {lead!r})")
             cs = (report.get("mutation_caller") or {}).get("cohort_survival")
             if isinstance(cs, dict) and cs.get("available") is True:
                 errs.append("degenerate input must not have mutation_caller.cohort_survival.available == True")

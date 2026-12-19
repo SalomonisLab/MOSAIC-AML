@@ -1005,6 +1005,266 @@ def test_r9_report_write_falls_back_to_in_place_when_replace_stays_refused(tmp_p
         os.replace, M.time = real_replace, real_time
 
 
+# ----------------------------------------------------------------------------------------------------------------
+# Round 10 (input-check and report-display fixes). Every test below FAILS on the 5a2ba7c code and passes on the fix.
+# ----------------------------------------------------------------------------------------------------------------
+def _r10_setup():
+    """(input_qc module, predictor, a complete marrow-like table keyed by Ensembl id, the same table keyed by upper-case
+    gene symbol, for the model genes that have one)."""
+    import numpy as np, pandas as pd
+    sys.path.insert(0, str(M.PIPELINE))
+    from amlmm import input_qc as Q
+    bp = Q.load_predictor(str(M.PIPELINE / "bulk_mutation_predictor.pkl"))
+    mu = np.asarray(bp.refs["beataml"][0], float)
+    full = pd.Series(np.exp(2.0 * mu + np.random.RandomState(3).normal(0, 0.5, len(mu))) * 100.0, index=bp.genes)
+    sym = {}
+    for s, e in bp.sym2ens.items():
+        if s == s.upper() and any(c.isalpha() for c in s):
+            sym.setdefault(e, s)
+    keep = [i for i, g in enumerate(bp.genes) if g in sym]
+    by_symbol = pd.Series(full.values[keep], index=[sym[bp.genes[i]] for i in keep])
+    return Q, bp, full, by_symbol
+
+
+def test_r10_the_input_check_says_why_it_failed():
+    import numpy as np, pandas as pd
+    Q, bp, full, _ = _r10_setup()
+    rng = np.random.RandomState(5)
+
+    def verdict(tbl):
+        q = Q.assess(tbl, bp)
+        return q["status"], q["fail_cause"]
+
+    uniform = pd.Series(rng.uniform(0, 1000, len(full)), index=full.index)
+    assert verdict(full) == ("ok", None)
+    assert verdict(full.sample(frac=0.96, random_state=4)) == ("warn", None)                  # a warning is not a failure
+    assert verdict(full.sample(frac=0.5, random_state=0)) == ("fail", "coverage")             # half the genes, a good profile
+    assert verdict(uniform) == ("fail", "profile")                                            # every gene, a profile that is noise
+    assert verdict(uniform.sample(frac=0.5, random_state=1)) == ("fail", "both")
+    assert verdict(pd.Series(np.zeros(len(full)), index=full.index)) == ("fail", "degenerate")
+    assert verdict(pd.Series(np.full(len(full), 3.0), index=full.index)) == ("fail", "degenerate")
+    assert verdict(pd.Series(full.values, index=["X%d" % i for i in range(len(full))])) == ("fail", "unmatched")
+    # classify keeps its (status, notes) return; the cause rides in the optional `detail`
+    for args, want in (((1.0, 0.9, 14000, 13000, None, 14237, "beataml"), ("ok", None)),
+                       ((1.0, 0.2, 14000, 13000, None, 14237, "beataml"), ("fail", "profile")),
+                       ((1.0, 0.9, 14000, 100, None, 14237, "beataml"), ("fail", "profile")),        # an almost empty profile
+                       ((1.0, 0.6, 14000, 13000, None, 14237, "beataml"), ("warn", None)),
+                       ((0.0, None, 0, 0, "no gene matched", 14237, "beataml"), ("fail", "unmatched")),
+                       ((1.0, None, 14000, 0, "all-zero expression", 14237, "beataml"), ("fail", "degenerate"))):
+        detail = {}
+        out = Q.classify(*args, detail=detail)
+        assert len(out) == 2 and (out[0], detail["fail_cause"]) == want, (args, out, detail)
+    assert len(Q.classify(1.0, 0.9, 14000, 13000, None, 14237, "beataml")) == 2
+    # the report carries it, and an input check that could not run carries none
+    assert Q.assess(full, bp)["fail_cause"] is None and Q.unavailable("x")["fail_cause"] is None
+
+
+def test_r10_lower_case_gene_symbols_are_named_in_plain_words_and_the_matching_is_still_exact():
+    import pandas as pd
+    Q, bp, full, upper = _r10_setup()                  # also puts the pipeline folder on sys.path, which the import below needs
+    import ingest_patient as IP
+    lower = pd.Series(upper.values, index=[s.lower() for s in upper.index])
+    title = pd.Series(upper.values, index=[s.title() for s in upper.index])
+    n = len(bp.genes)
+    # the predictor's matching is exact and stays so: a mouse Title-case table must never read as human
+    assert int(bp._align_with_mask(upper)[1].sum()) > 0.95 * n
+    assert int(bp._align_with_mask(lower)[1].sum()) == 0 and int(bp._align_with_mask(title)[1].sum()) < 0.05 * n
+    # lower case: no gene matched, and the reason says why
+    q = Q.assess(lower, bp)
+    assert q["status"] == "fail" and q["degenerate"] is True and q["fail_cause"] == "unmatched", q
+    hint = q["symbol_case_hint"] or {}
+    assert hint.get("style") == "lower-case" and hint.get("extra_genes", 0) > 0.9 * n, q["symbol_case_hint"]
+    assert q["degenerate_reason"].startswith("no gene of the table matched the model's gene identifiers"), q["degenerate_reason"]
+    assert "the gene symbols look lower-case" in q["degenerate_reason"] and "upper-case human (HGNC) symbols such as NPM1" in q["degenerate_reason"]
+    assert q["notes"][0].startswith("Input is unusable") and any("convert the symbols to upper case" in x for x in q["notes"]), q["notes"]
+    # every layer that says "no result" quotes that reason
+    blk = IP._unusable_input_block("Survival", q)
+    assert blk["available"] is False and "lower-case" in blk["reason"] and "NPM1" in blk["reason"] and "Error" not in blk["reason"], blk
+    assert "lower-case" in IP._unusable_input_reason("The healthy-marrow control gate", q)
+    # Title case: a few symbols match, so it fails on coverage, and the note says the symbols are mixed-case
+    qt = Q.assess(title, bp)
+    assert qt["status"] == "fail" and qt["degenerate"] is False and qt["fail_cause"] == "coverage", qt
+    assert (qt["symbol_case_hint"] or {}).get("style") == "mixed-case" and any("look mixed-case" in x for x in qt["notes"]), qt["notes"]
+    # tables that are not a letter-case problem carry no hint
+    for tbl in (full, upper, pd.Series(full.values, index=["X%d" % i for i in range(n)]), upper.sample(frac=0.5, random_state=0)):
+        assert Q.assess(tbl, bp)["symbol_case_hint"] is None
+    # ... and a complete table with a few lower-case symbols is still not flagged
+    few = upper.copy()
+    few.index = [s.lower() if i % 200 == 0 else s for i, s in enumerate(few.index)]
+    assert Q.assess(few, bp)["symbol_case_hint"] is None
+
+
+def test_r10_zero_filled_genes_warn_natural_zeros_do_not_and_the_coverage_limits_are_unchanged():
+    # Counting supplied-as-zero genes toward missing_mass was measured on the 1,050 real specimens and rejected (it moves
+    # 166 of them out of 'ok'). What is adopted is a note, from genes that are exactly 0 although they are normally
+    # among the best expressed: real specimens have at most 4, a zero-filled table has hundreds.
+    import numpy as np
+    Q, bp, full, _ = _r10_setup()
+    n, rng = len(full), np.random.RandomState(11)
+    base = Q.assess(full, bp)
+    assert base["status"] == "ok" and base["notes"] == [] and base["n_genes_zero_well_expressed"] == 0, base
+    for frac in (0.05, 0.10, 0.15):
+        tbl = full.copy()
+        tbl.iloc[rng.choice(n, int(frac * n), replace=False)] = 0.0
+        q = Q.assess(tbl, bp)
+        assert q["status"] == "warn" and q["fail_cause"] is None, (frac, q)
+        assert q["n_genes_zero_well_expressed"] >= 2 * Q.THRESHOLDS["zero_well_expressed_warn"], (frac, q["n_genes_zero_well_expressed"])
+        assert any("exactly 0" in x and "zero-filled" in x and x.endswith("Mutation calls are made but are less reliable.") for x in q["notes"]), q["notes"]
+        # the coverage numbers themselves are unchanged: a zero-filled gene is 'supplied'
+        assert q["gene_overlap"] == 1.0 and q["missing_mass"] == 0.0 and Q.statistics(tbl, bp, "beataml")["coverage"]["level"] == "ok", q
+    # natural zeros (the table's own lowest-expressed genes, kept in the table as 0) are not flagged
+    order = np.argsort(full.values)
+    for frac in (0.10, 0.30):
+        tbl = full.copy()
+        tbl.iloc[order[: int(frac * n)]] = 0.0
+        q = Q.assess(tbl, bp)
+        assert q["n_genes_zero"] >= int(frac * n) - 1 and q["n_genes_zero_well_expressed"] < Q.THRESHOLDS["zero_well_expressed_warn"], (frac, q)
+        assert q["status"] == "ok" and not any("exactly 0" in x for x in q["notes"]), (frac, q)
+    # a table that already fails for another reason keeps the diagnosis, but is not described as one whose calls are made
+    failing = full.sample(frac=0.5, random_state=0).copy()
+    failing.iloc[rng.choice(len(failing), int(0.10 * len(failing)), replace=False)] = 0.0
+    qf = Q.assess(failing, bp)
+    zero_notes = [x for x in qf["notes"] if "exactly 0" in x]
+    assert qf["status"] == "fail" and len(zero_notes) == 1 and "Mutation calls are made" not in zero_notes[0], qf
+    # NaN counts as zero, like the models read it
+    nan_tbl = full.copy()
+    nan_tbl.iloc[rng.choice(n, int(0.10 * n), replace=False)] = float("nan")
+    assert Q.assess(nan_tbl, bp)["n_genes_zero_well_expressed"] >= 2 * Q.THRESHOLDS["zero_well_expressed_warn"]
+    # the owner's coverage limits did not move, and a caller that passes no values gets the old statistics
+    assert (bp.COVERAGE_ABSTAIN_MASS, bp.COVERAGE_ABSTAIN_WEIGHT, bp.COVERAGE_WARN_MASS, bp.COVERAGE_WARN_WEIGHT) == (0.0275, 0.40, 0.010, 0.30)
+    vec, mask = bp._align_with_mask(full)
+    old = bp.coverage_stats(mask, "beataml")
+    assert old["level"] == "ok" and old["n_zero_well_expressed"] is None
+    assert bp.coverage_stats(mask, "beataml", vec=vec)["n_zero_well_expressed"] == 0
+
+
+def _r10_unavailable():
+    return {"available": False, "reason": "not computed: the expression matrix is unusable"}
+
+
+def test_r10_schema_requires_a_no_result_composition_and_consensus_for_a_degenerate_matrix():
+    sys.path.insert(0, str(M.PIPELINE))
+    from amlmm import report_schema as RS
+    un = _r10_unavailable()
+    comp_off = {"witness": "composition", "evidence": {"status": "unavailable", "patient_prediction": None, "reason": "Cell makeup was not computed"}}
+    base = {"mode": "patient_panel", "calibration_applied_in_pipeline": True, "schema_version": 2, "sample_key": "k",
+            "clinical_supplied": {}, "specimen_class": "unavailable", "ingest": {"source": "f.h5ad"},
+            "input_qc": {"status": "fail", "notes": ["all zero"], "degenerate": True},
+            "control_gate": un, "bulk_fusion_predictions": un, "coarse_composition": un, "survival": un, "drug_response": un,
+            "cohort_survival": un, "treatment_response": [dict(un, name="intensive_cr")], "mutation_caller": {"cohort_survival": un},
+            "mutation_predictions": [], "treatment_panel": [], "tests_panel": [], "panel": [comp_off],
+            "consensus": {"leading_hypothesis": "no result: the expression matrix is unusable", "leading_confirmed_by_genetics": False}}
+    assert RS.validate_patient_report(base) == [], RS.validate_patient_report(base)
+    # the 5a2ba7c report of an all-zero 60-cell file: composition 'TET2 (39%)' and a TET2 consensus
+    old = dict(base, panel=[{"witness": "composition", "evidence": {"status": "ok", "patient_prediction": "TET2"}}],
+               consensus={"leading_hypothesis": "TET2", "leading_confirmed_by_genetics": False})
+    errs = RS.validate_patient_report(old)
+    assert any("composition prediction (panel[0])" in e for e in errs), errs
+    assert any("leading hypothesis that genetics did not confirm" in e and "TET2" in e for e in errs), errs
+    # a subtype the genetics confirmed does not depend on the matrix and stays valid; a usable matrix is not constrained
+    assert not [e for e in RS.validate_patient_report(dict(base, consensus={"leading_hypothesis": "NPM1", "leading_confirmed_by_genetics": True})) if "degenerate" in e]
+    assert not [e for e in RS.validate_patient_report(dict(old, input_qc={"status": "ok", "notes": [], "degenerate": False}, specimen_class="not_excluded",
+                control_gate={"available": True}, survival={"available": True}, drug_response={"available": True})) if "degenerate" in e]
+
+
+def test_r10_single_cell_with_an_empty_matrix_says_where_the_counts_may_be_and_gives_no_result():
+    import anndata as ad, numpy as np
+    sys.path.insert(0, str(M.PIPELINE))
+    import ingest_patient as IP
+
+    def adata(X, raw=None, layers=None):
+        a = ad.AnnData(X=np.asarray(X, dtype=np.float32))
+        a.obs_names = ["C%d" % i for i in range(a.n_obs)]
+        a.var_names = ["G%d" % i for i in range(a.n_vars)]
+        if raw is not None:
+            a.raw = ad.AnnData(X=np.asarray(raw, dtype=np.float32), obs=a.obs, var=a.var)
+        for k, v in (layers or {}).items():
+            a.layers[k] = np.asarray(v, dtype=np.float32)
+        return a
+
+    zero = {"degenerate": True, "degenerate_reason": "all-zero expression (every matched gene is 0)"}
+    const = {"degenerate": True, "degenerate_reason": "constant expression (zero variance across genes)"}
+    ones = np.ones((5, 8))
+    kept = adata(np.zeros((5, 8)), raw=ones, layers={"counts": ones})
+    nothing = adata(np.zeros((5, 8)), raw=np.zeros((5, 8)))
+    # the hint names what the file holds elsewhere, and says it was not used; with nothing there it says it may be elsewhere
+    h = IP._empty_matrix_hint(kept, zero)
+    assert "its raw copy" in h and "the layer 'counts'" in h and "reads only the main expression matrix" in h and "not used" in h, h
+    h0 = IP._empty_matrix_hint(nothing, zero)
+    assert "stored elsewhere" in h0 and "reads only the main expression matrix" in h0 and "raw copy and" not in h0, h0
+    assert IP._empty_matrix_hint(kept, const) == "" and IP._empty_matrix_hint(kept, {}) == ""        # only an EMPTY matrix
+    # the witness that replaces the cell-makeup answer carries no prediction, whatever the raw copy holds
+    meta = {"n_cells": 5, "mean_cosine": 0.0}
+    res = IP._unusable_composition(kept, zero, meta)
+    ev = res.evidence
+    assert ev["status"] == "unavailable" and ev["patient_prediction"] is None and ev["patient_probability"] is None and ev["n_cells"] == 5, ev
+    assert ev["patient_top_cellstates"] == {} and res.opinion["reliability_weight"] == 0.0 and res.opinion["summary"].startswith("no result"), res
+    assert ev["reason"].startswith("Cell makeup was not computed: the expression matrix is empty (every value is 0)") and h in ev["reason"], ev["reason"]
+    assert meta["status"] == "unavailable" and meta["reason"] == ev["reason"] and meta["mean_cosine"] == 0.0, meta
+    assert "constant" in IP._unusable_composition(kept, const, {"n_cells": 5}).evidence["reason"]
+    # the consensus: no leading hypothesis unless the genetics confirmed one
+    arb = {"leading_hypothesis": "TET2", "subtype_call": "TET2 (single-witness prediction; unconfirmed)", "overall_confidence": "low",
+           "leading_confirmed_by_genetics": False, "concordance": None, "per_witness_consistency": {"composition": "agree"},
+           "conflicts": "", "rationale": "Leading hypothesis: TET2.", "ranked_therapy_hypotheses": [{"drug": "x"}]}
+    out = IP._no_result_consensus(arb, zero)
+    assert out["leading_hypothesis"].startswith("no result") and "TET2" not in json.dumps(out) and out["subtype_call"] == "no result", out
+    assert out["overall_confidence"].startswith("unverified") and out["per_witness_consistency"] == {} and out["concordance"] is None, out
+    assert out["ranked_therapy_hypotheses"] == arb["ranked_therapy_hypotheses"] and arb["leading_hypothesis"] == "TET2"
+    anchored = dict(arb, leading_hypothesis="NPM1", leading_confirmed_by_genetics=True)
+    assert IP._no_result_consensus(anchored, zero) == anchored
+
+
+def test_r10_the_engine_checks_its_own_report_against_the_schema_before_it_writes_it(tmp_path):
+    import types
+    sys.path.insert(0, str(M.PIPELINE))
+    from amlmm import report_schema as RS
+    un = _r10_unavailable()
+    consistent = {"mode": "bulk_panel", "calibration_applied_in_pipeline": True, "schema_version": 2, "sample_key": "k",
+                  "clinical_supplied": {}, "specimen_class": "unavailable", "ingest": {"source": "f.tsv"},
+                  "input_qc": {"status": "fail", "notes": ["all zero"], "degenerate": True},
+                  "control_gate": un, "bulk_fusion_predictions": un, "coarse_composition": un, "survival": un, "drug_response": un,
+                  "cohort_survival": un, "treatment_response": [dict(un, name="intensive_cr")], "mutation_caller": {"cohort_survival": un},
+                  "mutation_predictions": [], "treatment_panel": [], "tests_panel": [], "consensus": {"leading_hypothesis": "no result: x"}}
+    assert RS.validate_patient_report(consistent) == []
+    # a lower-case-symbol table whose gate still answered: the contradiction the validator exists to catch
+    contradictory = dict(consistent, control_gate={"available": True, "call": "not_excluded"}, specimen_class="not_excluded")
+    inp = tmp_path / "in.tsv"
+    inp.write_text("gene\tv\nA\t1\n", encoding="utf-8")
+    real_cmd = M.ingest_cmd
+
+    def run(report, rid):
+        a = types.SimpleNamespace(input=str(inp), out_root=str(tmp_path), run_id=rid, kind="bulk", name="n", age=None, eln=None)
+        target = tmp_path / rid / "patient_report.json"
+        M.ingest_cmd = lambda _a, py: [py, "-c", "import sys; open(sys.argv[1], 'w', encoding='utf-8').write(sys.argv[2])", str(target), json.dumps(report)]
+        try:
+            rc = M.ingest(a)
+        finally:
+            M.ingest_cmd = real_cmd
+        return rc, json.loads(target.read_text(encoding="utf-8"))
+
+    rc, ok = run(consistent, "ok")                                   # a consistent report is written exactly as it is
+    assert rc == 0 and "schema_errors" not in ok and "warnings" not in ok and ok["control_gate"] == un
+    rc, bad = run(contradictory, "bad")                              # an inconsistent one is still written, and says so
+    assert rc == 0 and bad["control_gate"] == contradictory["control_gate"] and bad["consensus"] == contradictory["consensus"]
+    assert isinstance(bad["schema_errors"], list) and bad["schema_errors"], bad
+    assert any("specimen_class" in e for e in bad["schema_errors"]) and any("control_gate.available" in e for e in bad["schema_errors"]), bad["schema_errors"]
+    assert len(bad["warnings"]) == 1 and "consistency check" in bad["warnings"][0] and "Traceback" not in bad["warnings"][0], bad["warnings"]
+    rc, more = run(dict(contradictory, warnings=["an earlier warning"]), "more")     # existing warnings are kept
+    assert more["warnings"][0] == "an earlier warning" and len(more["warnings"]) == 2 and more["schema_errors"]
+    # the check itself never blocks the write: a validator that crashes leaves the report as it was
+    real_validate = RS.validate_patient_report
+
+    def boom(_r):
+        raise RuntimeError("validator crashed")
+
+    RS.validate_patient_report = boom
+    try:
+        rc, crashed = run(contradictory, "crash")
+    finally:
+        RS.validate_patient_report = real_validate
+    assert rc == 0 and "schema_errors" not in crashed and "warnings" not in crashed and crashed["control_gate"] == contradictory["control_gate"]
+
+
 if __name__ == "__main__":       # no pytest on this machine: a minimal runner with the same test functions
     import inspect, tempfile, traceback
     failed = 0

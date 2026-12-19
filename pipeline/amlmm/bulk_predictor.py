@@ -245,11 +245,32 @@ class BulkMutationPredictor:
     # missing_mass <= 0.0039 and missing_model_weight <= 0.014, so nothing that was 'ok' before changes. Known cost:
     # the reference's percentile overstates what a TCGA table loses by an aggressive per-specimen filter (genes
     # under 30 reads: abstains on 123 of 151 although 20 tested agreed at 0.957), which is the safe direction.
+    #
+    # Round 10, zero-filled genes. A gene the table supplies as exactly 0 (or NaN) is scored by the model exactly like
+    # an absent gene, but it is "supplied", so it costs nothing in the two numbers above: a table with 10% of its genes
+    # zero-filled was rated 'ok' (Spearman 0.76 on the profile, one call, no warning) while the same genes deleted fail.
+    # Counting those zeros as missing (the same sums over the supplied-as-zero genes) was MEASURED AND NOT ADOPTED: real
+    # tables hold many natural zeros (genes per specimen, min / median / max: BeatAML2 78 / 396 / 1,164, TCGA-LAML STAR
+    # 74 / 222 / 537, single-cell bulk-equivalents 715 / 1,519 / 4,793 = up to 34% of the model's genes), so the rule moved
+    # 166 of the 1,050 real specimens out of 'ok' (BeatAML2 1 of 707 to warn; TCGA 0 of 151; single-cell 165 of 192, 146 to
+    # warn and 19 to abstain; missing_mass up to 0.0112 / 0.0095 / 0.0811, missing_model_weight up to 0.24 / 0.12 / 0.63
+    # against the old maxima 0.0039 and 0.014). What does separate zero-filling from natural zeros is WHICH genes are
+    # zero. Of the supplied genes that are exactly 0, those in the top fifth of the reference (percentile >= 0.8: 2,404
+    # model genes with the beataml reference, 2,291 with sc) number at most 1 (BeatAML2), 4 (TCGA) and 3 (single-cell)
+    # in the 1,050 real specimens, against 135 / 226 / 341 when 5% / 10% / 15% of the genes of a marrow-like table are
+    # zero-filled at random (at least 97 / 209 / 332 on 30 real BeatAML2 specimens zero-filled the same way), and 0 for a
+    # table filtered to the detected genes whether the unexpressed genes are zeroed or dropped. `n_zero_well_expressed`
+    # is that count; from ZERO_WELL_EXPRESSED_WARN = 20 genes (5x the real maximum, about a fifth of the fewest found at
+    # 5% zero-fill) the input check is raised to 'warn' with a plain note (input_qc.classify). It never abstains and never
+    # fails a table: re-measured with the final code, all 1,050 real specimens are still 'ok' (coverage 'ok', missing_mass
+    # <= 0.0039, missing_model_weight <= 0.014, the note fires on none) and all 562 negative controls still 'fail'.
     COVERAGE_ABSTAIN_MASS = 0.0275
     COVERAGE_ABSTAIN_WEIGHT = 0.40
     COVERAGE_WARN_MASS = 0.010
     COVERAGE_WARN_WEIGHT = 0.30
     MIN_MATCHED_GENES = 500
+    ZERO_WELL_EXPRESSED_PCT = 0.8
+    ZERO_WELL_EXPRESSED_WARN = 20
     # (missing_mass, Spearman) for random removal, from the measurement above; used only to word the warning
     RANDOM_REMOVAL_AGREEMENT = ((0.005, 0.984), (0.010, 0.963), (0.015, 0.947), (0.020, 0.929), (0.025, 0.913),
                                 (0.030, 0.885), (0.040, 0.849), (0.050, 0.809), (0.100, 0.623))
@@ -272,10 +293,13 @@ class BulkMutationPredictor:
             self._cov_wmodel = w / w.sum() if w.sum() > 0 else w
         return pct_cache[ref], self._cov_wmodel
 
-    def coverage_stats(self, mask, ref="beataml"):
+    def coverage_stats(self, mask, ref="beataml", vec=None):
         """What the genes this table lacks cost the mutation caller. `mask` is the boolean vector over self.genes
         of the genes the table supplies (see _align_with_mask). Returns gene_overlap, missing_mass,
-        missing_model_weight, level ('ok' | 'warn' | 'abstain') and, when it abstains, `abstain_reason`."""
+        missing_model_weight, level ('ok' | 'warn' | 'abstain') and, when it abstains, `abstain_reason`.
+        With `vec` (the aligned values of _align_with_mask) it also counts, for the input check's note only, the
+        supplied genes that are exactly 0 or not finite (`n_zero`) and, of those, the genes in the top fifth of the
+        reference (`n_zero_well_expressed`, see the comment above COVERAGE_ABSTAIN_MASS). Neither count touches `level`."""
         if ref not in self.refs:
             ref = next(iter(self.refs))
         mask = np.asarray(mask, bool)
@@ -290,7 +314,12 @@ class BulkMutationPredictor:
         out = {"n_model_genes": len(self.genes), "n_matched": n_matched, "n_missing": n_genes - n_matched,
                "gene_overlap": n_matched / n_genes, "missing_mass": mass, "missing_model_weight": weight,
                "random_equivalent": eq, "random_equivalent_limit": self.COVERAGE_ABSTAIN_MASS / max(float(pct.mean()), 1e-9),
-               "level": "ok", "abstain_reason": None}
+               "level": "ok", "abstain_reason": None, "n_zero": None, "n_zero_well_expressed": None}
+        if vec is not None:
+            v = np.asarray(vec, float)
+            zero = mask & ~(np.isfinite(v) & (v != 0.0))
+            out["n_zero"] = int(zero.sum())
+            out["n_zero_well_expressed"] = int((zero & (pct >= self.ZERO_WELL_EXPRESSED_PCT)).sum())
         if n_matched < self.MIN_MATCHED_GENES:
             out["level"] = "abstain"
             out["abstain_reason"] = ("insufficient genes matched (%d of the model's %d, at least %d are needed)"
