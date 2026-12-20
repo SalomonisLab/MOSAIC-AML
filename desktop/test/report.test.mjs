@@ -1088,3 +1088,90 @@ test("Fusion screen: the single-cell screen keeps its experimental heading and u
   assert.doesNotMatch(none, /fusion screen|fusion signature/i);
   assert.doesNotMatch(text(await render("Mutations", { report: modelReport({ mutation_predictions: [] }) })), /fusion screen|fusion signature/i);
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// v0.2.2: the Mutations table says how likely a mutation is, in words, not the model's cut-off call. A row the cut-off flagged
+// as "present" at a 20% likelihood read as a finding next to a bar that said 1 in 5; the words now match the bar.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const lrow = (m, call, p, extra = {}) => ({ mutation: m, call, calibrated_probability: p, probability: 0.95, threshold: 0.9, confidence: "ok", ...extra });
+const weakRow = (m, call = "absent") => ({ mutation: m, call, calibrated_probability: null, probability: 0.6, threshold: 0.9, confidence: "abstain: weak (CV AUROC 0.64)" });
+const labelReport = (rows, extra = {}) => v2({ calibration: { method: "oof_platt" }, mutation_predictions: rows, ...extra });
+
+test("v0.2.2: verdictOf puts the likelihood in words; a weak model is not rated; a report made before calibration keeps present/absent", () => {
+  const v = (r) => R.verdictOf(r);
+  assert.deepEqual(v({ call: "present", calibrated_probability: 0.95 }), { level: "high", text: "very likely" });
+  assert.equal(v({ call: "present", calibrated_probability: 0.9 }).text, "very likely");
+  assert.equal(v({ call: "present", calibrated_probability: 0.5 }).text, "likely");
+  assert.equal(v({ call: "present", calibrated_probability: 0.4999 }).text, "possible");
+  assert.equal(v({ call: "present", calibrated_probability: 0.2 }).text, "possible");
+  assert.equal(v({ call: "present", calibrated_probability: 0.1999 }).text, "unlikely");
+  assert.equal(v({ call: "present", calibrated_probability: 0.04 }).text, "unlikely");     // the model's cut-off call does not change the words
+  assert.equal(v({ call: "absent", calibrated_probability: 0.28 }).text, "possible");      // and a row the cut-off left "absent" is still possible at 28%
+  assert.equal(v({ call: "absent", calibrated_probability: 0 }).text, "unlikely");
+  assert.equal(v({ call: "absent", confidence: "abstain: weak (CV AUROC 0.61)" }).text, "not rated");
+  assert.equal(v({ call: "present", calibrated_probability: 0.9, confidence: "abstain: weak (CV AUROC 0.58)" }).text, "not rated");
+  assert.equal(v({ call: "present", probability: 0.97 }).text, "present");                 // no likelihood to judge by
+  assert.equal(v({ call: "absent", probability: 0.2 }).text, "absent");
+});
+
+test("v0.2.2: mutationRows lists a row from 20% likelihood up and sorts by likelihood, whatever the model's cut-off call said", () => {
+  const rows = R.mutationRows(labelReport([
+    lrow("KRAS_G12", "present", 0.04),                         // the cut-off fired, the likelihood is 4%
+    lrow("FLT3_ITD", "absent", 0.28),                          // the cut-off did not fire, the likelihood is 28%
+    lrow("NPM1_exon12_frameshift", "present", 0.53),
+    lrow("CEBPA_Nterminal_frameshift/nonsense", "present", 0.2009),
+    weakRow("SMC1A"),
+  ]));
+  assert.deepEqual(rows.map((r) => r.category), ["NPM1_exon12_frameshift", "FLT3_ITD", "CEBPA_Nterminal_frameshift/nonsense", "KRAS_G12", "SMC1A"]);
+  assert.deepEqual(rows.map((r) => r.verdict.text), ["likely", "possible", "possible", "unlikely", "not rated"]);
+  assert.deepEqual(rows.map((r) => r.notable), [true, true, true, false, false]);
+  // engine facts are untouched: the cut-off call is still there for whoever needs it
+  assert.equal(rows.find((r) => r.category === "KRAS_G12").call, "present");
+  // a sequenced row is always listed
+  const seq = R.mutationRows(labelReport([lrow("TET2", "absent", 0.03, { supplied_truth: "present" })]));
+  assert.equal(seq[0].notable, true);
+});
+
+test("v0.2.2: the Mutations table has an Assessment column in words; 'present' is not shown as a finding; rows under 20% wait for Show all", async () => {
+  const rep = labelReport([lrow("FLT3_ITD", "present", 0.91), lrow("NPM1_exon12_frameshift", "present", 0.53), lrow("CEBPA_Nterminal_frameshift/nonsense", "present", 0.2009), lrow("KRAS_G12", "present", 0.04), weakRow("SMC1A")]);
+  const page = text(await render("Mutations", { report: rep }));
+  assert.match(page, /Assessment/);
+  assert.doesNotMatch(page, /\bCalled\b/);
+  assert.match(page, /FLT3 ITD very likely .*91%/);
+  assert.match(page, /NPM1 exon 12 frameshift likely .*53%/);
+  assert.match(page, /CEBPA N-terminal truncating possible .*20%/);
+  assert.doesNotMatch(page, /\bpresent\b/);
+  assert.doesNotMatch(page, /weak signal/);
+  assert.doesNotMatch(page, /KRAS/);
+  assert.match(page, /Rows under 20% are hidden until you press Show all/);
+  assert.match(page, /Show all 5 categories/);
+  const all = text(await render("Mutations", { report: rep, showAll: true }));
+  assert.match(all, /KRAS G12 unlikely .*4%/);
+  assert.match(all, /SMC1A not rated/);
+  assert.doesNotMatch(all, /hidden until you press Show all/);
+  assert.doesNotMatch(all, /\bpresent\b/);
+  // the hover text keeps what the model's cut-off said, and what the likelihood means
+  const markup = html(await loadUi(), (await loadUi()).createElement((await loadUi()).Mutations, { report: rep }));
+  assert.match(markup, /Likelihood 20%: of reference patients whose score was this high, about 20% truly carried it\. Model cut-off call: present/);
+});
+
+test("v0.2.2: a report made before calibration still reads present / absent, and is listed by the model's own flag", async () => {
+  const old = v2({ mutation_predictions: [{ mutation: "NPM1_exon12_frameshift", call: "present", probability: 0.97, confidence: "ok" }, { mutation: "TP53_hotspot_DBD", call: "absent", probability: 0.4, confidence: "ok" }] });
+  const page = text(await render("Mutations", { report: old }));
+  assert.match(page, /NPM1 exon 12 frameshift present/);
+  assert.doesNotMatch(page, /TP53/);
+  const all = text(await render("Mutations", { report: old, showAll: true }));
+  assert.match(all, /TP53 hotspot \(DNA-binding\) absent/);
+});
+
+test("v0.2.2: the Summary names mutations by the same bands: likely, possible, none reaching 20%, and the old wording for a report with no likelihoods", () => {
+  const line = (rows) => summaryFindings(modelReport({ mutation_predictions: rows })).find((s) => /mutation|No mutation/i.test(s) && !/Midostaurin|remission|Survival/i.test(s));
+  assert.match(line([lrow("RUNX1_LOF", "present", 0.77), lrow("KRAS_G12", "present", 0.04)]), /^Likely mutation: RUNX1 loss of function \(77%\)\. Confirm by sequencing before acting\.$/);
+  assert.equal(line([lrow("ASXL1", "present", 0.4), lrow("FLT3_TKD_D835/I836", "present", 0.36), lrow("KRAS_G12", "present", 0.04)]), "2 possible mutations (20% to 50% likelihood), none above 50%; treat as leads for sequencing.");
+  assert.equal(line([lrow("ASXL1", "present", 0.4)]), "1 possible mutation (20% to 50% likelihood), none above 50%; treat as leads for sequencing.");
+  assert.equal(line([lrow("KRAS_G12", "present", 0.04), lrow("NF1", "present", 0.07), lrow("TET2", "absent", 0.01)]), "No mutation reached 20% likelihood from expression.");
+  assert.equal(line([]), "No mutation was called from expression.");
+  assert.equal(line([{ mutation: "NPM1_exon12_frameshift", call: "present", probability: 0.97, confidence: "ok" }]), "1 mutation signal flagged, none rated above 50% likelihood; treat as leads for sequencing.");
+  assert.match(line([weakRow("SRSF2", "present")]), /^Only 1 weak \(low-accuracy\) mutation signal flagged/);
+});

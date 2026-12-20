@@ -164,14 +164,29 @@ export function likelihoodLabel(r) {
   const p = strength(r);
   if (p === null) return { level: "unrated", text: "not calibrated" };
   if (p >= 0.9) return { level: "high", text: "very likely" };
-  if (p >= 0.5) return { level: "medium", text: "likely" };
-  if (p >= 0.2) return { level: "low", text: "possible" };
+  if (p >= LIKELY_AT) return { level: "medium", text: "likely" };
+  if (p >= POSSIBLE_AT) return { level: "low", text: "possible" };
   return { level: "none", text: "unlikely" };
 }
 
 export function isWeakCall(r) {
   return Boolean(r && typeof r.confidence === "string" && r.confidence.startsWith("abstain"));
 }
+
+// What the Mutations table says in its first column: the likelihood in words, never the model's raw present/absent cut-off call
+// (that call is made at a score cut-off tuned to catch carriers, so for a rare mutation it fires when only 1 patient in 5, or fewer,
+// with such a score truly carries it; the likelihood is the number a reader should act on). A model too weak to rate says so. A report
+// made before calibration has no likelihood, so it keeps the model's own present/absent wording.
+export function verdictOf(r) {
+  if (isWeakCall(r)) return { level: "unrated", text: "not rated" };
+  if (strength(r) === null) return r && r.call === "present" ? { level: "flag", text: "present" } : { level: "none", text: "absent" };
+  return likelihoodLabel(r);
+}
+
+// The likelihood at which a call is listed as a finding (Summary line, sidebar): "likely" or better.
+export const LIKELY_AT = 0.5;
+// The likelihood below which a row is hidden from the Mutations table until "Show all" is pressed.
+export const POSSIBLE_AT = 0.2;
 
 // The out-of-distribution flag: on a mutation call, or (when the engine writes it there) on the whole report,
 // the survival model, the drug model or a remission model.
@@ -304,11 +319,18 @@ export function mutationRows(report) {
     const { gene, variant } = splitCategory(r.mutation);
     const routed = Boolean(r.cohort_adapter && r.cohort_adapter.applied);
     const weak = isWeakCall(r);
+    const verdict = verdictOf(r);
+    const calibrated = strength(r);
+    const supplied = r.supplied_truth === "present";
     return {
       category: r.mutation, gene, variant, call: r.call, present: r.call === "present",
       weak, confidentPresent: r.call === "present" && !weak,
+      // what the table says, and whether the row is listed without "Show all": sequenced, or rated possible or better
+      // (an unrated row of an old report is listed when the model flagged it)
+      verdict,
+      notable: supplied || (weak ? r.call === "present" : calibrated === null ? r.call === "present" : calibrated >= POSSIBLE_AT),
       confidence: r.confidence || null,
-      calibrated: strength(r), score: num(r.probability), threshold: num(r.threshold),
+      calibrated, score: num(r.probability), threshold: num(r.threshold),
       auroc: num(r.external_auroc ?? r.external_gene_auroc ?? r.heldout_auc ?? r.cv_auroc),
       cvAuroc: num(r.cv_auroc),
       externalAuroc: num(r.external_auroc),
@@ -316,10 +338,11 @@ export function mutationRows(report) {
       calibrationScope: r.calibration_scope || null,
       nTrain: r.n_pos_train ?? null,
       basis: r.calibration_basis || null, source: r.source || "", routed,
-      supplied: r.supplied_truth === "present", likelihood: likelihoodLabel(r),
+      supplied, likelihood: likelihoodLabel(r),
     };
   });
-  const tier = (r) => (r.confidentPresent ? 2 : r.present ? 1 : 0);
+  // Listed rows first (rated ones, then the weak models' flags), then the rest with the unrated weak models last; each group by likelihood.
+  const tier = (r) => (r.notable ? (r.weak ? 2 : 3) : (r.weak ? 0 : 1));
   const key = (r) => (r.calibrated ?? (r.score ?? 0) * 0.5);
   return rows.sort((a, b) => (tier(b) - tier(a)) || (key(b) - key(a)));
 }
@@ -517,17 +540,24 @@ export function summaryLines(report) {
     add(`Recorded but not used for ELN risk or the healthy-marrow check: ${u.join("; ")}${seq.unusedVariants.length > 3 ? ` (+${seq.unusedVariants.length - 3} more)` : ""}.`, true);
   }
   if (!qcFail) {
+    // The same bands the Mutations table uses: likely = 50% or more, possible = 20% to 50%, below that the row is "unlikely".
     const allRows = mutationRows(report);
-    const confident = allRows.filter((r) => r.confidentPresent);
+    const rated = allRows.filter((r) => !r.weak && r.calibrated !== null);
+    const likely = rated.filter((r) => r.calibrated >= LIKELY_AT);
+    const possible = rated.filter((r) => r.calibrated >= POSSIBLE_AT && r.calibrated < LIKELY_AT);
+    const flagged = allRows.filter((r) => !r.weak && r.calibrated === null && r.present);   // a report made before calibration
     const weak = allRows.filter((r) => r.present && r.weak);
-    const likely = confident.filter((r) => (r.calibrated ?? 0) >= 0.5);
     if (likely.length) {
       const extra = likely.length - 3;
       add(`Likely mutation${likely.length > 1 ? "s" : ""}: ${likely.slice(0, 3).map((r) => `${r.gene}${r.variant ? " " + r.variant : ""} (${pct(r.calibrated)})`).join(", ")}${extra > 0 ? `, and ${extra} more (see Mutations)` : ""}. Confirm by sequencing before acting.`);
-    } else if (confident.length) {
-      add(`${confident.length} mutation signal${confident.length > 1 ? "s" : ""} flagged, none above 50% likelihood; treat as leads for sequencing.`);
+    } else if (possible.length) {
+      add(`${possible.length} possible mutation${possible.length > 1 ? "s" : ""} (${pct(POSSIBLE_AT)} to ${pct(LIKELY_AT)} likelihood), none above ${pct(LIKELY_AT)}; treat as leads for sequencing.`);
+    } else if (flagged.length) {
+      add(`${flagged.length} mutation signal${flagged.length > 1 ? "s" : ""} flagged, none rated above ${pct(LIKELY_AT)} likelihood; treat as leads for sequencing.`);
     } else if (weak.length) {
       add(`Only ${weak.length} weak (low-accuracy) mutation signal${weak.length > 1 ? "s" : ""} flagged; no confident expression-based call.`);
+    } else if (rated.length) {
+      add(`No mutation reached ${pct(POSSIBLE_AT)} likelihood from expression.`);
     } else {
       add("No mutation was called from expression.");
     }
