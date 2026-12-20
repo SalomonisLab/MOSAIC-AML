@@ -27,7 +27,7 @@ test("slug handles empty and odd names", () => {
   assert.equal(slug(""), "patient"); assert.equal(slug("  ##  "), "patient"); assert.equal(slug("Pt/01 (dx)"), "pt-01-dx");
 });
 
-test("summaryFromReport: present calls by calibrated strength, skips weak abstain calls, remission, risk", () => {
+test("summaryFromReport: likely calls (50% or more) by calibrated strength, skips weak abstain calls, remission, risk", () => {
   const rep = {
     mutation_predictions: [
       { mutation: "SRSF2_P95", call: "present", probability: 0.99, calibrated_probability: 0.95, confidence: "abstain: weak (CV AUROC 0.55)" },
@@ -39,8 +39,17 @@ test("summaryFromReport: present calls by calibrated strength, skips weak abstai
     survival: { available: true, risk_group: "high" },
   };
   const s = summaryFromReport(rep);
-  assert.deepEqual(s.mutations, ["NPM1_exon12_frameshift", "NRAS_G13"]);
+  // NRAS_G13 was called present by the model's cut-off, but at 20% it is only "possible": the sidebar lists likely findings
+  assert.deepEqual(s.mutations, ["NPM1_exon12_frameshift"]);
   assert.equal(s.remission, 0.42); assert.equal(s.risk, "high");
+});
+
+test("v0.2.2: the sidebar lists a mutation from 50% likelihood up, whatever the model's cut-off call; a report made before calibration keeps its calls", () => {
+  const row = (m, call, p) => ({ mutation: m, call, probability: 0.95, calibrated_probability: p, confidence: "ok" });
+  const s = summaryFromReport({ mutation_predictions: [row("KRAS_G12", "present", 0.04), row("FLT3_TKD_D835/I836", "present", 0.36), row("RUNX1_LOF", "present", 0.77), row("FLT3_ITD", "absent", 0.5), row("IDH1_R132", "present", 0.4999), row("KMT2A_fusion", "present", 0.959)] });
+  assert.deepEqual(s.mutations, ["KMT2A_fusion", "RUNX1_LOF", "FLT3_ITD"]);
+  const old = summaryFromReport({ mutation_predictions: [{ mutation: "NPM1_exon12_frameshift", call: "present", probability: 0.97, confidence: "ok" }, { mutation: "TP53", call: "absent", probability: 0.5, confidence: "ok" }] });
+  assert.deepEqual(old.mutations, ["NPM1_exon12_frameshift"]);
 });
 
 test("summaryFromReport tolerates missing sections and never shows intensive CR for abstained non-intensive patients", () => {

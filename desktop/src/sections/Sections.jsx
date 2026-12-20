@@ -187,11 +187,24 @@ export function Sequencing({ report }) {
   );
 }
 
+// The Assessment cell: the likelihood in words. The model's own cut-off call stays in the hover text, where it cannot be read as the finding.
+function Verdict({ r }) {
+  const v = r.verdict;
+  const cut = r.threshold !== null && r.score !== null ? ` Model cut-off call: ${r.call} (score ${pct(r.score)} against a cut-off of ${pct(r.threshold)}).` : "";
+  if (v.level === "unrated") return <span className="call no" title={`${r.confidence || "This model is too weak to rate."} No likelihood is given for it.`}>not rated</span>;
+  if (v.level === "flag") return <span className="call yes"><CheckCircle2 size={14} /> present</span>;
+  if (v.level === "none" && r.calibrated === null) return <span className="call no">absent</span>;
+  const title = `Likelihood ${pct(r.calibrated)}: of reference patients whose score was this high, about ${pct(r.calibrated)} truly carried it.${cut}`;
+  if (v.level === "medium") return <span className="call yes" title={title}><CheckCircle2 size={14} /> {v.text}</span>;
+  if (v.level === "low") return <span className="call weak" title={title}><CircleAlert size={14} /> {v.text}</span>;
+  return <span className="call no" title={title}>{v.text}</span>;
+}
+
 export function Mutations({ report, showAll = false }) {
   const [all, setAll] = useState(false);
   const [allFusions, setAllFusions] = useState(false);
   const rows = mutationRows(report);
-  const notable = rows.filter((r) => r.present || (r.calibrated ?? 0) >= 0.2);
+  const notable = rows.filter((r) => r.notable);
   const shown = showAll || all ? rows : (notable.length ? notable : rows.slice(0, 14));
   const cal = report.calibration;
   const mismatch = referenceMismatchOf(report);
@@ -212,7 +225,8 @@ export function Mutations({ report, showAll = false }) {
           : cal.method === "oof_platt"
             ? "Likelihood = chance the gene is mutated, calibrated from BeatAML2 internal out-of-fold Platt scaling. Every call needs sequencing before it guides treatment."
             : "Likelihood = chance the gene is mutated, calibrated on external cohorts (TCGA-LAML + 32266596). Every call needs sequencing before it guides treatment.")
-        : "This report has no calibrated likelihoods (it was made before calibration was added); the score shown is the model's rank against its reference cohort, not a chance. Run the patient again to get likelihoods."}</p>
+        : "This report has no calibrated likelihoods (it was made before calibration was added); the score shown is the model's rank against its reference cohort, not a chance. Run the patient again to get likelihoods."}
+        {cal && ` The Assessment column puts that likelihood in words: likely 50% or more, possible 20% to 50%, unlikely under 20%. A model too weak to rate is marked not rated.${showAll ? "" : " Rows under 20% are hidden until you press Show all."}`}</p>
       {mismatch && (
         <div className="warn-box" role="alert">
           <AlertTriangle size={15} />
@@ -221,17 +235,13 @@ export function Mutations({ report, showAll = false }) {
       )}
       {!rows.length ? <Unavailable details={noRows.details}>{noRows.text}</Unavailable> : (
         <table className="mut">
-          <thead><tr><th>Gene</th><th>Variant</th><th>Called</th><th>Likelihood</th><th title="External cohort AUROC when validated, otherwise BeatAML2 internal donor-grouped CV AUROC">Model accuracy</th></tr></thead>
+          <thead><tr><th>Gene</th><th>Variant</th><th title="The likelihood to the right, in words: likely 50% or more, possible 20% to 50%, unlikely under 20%">Assessment</th><th>Likelihood</th><th title="External cohort AUROC when validated, otherwise BeatAML2 internal donor-grouped CV AUROC">Model accuracy</th></tr></thead>
           <tbody>
             {shown.map((r) => (
-              <tr key={r.category} className={r.confidentPresent ? "present" : (r.present ? "weak-present" : "")}>
+              <tr key={r.category} className={r.verdict.level === "medium" || r.verdict.level === "flag" ? "present" : (r.verdict.level === "low" ? "weak-present" : "")}>
                 <td><b>{r.gene}</b>{r.supplied && <span className="chip seq" title="You entered this mutation as sequenced">sequenced</span>}</td>
                 <td className="muted">{r.variant}</td>
-                <td>
-                  {r.confidentPresent ? <span className="call yes"><CheckCircle2 size={14} /> present</span>
-                    : r.present ? <span className="call weak" title={r.confidence || "weak model"}><CircleAlert size={14} /> weak signal</span>
-                    : <span className="call no">absent</span>}
-                </td>
+                <td><Verdict r={r} /></td>
                 <td><LikelihoodBar value={r.calibrated} label={r.basis || ""} /> {r.calibrated == null && r.present && <span className="muted small" title={r.basis || ""}>(score {pct(r.score)})</span>}</td>
                 <td className="muted">
                   {num(r.externalAuroc) !== null

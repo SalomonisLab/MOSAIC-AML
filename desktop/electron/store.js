@@ -45,10 +45,14 @@ function isWeakCall(r) {
   return Boolean(r && typeof r.confidence === "string" && r.confidence.startsWith("abstain"));
 }
 
+// A call is listed as a finding when it is "likely" (50% or more), the same band the Summary names; a report made before
+// calibration has no likelihood to judge by, so its calls are listed as the model made them.
+const LIKELY_AT = 0.5;
+
 function summaryFromReport(report) {
   const preds = (report && report.mutation_predictions) || [];
   const present = preds
-    .filter((r) => r.call === "present" && !isWeakCall(r))
+    .filter((r) => !isWeakCall(r) && (num(r.calibrated_probability) === null ? r.call === "present" : r.calibrated_probability >= LIKELY_AT))
     .sort((a, b) => callStrength(b) - callStrength(a));
   const surv = (report && report.survival) || {};
   const seq = (report && report.sequencing_ingest) || {};
