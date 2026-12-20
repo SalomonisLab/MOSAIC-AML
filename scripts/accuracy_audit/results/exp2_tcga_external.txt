@@ -1,0 +1,67 @@
+category                             Tpos  AUROC BA-OOF | deployed 'present' call    | OOF rule-in (>=95% prec)   | cal>=0.5
+FLT3_TKD_D835/I836                      9  0.815  0.744 |  9 TP 124 FP  0 FN (acc 0.179) |                            | 2 TP 4 FP
+FLT3_other_TKD_or_JM                   35  0.583  0.615 |  0 TP   0 FP 35 FN (acc 0.768) |                            | 0 TP 0 FP
+NPM1_exon12_frameshift                 36  0.984  0.983 | 24 TP   1 FP 12 FN (acc 0.914) | 0 calls: 0 TP 0 FP (cut 0.964) | 8 TP 0 FP
+DNMT3A_R882                            19  0.886  0.902 |  7 TP   4 FP 12 FN (acc 0.894) |                            | 0 TP 1 FP
+DNMT3A_nonR882                         16  0.720  0.654 | 15 TP  88 FP  1 FN (acc 0.411) |                            | 0 TP 0 FP
+IDH1_R132                              14  0.958  0.915 | 10 TP   1 FP  4 FN (acc 0.967) | 0 calls: 0 TP 0 FP (cut 0.995) | 1 TP 0 FP
+IDH2_R140                              14  0.900  0.886 | 10 TP  15 FP  4 FN (acc 0.874) |                            | 3 TP 1 FP
+IDH2_R172                               2  0.960  0.970 |  1 TP   1 FP  1 FN (acc 0.987) |                            | 0 TP 1 FP
+NRAS_G12                                2  0.765  0.692 |  0 TP   4 FP  2 FN (acc 0.960) |                            | 0 TP 0 FP
+NRAS_G13                                3  0.957  0.795 |  1 TP   5 FP  2 FN (acc 0.954) |                            | 0 TP 0 FP
+NRAS_Q61                                2  0.956  0.808 |  0 TP   0 FP  2 FN (acc 0.987) |                            | 0 TP 0 FP
+KRAS_G12                                3  0.631  0.660 |  1 TP  38 FP  2 FN (acc 0.735) |                            | 0 TP 0 FP
+KRAS_G13                                1  0.993  0.912 |  0 TP   1 FP  1 FN (acc 0.987) |                            | 0 TP 0 FP
+PTPN11_other                            5  0.864  0.772 |  0 TP   0 FP  5 FN (acc 0.967) |                            | 0 TP 0 FP
+CEBPA_bZIP                             11  0.862  0.965 |  1 TP   1 FP 10 FN (acc 0.927) |                            | 0 TP 0 FP
+CEBPA_Nterminal_frameshift/nonsense     6  0.854  0.959 |  5 TP   5 FP  1 FN (acc 0.960) | 0 calls: 0 TP 0 FP (cut 0.989) | 2 TP 1 FP
+CEBPA_biallelic_or_double               5  0.985  0.840 |  0 TP   0 FP  5 FN (acc 0.967) |                            | 0 TP 0 FP
+TP53_hotspot_DBD                        9  0.994  0.894 |  6 TP   1 FP  3 FN (acc 0.974) |                            | 1 TP 0 FP
+TP53_LOF/splice/frameshift              5  0.966  0.879 |  0 TP   0 FP  5 FN (acc 0.967) |                            | 0 TP 0 FP
+RUNX1_LOF                              13  0.945  0.956 | 12 TP  18 FP  1 FN (acc 0.874) |                            | 12 TP 14 FP
+SF3B1_K700                              1  1.000  0.956 |  0 TP   0 FP  1 FN (acc 0.993) |                            | 0 TP 0 FP
+SF3B1_K666                              0    nan  0.941 |  0 TP   0 FP  0 FN (acc 1.000) |                            | 0 TP 0 FP
+U2AF1_S34                               6  0.998  0.989 |  4 TP   0 FP  2 FN (acc 0.987) | 1 calls: 1 TP 0 FP (cut 0.990) | 4 TP 0 FP
+U2AF1_Q157/R156                         1  1.000  0.808 |  1 TP   0 FP  0 FN (acc 1.000) |                            | 0 TP 0 FP
+KIT_D816                                4  0.830  0.719 |  1 TP   7 FP  3 FN (acc 0.934) |                            | 0 TP 0 FP
+JAK2_V617F                              1  0.993  0.789 |  1 TP  15 FP  0 FN (acc 0.901) |                            | 1 TP 1 FP
+WT1_LOF                                10  0.759  0.890 |  4 TP   8 FP  6 FN (acc 0.907) | 3 calls: 2 TP 1 FP (cut 0.980) | 2 TP 4 FP
+FLT3_ITD                               33  0.917  0.912 | 17 TP   3 FP 16 FN (acc 0.874) |                            | 16 TP 3 FP
+KMT2A_fusion                           10  0.879  0.974 |  4 TP   1 FP  6 FN (acc 0.954) | 5 calls: 4 TP 1 FP (cut 0.946) | 4 TP 2 FP
+TET2                                   12  0.780  0.841 |  0 TP   0 FP 12 FN (acc 0.921) | 0 calls: 0 TP 0 FP (cut 0.954) | 0 TP 0 FP
+ASXL1                                   2  0.960  0.880 |  2 TP   9 FP  0 FN (acc 0.940) |                            | 1 TP 7 FP
+SRSF2                                   0    nan  0.989 |  0 TP   8 FP  0 FN (acc 0.947) | 1 calls: 0 TP 1 FP (cut 0.920) | 0 TP 5 FP
+STAG2                                   2  0.960  0.873 |  1 TP   5 FP  1 FN (acc 0.960) |                            | 0 TP 4 FP
+BCOR                                    1  0.993  0.922 |  1 TP   2 FP  0 FN (acc 0.987) | 0 calls: 0 TP 0 FP (cut 0.997) | 1 TP 2 FP
+GATA2                                   2  0.523  0.830 |  1 TP   4 FP  1 FN (acc 0.967) |                            | 1 TP 0 FP
+PHF6                                    4  0.821  0.832 |  3 TP  16 FP  1 FN (acc 0.887) |                            | 1 TP 2 FP
+EZH2                                    2  0.748  0.693 |  1 TP  19 FP  1 FN (acc 0.868) |                            | 0 TP 0 FP
+NF1                                     2  0.872  0.669 |  0 TP   6 FP  2 FN (acc 0.947) |                            | 0 TP 0 FP
+RAD21                                   3  0.851  0.737 |  1 TP   1 FP  2 FN (acc 0.980) |                            | 0 TP 0 FP
+CBL                                     1  0.860  0.334 |  0 TP   0 FP  1 FN (acc 0.993) |                            | 0 TP 0 FP
+BCORL1                                  1  0.780  0.944 |  0 TP   6 FP  1 FN (acc 0.954) | 3 calls: 0 TP 3 FP (cut 0.993) | 0 TP 6 FP
+SMC3                                    6  0.568  0.841 |  0 TP   0 FP  6 FN (acc 0.960) |                            | 0 TP 0 FP
+SMC1A                                   6  0.897  0.642 |  0 TP   0 FP  6 FN (acc 0.960) |                            | 0 TP 0 FP
+ZRSR2                                   0    nan  0.744 |  0 TP   0 FP  0 FN (acc 1.000) |                            | 0 TP 0 FP
+IKZF1                                   0    nan  0.811 |  0 TP   1 FP  0 FN (acc 0.993) |                            | 0 TP 0 FP
+CSF3R                                   1  0.707  0.671 |  0 TP   1 FP  1 FN (acc 0.987) |                            | 0 TP 0 FP
+SUZ12                                   3  0.563  0.694 |  0 TP   0 FP  3 FN (acc 0.980) |                            | 0 TP 0 FP
+SETBP1                                  2  0.943  0.791 |  1 TP   0 FP  1 FN (acc 0.993) |                            | 0 TP 0 FP
+ETV6                                    2  0.265  0.902 |  0 TP   3 FP  2 FN (acc 0.967) |                            | 0 TP 0 FP
+CREBBP                                  0    nan  0.731 |  0 TP   0 FP  0 FN (acc 1.000) |                            | 0 TP 0 FP
+
+TCGA external, shipped model, all categories pooled:
+  deployed 'present' calls: 145 TP, 422 FP, 183 FN, 6800 TN | precision 0.256 recall 0.442 | plain accuracy 0.9199 (mean over categories 0.9199)
+  calibrated >= 0.5: 60 TP 58 FP precision 0.508
+  OOF-chosen rule-in cuts (95% precision on BeatAML): 7 TP 6 FP precision 0.538
+
+Calibration on TCGA (Platt probability vs observed carrier frequency), 7097 cells:
+  predicted 0.00-0.02  n= 4301  mean predicted 0.006  observed 0.007
+  predicted 0.02-0.05  n= 1360  mean predicted 0.031  observed 0.024
+  predicted 0.05-0.10  n=  593  mean predicted 0.071  observed 0.062
+  predicted 0.10-0.20  n=  413  mean predicted 0.142  observed 0.111
+  predicted 0.20-0.35  n=  227  mean predicted 0.259  observed 0.238
+  predicted 0.35-0.50  n=   85  mean predicted 0.407  observed 0.282
+  predicted 0.50-0.70  n=   54  mean predicted 0.594  observed 0.426
+  predicted 0.70-0.90  n=   33  mean predicted 0.799  observed 0.545
+  predicted 0.90-1.00  n=   31  mean predicted 0.964  observed 0.613

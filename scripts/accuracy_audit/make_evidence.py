@@ -1,0 +1,165 @@
+"""Turn the cached measurements into the two files the product reads.
+
+    deliverables/accuracy_evidence.json   the full, machine-readable record (every number in deliverables/ACCURACY_PLAN.md)
+    desktop/src/lib/validation.js         the few numbers the report quotes next to its words (generated; do not edit by hand)
+
+Everything here is measured, none of it modelled: BeatAML 2.0 cross-validation (each patient scored by a model that never saw them)
+and TCGA-LAML (151 patients; the shipped models were never fitted to them, except the 2-parameter calibration of 8 mutations, which is
+kept apart below). The probabilities counted are the ones the app DISPLAYS: this script runs the app's own calibration step
+(pipeline/amlmm/calibration_utils.py with desktop/engine/calibration.json) over the scores, so "likely" means exactly what the report
+means by it (likelihood 50% or more; "possible" 20% to 50%; "unlikely" under 20%).
+
+Run order (see README.md): dump_model.py, build_ba.py, exp0_reproduce.py, build_tcga.py, score_tcga_shipped.py,
+score_tcga_fusion_gate.py, then this file.
+"""
+import os, sys, json, hashlib, datetime, importlib.util
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import numpy as np
+from lib_acc import D, REPO, PIPELINE, auroc
+
+LIKELY, POSSIBLE = 0.5, 0.2
+OUT_JSON = os.path.join(REPO, "deliverables", "accuracy_evidence.json")
+OUT_JS = os.path.join(REPO, "desktop", "src", "lib", "validation.js")
+
+spec = importlib.util.spec_from_file_location("calibration_utils", os.path.join(PIPELINE, "amlmm", "calibration_utils.py"))
+CU = importlib.util.module_from_spec(spec); spec.loader.exec_module(CU)
+CAL = CU.load_calibration_json(os.path.join(REPO, "desktop", "engine", "calibration.json"))
+
+shipped = json.load(open(os.path.join(D, "shipped_model.json"))); MOD = shipped["models"]
+oof = np.load(os.path.join(D, "oof_shipped.npz"), allow_pickle=True)
+ts = np.load(os.path.join(D, "tcga_shipped_scores.npz"), allow_pickle=True)
+tc = np.load(os.path.join(D, "tcga.npz"), allow_pickle=True)
+fg = np.load(os.path.join(D, "tcga_fusion_gate_scores.npz"), allow_pickle=True)
+cats = [str(c) for c in ts["cats"]]; tcats = [str(c) for c in tc["cats"]]
+TCGA_N = int(len(ts["cases"])); BA_N = int(len(np.load(os.path.join(D, "ba.npz"), allow_pickle=True)["samples"]))
+sig = lambda x: 1 / (1 + np.exp(-np.clip(x, -20, 20)))
+SRC = "bulk_rna (BeatAML-trained, rank_z)"
+
+
+def displayed(cat, q, p_oof):
+    """The probability and calibration scope the report shows for one row (the app's own calibration step)."""
+    ca = MOD[cat]["cv_auroc"]; weak = ca is None or ca < 0.65
+    r = {"mutation": cat, "source": SRC, "probability": float(q), "calibrated_probability": None if (weak or np.isnan(p_oof)) else float(p_oof),
+         "confidence": "abstain: weak" if weak else "ok"}
+    CU.calibrate_predictions([r], CAL, units=({}, {}))
+    return (np.nan if r["calibrated_probability"] is None else r["calibrated_probability"]), r.get("calibration_scope")
+
+
+rows = {"cv": [], "external": []}
+for c in cats:
+    mm = MOD[c]; pl = mm.get("platt")
+    o = oof[c + "__oof"]; y = oof[c + "__y"]; ok = ~np.isnan(o); ob = o[ok]; yb = y[ok].astype(int)
+    srt = np.sort(ob); q = np.searchsorted(srt, ob, side="right") / len(srt)
+    p_oof = sig(pl["a"] * (ob - ob.mean()) / ob.std() + pl["b"]) if pl and pl.get("a", 0) > 0 else np.full(len(ob), np.nan)
+    k = tcats.index(c); j = cats.index(c); ty = tc["L"][:, k]; tok = ~np.isnan(ty); tyv = ty[tok].astype(int)
+    for tag, qq, pp, yy, dec in (("cv", q, p_oof, yb, ob), ("external", ts["PC"][tok, j].astype(float), ts["CAL"][tok, j].astype(float), tyv, ts["D"][tok, j].astype(float))):
+        disp = np.full(len(yy), np.nan); scope = None
+        for i in range(len(yy)):
+            disp[i], scope = displayed(c, qq[i], pp[i])
+        rows[tag].append(dict(cat=c, scope=scope, p=disp, y=yy, dec=dec))
+scope_of = {r["cat"]: r["scope"] for r in rows["cv"]}
+with_tcga = sorted(c for c, s in scope_of.items() if s == "external")
+
+
+def tiers(sel, tag):
+    R = [r for r in rows[tag] if sel(r) and not np.all(np.isnan(r["p"]))]
+    P = np.concatenate([r["p"] for r in R]); Y = np.concatenate([r["y"] for r in R]); ok = ~np.isnan(P); P, Y = P[ok], Y[ok]
+    out = {"categories": len(R), "rows": int(len(P)), "mutated": int(Y.sum())}
+    for name, lo, hi in (("likely", LIKELY, 1.01), ("possible", POSSIBLE, LIKELY), ("unlikely", -1, POSSIBLE)):
+        m = (P >= lo) & (P < hi)
+        out[name] = {"rows": int(m.sum()), "mutated": int(Y[m].sum()), "mean_stated_likelihood": round(float(P[m].mean()), 4) if m.any() else None}
+    out["true_mutations_rated_likely"] = int(((P >= LIKELY) & (Y == 1)).sum())
+    out["true_mutations_rated_possible_or_better"] = int(((P >= POSSIBLE) & (Y == 1)).sum())
+    # plain accuracy next to what "never a mutation" would score (rows are rare positives), and balanced accuracy, at the two cut-offs
+    for tag, cut in (("likely", LIKELY), ("possible_or_better", POSSIBLE)):
+        pred = P >= cut; tp = int((pred & (Y == 1)).sum()); fp = int((pred & (Y == 0)).sum()); fn = int((~pred & (Y == 1)).sum()); tn = int((~pred & (Y == 0)).sum())
+        out["at_" + tag] = {"true_pos": tp, "false_pos": fp, "false_neg": fn, "true_neg": tn, "accuracy": round((tp + tn) / len(P), 4),
+                            "sensitivity": round(tp / max(tp + fn, 1), 4), "specificity": round(tn / max(tn + fp, 1), 4),
+                            "balanced_accuracy": round(0.5 * (tp / max(tp + fn, 1) + tn / max(tn + fp, 1)), 4)}
+    out["accuracy_if_never_a_mutation"] = round(1 - float(Y.mean()), 4)
+    return out
+
+
+SETS = {"all_rated": lambda r: True, "calibrated_without_tcga": lambda r: r["scope"] != "external", "calibrated_with_tcga": lambda r: r["scope"] == "external"}
+mutation_words = {name: {tag: tiers(sel, tag) for tag in ("cv", "external")} for name, sel in SETS.items()}
+
+per_cat = []
+for rc, rt in zip(rows["cv"], rows["external"]):
+    c = rc["cat"]; d = {"category": c, "calibration_scope": rc["scope"], "rated": not bool(np.all(np.isnan(rc["p"]))), "cv_auroc": MOD[c]["cv_auroc"]}
+    for tag, r in (("cv", rc), ("external", rt)):
+        P, Y = r["p"], r["y"]; ok = ~np.isnan(P); lk = ok & (P >= LIKELY)
+        d[tag + "_carriers"] = int(Y.sum()); d[tag + "_likely_rows"] = int(lk.sum()); d[tag + "_likely_mutated"] = int(Y[lk].sum())
+    d["external_auroc"] = round(float(auroc(rt["y"], rt["dec"])), 4) if rt["y"].sum() >= 5 else None
+    per_cat.append(d)
+
+# ---- fusion signatures (TCGA-LAML; the fusion caller was trained on BeatAML only, never on TCGA) ----
+names = [str(n) for n in fg["names"]]; P = fg["P"]; CALL = fg["CALL"].astype(bool); F = tc["fus"]
+LABEL = {"t15_17": "PML::RARA (t(15;17) APL)", "inv16": "CBFB::MYH11 (inv(16))", "t8_21": "RUNX1::RUNX1T1 (t(8;21))", "kmt2a": "KMT2A rearrangement (11q23)", "complex_or_del7": "Complex karyotype / -7 / del(7q)"}
+fusions = {}
+for j, n in enumerate(names):
+    ok = ~np.isnan(F[:, j]); y = F[ok, j].astype(int); p = P[ok, j]; c = CALL[ok, j]
+    tpn = int((c & (y == 1)).sum()); fpn = int((c & (y == 0)).sum())
+    t = lambda lo, hi: (lambda m: {"rows": int(m.sum()), "real": int(y[m].sum())})((p >= lo) & (p < hi))
+    tnn = int((~c & (y == 0)).sum()); fnn = int(y.sum()) - tpn; sens = tpn / max(tpn + fnn, 1); spec = tnn / max(tnn + fpn, 1)
+    fusions[n] = {"label": LABEL[n], "patients": int(len(y)), "positives": int(y.sum()), "found": tpn, "missed": int(y.sum()) - tpn, "false_alarms": fpn,
+                  "accuracy_at_own_cutoff": round((tpn + tnn) / len(y), 4), "accuracy_if_never_present": round(1 - float(y.mean()), 4),
+                  "balanced_accuracy_at_own_cutoff": round(0.5 * (sens + spec), 4), "precision_at_own_cutoff": round(tpn / max(tpn + fpn, 1), 4),
+                  "likely": t(LIKELY, 1.01), "possible": t(POSSIBLE, LIKELY), "unlikely": t(-1, POSSIBLE), "auroc": round(float(auroc(y, p)), 4)}
+TARGET = json.load(open(os.path.join(D, "target_eval.json"))) if os.path.exists(os.path.join(D, "target_eval.json")) else None
+if TARGET:
+    for n, f in fusions.items():
+        t = TARGET["fusions"].get(n)
+        f["target"] = None if t is None else {k: t[k] for k in ("patients", "positives", "found", "missed", "false_alarms", "true_negatives", "recall", "recall_ci", "precision", "precision_ci",
+                                                                "specificity", "accuracy", "accuracy_if_never_present", "balanced_accuracy", "auroc", "likely", "possible", "unlikely")}
+gate = {"patients": TCGA_N, "not_excluded": int((fg["GCALL"] == "not_excluded").sum()), "p_diseased_min": round(float(np.nanmin(fg["GP"])), 4), "p_diseased_median": round(float(np.nanmedian(fg["GP"])), 4)}
+
+sha = lambda f: hashlib.sha256(open(os.path.join(PIPELINE, f), "rb").read()).hexdigest()
+# the external calibration is text: hash it with normalised line endings so a Windows checkout and a Linux one agree
+sha_text = lambda path: hashlib.sha256(open(path, "rb").read().replace(b"\r\n", b"\n")).hexdigest()
+evidence = {
+    "schema": 1,
+    "generated": datetime.date.today().isoformat(),
+    "reproduce": "scripts/accuracy_audit/README.md",
+    "models": {**{"pipeline/" + f: sha(f) for f in ("bulk_mutation_predictor.pkl", "bulk_fusion_caller.pkl")},
+               "desktop/engine/calibration.json": sha_text(os.path.join(REPO, "desktop", "engine", "calibration.json"))},
+    "cohorts": {
+        "cv": {"name": "BeatAML 2.0 cross-validation", "patients": BA_N,
+               "how": "5-fold, grouped by donor, no shuffle: every patient is scored by a model trained without them; the recipe reproduces the shipped per-category AUROCs to within 0.0005"},
+        "external": {"name": "TCGA-LAML", "patients": TCGA_N,
+                     "how": "GDC STAR unstranded counts scored by the shipped models; mutations from cBioPortal (laml_tcga_pub), FLT3-ITD from long juxtamembrane insertions, fusion signatures from cytogenetics text. No model was fitted to these patients, except the 2-parameter calibration of the categories listed under calibrated_with_tcga"},
+    },
+    "bands": {"likely": "50% or more", "possible": "20% to 50%", "unlikely": "under 20%"},
+    **({"cohort_children": {"name": "TARGET-AML", "patients": TARGET["cohort"]["tumours"], "normal_marrow": TARGET["cohort"]["normal_marrow"], "median_age_years": TARGET["cohort"]["median_age_years"],
+                            "how": "GDC open-access STAR counts of primary bone marrow (one per child) and of 'bone marrow normal' (remission marrow); labels from TARGET's clinical supplement (cytogenetics and molecular tests). Nothing here was used to build or calibrate a shipped model. APL was excluded from TARGET-AML, so the APL signature has no cases here."}} if TARGET else {}),
+    "mutation_words": mutation_words,
+    "calibrated_with_tcga": with_tcga,
+    "mutation_categories": per_cat,
+    "fusions": fusions,
+    "healthy_vs_aml_check_on_tcga": gate,
+    **({"healthy_vs_aml_check_on_target": TARGET["gate"], "mutations_on_target": TARGET["mutations"]} if TARGET else {}),
+}
+json.dump(evidence, open(OUT_JSON, "w", encoding="utf-8"), indent=1, ensure_ascii=False); open(OUT_JSON, "a", encoding="utf-8").write("\n")
+
+# ---- the module the report reads: only what it quotes ----
+slim = {
+    "generated": evidence["generated"], "models": evidence["models"],
+    "cv": {"name": "BeatAML cross-validation", "patients": BA_N}, "external": {"name": "TCGA-LAML", "patients": TCGA_N},
+    "mutationWords": {tag: {k: {"rows": mutation_words["calibrated_without_tcga"][tag][k]["rows"], "mutated": mutation_words["calibrated_without_tcga"][tag][k]["mutated"]}
+                            for k in ("likely", "possible", "unlikely")} for tag in ("cv", "external")},
+    "fusions": {n: {"tcga": {k: f[k] for k in ("patients", "positives", "found", "false_alarms")},
+                    "target": ({k: f["target"][k] for k in ("patients", "positives", "found", "false_alarms")} if f.get("target") else None)} for n, f in fusions.items()},
+}
+if TARGET:
+    slim["children"] = {"name": "TARGET-AML", "patients": TARGET["cohort"]["tumours"]}
+head = ("// GENERATED by scripts/accuracy_audit/make_evidence.py from deliverables/accuracy_evidence.json. Do not edit by hand:\n"
+        "// test/validation.test.mjs fails when this file, that record or the shipped models disagree, so a retrained model cannot ship\n"
+        "// with the old measurements.\n"
+        "// What the report quotes next to its words. mutationWords covers the mutations whose displayed likelihood was not tuned on TCGA-LAML\n"
+        "// (all but 8), so its TCGA-LAML column is an independent test. Fusion counts are TCGA-LAML at the signatures' own cut-offs.\n")
+open(OUT_JS, "w", encoding="utf-8").write(head + "export const VALIDATION = " + json.dumps(slim, indent=2) + ";\n")
+print("wrote", OUT_JSON, "and", OUT_JS)
+for k, v in mutation_words.items():
+    for tag in ("cv", "external"):
+        t = v[tag]; print("%-26s %-8s %2d cats %6d rows | likely %d/%d | possible %d/%d | unlikely %d/%d" % (k, tag, t["categories"], t["rows"], t["likely"]["mutated"], t["likely"]["rows"], t["possible"]["mutated"], t["possible"]["rows"], t["unlikely"]["mutated"], t["unlikely"]["rows"]))
+print("fusions:", {n: "found %d/%d, %d false" % (f["found"], f["positives"], f["false_alarms"]) for n, f in fusions.items()})
+print("gate:", gate, "| calibrated with TCGA:", with_tcga)

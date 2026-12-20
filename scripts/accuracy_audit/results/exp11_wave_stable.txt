@@ -1,0 +1,16 @@
+wave counts: {'Waves1+2': 437, 'Waves3+4': 211, 'Both': 23}
+per-gene |d| between BeatAML waves: median 0.10 90th 0.25 ; vs TCGA: median 1.01 90th 3.15 ; corr(d_wave, d_tcga) = 0.125 (Spearman 0.124)
+  all (deployed)                                 14237 genes; overlap with TCGA-stable30:  4271
+  wave-stable: lowest 50% of d_wave               7119 genes; overlap with TCGA-stable30:  2373
+  wave-stable: lowest 30% of d_wave               4271 genes; overlap with TCGA-stable30:  1430
+  wave-stable: lowest 20% of d_wave               2848 genes; overlap with TCGA-stable30:   952
+  wave-stable: lowest 10% of d_wave               1424 genes; overlap with TCGA-stable30:   469
+  [ref, uses TCGA expr] lowest 30% of d_tcga      4271 genes; overlap with TCGA-stable30:  4271
+
+feature set                                      BA OOF     TCGA | rule-in on TCGA | TCGA bal-acc @Youden(BA OOF) / BA bal-acc
+all (deployed)                                   0.8377   0.8693 | 12 TP 19 FP     | 0.755 / 0.822
+wave-stable: lowest 50% of d_wave                0.8362   0.8612 | 22 TP 45 FP     | 0.698 / 0.823
+wave-stable: lowest 30% of d_wave                0.8338   0.8637 | 13 TP 14 FP     | 0.694 / 0.814
+wave-stable: lowest 20% of d_wave                0.8308   0.8639 | 14 TP 19 FP     | 0.713 / 0.810
+wave-stable: lowest 10% of d_wave                0.8274   0.8622 | 13 TP 10 FP     | 0.725 / 0.804
+[ref, uses TCGA expr] lowest 30% of d_tcga       0.8385   0.8677 | 18 TP 19 FP     | 0.815 / 0.821

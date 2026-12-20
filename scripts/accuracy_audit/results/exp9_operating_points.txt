@@ -1,0 +1,10 @@
+
+===== lr_var6000_C0.02 =====  (cut-offs chosen on BeatAML out-of-fold scores only)
+f1      BeatAML OOF: sens 0.65 spec 0.936 prec 0.36 | mean plain acc 0.920, mean balanced acc 0.730 || TCGA (21 cats with >=5 carriers): sens 0.51 spec 0.897 prec 0.32 | mean plain acc 0.863, mean balanced acc 0.673
+youden  BeatAML OOF: sens 0.82 spec 0.799 prec 0.19 | mean plain acc 0.800, mean balanced acc 0.804 || TCGA (21 cats with >=5 carriers): sens 0.64 spec 0.830 prec 0.27 | mean plain acc 0.813, mean balanced acc 0.741
+spec95  BeatAML OOF: sens 0.59 spec 0.965 prec 0.49 | mean plain acc 0.945, mean balanced acc 0.730 || TCGA (21 cats with >=5 carriers): sens 0.38 spec 0.955 prec 0.45 | mean plain acc 0.904, mean balanced acc 0.670
+
+===== ridge_var6000_a1000 =====  (cut-offs chosen on BeatAML out-of-fold scores only)
+f1      BeatAML OOF: sens 0.67 spec 0.941 prec 0.39 | mean plain acc 0.926, mean balanced acc 0.753 || TCGA (21 cats with >=5 carriers): sens 0.60 spec 0.869 prec 0.31 | mean plain acc 0.845, mean balanced acc 0.726
+youden  BeatAML OOF: sens 0.83 spec 0.836 prec 0.22 | mean plain acc 0.835, mean balanced acc 0.822 || TCGA (21 cats with >=5 carriers): sens 0.70 spec 0.781 prec 0.24 | mean plain acc 0.773, mean balanced acc 0.755
+spec95  BeatAML OOF: sens 0.62 spec 0.964 prec 0.50 | mean plain acc 0.946, mean balanced acc 0.753 || TCGA (21 cats with >=5 carriers): sens 0.53 spec 0.910 prec 0.36 | mean plain acc 0.876, mean balanced acc 0.731

@@ -1,0 +1,53 @@
+category                             npos  AUROC | rule-in (observed precision >= 95%, >=3 calls)       | rule-in at precision >= 90%
+ASXL1                                  63  0.880 | none                                                       | none
+BCOR                                   34  0.922 | recall  0.09 (  3/  3 calls, prec 1.000, Wilson LB 0.44)   | recall 0.38 (13/14)
+BCORL1                                 13  0.944 | recall  0.38 (  5/  5 calls, prec 1.000, Wilson LB 0.57)   | recall 0.38 (5/5)
+CBL                                    13  0.334 | none                                                       | none
+CEBPA_Nterminal_frameshift/nonsense    32  0.959 | recall  0.25 (  8/  8 calls, prec 1.000, Wilson LB 0.68)   | recall 0.34 (11/12)
+CEBPA_bZIP                             14  0.965 | none                                                       | none
+CEBPA_biallelic_or_double              16  0.840 | none                                                       | none
+CREBBP                                 10  0.731 | none                                                       | none
+CSF3R                                   9  0.671 | none                                                       | none
+DNMT3A_R882                            76  0.902 | none                                                       | none
+DNMT3A_nonR882                         64  0.654 | none                                                       | none
+ETV6                                    6  0.902 | none                                                       | none
+EZH2                                   19  0.693 | none                                                       | none
+FLT3_ITD                              158  0.912 | none                                                       | recall 0.56 (88/97)
+FLT3_TKD_D835/I836                     42  0.744 | none                                                       | none
+FLT3_other_TKD_or_JM                   27  0.615 | none                                                       | none
+GATA2                                  29  0.830 | none                                                       | none
+IDH1_R132                              49  0.915 | recall  0.08 (  4/  4 calls, prec 1.000, Wilson LB 0.51)   | recall 0.08 (4/4)
+IDH2_R140                              62  0.886 | none                                                       | none
+IDH2_R172                              10  0.970 | none                                                       | none
+IKZF1                                   9  0.811 | none                                                       | none
+JAK2_V617F                             18  0.789 | none                                                       | none
+KIT_D816                               13  0.719 | none                                                       | none
+KMT2A_fusion                           43  0.974 | recall  0.84 ( 36/ 37 calls, prec 0.973, Wilson LB 0.86)   | recall 0.84 (36/37)
+KRAS_G12                               15  0.660 | none                                                       | none
+KRAS_G13                               10  0.912 | none                                                       | none
+NF1                                    16  0.669 | none                                                       | none
+NPM1_exon12_frameshift                140  0.983 | recall  0.16 ( 22/ 23 calls, prec 0.957, Wilson LB 0.79)   | recall 0.69 (97/107)
+NRAS_G12                               34  0.692 | none                                                       | none
+NRAS_G13                               22  0.795 | none                                                       | none
+NRAS_Q61                               39  0.808 | none                                                       | none
+PHF6                                   21  0.832 | none                                                       | none
+PTPN11_other                           20  0.772 | none                                                       | none
+RAD21                                  15  0.737 | none                                                       | none
+RUNX1_LOF                              75  0.956 | none                                                       | none
+SETBP1                                  7  0.791 | none                                                       | none
+SF3B1_K666                             18  0.941 | none                                                       | none
+SF3B1_K700                             10  0.956 | none                                                       | none
+SMC1A                                  10  0.642 | none                                                       | none
+SMC3                                   10  0.841 | none                                                       | none
+SRSF2                                  72  0.989 | recall  0.67 ( 48/ 50 calls, prec 0.960, Wilson LB 0.87)   | recall 0.81 (58/62)
+STAG2                                  43  0.873 | none                                                       | none
+SUZ12                                   7  0.694 | none                                                       | none
+TET2                                   82  0.841 | recall  0.34 ( 28/ 29 calls, prec 0.966, Wilson LB 0.83)   | recall 0.37 (30/33)
+TP53_LOF/splice/frameshift             22  0.879 | none                                                       | none
+TP53_hotspot_DBD                       43  0.894 | none                                                       | none
+U2AF1_Q157/R156                        10  0.808 | none                                                       | none
+U2AF1_S34                              23  0.989 | recall  0.30 (  7/  7 calls, prec 1.000, Wilson LB 0.65)   | recall 0.61 (14/15)
+WT1_LOF                                47  0.890 | recall  0.28 ( 13/ 13 calls, prec 1.000, Wilson LB 0.77)   | recall 0.28 (13/13)
+ZRSR2                                  10  0.744 | none                                                       | none
+
+categories with any rule-in zone at 95%: 10/50 | recall>=50%: 2 | recall>=25%: 7 | pooled carriers recovered 174/1650 (10.5%)

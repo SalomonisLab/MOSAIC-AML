@@ -1,0 +1,5 @@
+TCGA scored with the BeatAML-trained ridge (a=1000); per-gene standardisation of TCGA against: ref = BeatAML (deployed), center = TCGA mean only, full = TCGA mean+sd
+mode         AUROC | rule-in zones learnt on BeatAML OOF (observed precision >=95%) applied to TCGA | mean score shift of non-carriers vs BeatAML OOF
+ref         0.8693 | 12 TP 19 FP (precision 0.39) | mean shift +0.05 (abs mean 0.21)
+center      0.8689 | 15 TP 18 FP (precision 0.45) | mean shift +0.01 (abs mean 0.02)
+full        0.8634 | 26 TP 21 FP (precision 0.55) | mean shift +0.01 (abs mean 0.02)

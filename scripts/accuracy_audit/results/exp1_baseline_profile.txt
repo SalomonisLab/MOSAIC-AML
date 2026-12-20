@@ -1,0 +1,56 @@
+category                             npos  prev  AUROC | RULE-IN (precision LB>=95%) | RULE-OUT (misses <=5% carriers) | acc@F1thr
+ASXL1                                  63 0.102  0.880 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.33 (cleared 180, missed 3)    | 0.915
+BCOR                                   34 0.055  0.922 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.50 (cleared 292, missed 1)    | 0.967
+BCORL1                                 13 0.021  0.944 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.64 (cleared 387, missed 0)    | 0.987
+CBL                                    13 0.021  0.334 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.02 (cleared  10, missed 0)    | 0.115
+CEBPA_Nterminal_frameshift/nonsense    32 0.052  0.959 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.69 (cleared 405, missed 1)    | 0.966
+CEBPA_bZIP                             14 0.023  0.965 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.88 (cleared 531, missed 0)    | 0.959
+CEBPA_biallelic_or_double              16 0.026  0.840 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.08 (cleared  47, missed 0)    | 0.966
+CREBBP                                 10 0.016  0.731 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.08 (cleared  46, missed 0)    | 0.987
+CSF3R                                   9 0.015  0.671 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.00 (cleared   3, missed 0)    | 0.974
+DNMT3A_R882                            76 0.124  0.902 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.32 (cleared 170, missed 3)    | 0.901
+DNMT3A_nonR882                         64 0.104  0.654 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.23 (cleared 127, missed 3)    | 0.672
+ETV6                                    6 0.010  0.902 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.78 (cleared 474, missed 0)    | 0.956
+EZH2                                   19 0.031  0.693 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.03 (cleared  19, missed 0)    | 0.956
+FLT3_ITD                              158 0.236  0.912 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.45 (cleared 232, missed 7)    | 0.910
+FLT3_TKD_D835/I836                     42 0.068  0.744 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.13 (cleared  74, missed 2)    | 0.854
+FLT3_other_TKD_or_JM                   27 0.044  0.615 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.00 (cleared   1, missed 0)    | 0.793
+GATA2                                  29 0.047  0.830 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.10 (cleared  57, missed 1)    | 0.964
+IDH1_R132                              49 0.080  0.915 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.61 (cleared 343, missed 2)    | 0.906
+IDH2_R140                              62 0.101  0.886 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.64 (cleared 354, missed 3)    | 0.888
+IDH2_R172                              10 0.016  0.970 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.93 (cleared 563, missed 0)    | 0.980
+IKZF1                                   9 0.015  0.811 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.11 (cleared  64, missed 0)    | 0.984
+JAK2_V617F                             18 0.029  0.789 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.28 (cleared 167, missed 0)    | 0.967
+KIT_D816                               13 0.021  0.719 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.01 (cleared   4, missed 0)    | 0.959
+KMT2A_fusion                           43 0.064  0.974 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.80 (cleared 501, missed 2)    | 0.988
+KRAS_G12                               15 0.024  0.660 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.04 (cleared  25, missed 0)    | 0.769
+KRAS_G13                               10 0.016  0.912 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.78 (cleared 472, missed 0)    | 0.889
+NF1                                    16 0.026  0.669 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.09 (cleared  56, missed 0)    | 0.917
+NPM1_exon12_frameshift                140 0.228  0.983 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.96 (cleared 456, missed 4)    | 0.963
+NRAS_G12                               34 0.055  0.692 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.15 (cleared  86, missed 1)    | 0.837
+NRAS_G13                               22 0.036  0.795 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.32 (cleared 189, missed 1)    | 0.932
+NRAS_Q61                               39 0.063  0.808 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.49 (cleared 284, missed 1)    | 0.911
+PHF6                                   21 0.034  0.832 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.31 (cleared 185, missed 1)    | 0.946
+PTPN11_other                           20 0.033  0.772 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.39 (cleared 231, missed 1)    | 0.912
+RAD21                                  15 0.024  0.737 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.16 (cleared  94, missed 0)    | 0.950
+RUNX1_LOF                              75 0.122  0.956 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.82 (cleared 444, missed 3)    | 0.941
+SETBP1                                  7 0.011  0.791 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.01 (cleared   4, missed 0)    | 0.980
+SF3B1_K666                             18 0.029  0.941 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.57 (cleared 339, missed 0)    | 0.979
+SF3B1_K700                             10 0.016  0.956 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.80 (cleared 481, missed 0)    | 0.987
+SMC1A                                  10 0.016  0.642 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.08 (cleared  48, missed 0)    | 0.961
+SMC3                                   10 0.016  0.841 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.37 (cleared 221, missed 0)    | 0.941
+SRSF2                                  72 0.117  0.989 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.96 (cleared 519, missed 3)    | 0.971
+STAG2                                  43 0.070  0.873 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.20 (cleared 113, missed 2)    | 0.969
+SUZ12                                   7 0.011  0.694 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.36 (cleared 217, missed 0)    | 0.985
+TET2                                   82 0.133  0.841 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.32 (cleared 173, missed 4)    | 0.902
+TP53_LOF/splice/frameshift             22 0.036  0.879 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.45 (cleared 267, missed 1)    | 0.963
+TP53_hotspot_DBD                       43 0.070  0.894 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.52 (cleared 297, missed 2)    | 0.943
+U2AF1_Q157/R156                        10 0.016  0.808 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.15 (cleared  93, missed 0)    | 0.987
+U2AF1_S34                              23 0.037  0.989 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.93 (cleared 552, missed 1)    | 0.984
+WT1_LOF                                47 0.076  0.890 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.48 (cleared 274, missed 2)    | 0.932
+ZRSR2                                  10 0.016  0.744 | recall  0.00 ( 0/ 0 calls, prec nan) | spec  0.25 (cleared 150, missed 0)    | 0.984
+
+categories with a rule-in zone (precision LB>=95%): 0 of 50; with recall >= 50%: 0; recall >= 25%: 0
+pooled over categories: carriers recovered at precision-LB>=95%: 0 of 1650 (0.0%)
+mean plain accuracy at deployed rule: 0.919; min 0.115
+mean rule-out specificity (clear non-carriers at <=5% carriers missed): 0.392
