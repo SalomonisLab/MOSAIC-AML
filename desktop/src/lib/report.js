@@ -160,10 +160,12 @@ export function strength(r) {
 }
 
 // Plain-language label for how likely a call is. Calibrated values carry their meaning; uncalibrated ones say so.
+// There is deliberately no word above "likely": checked on the public TCGA-LAML cohort (151 patients, never used to train the
+// mutation models), rows rated 50% or more were truly mutated about half the time (60 of 118) and rows rated 90% or more only 19 of 31,
+// so a word that means "nearly certain" would say more than the evidence does. The number beside the word carries the rest.
 export function likelihoodLabel(r) {
   const p = strength(r);
   if (p === null) return { level: "unrated", text: "not calibrated" };
-  if (p >= 0.9) return { level: "high", text: "very likely" };
   if (p >= LIKELY_AT) return { level: "medium", text: "likely" };
   if (p >= POSSIBLE_AT) return { level: "low", text: "possible" };
   return { level: "none", text: "unlikely" };

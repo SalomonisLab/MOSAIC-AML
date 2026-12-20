@@ -65,7 +65,7 @@ test("remission and drugs report why they are unavailable", () => {
 });
 
 test("likelihoodLabel bands", () => {
-  assert.equal(likelihoodLabel({ calibrated_probability: 0.95 }).level, "high");
+  assert.equal(likelihoodLabel({ calibrated_probability: 0.95 }).level, "medium");     // no word above "likely" (see likelihoodLabel)
   assert.equal(likelihoodLabel({ calibrated_probability: 0.6 }).level, "medium");
   assert.equal(likelihoodLabel({}).level, "unrated");
 });
@@ -1100,8 +1100,8 @@ const labelReport = (rows, extra = {}) => v2({ calibration: { method: "oof_platt
 
 test("v0.2.2: verdictOf puts the likelihood in words; a weak model is not rated; a report made before calibration keeps present/absent", () => {
   const v = (r) => R.verdictOf(r);
-  assert.deepEqual(v({ call: "present", calibrated_probability: 0.95 }), { level: "high", text: "very likely" });
-  assert.equal(v({ call: "present", calibrated_probability: 0.9 }).text, "very likely");
+  assert.deepEqual(v({ call: "present", calibrated_probability: 0.95 }), { level: "medium", text: "likely" });
+  assert.equal(v({ call: "present", calibrated_probability: 0.9 }).text, "likely");        // no "very likely": see likelihoodLabel
   assert.equal(v({ call: "present", calibrated_probability: 0.5 }).text, "likely");
   assert.equal(v({ call: "present", calibrated_probability: 0.4999 }).text, "possible");
   assert.equal(v({ call: "present", calibrated_probability: 0.2 }).text, "possible");
@@ -1138,7 +1138,7 @@ test("v0.2.2: the Mutations table has an Assessment column in words; 'present' i
   const page = text(await render("Mutations", { report: rep }));
   assert.match(page, /Assessment/);
   assert.doesNotMatch(page, /\bCalled\b/);
-  assert.match(page, /FLT3 ITD very likely .*91%/);
+  assert.match(page, /FLT3 ITD likely .*91%/);
   assert.match(page, /NPM1 exon 12 frameshift likely .*53%/);
   assert.match(page, /CEBPA N-terminal truncating possible .*20%/);
   assert.doesNotMatch(page, /\bpresent\b/);

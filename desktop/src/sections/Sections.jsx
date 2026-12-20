@@ -195,7 +195,7 @@ function Verdict({ r }) {
   if (v.level === "flag") return <span className="call yes"><CheckCircle2 size={14} /> present</span>;
   if (v.level === "none" && r.calibrated === null) return <span className="call no">absent</span>;
   const title = `Likelihood ${pct(r.calibrated)}: of reference patients whose score was this high, about ${pct(r.calibrated)} truly carried it.${cut}`;
-  if (v.level === "high" || v.level === "medium") return <span className="call yes" title={title}><CheckCircle2 size={14} /> {v.text}</span>;
+  if (v.level === "medium") return <span className="call yes" title={title}><CheckCircle2 size={14} /> {v.text}</span>;
   if (v.level === "low") return <span className="call weak" title={title}><CircleAlert size={14} /> {v.text}</span>;
   return <span className="call no" title={title}>{v.text}</span>;
 }
@@ -226,7 +226,7 @@ export function Mutations({ report, showAll = false }) {
             ? "Likelihood = chance the gene is mutated, calibrated from BeatAML2 internal out-of-fold Platt scaling. Every call needs sequencing before it guides treatment."
             : "Likelihood = chance the gene is mutated, calibrated on external cohorts (TCGA-LAML + 32266596). Every call needs sequencing before it guides treatment.")
         : "This report has no calibrated likelihoods (it was made before calibration was added); the score shown is the model's rank against its reference cohort, not a chance. Run the patient again to get likelihoods."}
-        {cal && ` The Assessment column puts that likelihood in words: very likely 90% or more, likely 50% or more, possible 20% to 50%, unlikely under 20%. A model too weak to rate is marked not rated.${showAll ? "" : " Rows under 20% are hidden until you press Show all."}`}</p>
+        {cal && ` The Assessment column puts that likelihood in words: likely 50% or more, possible 20% to 50%, unlikely under 20%. A model too weak to rate is marked not rated.${showAll ? "" : " Rows under 20% are hidden until you press Show all."}`}</p>
       {mismatch && (
         <div className="warn-box" role="alert">
           <AlertTriangle size={15} />
@@ -235,10 +235,10 @@ export function Mutations({ report, showAll = false }) {
       )}
       {!rows.length ? <Unavailable details={noRows.details}>{noRows.text}</Unavailable> : (
         <table className="mut">
-          <thead><tr><th>Gene</th><th>Variant</th><th title="The likelihood to the right, in words: very likely 90% or more, likely 50% or more, possible 20% to 50%, unlikely under 20%">Assessment</th><th>Likelihood</th><th title="External cohort AUROC when validated, otherwise BeatAML2 internal donor-grouped CV AUROC">Model accuracy</th></tr></thead>
+          <thead><tr><th>Gene</th><th>Variant</th><th title="The likelihood to the right, in words: likely 50% or more, possible 20% to 50%, unlikely under 20%">Assessment</th><th>Likelihood</th><th title="External cohort AUROC when validated, otherwise BeatAML2 internal donor-grouped CV AUROC">Model accuracy</th></tr></thead>
           <tbody>
             {shown.map((r) => (
-              <tr key={r.category} className={r.verdict.level === "high" || r.verdict.level === "medium" || r.verdict.level === "flag" ? "present" : (r.verdict.level === "low" ? "weak-present" : "")}>
+              <tr key={r.category} className={r.verdict.level === "medium" || r.verdict.level === "flag" ? "present" : (r.verdict.level === "low" ? "weak-present" : "")}>
                 <td><b>{r.gene}</b>{r.supplied && <span className="chip seq" title="You entered this mutation as sequenced">sequenced</span>}</td>
                 <td className="muted">{r.variant}</td>
                 <td><Verdict r={r} /></td>
