@@ -1,0 +1,39 @@
+(a) ONE MARKER GENE ALONE: AUROC for the labelled cases (the marker's within-sample rank-probit; 1.0 = perfect, below 0.5 = lower in cases)
+  t8_21  RUNX1T1  | BeatAML    0.947 | TCGA-LAML  1.000 | TARGET-AML 0.993 | FIMM       0.995
+  inv16  MYH11    | BeatAML    0.979 | TCGA-LAML  0.982 | TARGET-AML 0.750 | FIMM       0.992
+  inv16  CBFB     | BeatAML    0.042 | TCGA-LAML  0.025 | TARGET-AML 0.053 | FIMM       0.007
+  t15_17 RARA     | BeatAML    0.485 | TCGA-LAML  0.669 | TARGET-AML    - | FIMM          -
+  t15_17 PML      | BeatAML    0.669 | TCGA-LAML  0.822 | TARGET-AML    - | FIMM          -
+  t15_17 CTSG     | BeatAML    0.746 | TCGA-LAML  0.903 | TARGET-AML    - | FIMM          -
+  t15_17 ANXA8    | BeatAML    0.745 | TCGA-LAML  0.931 | TARGET-AML    - | FIMM          -
+  kmt2a  HOXA9    | BeatAML    0.732 | TCGA-LAML  0.792 | TARGET-AML 0.818 | FIMM       0.823
+  kmt2a  MEIS1    | BeatAML    0.695 | TCGA-LAML  0.697 | TARGET-AML 0.810 | FIMM       0.807
+  kmt2a  HOXA10   | BeatAML    0.772 | TCGA-LAML  0.791 | TARGET-AML 0.803 | FIMM       0.781
+  kmt2a  PROM1    | BeatAML    0.373 | TCGA-LAML  0.354 | TARGET-AML 0.456 | FIMM       0.227
+
+(b) BEATAML 'MISSES': specimen stage and blasts of the labelled cases the leave-one-cohort-out model scores below its cut-off
+  eligible specimens: 601 of 671 (remission 25, blasts under 20% 60, blasts unknown 147 kept)
+
+  t15_17: 21 labelled cases, found 17, missed 4
+     found : bone-marrow blasts median 90% (lowest 72%)
+     missed: blasts [47.0, 1.0, 9.0, 60.0] | stage ['Initial Diagnosis', 'Remission', 'nan', 'Initial Diagnosis']
+     all specimens        cases  21 | recall  17 of 21  =  81.0% | precision  17 of 17  = 100.0% | false alarms 0
+     eligible specimens   cases  19 | recall  17 of 19  =  89.5% | precision  17 of 17  = 100.0% | false alarms 0
+
+  inv16: 43 labelled cases, found 41, missed 2
+     found : bone-marrow blasts median 58% (lowest 10%)
+     missed: blasts [0.0, 2.0] | stage ['Remission', 'Remission']
+     all specimens        cases  43 | recall  41 of 43  =  95.3% | precision  41 of 41  = 100.0% | false alarms 0
+     eligible specimens   cases  40 | recall  40 of 40  = 100.0% | precision  40 of 40  = 100.0% | false alarms 0
+
+  t8_21: 19 labelled cases, found 13, missed 6
+     found : bone-marrow blasts median 61% (lowest 18%)
+     missed: blasts [76.0, nan, 8.0, 0.0, 1.0, 79.0] | stage ['Initial Diagnosis', 'Relapse', 'Residual', 'Remission', 'Remission', 'Relapse']
+     all specimens        cases  19 | recall  13 of 19  =  68.4% | precision  13 of 13  = 100.0% | false alarms 0
+     eligible specimens   cases  15 | recall  12 of 15  =  80.0% | precision  12 of 12  = 100.0% | false alarms 0
+
+  kmt2a: 43 labelled cases, found 23, missed 20
+     found : bone-marrow blasts median 86% (lowest 64%)
+     missed: blasts [nan, 84.0, 93.0, nan, 80.0, 80.0, 51.0, 45.0, 85.0, 85.0, 1.0, 90.0, 61.0, 91.0, 90.0, 80.0, 95.0, 95.0, 90.0, 43.0] | stage ['Unknown', 'Initial Diagnosis', 'Initial Diagnosis', 'Initial Diagnosis', 'Initial Diagnosis', 'Initial Diagnosis', 'Initial Diagnosis', 'Initial Diagnosis', 'Residual', 'Residual', 'Remission', 'Initial Diagnosis', 'Initial Diagnosis', 'Initial Diagnosis', 'Initial Diagnosis', 'Initial Diagnosis', 'Initial Diagnosis', 'Relapse', 'Initial Diagnosis', 'Residual']
+     all specimens        cases  43 | recall  23 of 43  =  53.5% | precision  23 of 23  = 100.0% | false alarms 0
+     eligible specimens   cases  42 | recall  23 of 42  =  54.8% | precision  23 of 23  = 100.0% | false alarms 0

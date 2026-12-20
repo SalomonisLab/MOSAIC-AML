@@ -1,0 +1,22 @@
+sets: {'BA_aml': 671, 'BA_healthy_MNC': 19, 'BA_other_controls': 17, 'TCGA_aml': 151, 'TARGET_aml': 1545, 'TARGET_normal': 355, 'FIMM_aml': 163, 'FIMM_cd34': 4, 'GSE114868_aml': 194, 'GSE114868_healthy': 20}
+
+S1  train: BeatAML AML + BeatAML healthy marrow (the shipped recipe)
+   TARGET (children)                AML 1545: not excluded  98.3% | normals  355: control  13.5%, indeterminate  18.0%, called AML  68.5% | AUROC 0.853 | balanced accuracy at 0.5: 58.9%
+   GSE114868 (adult microarray)     AML  194: not excluded  95.4% | normals   20: control  80.0%, indeterminate   5.0%, called AML  15.0% | AUROC 0.928 | balanced accuracy at 0.5: 89.4%
+   TCGA AML                         AML  151: not excluded 100.0% | normals    0: control   nan%, indeterminate   nan%, called AML   nan%
+   FIMM AML vs sorted CD34+         AML  163: not excluded  97.5% | normals    4: control   0.0%, indeterminate   0.0%, called AML 100.0% | AUROC 0.328 | balanced accuracy at 0.5: 48.5%
+   BeatAML other controls (sorted)  AML    0: not excluded   nan% | normals   17: control   0.0%, indeterminate   0.0%, called AML 100.0%
+
+S2  train: BeatAML + half of the TARGET patients (A); tested on the other half (B) and on cohorts never seen
+   TARGET half B (children)         AML  770: not excluded  95.2% | normals  176: control  88.6%, indeterminate   8.5%, called AML   2.8% | AUROC 0.974 | balanced accuracy at 0.5: 92.7%
+   GSE114868 (adult microarray)     AML  194: not excluded  62.9% | normals   20: control  90.0%, indeterminate   5.0%, called AML   5.0% | AUROC 0.884 | balanced accuracy at 0.5: 71.7%
+   FIMM AML vs sorted CD34+         AML  163: not excluded  67.5% | normals    4: control   0.0%, indeterminate   0.0%, called AML 100.0% | AUROC 0.207 | balanced accuracy at 0.5: 30.7%
+   BeatAML other controls (sorted)  AML    0: not excluded   nan% | normals   17: control   0.0%, indeterminate   0.0%, called AML 100.0%
+   TCGA AML                         AML  151: not excluded  94.7% | normals    0: control   nan%, indeterminate   nan%, called AML   nan%
+
+S3  train: S2 + TCGA-LAML AML; tested on the other half (B) and on cohorts never seen
+   TARGET half B (children)         AML  770: not excluded  94.5% | normals  176: control  90.9%, indeterminate   6.2%, called AML   2.8% | AUROC 0.974 | balanced accuracy at 0.5: 92.5%
+   GSE114868 (adult microarray)     AML  194: not excluded  66.0% | normals   20: control  90.0%, indeterminate   5.0%, called AML   5.0% | AUROC 0.896 | balanced accuracy at 0.5: 73.0%
+   FIMM AML vs sorted CD34+         AML  163: not excluded  68.7% | normals    4: control   0.0%, indeterminate   0.0%, called AML 100.0% | AUROC 0.192 | balanced accuracy at 0.5: 31.0%
+   BeatAML other controls (sorted)  AML    0: not excluded   nan% | normals   17: control   0.0%, indeterminate   0.0%, called AML 100.0%
+done 17s
