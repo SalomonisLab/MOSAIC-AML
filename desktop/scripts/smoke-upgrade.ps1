@@ -30,8 +30,10 @@ if ($env:GITHUB_ACTIONS -ne "true") {
   throw "smoke-upgrade.ps1 installs into the real per-user folders (install folder, registry, %APPDATA%); it only runs on a CI runner."
 }
 
-# The apps this test starts (the previous release, then the updated one) must not run their own updater: it would ask GitHub for the
-# newest release and could download 200 MB and start an installer in the middle of this test (both versions honour this variable).
+# The apps this test starts itself (the previous release) must not run their own updater: it would ask GitHub for the newest release and
+# could download 200 MB and start an installer in the middle of this test (both versions honour this variable).
+# The UPDATED app is not started by this script but by the installer (--force-run), which does not hand it this variable: five seconds
+# after it starts it runs its own update check. That is harmless only if no release is newer than the build under test (see below).
 $env:MOSAIC_NO_AUTOUPDATE = "1"
 
 # The Actions wrapper for pwsh ends the step with $LASTEXITCODE: a native command that failed on purpose (gh finding no
@@ -105,6 +107,11 @@ if ($gh.Code -ne 0) {
   throw "could not read the latest release of ${Repo}: $($gh.Text)"     # an outage or a bad token must not pass as 'nothing to test'
 }
 $prev = $gh.Text | ConvertFrom-Json
+# A build older than the latest release would, once the installer has started it, download that release and install it over itself in
+# the middle of the checks below (this made CI fail at random, in different steps). CI stamps a build that is not released with the
+# version a release would get, so this holds there; a build run by hand must carry a version that is at least the latest release's.
+try { $olderThanLatest = ([version]$Version) -lt ([version](($prev.tagName) -replace '^v', '')) } catch { $olderThanLatest = $false }
+if ($olderThanLatest) { throw "this build is version $Version, older than the latest release $($prev.tagName): the updated app would update itself to that release during the test. Build it with a version of at least $($prev.tagName)." }
 $assets = @($prev.assets | ForEach-Object { $_.name })
 foreach ($need in @("MOSAIC-AML-Setup-x64.exe", "SHA256SUMS")) {
   if ($assets -notcontains $need) { throw "the latest release $($prev.tagName) has no $need, so installed apps could not update from it either" }

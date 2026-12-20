@@ -89,7 +89,13 @@ jobs:
             if [ -n "$LATEST" ] && ! newer "$V" "$LATEST"; then echo "::error::v$V is not newer than the latest release v$LATEST"; exit 1; fi
             echo "release=true" >> "$GITHUB_OUTPUT"
           else
-            V="$PKG"; echo "release=false" >> "$GITHUB_OUTPUT"
+            # Not a release, but the build must still carry the version a release made now would have: never one OLDER than the latest
+            # release. The upgrade test's updated app is started by the installer (it does not get the test's MOSAIC_NO_AUTOUPDATE),
+            # runs its own update check five seconds after it starts, and an older number made it download the latest release and
+            # install that over the build under test, in the middle of the checks that follow.
+            if [ -z "$LATEST" ] || newer "$PKG" "$LATEST"; then V="$PKG"
+            else IFS=. read -r MA MI PA <<< "$LATEST"; V="$MA.$MI.$((PA + 1))"; fi
+            echo "release=false" >> "$GITHUB_OUTPUT"
           fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
 
