@@ -185,6 +185,15 @@ export function verdictOf(r) {
   return likelihoodLabel(r);
 }
 
+// The fusion screen's Assessment column: the same words on the same bands as the Mutations table, read from the signature's likelihood.
+// The signature's own cut-off call (45% for the urgent APL screen, 50% to 55% for the others) stays in the hover text, so a row can no
+// longer say "absent" beside 51% or "present" beside 50%. A report without a likelihood keeps the model's present/absent wording.
+export function fusionVerdictOf(p) {
+  const prob = num(p && p.calibrated_probability);
+  if (prob === null) return p && p.call === "present" ? { level: "flag", text: "present" } : { level: "none", text: "absent" };
+  return likelihoodLabel({ calibrated_probability: prob });
+}
+
 // The likelihood at which a call is listed as a finding (Summary line, sidebar): "likely" or better.
 export const LIKELY_AT = 0.5;
 // The likelihood below which a row is hidden from the Mutations table until "Show all" is pressed.

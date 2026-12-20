@@ -1,0 +1,14 @@
+genes: 14237 | mean rank-probit BeatAML vs TCGA correlation 0.844
+per-gene standardized cohort difference |d|: median 1.01, 75th 1.95, 90th 3.15
+  all (deployed)                               14237 genes
+  expressed in both (mean rp > -1 in each)     11379 genes
+  cohort-stable (|d| < 1.0)                     7054 genes
+  stable & expressed                            5482 genes
+  cohort-stable (|d| < 0.5)                     3918 genes
+
+feature set                                    BA OOF     TCGA | rule-in on TCGA | TCGA bal-acc at Youden cut (from BA OOF)
+all (deployed)                                 0.8377   0.8693 | 12 TP 19 FP     | 0.755
+expressed in both (mean rp > -1 in each)       0.8353   0.8677 | 17 TP 40 FP     | 0.737
+cohort-stable (|d| < 1.0)                      0.8411   0.8682 | 17 TP 20 FP     | 0.799
+stable & expressed                             0.8341   0.8634 | 20 TP 18 FP     | 0.789
+cohort-stable (|d| < 0.5)                      0.8375   0.8693 | 22 TP 21 FP     | 0.819

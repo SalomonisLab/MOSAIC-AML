@@ -1,0 +1,9 @@
+TCGA-LAML external check of the shipped bulk fusion-signature caller (n=151; truth = karyotype / cytogenetics / RT-PCR in the public record)
+signature         pos  AUROC | deployed rule: TP FP FN TN  prec  rec  acc        | p>=0.9: calls (TP/FP)      | p>=0.95: calls (TP/FP)      | p<0.05 clears
+t15_17             15  0.956 | 14  0  1 136   1.00 0.93 0.993         | 4 (4/0)            | 0 (0/0)            | 137 (1 carriers missed)
+inv16              10  1.000 | 10  0  0 141   1.00 1.00 1.000         | 10 (10/0)          | 10 (10/0)          | 140 (0 carriers missed)
+t8_21               7  1.000 |  7  0  0 144   1.00 1.00 1.000         | 5 (5/0)            | 2 (2/0)            | 141 (0 carriers missed)
+kmt2a              10  0.870 |  5  2  5 139   0.71 0.50 0.954         | 5 (4/1)            | 5 (4/1)            | 134 (3 carriers missed)
+complex_or_del7    34  0.930 | 31 40  3  77   0.44 0.91 0.715         | 28 (23/5)          | 23 (20/3)          | 5 (0 carriers missed)
+
+Gate on the 151 TCGA AML tables: called AML-consistent (not_excluded) 151/151; p_diseased min 0.982, median 1.000

@@ -1,0 +1,4 @@
+rows 7097 mutated 0.040 | Brier as shown 0.0329
+pooled recalibration: slope 0.754 intercept -0.803
+split-half (patients), 20 repeats x 2: Brier as shown 0.0329 -> recalibrated 0.0322 (smaller is better)
+rows shown >= 50%: 118, really mutated 50.8%; after the global correction the same rows would read on average 55% instead of 75%

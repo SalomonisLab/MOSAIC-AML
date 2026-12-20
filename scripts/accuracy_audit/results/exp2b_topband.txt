@@ -1,0 +1,43 @@
+
+very likely (>=90%): 31 cells, 19 truly mutated (61.3%)
+   RUNX1_LOF                          10 of 16 truly mutated
+   FLT3_ITD                            4 of  5 truly mutated
+   KMT2A_fusion                        3 of  4 truly mutated
+   U2AF1_S34                           1 of  1 truly mutated
+   WT1_LOF                             0 of  1 truly mutated
+   SRSF2                               0 of  1 truly mutated
+   BCOR                                0 of  1 truly mutated
+   GATA2                               1 of  1 truly mutated
+   BCORL1                              0 of  1 truly mutated
+
+likely (50-90%): 87 cells, 41 truly mutated (47.1%)
+   FLT3_ITD                           12 of 14 truly mutated
+   RUNX1_LOF                           2 of 10 truly mutated
+   NPM1_exon12_frameshift              8 of  8 truly mutated
+   ASXL1                               1 of  8 truly mutated
+   FLT3_TKD_D835/I836                  2 of  6 truly mutated
+   WT1_LOF                             2 of  5 truly mutated
+   BCORL1                              0 of  5 truly mutated
+   IDH2_R140                           3 of  4 truly mutated
+   SRSF2                               0 of  4 truly mutated
+   STAG2                               0 of  4 truly mutated
+   CEBPA_Nterminal_frameshift/nonsense  2 of  3 truly mutated
+   U2AF1_S34                           3 of  3 truly mutated
+   PHF6                                1 of  3 truly mutated
+   JAK2_V617F                          1 of  2 truly mutated
+
+possible (20-50%): 312 cells, 78 truly mutated (25.0%)
+   FLT3_TKD_D835/I836                  6 of 90 truly mutated
+   DNMT3A_nonR882                      8 of 36 truly mutated
+   JAK2_V617F                          0 of 18 truly mutated
+   NPM1_exon12_frameshift             16 of 17 truly mutated
+   RUNX1_LOF                           0 of 16 truly mutated
+   IDH2_R140                           7 of 15 truly mutated
+   DNMT3A_R882                         9 of 12 truly mutated
+   STAG2                               2 of 12 truly mutated
+   BCORL1                              0 of 12 truly mutated
+   FLT3_ITD                            5 of 11 truly mutated
+   PHF6                                1 of 11 truly mutated
+   GATA2                               0 of  9 truly mutated
+   WT1_LOF                             2 of  8 truly mutated
+   CEBPA_Nterminal_frameshift/nonsense  3 of  7 truly mutated

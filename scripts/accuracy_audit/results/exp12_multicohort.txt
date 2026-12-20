@@ -1,0 +1,32 @@
+evaluable categories (>=5 TCGA carriers): 21
+
+mean over 21 categories x 3 CV seeds
+training set                          AUROC       AP
+A BeatAML only                       0.8693   0.5471
+B BeatAML + TCGA-train w=1           0.8777   0.5624
+B BeatAML + TCGA-train w=3           0.8747   0.5583
+B BeatAML + TCGA-train w=10          0.8710   0.5535
+C TCGA-train only (121)              0.8316   0.4660
+
+per category AUROC (A vs B w=3 vs C):
+  FLT3_TKD_D835/I836     n_pos   9 | 0.770 | 0.822 | 0.842
+  FLT3_other_TKD_or_JM   n_pos  35 | 0.583 | 0.838 | 0.869
+  NPM1_exon12_frameshift n_pos  36 | 0.986 | 0.987 | 0.982
+  DNMT3A_R882            n_pos  19 | 0.915 | 0.907 | 0.823
+  DNMT3A_nonR882         n_pos  16 | 0.719 | 0.682 | 0.496
+  IDH1_R132              n_pos  14 | 0.969 | 0.975 | 0.949
+  IDH2_R140              n_pos  14 | 0.928 | 0.907 | 0.859
+  PTPN11_other           n_pos   5 | 0.860 | 0.873 | 0.844
+  CEBPA_bZIP             n_pos  11 | 0.903 | 0.919 | 0.927
+  CEBPA_Nterminal_frameshift/nonsense n_pos   6 | 0.948 | 0.970 | 0.975
+  CEBPA_biallelic_or_double n_pos   5 | 0.984 | 0.978 | 0.981
+  TP53_hotspot_DBD       n_pos   9 | 0.991 | 0.990 | 0.984
+  TP53_LOF/splice/frameshift n_pos   5 | 0.962 | 0.892 | 0.798
+  RUNX1_LOF              n_pos  13 | 0.932 | 0.939 | 0.955
+  U2AF1_S34              n_pos   6 | 1.000 | 1.000 | 0.966
+  WT1_LOF                n_pos  10 | 0.787 | 0.820 | 0.743
+  FLT3_ITD               n_pos  33 | 0.919 | 0.915 | 0.877
+  KMT2A_fusion           n_pos  10 | 0.898 | 0.952 | 0.946
+  TET2                   n_pos  12 | 0.793 | 0.765 | 0.513
+  SMC3                   n_pos   6 | 0.484 | 0.314 | 0.298
+  SMC1A                  n_pos   6 | 0.925 | 0.923 | 0.836

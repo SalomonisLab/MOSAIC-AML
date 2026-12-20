@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { CheckCircle2, CircleAlert, FlaskConical, Info, AlertTriangle } from "lucide-react";
-import { mutationRows, summaryLines, remission, drugsOf, drugCautions, survivalCurve, compositionOf, compositionUnavailableOf, referenceMismatchOf, consensusOf, sequencingOf, isUnusedVariant, UNUSED_LABEL, NOT_ASSESSED_LABEL, bulkFusionsOf, urgentConfirmOf, inputQcOf, gateExternalOf, describeFailure, baseName, stripPaths, pct, num, splitCategory } from "../lib/report.js";
+import { mutationRows, summaryLines, remission, drugsOf, drugCautions, survivalCurve, compositionOf, compositionUnavailableOf, referenceMismatchOf, consensusOf, sequencingOf, isUnusedVariant, UNUSED_LABEL, NOT_ASSESSED_LABEL, bulkFusionsOf, fusionVerdictOf, LIKELY_AT, POSSIBLE_AT, urgentConfirmOf, inputQcOf, gateExternalOf, describeFailure, baseName, stripPaths, pct, num, splitCategory } from "../lib/report.js";
+import { VALIDATION } from "../lib/validation.js";
 import { LikelihoodBar, SurvivalChart, FractionBars } from "../components/Charts.jsx";
 import { ReportBanners } from "../components/ReportMeta.jsx";
 
@@ -195,9 +196,65 @@ function Verdict({ r }) {
   if (v.level === "flag") return <span className="call yes"><CheckCircle2 size={14} /> present</span>;
   if (v.level === "none" && r.calibrated === null) return <span className="call no">absent</span>;
   const title = `Likelihood ${pct(r.calibrated)}: of reference patients whose score was this high, about ${pct(r.calibrated)} truly carried it.${cut}`;
+  return <VerdictBadge v={v} title={title} />;
+}
+
+function VerdictBadge({ v, title }) {
   if (v.level === "medium") return <span className="call yes" title={title}><CheckCircle2 size={14} /> {v.text}</span>;
   if (v.level === "low") return <span className="call weak" title={title}><CircleAlert size={14} /> {v.text}</span>;
   return <span className="call no" title={title}>{v.text}</span>;
+}
+
+// The fusion screen's Assessment cell: the same words as the Mutations table. The signature's own cut-off call stays in the hover text.
+function FusionVerdict({ p }) {
+  const v = fusionVerdictOf(p);
+  const prob = num(p.calibrated_probability);
+  if (v.level === "flag") return <span className="call yes"><CheckCircle2 size={14} /> present</span>;
+  if (prob === null) return <span className="call no">absent</span>;
+  const cut = ` The signature's own screening call: ${p.call === "present" ? "flagged" : "not flagged"}${p.urgent_apl_screen ? " (the APL screen is set sensitive on purpose, so a lower score is still flagged for same-day confirmation)" : ""}.`;
+  return <VerdictBadge v={v} title={`Likelihood ${pct(prob)}: of reference patients whose score was this high, about ${pct(prob)} truly had it.${cut}`} />;
+}
+
+const alarms = (n) => `${n} false alarm${n === 1 ? "" : "s"}`;
+
+// What a fusion signature did on patients it was never built on: how many real cases it found and how many false alarms it raised.
+// Every cohort that has cases is listed (adults and children); a cohort with none says so rather than leaving a gap.
+function FusionRecord({ ev }) {
+  const V = VALIDATION;
+  const cohorts = [[V.external.name, ev.tcga]].concat(V.children ? [[V.children.name, ev.target]] : []);
+  return (
+    <div className="small" data-fusion-evidence>
+      {cohorts.map(([name, c]) => c
+        ? <div key={name} title={`Checked on ${c.patients} ${name} patients the signature was never built on: it found ${c.found} of the ${c.positives} who have it and raised ${alarms(c.false_alarms)} among the ${c.patients - c.positives} who do not.`}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
+        : <div key={name}>{name}: no cases</div>)}
+    </div>
+  );
+}
+
+const BAND_TEXT = { likely: `${pct(LIKELY_AT)} or more`, possible: `${pct(POSSIBLE_AT)} to ${pct(LIKELY_AT)}`, unlikely: `under ${pct(POSSIBLE_AT)}` };
+const outOf = (k, n) => `${n ? Math.round((100 * k) / n) : 0}% (${k.toLocaleString("en-US")} of ${n.toLocaleString("en-US")})`;
+
+// What each word is worth: how often the mutation was really there for rows given that word, measured against known answers, in
+// cross-validation on the training cohort and in a cohort no model was fitted to. Measured on past data, not a promise for new data.
+export function WordAccuracy() {
+  const V = VALIDATION;
+  return (
+    <div className="word-accuracy" data-word-accuracy>
+      <table className="mut">
+        <thead><tr><th>Rated</th><th>Mutation really there, {V.cv.name}</th><th>Mutation really there, {V.external.name} (independent)</th></tr></thead>
+        <tbody>
+          {["likely", "possible", "unlikely"].map((w) => (
+            <tr key={w}>
+              <td><b>{w}</b> <span className="muted small">{BAND_TEXT[w]}</span></td>
+              <td>{outOf(V.mutationWords.cv[w].mutated, V.mutationWords.cv[w].rows)}</td>
+              <td>{outOf(V.mutationWords.external[w].mutated, V.mutationWords.external[w].rows)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted small">Checked against known answers (each patient and mutation counted once), not a promise for new data.</p>
+    </div>
+  );
 }
 
 export function Mutations({ report, showAll = false }) {
@@ -209,11 +266,15 @@ export function Mutations({ report, showAll = false }) {
   const cal = report.calibration;
   const mismatch = referenceMismatchOf(report);
   const bf = bulkFusionsOf(report);
-  // The fusion screen scores a fixed list of signatures and calls each present or absent. A table of them is a screen result, not a
-  // list of predicted fusions: say how many were called present, and show the others only when asked (or when they are close to a call).
+  // The fusion screen scores a fixed list of signatures. A table of them is a screen result, not a list of predicted fusions: say how many
+  // were rated likely (the same words and bands as the mutations above), and show the others only when asked (or when they are close).
   const fusionRows = bf ? bf.predictions : [];
-  const fusionShown = showAll || allFusions ? fusionRows : fusionRows.filter((p) => p.call === "present" || (num(p.calibrated_probability) ?? 0) >= 0.2);
-  const fusionCalled = fusionRows.filter((p) => p.call === "present").length;
+  const fusionShown = showAll || allFusions ? fusionRows : fusionRows.filter((p) => p.call === "present" || (num(p.calibrated_probability) ?? 0) >= POSSIBLE_AT);
+  const fusionLikely = fusionRows.filter((p) => { const l = fusionVerdictOf(p).level; return l === "medium" || l === "flag"; }).length;
+  // The measured counts come from bulk RNA-seq (TCGA-LAML adults, TARGET-AML children), so they are not quoted for a single-cell pseudobulk report or a re-referenced call.
+  const bulkRows = rows.some((r) => r.source.startsWith("bulk_rna (BeatAML-trained") && !r.source.includes("re-referenced"));
+  const showWordAccuracy = Boolean(cal) && bulkRows && rows.some((r) => r.calibrated !== null);
+  const fusionEvidence = bf && !bf.experimentalOnScRNA ? VALIDATION.fusions : {};
   const callerReason = report.mutation_caller && report.mutation_caller.reason;
   const noRows = describeFailure(callerReason, callerReason ? "The mutation caller did not run for this sample." : "No mutation predictions in this report.");
   return (
@@ -257,6 +318,7 @@ export function Mutations({ report, showAll = false }) {
           </tbody>
         </table>)}
       {!showAll && rows.length > shown.length && <button className="btn ghost small" onClick={() => setAll(true)}>Show all {rows.length} categories</button>}
+      {showWordAccuracy && <WordAccuracy />}
       {bf && bf.predictions.length > 0 && (
         <>
           <h3 style={{ marginTop: 16 }}>
@@ -265,26 +327,25 @@ export function Mutations({ report, showAll = false }) {
               : "Cytogenetic fusion screen (bulk RNA signature · confirm by FISH/karyotype)"}
           </h3>
           <p className="muted small" data-fusion-summary>
-            {fusionCalled === 0
-              ? `No fusion signature was called present (${fusionRows.length} screened).`
-              : `${fusionCalled} of ${fusionRows.length} fusion signatures screened ${fusionCalled === 1 ? "was" : "were"} called present.`}
+            {fusionLikely === 0
+              ? `No fusion signature was rated likely (${fusionRows.length} screened).`
+              : `${fusionLikely} of ${fusionRows.length} fusion signatures screened ${fusionLikely === 1 ? "was" : "were"} rated likely.`}
             {" Other rearrangements are not screened."}
-            {fusionShown.length < fusionRows.length ? " Signatures called absent with a likelihood under 20% are hidden." : ""}
+            {fusionShown.length < fusionRows.length ? ` Signatures rated unlikely (under ${pct(POSSIBLE_AT)}) are hidden.` : ""}
           </p>
           {fusionShown.length > 0 && (
           <table className="mut">
-            <thead><tr><th>Fusion / karyotype</th><th>Called</th><th>Likelihood</th><th>Model accuracy</th><th>Confirmatory test</th></tr></thead>
+            <thead><tr><th>Fusion / karyotype</th><th title="The likelihood to the right, in words: likely 50% or more, possible 20% to 50%, unlikely under 20%">Assessment</th><th>Likelihood</th><th title="AUROC, and how many real cases the signature found and how many false alarms it raised in adults (TCGA-LAML) and in children (TARGET-AML), cohorts it was never built on">Model accuracy</th><th>Confirmatory test</th></tr></thead>
             <tbody>
-              {fusionShown.map((p) => (
+              {fusionShown.map((p) => {
+                const ev = fusionEvidence[p.fusion];
+                return (
                 <tr key={p.fusion} className={p.call === "present" ? "present" : ""}>
                   <td>
                     <b>{p.label}</b>
                     {p.urgent_apl_screen && <span className="chip warn" style={{ marginLeft: 6 }}>URGENT FISH</span>}
                   </td>
-                  <td>
-                    {p.call === "present" ? <span className="call yes"><CheckCircle2 size={14} /> present</span>
-                      : <span className="call no">absent</span>}
-                  </td>
+                  <td><FusionVerdict p={p} /></td>
                   <td><LikelihoodBar value={num(p.calibrated_probability)} /></td>
                   <td className="muted">
                     {num(p.external_fimm_auroc) !== null
@@ -292,10 +353,12 @@ export function Mutations({ report, showAll = false }) {
                       : num(p.cv_auroc) !== null
                         ? <>CV {p.cv_auroc.toFixed(2)} <span className="chip">internal</span></>
                         : "–"}
+                    {ev && <FusionRecord ev={ev} />}
                   </td>
                   <td className="muted small">{p.confirmatory_test}</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
           )}

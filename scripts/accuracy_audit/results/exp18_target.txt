@@ -1,0 +1,27 @@
+TARGET-AML: 1546 primary marrows with labels, 355 normal marrows; median age 10.3 years
+
+FUSION SIGNATURES at their own cut-offs (labels: TARGET cytogenetics; APL was excluded from TARGET-AML)
+signature            n   pos | found false | recall (95% CI)   precision (95% CI)    acc | rated likely: right / rows | AUROC
+t15_17           no labelled cases
+inv16             1493   168 |   157     4 | 93% (89-96%)      98% (94-99%)       0.990 |   157 / 161    (98% )        | 0.992
+t8_21             1493   212 |   186    10 | 88% (83-91%)      95% (91-97%)       0.976 |   186 / 196    (95% )        | 0.995
+kmt2a             1493   315 |   217    27 | 69% (64-74%)      89% (84-92%)       0.916 |   217 / 244    (89% )        | 0.960
+complex_or_del7   1495   324 |   263   425 | 81% (77-85%)      38% (35-42%)       0.675 |   271 / 743    (36% )        | 0.800
+   inv16            balanced accuracy 0.966 | accuracy 0.990 vs 0.887 if it always said no | unlikely rows that were real: 6 of 1321
+   t8_21            balanced accuracy 0.935 | accuracy 0.976 vs 0.858 if it always said no | unlikely rows that were real: 4 of 1271
+   kmt2a            balanced accuracy 0.833 | accuracy 0.916 vs 0.789 if it always said no | unlikely rows that were real: 62 of 1197
+   complex_or_del7  balanced accuracy 0.724 | accuracy 0.675 vs 0.783 if it always said no | unlikely rows that were real: 11 of 371
+
+HEALTHY-VS-AML CHECK: primary marrows (AML) vs 'bone marrow normal' (remission marrow of treated children; not healthy donors)
+  AML marrows:     {'not_excluded': 1543, 'indeterminate': 3, 'control': 0} -> AML not excluded 100%
+  normal marrows:  {'not_excluded': 349, 'indeterminate': 6, 'control': 0} -> called control 0%, indeterminate 2%, called AML 98%
+  AUROC (p_diseased, AML vs normal marrow): 0.853
+
+MUTATIONS (gene-level labels from TARGET's clinical testing; the model's category is the closest match)
+TARGET       model category                     n   pos | AUROC  | displayed likelihood: likely right/rows | possible | unlikely (really mutated)
+FLT3_ITD     FLT3_ITD                        1525   252 | 0.906  |  47/47   (100%)  |  71/84   (85%) | 134/1394  (10%)   [external]
+NPM1         NPM1_exon12_frameshift          1515   138 | 0.971  |  45/48   (94%)  |  87/225  (39%) |   6/1242  (0%)   [external]
+WT1          WT1_LOF                          590    47 | 0.773  |  14/29   (48%)  |  11/52   (21%) |  22/509   (4%)   [internal_beataml_variant_oof]
+KIT_exon17   KIT_D816                         148    18 | 0.633  |   0/0    (-)  |   0/0    (-) |  18/148   (12%)   [internal_beataml_variant_oof]
+FLT3_point   FLT3_TKD_D835/I836               599    45 | 0.605  |   0/1    (0%)  |  16/149  (11%) |  29/449   (6%)   [internal_beataml_only]
+CEBPA        CEBPA x3 (max)                  1520    95 | 0.989  | (any CEBPA mutation vs the highest of the three CEBPA scores)
