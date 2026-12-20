@@ -9,7 +9,7 @@
     "dev": "vite build && electron .",
     "build": "vite build",
     "start": "electron .",
-    "test": "node --test test/store.test.mjs test/report.test.mjs test/updater.test.mjs test/jobs.test.mjs test/main-helpers.test.mjs test/release-workflow.test.mjs test/bundle.test.mjs test/rerun.test.mjs",
+    "test": "node --test test/store.test.mjs test/report.test.mjs test/validation.test.mjs test/updater.test.mjs test/jobs.test.mjs test/main-helpers.test.mjs test/release-workflow.test.mjs test/bundle.test.mjs test/rerun.test.mjs",
     "bundle-python": "node scripts/bundle-python.mjs",
     "dist": "vite build && node scripts/bundle-python.mjs && electron-builder --win nsis"
   },

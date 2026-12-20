@@ -1046,35 +1046,35 @@ const FUSION_ROWS = (over = {}) => [
 ].map((p) => ({ ...p, ...(over[p.fusion] || {}) }));
 const fusionReport = (preds, extra = {}) => modelReport({ bulk_fusion_predictions: { available: true, predictions: preds, ...extra }, mutation_predictions: [] });
 
-test("Fusion screen: when no signature is called present the heading says screen, the sentence says none was called, and no row says absent", async () => {
+test("Fusion screen: when no signature is rated likely the heading says screen, the sentence says none was, and no row says absent", async () => {
   const page = text(await render("Mutations", { report: fusionReport(FUSION_ROWS()) }));
   assert.match(page, /Cytogenetic fusion screen \(bulk RNA signature/);
   assert.doesNotMatch(page, /Predicted cytogenetic fusions/);
-  assert.match(page, /No fusion signature was called present \(5 screened\)\. Other rearrangements are not screened\. Signatures called absent with a likelihood under 20% are hidden\./);
+  assert.match(page, /No fusion signature was rated likely \(5 screened\)\. Other rearrangements are not screened\. Signatures rated unlikely \(under 20%\) are hidden\./);
   for (const label of ["PML::RARA", "RUNX1::RUNX1T1", "CBFB::MYH11", "KMT2A rearranged", "Complex karyotype"]) assert.doesNotMatch(page, new RegExp(label.replace(/[()]/g, "\\$&")), label);
   assert.match(page, /Show all 5 fusions screened/);
   // the mutation table above it is untouched
   assert.match(page, /Mutations predicted from expression/);
 });
 
-test("Fusion screen: a signature called present, or close to a call, gets its row; the rest stay hidden and are counted", async () => {
+test("Fusion screen: a signature rated likely, or close to it, gets its row; the rest stay hidden and are counted", async () => {
   const present = text(await render("Mutations", { report: fusionReport(FUSION_ROWS({ t8_21: { call: "present", calibrated_probability: 0.9 } })) }));
-  assert.match(present, /1 of 5 fusion signatures screened was called present\./);
+  assert.match(present, /1 of 5 fusion signatures screened was rated likely\./);
   assert.match(present, /RUNX1::RUNX1T1/);
   assert.doesNotMatch(present, /CBFB::MYH11/);
   const two = text(await render("Mutations", { report: fusionReport(FUSION_ROWS({ t8_21: { call: "present", calibrated_probability: 0.9 }, inv16: { call: "present", calibrated_probability: 0.8 } })) }));
-  assert.match(two, /2 of 5 fusion signatures screened were called present\./);
+  assert.match(two, /2 of 5 fusion signatures screened were rated likely\./);
   const near = text(await render("Mutations", { report: fusionReport(FUSION_ROWS({ kmt2a: { calibrated_probability: 0.28 } })) }));
-  assert.match(near, /No fusion signature was called present \(5 screened\)/);
-  assert.match(near, /KMT2A rearranged/);                       // 28% is shown, with its own call
+  assert.match(near, /No fusion signature was rated likely \(5 screened\)/);
+  assert.match(near, /KMT2A rearranged possible/);              // 28% is shown, in words
   assert.doesNotMatch(near, /CBFB::MYH11/);
-  // an urgent APL signature called present keeps its chip
+  // an urgent APL signature keeps its chip
   assert.match(html(await loadUi(), (await loadUi()).createElement((await loadUi()).Mutations, { report: fusionReport(FUSION_ROWS({ t15_17: { call: "present", calibrated_probability: 0.95 } })) })), /URGENT FISH/);
 });
 
 test("Fusion screen: the PDF (showAll) lists every signature that was screened, under the same plain sentence and no hidden-note", async () => {
   const pdf = text(await render("Mutations", { report: fusionReport(FUSION_ROWS()), showAll: true }));
-  assert.match(pdf, /No fusion signature was called present \(5 screened\)\./);
+  assert.match(pdf, /No fusion signature was rated likely \(5 screened\)\./);
   assert.doesNotMatch(pdf, /are hidden/);
   assert.doesNotMatch(pdf, /Show all/);
   for (const label of ["PML::RARA", "RUNX1::RUNX1T1", "CBFB::MYH11", "KMT2A rearranged", "Complex karyotype"]) assert.match(pdf, new RegExp(label.replace(/[()]/g, "\\$&")), label);
@@ -1083,7 +1083,7 @@ test("Fusion screen: the PDF (showAll) lists every signature that was screened, 
 test("Fusion screen: the single-cell screen keeps its experimental heading and uses the same sentence; a report with no fusion predictions draws nothing", async () => {
   const sc = text(await render("Mutations", { report: fusionReport(FUSION_ROWS(), { experimental_unvalidated_on_scrna: true }) }));
   assert.match(sc, /Experimental cytogenetic fusion screen \(scRNA pseudobulk/);
-  assert.match(sc, /No fusion signature was called present \(5 screened\)/);
+  assert.match(sc, /No fusion signature was rated likely \(5 screened\)/);
   const none = text(await render("Mutations", { report: fusionReport([]) }));
   assert.doesNotMatch(none, /fusion screen|fusion signature/i);
   assert.doesNotMatch(text(await render("Mutations", { report: modelReport({ mutation_predictions: [] }) })), /fusion screen|fusion signature/i);
@@ -1174,4 +1174,82 @@ test("v0.2.2: the Summary names mutations by the same bands: likely, possible, n
   assert.equal(line([]), "No mutation was called from expression.");
   assert.equal(line([{ mutation: "NPM1_exon12_frameshift", call: "present", probability: 0.97, confidence: "ok" }]), "1 mutation signal flagged, none rated above 50% likelihood; treat as leads for sequencing.");
   assert.match(line([weakRow("SRSF2", "present")]), /^Only 1 weak \(low-accuracy\) mutation signal flagged/);
+});
+
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The accuracy contract: the fusion screen speaks in the Mutations table's words, and the report quotes how often each word
+// was right when checked against known answers (BeatAML cross-validation, and TCGA-LAML, which no model was fitted to).
+// ---------------------------------------------------------------------------------------------------------------------
+
+test("fusionVerdictOf uses the Mutations table's words and bands; the signature's own cut-off call does not change them", () => {
+  const f = (call, p) => R.fusionVerdictOf({ call, calibrated_probability: p });
+  assert.deepEqual(f("present", 0.95), { level: "medium", text: "likely" });
+  assert.equal(f("absent", 0.51).text, "likely");              // used to read "absent" beside 51%
+  assert.equal(f("present", 0.5).text, "likely");
+  assert.equal(f("present", 0.47).text, "possible");           // the urgent APL screen flags from 45%
+  assert.equal(f("absent", 0.2).text, "possible");
+  assert.equal(f("absent", 0.1999).text, "unlikely");
+  assert.equal(R.fusionVerdictOf({ call: "present" }).text, "present");   // a report with no likelihood keeps present / absent
+  assert.equal(R.fusionVerdictOf({ call: "absent" }).text, "absent");
+});
+
+test("Fusion screen: rows read in words, never 'absent' beside 51% or 'present' beside 50%", async () => {
+  const rows = FUSION_ROWS({ complex_or_del7: { call: "absent", calibrated_probability: 0.51 }, t15_17: { call: "present", calibrated_probability: 0.47 }, kmt2a: { call: "present", calibrated_probability: 0.5 } });
+  const page = text(await render("Mutations", { report: fusionReport(rows) }));
+  assert.match(page, /Assessment/);
+  assert.match(page, /Complex karyotype \/ del\(7q\) likely/);
+  assert.match(page, /PML::RARA \(t\(15;17\) APL\) URGENT FISH possible/);
+  assert.match(page, /KMT2A rearranged likely/);
+  assert.match(page, /2 of 5 fusion signatures screened were rated likely\./);
+  assert.doesNotMatch(page, /\babsent\b|\bpresent\b|\bCalled\b/);
+  const markup = html(await loadUi(), (await loadUi()).createElement((await loadUi()).Mutations, { report: fusionReport(rows) }));
+  assert.match(markup, /The signature&#x27;s own screening call: not flagged\./);                 // the cut-off call is kept in the hover text
+  assert.match(markup, /The signature&#x27;s own screening call: flagged \(the APL screen is set sensitive on purpose/);
+  // a report whose fusion rows carry no likelihood keeps the model's present / absent wording
+  const old = text(await render("Mutations", { report: fusionReport([{ fusion: "t8_21", label: "RUNX1::RUNX1T1 (t(8;21))", call: "present", confirmatory_test: "FISH" }]) }));
+  assert.match(old, /RUNX1::RUNX1T1 \(t\(8;21\)\) present/);
+});
+
+test("Fusion screen: each signature quotes what it did on TCGA-LAML; the single-cell screen quotes nothing", async () => {
+  const rows = FUSION_ROWS({ t15_17: { call: "present", calibrated_probability: 0.95 }, complex_or_del7: { call: "present", calibrated_probability: 0.8 } });
+  const page = text(await render("Mutations", { report: fusionReport(rows), showAll: true }));
+  const V = (await import("../src/lib/validation.js")).VALIDATION.fusions;
+  assert.equal(V.t15_17.tcga.found, 14); assert.equal(V.t15_17.tcga.positives, 15); assert.equal(V.t15_17.tcga.false_alarms, 0);
+  assert.match(page, /TCGA-LAML: found 14 of 15, 0 false alarms/);                               // APL
+  assert.match(page, /TCGA-LAML: found 10 of 10, 0 false alarms/);                               // inv(16)
+  assert.match(page, /TCGA-LAML: found 7 of 7, 0 false alarms/);                                 // t(8;21)
+  assert.match(page, /TCGA-LAML: found 5 of 10, 2 false alarms/);                                // KMT2A: weak, and said so
+  assert.match(page, /TCGA-LAML: found 31 of 34, 40 false alarms/);                              // complex karyotype: many false alarms, said so
+  // the same signatures on children (TARGET-AML, 1,493 labelled): the larger test, with APL absent from that cohort
+  assert.match(page, /TARGET-AML: found 157 of 168, 4 false alarms/);                            // inv(16)
+  assert.match(page, /TARGET-AML: found 186 of 212, 10 false alarms/);                           // t(8;21)
+  assert.match(page, /TARGET-AML: found 217 of 315, 27 false alarms/);                           // KMT2A
+  assert.match(page, /TARGET-AML: found 263 of 324, 425 false alarms/);                          // complex karyotype
+  assert.match(page, /PML::RARA \(t\(15;17\) APL\)[^]*?TCGA-LAML: found 14 of 15, 0 false alarms TARGET-AML: no cases/);   // APL: TARGET-AML excluded it
+  const sc = text(await render("Mutations", { report: fusionReport(rows, { experimental_unvalidated_on_scrna: true }), showAll: true }));
+  assert.doesNotMatch(sc, /TCGA-LAML/);
+});
+
+const BULK_SRC = "bulk_rna (BeatAML-trained, variant-level)";
+const srow = (m, p, extra = {}) => ({ mutation: m, call: "present", calibrated_probability: p, probability: 0.95, threshold: 0.9, confidence: "ok", source: BULK_SRC, ...extra });
+
+test("Mutations: a table says how often each word was right, from the measured results", async () => {
+  const rep = v2({ calibration: { method: "oof_platt" }, mutation_predictions: [srow("FLT3_ITD", 0.91), srow("KRAS_G12", 0.04)] });
+  const page = text(await render("Mutations", { report: rep }));
+  const W = (await import("../src/lib/validation.js")).VALIDATION.mutationWords;
+  const share = (t) => `${Math.round((100 * t.mutated) / t.rows)}% (${t.mutated.toLocaleString("en-US")} of ${t.rows.toLocaleString("en-US")})`;
+  assert.match(page, /Mutation really there, BeatAML cross-validation/);
+  assert.match(page, /Mutation really there, TCGA-LAML \(independent\)/);
+  for (const w of ["likely", "possible", "unlikely"]) {
+    assert.ok(page.includes(share(W.cv[w])), `${w} cv ${share(W.cv[w])}`);
+    assert.ok(page.includes(share(W.external[w])), `${w} external ${share(W.external[w])}`);
+  }
+  assert.match(page, /not a promise for new data/);
+  // the "likely" row is the one a reader leans on: it must not read as near-certain, in either cohort
+  assert.ok(W.cv.likely.mutated / W.cv.likely.rows < 0.9 && W.external.likely.mutated / W.external.likely.rows < 0.7);
+  // no table without calibrated likelihoods (an old report), or for rows that did not come from the bulk-trained caller
+  assert.doesNotMatch(text(await render("Mutations", { report: v2({ mutation_predictions: [srow("FLT3_ITD", 0.91)] }) })), /Mutation really there/);
+  assert.doesNotMatch(text(await render("Mutations", { report: v2({ calibration: { method: "oof_platt" }, mutation_predictions: [srow("FLT3_ITD", 0.91, { source: "cohort adapter (32266596)" })] }) })), /Mutation really there/);
+  assert.doesNotMatch(text(await render("Mutations", { report: v2({ calibration: { method: "oof_platt" }, mutation_predictions: [srow("FLT3_ITD", 0.91, { source: "bulk_rna (BeatAML-trained, variant-level) re-referenced to cohort" })] }) })), /Mutation really there/);
 });
