@@ -69,6 +69,8 @@ def boot_auroc(y, p):
 def binary(y, c, p):
     tp = int((c & (y == 1)).sum()); fp = int((c & (y == 0)).sum()); fn = int((~c & (y == 1)).sum()); tn = int((~c & (y == 0)).sum())
     lk = p >= LIKELY; ps = (p >= POSSIBLE) & ~lk; ul = p < POSSIBLE
+    if y.sum() == 0:       # a signature with no positive in a subset (APL among the NovaSeq specimens): only its false alarms can be counted
+        return dict(specimens=int(len(y)), positives=0, found=0, missed=0, false_alarms=fp, true_negatives=tn)
     r = dict(specimens=int(len(y)), positives=int(y.sum()), found=tp, missed=fn, false_alarms=fp, true_negatives=tn,
              recall=round(tp / max(tp + fn, 1), 4), recall_ci=[round(wilson_lower(tp, tp + fn), 4), round(wilson_upper(tp, tp + fn), 4)],
              precision=round(tp / (tp + fp), 4) if tp + fp else None,
@@ -110,6 +112,9 @@ for sub, m in subsets.items():
         y = np.isin(groups[ok], classes).astype(int); p = FP[ok, j]; c = FCALL[ok, j].astype(bool)
         r = binary(y, c, p)
         o["fusions"][n_] = r
+        if not r["positives"]:
+            print("  %-16s n=%d pos=0 | false alarms %d" % (n_, len(y), r["false_alarms"]))
+            continue
         print("  %-16s n=%d pos=%d | found %d, false alarms %d | recall %s (%s) precision %s (%s) | bal.acc %.3f | accuracy %.3f vs %.3f always no | AUROC %.3f" %
               (n_, len(y), y.sum(), r["found"], r["false_alarms"], pc(r["found"], r["found"] + r["missed"]), ci(r["found"], r["found"] + r["missed"]),
                pc(r["found"], r["found"] + r["false_alarms"]), ci(r["found"], r["found"] + r["false_alarms"]), r["balanced_accuracy"], r["accuracy"],
