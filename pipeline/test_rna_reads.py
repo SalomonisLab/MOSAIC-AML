@@ -212,6 +212,14 @@ class ItdTests(_Base):
         self.write([read("w%d" % i, 3, 3000041, "100M", EXON[40:140]) for i in range(10)])
         self.assertEqual(self.evidence(sources=("itd",))["categories"]["ITD_TEST"]["status"], "low_coverage")
 
+    def test_reads_flagged_as_duplicates_are_not_counted(self):
+        dup = [t[:6] + (t[6] | B.FLAG_DUPLICATE, t[7]) for t in self.itd_reads(8, 30)]
+        self.write(dup + [read("w%d" % i, 3, 3000041, "100M", EXON[40:140]) for i in range(150)])
+        e = self.evidence(sources=("itd",))["categories"]["ITD_TEST"]
+        self.assertEqual((e["status"], e["alt_reads"]), ("negative", 0))
+        self.write(self.itd_reads(8, 30) + [read("w%d" % i, 3, 3000041, "100M", EXON[40:140]) for i in range(150)])
+        self.assertEqual(self.evidence(sources=("itd",))["categories"]["ITD_TEST"]["status"], "positive")
+
 
 class DenovoTests(_Base):
     cds1 = staticmethod(lambda: CDS1)
@@ -265,6 +273,19 @@ class DenovoTests(_Base):
         self.write(reads)
         self.assertEqual(self.evidence(sources=("denovo",))["categories"]["TEST_GENE"]["status"], "negative")
 
+    def test_a_deletion_at_a_splice_site_is_labelled_as_such_not_as_a_frameshift(self):
+        exon_end = 4000100 + len(CDS1) - 1
+        stored = CDS1 + CDS1[:0] + self.cat["denovo"]["genes"]["TESTG"]["cds"][0][2][-3:]         # the exon and the 3 bases the model keeps after it
+        seq = (stored + "A" * 100)[:100]
+        cigar = "%dM3D%dM" % (exon_end + 2 - 4000100 + 1, 100 - (exon_end + 2 - 4000100 + 1))      # the deletion starts right after the second intron base
+        reads = [read("a%d" % i, 4, 4000100, cigar, seq, PAIRED if i % 2 else PAIRED_REV) for i in range(25)]
+        reads += [read("w%d" % i, 4, 4000100, "100M", seq, PAIRED if i % 2 else PAIRED_REV) for i in range(75)]
+        self.write(reads)
+        e = self.evidence(sources=("denovo",))["categories"]["TEST_GENE"]
+        self.assertEqual((e["status"], e["alt_reads"]), ("positive", 25))
+        self.assertIn("deletion of 3 bases (splice site)", e["site"])
+        self.assertNotIn("frameshift", e["site"])
+
     def test_the_population_list_and_the_cohort_list_remove_a_candidate_but_a_hotspot_position_is_exempt(self):
         self.write(self.gene_reads())
         self.cat["denovo"]["exclude"] = ["snv:chr5:4000127:C>T"]
@@ -294,64 +315,105 @@ class DenovoTests(_Base):
 
 
 class CombineTests(unittest.TestCase):
-    RATE = {"lr_positive": 20.0, "lr_negative": 0.5}
+    RATE = {"lr_positive_strong": 20.0, "lr_positive_weak": 4.0, "lr_negative": 0.5, "strong_min_alt_reads": 10, "strong_min_vaf": 0.15}
+    STRONG = {"status": "positive", "alt_reads": 30, "vaf": 0.3}
+    WEAK = {"status": "positive", "alt_reads": 4, "vaf": 0.06}
 
-    def test_a_positive_finding_multiplies_the_odds(self):
-        p, llr = R.combine_probability(0.10, {"status": "positive"}, self.RATE, validated=False)
-        self.assertAlmostEqual(p, (0.1 / 0.9 * 20) / (1 + 0.1 / 0.9 * 20), places=6)
+    def odds(self, p0, ratio):
+        return (p0 / (1 - p0) * ratio) / (1 + p0 / (1 - p0) * ratio)
+
+    def test_a_strong_finding_multiplies_the_odds_by_the_strong_ratio_and_a_weak_one_by_the_weak_ratio(self):
+        p, llr = R.combine_probability(0.10, self.STRONG, self.RATE, validated=False)
+        self.assertAlmostEqual(p, self.odds(0.1, 20.0), places=6)
         self.assertAlmostEqual(llr, math.log(20.0), places=9)
+        p, llr = R.combine_probability(0.10, self.WEAK, self.RATE, validated=False)
+        self.assertAlmostEqual(p, self.odds(0.1, 4.0), places=6)
+        self.assertAlmostEqual(llr, math.log(4.0), places=9)
+
+    def test_a_finding_is_strong_only_when_both_the_read_count_and_the_share_reach_the_limits(self):
+        grade = lambda alt, vaf: R.positive_ratio({"status": "positive", "alt_reads": alt, "vaf": vaf}, self.RATE)
+        self.assertEqual(grade(10, 0.15), (20.0, "strong"))
+        self.assertEqual(grade(9, 0.5), (4.0, "weak"))
+        self.assertEqual(grade(500, 0.149), (4.0, "weak"))
+        self.assertEqual(grade(None, None), (4.0, "weak"))
+        self.assertEqual(R.positive_ratio({"status": "positive", "alt_reads": 3, "vaf": 0.01}, {"lr_positive": 7.0, "lr_negative": 0.5}), (7.0, None))   # a rate with one ratio
 
     def test_absence_counts_only_on_the_validated_profile_and_only_when_covered(self):
         p, _ = R.combine_probability(0.30, {"status": "negative"}, self.RATE, validated=True)
-        self.assertAlmostEqual(p, (0.3 / 0.7 * 0.5) / (1 + 0.3 / 0.7 * 0.5), places=6)
+        self.assertAlmostEqual(p, self.odds(0.3, 0.5), places=6)
         self.assertEqual(R.combine_probability(0.30, {"status": "negative"}, self.RATE, validated=False), (0.30, 0.0))
         self.assertEqual(R.combine_probability(0.30, {"status": "low_coverage"}, self.RATE, validated=True), (0.30, 0.0))
 
-    def test_without_an_expression_probability_the_prevalence_is_the_start(self):
-        p, _ = R.combine_probability(None, {"status": "positive"}, self.RATE, validated=True, prevalence=0.05)
-        self.assertAlmostEqual(p, (0.05 / 0.95 * 20) / (1 + 0.05 / 0.95 * 20), places=6)
-        self.assertEqual(R.combine_probability(None, {"status": "positive"}, self.RATE, validated=True), (None, 0.0))
+    def test_reads_refine_a_likelihood_they_do_not_create_one(self):
+        self.assertEqual(R.combine_probability(None, self.STRONG, self.RATE, validated=True), (None, 0.0))
 
     def test_a_positive_finding_never_shows_more_than_the_ceiling_and_never_lowers_a_likelihood(self):
-        p, llr = R.combine_probability(0.5, {"status": "positive"}, {"lr_positive": 1000.0, "lr_negative": 0.5}, validated=True)
+        big = dict(self.RATE, lr_positive_strong=1000.0)
+        p, llr = R.combine_probability(0.5, self.STRONG, big, validated=True)
         self.assertEqual(p, R.MAX_PROBABILITY)
         self.assertGreater(llr, 0)
-        p, _ = R.combine_probability(0.97, {"status": "positive"}, {"lr_positive": 3.0, "lr_negative": 0.5}, validated=True)
+        small = dict(self.RATE, lr_positive_strong=3.0)
+        p, _ = R.combine_probability(0.97, self.STRONG, small, validated=True)
         self.assertGreaterEqual(p, 0.97)                                 # expression alone already gave more than the ceiling: not pulled down
-        p, _ = R.combine_probability(0.97, {"status": "negative"}, {"lr_positive": 3.0, "lr_negative": 0.5}, validated=True)
+        p, _ = R.combine_probability(0.97, {"status": "negative"}, small, validated=True)
         self.assertLess(p, 0.97)                                         # the ceiling does not touch negative evidence
 
     def test_extreme_probabilities_stay_finite(self):
         for p0 in (0.0, 1.0, 1e-9):
-            p, _ = R.combine_probability(p0, {"status": "positive"}, self.RATE, validated=True)
+            p, _ = R.combine_probability(p0, self.STRONG, self.RATE, validated=True)
             self.assertTrue(0.0 < p < 1.0)
+
+    def test_the_sentence_says_what_was_looked_at(self):
+        neg = lambda src, **kw: R.describe(dict({"status": "negative", "source": src}, **kw))
+        self.assertEqual(R.describe({"status": "positive", "source": "hotspot", "alt_reads": 3, "depth": 40, "vaf": 0.075, "site": "chr1:5 A>C"}),
+                         "3 of 40 RNA reads show the change (chr1:5 A>C, 7.5%)")
+        self.assertIn("show no nonsense, frameshift or splice-site change; missense changes were not examined", neg("denovo", gene_depth=212.4))
+        self.assertIn("212 reads per base on average", neg("denovo", gene_depth=212.4))
+        self.assertIn("show no 4-base insertion", neg("npm1", depth=300))
+        self.assertIn("show no tandem duplication", neg("itd", depth=250))
+        self.assertIn("up to 90 reads at the deepest", neg("hotspot", depth=90))
+        self.assertEqual(R.describe({"status": "low_coverage"}), "too few RNA reads cover the site to say")
 
     def test_apply_to_predictions_updates_the_record_and_keeps_the_expression_value(self):
         preds = [{"mutation": "DNMT3A_R882", "calibrated_probability": 0.12, "confidence": "ok"},
-                 {"mutation": "WEAK_ONE", "calibrated_probability": None, "confidence": "abstain: weak (CV AUROC 0.60)"},
-                 {"mutation": "NO_EVIDENCE", "calibrated_probability": 0.4, "confidence": "ok"}]
+                 {"mutation": "ABSTAINED", "calibrated_probability": None, "confidence": "abstain: weak (CV AUROC 0.60)"},
+                 {"mutation": "NO_EVIDENCE", "calibrated_probability": 0.4, "confidence": "ok"},
+                 {"mutation": "THIN", "calibrated_probability": 0.3, "confidence": "ok", "call": "absent"}]
         evidence = {"profile": {"validated": True}, "categories": {
-            "DNMT3A_R882": {"source": "hotspot", "status": "positive", "alt_reads": 12, "depth": 160, "vaf": 0.075, "site": "chr2:25234373 C>T"},
-            "WEAK_ONE": {"source": "hotspot", "status": "positive", "alt_reads": 9, "depth": 90, "vaf": 0.1, "site": "chr1:5 A>C"}}}
-        rates = {"categories": {"DNMT3A_R882": {"lr_positive": 100.0, "lr_negative": 0.1}, "WEAK_ONE": {"lr_positive": 30.0, "lr_negative": 0.3}}}
-        info = R.apply_to_predictions(preds, evidence, rates, prevalence={"WEAK_ONE": 0.04})
-        a, b, c = preds
+            "DNMT3A_R882": {"source": "hotspot", "status": "positive", "alt_reads": 12, "depth": 80, "vaf": 0.15, "site": "chr2:25234373 C>T"},
+            "ABSTAINED": {"source": "hotspot", "status": "positive", "alt_reads": 90, "depth": 100, "vaf": 0.9, "site": "chr1:5 A>C"},
+            "THIN": {"source": "hotspot", "status": "low_coverage", "alt_reads": 0, "depth": 3, "vaf": 0.0, "site": None}}}
+        weak = dict(self.RATE, lr_positive_strong=100.0, lr_positive_weak=5.0)
+        rates = {"categories": {"DNMT3A_R882": weak, "ABSTAINED": weak, "THIN": weak}}
+        info = R.apply_to_predictions(preds, evidence, rates)
+        a, b, c, d = preds
         self.assertEqual(a["expression_probability"], 0.12)
         self.assertGreater(a["calibrated_probability"], 0.9)
         self.assertEqual(a["calibration_scope"], "expression+reads")
         self.assertEqual(a["call"], "present")
-        self.assertIn("12 of 160", a["read_evidence"]["sentence"])
+        self.assertEqual(a["read_evidence"]["support"], "strong")
+        self.assertIn("12 of 80", a["read_evidence"]["sentence"])
         self.assertIn("Expression alone gave 12%", a["calibration_basis"])
-        self.assertEqual(b["confidence"], "ok")
-        self.assertEqual(b["expression_confidence"], "abstain: weak (CV AUROC 0.60)")
-        self.assertGreater(b["calibrated_probability"], 0.5)
+        self.assertNotIn("read_evidence", b)                             # the model abstains on it: the reads do not create a rating
+        self.assertIsNone(b["calibrated_probability"])
+        self.assertEqual(b["confidence"], "abstain: weak (CV AUROC 0.60)")
         self.assertNotIn("read_evidence", c)
         self.assertEqual(c["calibrated_probability"], 0.4)
         self.assertNotIn("call", c)
-        self.assertEqual(info, {"validated_profile": True, "categories_with_reads": 2, "probabilities_changed": 2})
+        self.assertEqual(d["read_evidence"]["status"], "low_coverage")   # thin reads are recorded but change nothing
+        self.assertEqual(d["calibrated_probability"], 0.3)
+        self.assertEqual(info, {"validated_profile": True, "categories_with_reads": 2, "probabilities_changed": 1})
+
+    def test_a_weak_finding_is_recorded_as_weak_and_moves_the_likelihood_less(self):
+        evidence = {"profile": {"validated": True}, "categories": {"C": {"source": "denovo", "status": "positive", "alt_reads": 4, "depth": 60, "vaf": 0.07, "site": "chr1:9 C>T nonsense Q2*"}}}
+        preds = [{"mutation": "C", "calibrated_probability": 0.10, "confidence": "ok", "call": "absent"}]
+        R.apply_to_predictions(preds, evidence, {"categories": {"C": self.RATE}})
+        self.assertEqual(preds[0]["read_evidence"]["support"], "weak")
+        self.assertAlmostEqual(preds[0]["calibrated_probability"], round(self.odds(0.10, 4.0), 4), places=4)
+        self.assertEqual(preds[0]["call"], "absent")
 
     def test_reads_that_show_nothing_turn_a_present_call_into_absent_on_the_validated_profile_only(self):
-        rate = {"categories": {"C": {"lr_positive": 50.0, "lr_negative": 0.05}}}
+        rate = {"categories": {"C": dict(self.RATE, lr_negative=0.05)}}
         ev = lambda ok: {"profile": {"validated": ok}, "categories": {"C": {"source": "hotspot", "status": "negative", "depth": 300}}}
         mk = lambda: [{"mutation": "C", "calibrated_probability": 0.6, "confidence": "ok", "call": "present"}]
         a = mk(); R.apply_to_predictions(a, ev(True), rate)
@@ -410,12 +472,20 @@ class IngestPlumbingTests(_Base):
     def test_an_evidence_file_counted_elsewhere_is_used_and_a_wrong_one_is_refused(self):
         self.write(cover("w", 1, 1000061, 80, 60, edits={1000100: "C"}))
         ev = self.evidence(sources=("hotspot",))
+        ev["catalogue_version"] = R.load_catalogue().get("version")           # the version the app ships; the test catalogue's own version is 0
         good = os.path.join(self.dir, "ev.json")
         with open(good, "w") as fh:
             json.dump(ev, fh)
         out = self.IP._rna_read_evidence(self.args(read_evidence=good), self.dir)
         self.assertTrue(out["available"])
         self.assertEqual(out["source"], "ev.json")
+        old = os.path.join(self.dir, "old.json")                              # counted with another catalogue: its likelihoods do not apply
+        with open(old, "w") as fh:
+            json.dump(dict(ev, catalogue_version="some other version"), fh)
+        out = self.IP._rna_read_evidence(self.args(read_evidence=old), self.dir)
+        self.assertFalse(out["available"])
+        self.assertIn("catalogue version", out["reason"])
+        self.assertIn("some other version", out["reason"])
         bad = os.path.join(self.dir, "bad.json")
         with open(bad, "w") as fh:
             json.dump({"schema": 99, "categories": {}, "profile": {}}, fh)
@@ -457,11 +527,23 @@ class ShippedFilesTests(unittest.TestCase):
             self.assertEqual(gene.cdna[:3], "CTG" if g == "WT1" else "ATG", g)
 
     def test_rates_are_positive_and_ordered(self):
+        grade = self.rates["settings"]["grade"]
         for cat, r in self.rates["categories"].items():
-            self.assertGreater(r["lr_positive"], 1.0, cat)
-            self.assertLessEqual(r["lr_negative"], 1.0, cat)                 # 1.0: negative findings were not helpful for this category
+            self.assertGreaterEqual(r["lr_positive_strong"], 1.0, cat)          # a finding never lowers a likelihood
+            self.assertGreaterEqual(r["lr_positive_weak"], 1.0, cat)
+            self.assertLessEqual(r["lr_negative"], 1.0, cat)                    # and an absence never raises it
             self.assertGreater(r["lr_negative"], 0.0, cat)
-            self.assertEqual(r["lr_negative"] < 1.0, r["negative_findings"] == "used", cat)
+            self.assertEqual(r["strong_min_alt_reads"], grade["strong_min_alt_reads"], cat)
+            self.assertEqual(r["strong_min_vaf"], grade["flt3_itd_strong_min_share"] if r["source"] == "itd" else grade["strong_min_share"], cat)
+            for key in ("sensitivity_strong", "sensitivity_weak", "false_positive_rate_strong", "false_positive_rate_weak"):
+                self.assertTrue(0.0 < r[key] < 1.0, "%s %s" % (cat, key))
+            self.assertLessEqual(r["sensitivity_strong"] + r["sensitivity_weak"], 0.97 + 1e-6, cat)
+
+    def test_a_category_the_model_does_not_rate_has_no_rates(self):
+        for cat, why in self.rates["not_used"].items():
+            self.assertNotIn(cat, self.rates["categories"])
+            self.assertTrue(why)
+        self.assertIn("CBL", self.rates["not_used"])                            # abstained: the reads refine a rating, they do not create one
 
     def test_every_category_with_a_rate_can_be_produced_by_the_catalogue(self):
         known = {s["category"] for s in self.cat["hotspots"]} | {self.cat["npm1"]["category"], self.cat["flt3"]["category"]} | set(self.cat["denovo"]["categories"].values())

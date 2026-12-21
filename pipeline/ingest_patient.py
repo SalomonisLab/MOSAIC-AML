@@ -966,8 +966,7 @@ def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None, age
     if read_evidence and read_evidence.get("available"):
         try:
             from amlmm.modalities import rna_reads as _rr
-            prevalence = {c: m["n_pos"] / float(m["n_total"]) for c, m in BP.models.items() if m.get("n_total")}
-            applied = _rr.apply_to_predictions(preds, read_evidence["evidence"], _rr.load_rates(), prevalence)
+            applied = _rr.apply_to_predictions(preds, read_evidence["evidence"], _rr.load_rates())
             ev = read_evidence["evidence"]
             reads_meta = {"available": True, "source": read_evidence.get("source"), "profile": ev.get("profile"), "notes": ev.get("notes") or [],
                           "seconds": ev.get("seconds"), "catalogue_version": ev.get("catalogue_version"), **applied}
@@ -1058,11 +1057,19 @@ def _rna_read_evidence(args, run_dir):
     source = _source_name(bam or ev_path)
     try:
         from amlmm.modalities import rna_reads as RR
+    except Exception as exc:
+        print("WARN RNA reads not used: %s" % exc, file=sys.stderr)
+        return {"available": False, "reason": "%s: %s" % (type(exc).__name__, exc), "source": source}
+    try:
         if ev_path:
             with open(ev_path, "r", encoding="utf-8") as fh:
                 ev = json.load(fh)
             if not isinstance(ev, dict) or ev.get("schema") != RR.SCHEMA or not isinstance(ev.get("categories"), dict) or not isinstance(ev.get("profile"), dict):
                 raise RR.RnaReadsError("This is not an RNA-read evidence file written by this version (schema %s expected)." % RR.SCHEMA)
+            want = RR.load_catalogue().get("version")
+            if ev.get("catalogue_version") != want:
+                raise RR.RnaReadsError("This evidence file was counted with catalogue version %s, but this version of the app uses %s, and the likelihoods are only valid for the "
+                                       "catalogue they were measured on. Count the reads again with this version (rna_reads.py)." % (ev.get("catalogue_version"), want))
         else:
             _status(run_dir, "running", "rna_reads", "counting mutation evidence in the RNA reads (about a minute)")
             ev = RR.extract_evidence(bam)
@@ -1074,8 +1081,7 @@ def _rna_read_evidence(args, run_dir):
             pass
         return {"available": True, "evidence": ev, "source": source}
     except Exception as exc:                          # the analysis goes on without the reads
-        from amlmm.modalities import rna_reads as RR2
-        reason = str(exc) if isinstance(exc, RR2.RnaReadsError) else "%s: %s" % (type(exc).__name__, exc)
+        reason = str(exc) if isinstance(exc, RR.RnaReadsError) else "%s: %s" % (type(exc).__name__, exc)
         print("WARN RNA reads not used: %s" % reason, file=sys.stderr)
         return {"available": False, "reason": reason, "source": source}
 

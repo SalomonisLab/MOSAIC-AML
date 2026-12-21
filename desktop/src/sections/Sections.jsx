@@ -204,7 +204,7 @@ function Verdict({ r }) {
 function ReadsChip({ r }) {
   const e = r.reads;
   if (!e) return null;
-  const text = e.status === "positive" ? "reads show it" : e.status === "negative" ? "reads do not" : "reads too thin";
+  const text = e.status === "positive" ? (e.support === "weak" ? "reads weakly show it" : "reads show it") : e.status === "negative" ? "reads do not" : "reads too thin";
   const alone = r.expressionProbability !== null ? ` Expression alone gave ${pct(r.expressionProbability)}.` : "";
   const unchanged = e.log_likelihood_ratio === 0 ? " This did not change the likelihood." : "";
   return <span className={`chip ${e.status === "positive" ? "ok" : (e.status === "low_coverage" ? "warn" : "")}`} data-reads-chip title={`${stripPaths(String(e.sentence || ""))}.${alone}${unchanged}`}>{text}</span>;
@@ -226,7 +226,8 @@ export function ReadsNote({ report }) {
         ? " These reads match the profile the method was measured on, so reads that do not show a mutation also lower its likelihood."
         : ` These reads are not on the profile the method was measured on (${p.validated_profile || "hg38, STAR, 100-base paired reads"}), so only reads that show a mutation raise a likelihood; reads that do not show one change nothing.`}
       {(Array.isArray(rr.notes) ? rr.notes : []).map((t, i) => <span key={i}> {stripPaths(String(t))}</span>)}
-      {" "}A likelihood the reads raise is shown as at most 95%. The Model accuracy column is for expression alone; the table at the end of this section shows what the reads add.
+      {" "}A likelihood the reads raise is shown as at most 95%. The reads are taken to come from the same specimen as the expression file; the app cannot check that.
+      The Model accuracy column is for expression alone; the table at the end of this section shows what the reads add.
     </p>
   );
 }
@@ -342,6 +343,10 @@ export function ReadsAccuracy() {
   const unit = (c) => (c.specimens ? `${c.specimens.toLocaleString("en-US")} specimens` : `${c.cases.toLocaleString("en-US")} patients`);
   const never = (w) => `${(100 * (1 - w.carriers / w.rows)).toFixed(1)}%`;
   const falseLikely = (w) => w.likely.rows - w.likely.mutated;
+  const share = (k, n) => `${n ? Math.round((100 * k) / n) : 0}%`;
+  const ratio = (f) => share(f.real, f.real + f.not_mutated);
+  const strongText = E.tcga ? `${ratio(E.beataml.findings.strong)} of the BeatAML findings and ${ratio(E.tcga.findings.strong)} of the TCGA-LAML ones` : `${ratio(E.beataml.findings.strong)} of the BeatAML findings`;
+  const weakText = E.tcga ? `${ratio(E.beataml.findings.weak)} and ${ratio(E.tcga.findings.weak)}` : ratio(E.beataml.findings.weak);
   const cell = (key, w, word) => {
     const t = w[word];
     return (
@@ -355,7 +360,7 @@ export function ReadsAccuracy() {
     <div className="word-accuracy" data-reads-accuracy>
       <table className="mut">
         <thead>
-          <tr><th rowSpan={2}>Rated</th>{cohorts.map((c) => <th key={c.name} colSpan={2}>Mutation really there, {c.name} ({unit(c)}{c === E.tcga ? ", independent; positive findings only" : ""})</th>)}</tr>
+          <tr><th rowSpan={2}>Rated</th>{cohorts.map((c) => <th key={c.name} colSpan={2}>Mutation really there, {c.name} ({unit(c)}{c === E.tcga ? ", independent; hotspot categories only; positive findings only" : ""})</th>)}</tr>
           <tr>{cohorts.map((c) => [<th key={`${c.name}-e`}>expression alone</th>, <th key={`${c.name}-r`}>with RNA reads</th>])}</tr>
         </thead>
         <tbody>
@@ -370,8 +375,14 @@ export function ReadsAccuracy() {
       <p className="muted small" data-reads-baseline>
         Rows rated likely that were not mutated: {cohorts.map((c) => `${c.name} ${falseLikely(c.expression)} with expression alone, ${falseLikely(c.reads)} with reads`).join("; ")}.
         A model that always answered no would be right for {cohorts.map((c) => `${never(c.expression)} of the ${c.name} rows`).join(" and ")} and find none of the real mutations.
-        The reads are used for {E.beataml.categories_with_reads} of the {E.beataml.categories} categories checked, only where no measured number of that category got worse.
+        The reads refine the likelihood of {E.beataml.categories_with_reads} of the {E.beataml.categories} categories checked (the others have too few carriers, or the expression model does not rate them and the reads do not create a rating); no category was left out for looking worse.
+        A finding with at least {E.grade.alt_reads} reads that are at least {Math.round(100 * E.grade.share)}% of the reads at the site (strong) was right for {strongText}; any other finding (weak) for {weakText}, and it moves a likelihood less.
+        Which donors are held out moves the BeatAML counts a little: real mutations rated likely {E.beataml.donor_folds.likely_real[0]}-{E.beataml.donor_folds.likely_real[1]}, unlikely {E.beataml.donor_folds.unlikely_real[0]}-{E.beataml.donor_folds.unlikely_real[1]}, rated likely that were not mutated {E.beataml.donor_folds.false_likely[0]}-{E.beataml.donor_folds.false_likely[1]}.
         Measured on past data, not a promise for new data; a mutation that the patient's reads do not show can still be there.
+      </p>
+      <p className="muted small" data-reads-like-for-like>
+        Like for like: TCGA-LAML can only be read at the hotspot sites. On the {E.beataml.hotspot.categories} hotspot categories alone, BeatAML reads rate {share(E.beataml.hotspot.reads.likely.mutated, E.beataml.hotspot.reads.carriers)} of the real mutations likely (expression alone {share(E.beataml.hotspot.expression.likely.mutated, E.beataml.hotspot.expression.carriers)}) and {share(E.beataml.hotspot.reads.unlikely.mutated, E.beataml.hotspot.reads.carriers)} unlikely ({share(E.beataml.hotspot.expression.unlikely.mutated, E.beataml.hotspot.expression.carriers)}), and {share(E.beataml.hotspot.reads.likely.mutated, E.beataml.hotspot.reads.likely.rows)} of the likely ratings are real ({share(E.beataml.hotspot.expression.likely.mutated, E.beataml.hotspot.expression.likely.rows)}).
+        On all {E.beataml.panel.categories} categories of the panel on the same specimens ({E.beataml.panel.without_reads} have no read evidence and stay as they were): {share(E.beataml.panel.reads.likely.mutated, E.beataml.panel.reads.carriers)} of the real mutations rated likely (expression alone {share(E.beataml.panel.expression.likely.mutated, E.beataml.panel.expression.carriers)}), {share(E.beataml.panel.reads.unlikely.mutated, E.beataml.panel.reads.carriers)} rated unlikely ({share(E.beataml.panel.expression.unlikely.mutated, E.beataml.panel.expression.carriers)}), {share(E.beataml.panel.reads.likely.mutated, E.beataml.panel.reads.likely.rows)} of the likely ratings real ({share(E.beataml.panel.expression.likely.mutated, E.beataml.panel.expression.likely.rows)}).
       </p>
     </div>
   );

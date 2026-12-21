@@ -11,6 +11,10 @@ This module counts that evidence (`extract_evidence`) and folds it into the expr
 `samtools mpileup`). The catalogue of sites and gene models (`rna_reads_catalogue.json`) and the likelihood ratios
 (`rna_reads_rates.json`) are built from the BeatAML cohort by `scripts/rna_reads/`; nothing is fitted at run time.
 
+A positive finding is graded by its read support: a finding with many reads that are a large share of the reads at the site is
+"strong", any other is "weak", and each grade has its own likelihood ratio, because they are right at very different rates. The reads
+refine a likelihood the expression model gives; they do not create one for a category the model abstains on.
+
 Absence of reads counts as evidence against a mutation only for the profile it was measured on (hg38, STAR, 100 bp, paired); on
 any other profile only a positive finding changes a probability, because another aligner or read length can fail to show a
 mutation that is there (TopHat does not align the NPM1 insertion at all).
@@ -31,8 +35,8 @@ CATALOGUE_PATH = os.path.join(PIPE, "rna_reads_catalogue.json")
 RATES_PATH = os.path.join(PIPE, "rna_reads_rates.json")
 
 LIKELY_AT = 0.5
-# A likelihood the reads raise is shown as at most this. Against the exome labels the strongest read evidence was right 93-95% of the time
-# (BeatAML cross-validation; the exome misses some real mutations, so the true share is higher), and 81-94% of the time in TCGA-LAML.
+# A likelihood the reads raise is shown as at most this. Against the exome labels the findings raised to this ceiling were right about 94% of
+# the time in BeatAML cross-validation (the exome misses some real mutations, so the true share is higher) and 93% in TCGA-LAML.
 MAX_PROBABILITY = 0.95
 TRUNCATING = ("nonsense", "frameshift", "splice_site", "start_lost")
 _COMP = str.maketrans("ACGTN", "TGCAN")
@@ -209,7 +213,7 @@ def _itd_evidence(bam, catalogue):
     depth = 0
     seen = set()
     for read in bam.fetch(name, F.window[0] - 1, F.window[1]):
-        if read.flag & (B.FLAG_UNMAPPED | B.FLAG_SECONDARY | B.FLAG_QCFAIL | B.FLAG_SUPPLEMENTARY) or read.mapq < catalogue["rule"]["min_mapq"] or not read.cigar:
+        if read.flag & (B.FLAG_UNMAPPED | B.FLAG_SECONDARY | B.FLAG_QCFAIL | B.FLAG_SUPPLEMENTARY | B.FLAG_DUPLICATE) or read.mapq < catalogue["rule"]["min_mapq"] or not read.cigar:
             continue
         key = (read.qname, read.flag & B.FLAG_FIRST, read.flag & B.FLAG_SECOND, read.pos, tuple(read.cigar))
         if key in seen:
@@ -317,7 +321,7 @@ class _Gene(object):
                 return "synonymous", ""
             if aa2 == "*":
                 return "nonsense", "%s%d*" % (aa1, ci + 1)
-            if ci == 0:
+            if ci == 0 and self.cdna[:3] == "ATG":            # WT1's model starts at an upstream CUG codon: a change there is not a lost start
                 return "start_lost", ""
             if aa1 == "*":
                 return "stop_lost", ""
@@ -335,6 +339,10 @@ class _Gene(object):
         if near_splice and not inside:
             return "splice_site"
         return "frameshift" if length % 3 else ("inframe_ins" if is_ins else "inframe_del")
+
+
+def _bases(n):
+    return "1 base" if n == 1 else "%d bases" % n
 
 
 def _denovo_candidates(bam, catalogue, only=None):
@@ -388,11 +396,17 @@ def _denovo_candidates(bam, catalogue, only=None):
                             continue
                         cands.append((n, round(vaf, 4), depth, key, "%s:%d %s>%s %s%s" % (chrom, pos, ref, b, kind.replace("_", " "), (" " + aa) if aa else "")))
                 for seq, n in sc.ins.items():
-                    if n >= rule["min_alt"] and n / float(depth) >= rule["min_vaf"] and gene.indel(pos, len(seq), True) in TRUNCATING:
-                        cands.append((n, round(n / float(depth), 4), depth, "ins:%s:%d:%s" % (chrom, pos, seq), "%s:%d insertion of %d bases (frameshift)" % (chrom, pos, len(seq))))
+                    if n >= rule["min_alt"] and n / float(depth) >= rule["min_vaf"]:
+                        kind = gene.indel(pos, len(seq), True)
+                        if kind in TRUNCATING:
+                            cands.append((n, round(n / float(depth), 4), depth, "ins:%s:%d:%s" % (chrom, pos, seq),
+                                          "%s:%d insertion of %s (%s)" % (chrom, pos, _bases(len(seq)), kind.replace("_", " "))))
                 for ln, n in sc.dels_after.items():
-                    if n >= rule["min_alt"] and n / float(depth) >= rule["min_vaf"] and gene.indel(pos, ln, False) in TRUNCATING:
-                        cands.append((n, round(n / float(depth), 4), depth, "del:%s:%d:%d" % (chrom, pos, ln), "%s:%d deletion of %d bases (frameshift)" % (chrom, pos, ln)))
+                    if n >= rule["min_alt"] and n / float(depth) >= rule["min_vaf"]:
+                        kind = gene.indel(pos, ln, False)
+                        if kind in TRUNCATING:
+                            cands.append((n, round(n / float(depth), 4), depth, "del:%s:%d:%d" % (chrom, pos, ln),
+                                          "%s:%d deletion of %s (%s)" % (chrom, pos, _bases(ln), kind.replace("_", " "))))
         out[gname] = (cands, total_depth / float(cds_len) if cds_len else 0.0)
     return out
 
@@ -506,28 +520,35 @@ def _sigmoid(x):
     return 1.0 / (1.0 + math.exp(-max(min(x, 30.0), -30.0)))
 
 
-def combine_probability(p_expression, entry, rate, validated, prevalence=None):
+def positive_ratio(entry, rate):
+    """(likelihood ratio, support) of a positive finding. A rate with `lr_positive_strong` and `lr_positive_weak` grades the finding by its read
+    support: strong when at least `strong_min_alt_reads` reads show the change and they are at least `strong_min_vaf` of the reads at the site,
+    weak otherwise. A rate with a single `lr_positive` is used as it is (support None)."""
+    if "lr_positive_strong" not in rate:
+        return rate["lr_positive"], None
+    strong = (entry.get("alt_reads") or 0) >= rate["strong_min_alt_reads"] and (entry.get("vaf") or 0.0) >= rate["strong_min_vaf"]
+    return (rate["lr_positive_strong"], "strong") if strong else (rate["lr_positive_weak"], "weak")
+
+
+def combine_probability(p_expression, entry, rate, validated):
     """(probability, log likelihood ratio used) after the reads are taken into account.
 
-    A positive finding multiplies the odds by the category's positive likelihood ratio. Absence of reads multiplies them by the negative
-    ratio, but only on the validated profile and only when the position was covered; a low-coverage category changes nothing. A category the
-    expression model cannot rate (`p_expression` None) starts from `prevalence`, the share of carriers in the training cohort. A positive finding
-    raises a likelihood to at most MAX_PROBABILITY (or leaves it where it was, when expression alone already gave more)."""
-    if entry is None or rate is None:
+    A positive finding multiplies the odds by the category's positive likelihood ratio of its grade (`positive_ratio`). Absence of reads
+    multiplies them by the negative ratio, but only on the validated profile and only when the position was covered; a low-coverage category
+    changes nothing. The reads refine a likelihood: a category the expression model cannot rate (`p_expression` None) stays unrated. A positive
+    finding raises a likelihood to at most MAX_PROBABILITY (or leaves it where it was, when expression alone already gave more)."""
+    if entry is None or rate is None or p_expression is None:
         return p_expression, 0.0
     status = entry.get("status")
     if status == "positive":
-        llr = math.log(rate["lr_positive"])
+        llr = math.log(positive_ratio(entry, rate)[0])
     elif status == "negative" and validated:
         llr = math.log(rate["lr_negative"])
     else:
         return p_expression, 0.0
-    base = p_expression if p_expression is not None else prevalence
-    if base is None:
-        return p_expression, 0.0
-    p = _sigmoid(_logit(base) + llr)
+    p = _sigmoid(_logit(p_expression) + llr)
     if llr > 0:
-        p = min(p, max(MAX_PROBABILITY, base))         # evidence for a mutation never lowers a likelihood, and never raises it past the ceiling
+        p = min(p, max(MAX_PROBABILITY, p_expression))         # evidence for a mutation never lowers a likelihood, and never raises it past the ceiling
     return p, llr
 
 
@@ -535,18 +556,29 @@ def describe(entry):
     """One plain sentence about what the reads show, for the report."""
     s = entry.get("status")
     site = entry.get("site") or "the site"
+    src = entry.get("source")
+    depth = entry.get("depth")
     if s == "positive":
-        return "%d of %s RNA reads show the change (%s, %.1f%%)" % (entry["alt_reads"], entry["depth"] if entry.get("depth") is not None else "?", site, 100.0 * (entry.get("vaf") or 0.0))
+        return "%d of %s RNA reads show the change (%s, %.1f%%)" % (entry["alt_reads"], depth if depth is not None else "?", site, 100.0 * (entry.get("vaf") or 0.0))
     if s == "negative":
-        return "RNA reads cover the site (%s reads) and do not show the change" % (entry.get("depth") if entry.get("depth") is not None else "enough")
+        if src == "denovo":
+            g = entry.get("gene_depth")
+            return ("RNA reads cover the gene (%s reads per base on average) and show no nonsense, frameshift or splice-site change; missense changes were not examined"
+                    % (("%.0f" % g) if g is not None else "enough"))
+        if src == "npm1":
+            return "RNA reads cover the NPM1 exon 12 site (%s reads) and show no 4-base insertion" % (depth if depth is not None else "enough")
+        if src == "itd":
+            return "RNA reads cover the FLT3 juxtamembrane region (%s reads) and show no tandem duplication" % (depth if depth is not None else "enough")
+        return ("RNA reads cover the hotspot sites of this category (up to %s reads at the deepest) and none of them shows the change"
+                % (depth if depth is not None else "enough"))
     return "too few RNA reads cover the site to say"
 
 
-def apply_to_predictions(preds, evidence, rates=None, prevalence=None):
+def apply_to_predictions(preds, evidence, rates=None):
     """Fold the read evidence into the mutation prediction records in place; returns a summary dict for the report.
 
-    `preds` are the records of `bulk_mutation_result` (key "mutation"); `prevalence` maps category -> carrier share in the training cohort
-    (used for a category the expression model abstains on). A record that gets read evidence keeps the expression-only likelihood in
+    `preds` are the records of `bulk_mutation_result` (key "mutation"). The reads refine a likelihood the expression model gives; a category the model
+    abstains on (no `calibrated_probability`) is left alone. A record that gets read evidence keeps the expression-only likelihood in
     `expression_probability` and carries the evidence in `read_evidence`."""
     rates = rates or load_rates()
     cats = rates["categories"]
@@ -556,27 +588,26 @@ def apply_to_predictions(preds, evidence, rates=None, prevalence=None):
         cat = r.get("mutation")
         entry = (evidence.get("categories") or {}).get(cat)
         rate = cats.get(cat)
-        if entry is None or rate is None:
+        p0 = r.get("calibrated_probability")
+        if entry is None or rate is None or p0 is None:
             continue
         counted += 1
-        p0 = r.get("calibrated_probability")
-        p, llr = combine_probability(p0, entry, rate, validated, (prevalence or {}).get(cat))
+        p, llr = combine_probability(p0, entry, rate, validated)
         info = {"status": entry["status"], "source": entry["source"], "alt_reads": entry.get("alt_reads"), "depth": entry.get("depth"),
                 "vaf": entry.get("vaf"), "site": entry.get("site"), "log_likelihood_ratio": round(llr, 3), "sentence": describe(entry)}
+        if entry["status"] == "positive":
+            info["support"] = positive_ratio(entry, rate)[1]
         if rate.get("auroc_with_reads") is not None:
             info["auroc_with_reads"] = rate["auroc_with_reads"]       # cross-validated on BeatAML, for the category as a whole
         r["read_evidence"] = info
-        if llr != 0.0 and p is not None:
+        if llr != 0.0:
             r["expression_probability"] = p0
             r["calibrated_probability"] = round(p, 4)
             r["calibration_scope"] = "expression+reads"
-            r["calibration_basis"] = ("chance this is mutated, from expression and the patient's RNA reads: %s. Expression alone gave %s."
-                                      % (info["sentence"], ("%.0f%%" % (100 * p0)) if p0 is not None else "no rating"))
+            r["calibration_basis"] = ("chance this is mutated, from expression and the patient's RNA reads: %s. Expression alone gave %.0f%%."
+                                      % (info["sentence"], 100 * p0))
             r["expression_call"] = r.get("call")
             r["call"] = "present" if p >= LIKELY_AT else "absent"          # the same 50 percent the report's word "likely" starts at
-            if str(r.get("confidence", "")).startswith("abstain"):
-                r["expression_confidence"] = r["confidence"]
-                r["confidence"] = "ok"
             changed += 1
     return {"validated_profile": validated, "categories_with_reads": counted, "probabilities_changed": changed}
 

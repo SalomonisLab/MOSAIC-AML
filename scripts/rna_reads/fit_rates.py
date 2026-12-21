@@ -1,21 +1,23 @@
 """Fit the likelihood ratios that fold RNA-read evidence into the mutation likelihoods, and measure what the reads add.
 
 Inputs (built elsewhere in this folder or in scripts/accuracy_audit):
-  * the evidence table of the BeatAML specimens that have a BAM (collect_evidence.py: one row per specimen and category, the status the
-    app's own extractor gave: positive / negative / low_coverage);
+  * the evidence table of the BeatAML specimens that have a BAM (collect_evidence.py: one row per specimen and category, the status and the
+    read counts the app's own extractor gave: positive / negative / low_coverage);
   * the expression model's out-of-fold scores for the same specimens (scripts/accuracy_audit/data: ba.npz, oof_shipped.npz,
     shipped_model.json), the labels they are scored against (the exome calls behind the BeatAML training labels), and the donors.
 
 What it does:
   1. Expression-only likelihood for every specimen and category, out of fold (Platt refitted inside donor-grouped folds); a category the
-     model abstains on starts from its training prevalence, exactly as the app does.
-  2. Cross-fitted read likelihood ratios (donor-grouped 5 folds, shrunk toward the pooled rate of the same kind of evidence), applied as
-     in the app (`rna_reads.combine_probability`), and scored: carriers and non-carriers per word (likely / possible / unlikely), AUROC,
-     log-loss, how many real mutations each word holds and the answer-always-no baseline.
-  3. For every category, three ways to use the reads are scored against expression alone: not at all, positive findings only, and
-     positive and negative findings. A way is allowed only when no stat of the category gets worse (see `passes`); the best allowed way is
-     used. The final ratios are fitted on every row and written to `pipeline/rna_reads_rates.json`.
+     model abstains on starts from its training prevalence and is not touched by the reads (they refine a rating, they do not create one).
+  2. Every finding is put in one of three states: a strong positive (at least GRADE_ALT reads show the change and they are at least GRADE_VAF
+     of the reads at the site), a weak positive (any other), or negative (the site was covered and shows nothing). Cross-fitted likelihood
+     ratios per category and state (donor-grouped 5 folds, shrunk toward the pooled rate of the same kind of evidence), applied as in the app
+     (`rna_reads.combine_probability`), and scored: carriers and non-carriers per word (likely / possible / unlikely), AUROC, log-loss, how
+     many real mutations each word holds and the answer-always-no baseline. Reads are used in every category that has a measured ratio; no
+     category is chosen or dropped by looking at its cross-validated score, so the figures carry no selection optimism.
+  3. How much the choice of grade thresholds, of the donor folds, and of grading at all moves those figures.
   4. An outside test: the BeatAML ratios applied, positive findings only, to the TCGA-LAML hotspot read evidence.
+  5. The final ratios, fitted on every row, written to `pipeline/rna_reads_rates.json`.
 
 usage: python fit_rates.py --evidence out/beataml_evidence.tsv.gz --data <accuracy_audit data folder> --out-rates ../../pipeline/rna_reads_rates.json
            --out-evidence ../../deliverables/rna_reads_evidence.json [--tcga-evidence out/tcga_evidence.tsv.gz --tcga-truth data/tcga_truth.tsv]
@@ -43,12 +45,18 @@ PRIOR = 6.0            # pseudo-carriers / pseudo-non-carriers pulling a categor
 FPR_FLOOR = 0.003      # a category is never trusted to have fewer false findings than 3 in 1,000 non-carriers (caps the positive ratio)
 SENS_CAP = 0.97        # ... nor to find more than 97 in 100 carriers (floors the negative ratio)
 FOLDS = 5
+SEEDS = (0, 1, 2, 3, 4)  # donor-fold seeds: seed 0 gives the reported figures, the others show how much the folds move them
 ABSTAIN_BELOW = 0.65   # the model's own rule: a category with a cross-validated AUROC below this is not rated
+MIN_CARRIERS = 3       # a category with fewer carriers among the specimens measured gets no ratios
 LIKELY, POSSIBLE = 0.5, 0.2
-AUROC_TOL = 0.002      # a category's AUROC may not fall by more than this
-LOGLOSS_TOL = 0.001    # ... nor its log-loss rise by more than this
-REAL_PER_FALSE = 2.0   # every false 'likely' the reads add must come with at least this many real ones
-SEED = 0
+STATES = ("strong", "weak", "negative")
+
+# The grade of a positive finding. Compared on BeatAML (`grade_sensitivity` in the record): 5 reads and 10%, 10 and 15%, 10 and 25%, 15 and 20%,
+# 20 and 20% move the count of real mutations rated likely by about 2% at most and the log-loss by under 0.001; 10 reads and 15% has the lowest log-loss.
+GRADE_ALT = 10         # a finding is strong when at least this many reads show the change ...
+GRADE_VAF = 0.15       # ... and they are at least this share of the reads at the site
+ITD_GRADE_VAF = 0.02   # FLT3 tandem duplication: the share is of all reads over the juxtamembrane region, and about 6% in a carrier
+GRADE_PAIRS = ((GRADE_ALT, GRADE_VAF), (5, 0.10), (10, 0.25), (15, 0.20), (20, 0.20))
 
 
 def sigmoid(x):
@@ -62,7 +70,7 @@ def logit(p):
 
 # ---- the evidence table ---------------------------------------------------------------------------------------------------------
 def read_evidence(path):
-    """{(specimen, category): (source, status, site)} from a collect_evidence.py table (a category appears once per specimen)."""
+    """{(specimen, category): (source, status, site, alt_reads, vaf)} from a collect_evidence.py table (a category appears once per specimen)."""
     out = {}
     with gzip.open(path, "rt") as fh:
         head = fh.readline().rstrip("\n").split("\t")
@@ -70,7 +78,8 @@ def read_evidence(path):
         for line in fh:
             p = line.rstrip("\n").split("\t")
             key = (p[ix["specimen"]], p[ix["category"]])
-            new = (p[ix["source"]], p[ix["status"]], p[ix["site"]] if "site" in ix and ix["site"] < len(p) else "")
+            new = (p[ix["source"]], p[ix["status"]], p[ix["site"]] if "site" in ix and ix["site"] < len(p) else "",
+                   int(float(p[ix["alt_reads"]] or 0)), float(p[ix["vaf"]] or 0.0))
             if key not in out or (new[1] == "positive" and out[key][1] != "positive"):
                 out[key] = new
     return out
@@ -92,7 +101,7 @@ def singleton_sites(path=os.path.join(HERE, "data", "hotspot_sites.tsv")):
 
 
 # ---- the expression-only likelihood, out of fold ----------------------------------------------------------------------------------
-def nested_platt(score, y, groups, fallback, seed=SEED):
+def nested_platt(score, y, groups, fallback, seed=0):
     """Platt scaling of the out-of-fold score, refitted inside donor-grouped folds so the likelihood of a specimen never saw its own label."""
     z = (score - score.mean()) / score.std()
     p = fallback.copy()
@@ -108,20 +117,24 @@ def nested_platt(score, y, groups, fallback, seed=SEED):
 
 
 def expression_table(data_dir, evidence):
-    """One row per (category, specimen) that has both read evidence and an out-of-fold expression score:
-    category, specimen, donor, p_expression, label, source, status, abstained."""
+    """One row per (category, specimen) of the BeatAML specimens that have a BAM and an out-of-fold expression score. Returns (rows, missing, skipped, models):
+    rows - the categories that have read evidence: category, specimen, donor, p_expression, label, source, status, abstained, alt_reads, vaf;
+    missing - the categories the model rates that have no read source (same layout, status 'none'), only to say what the whole panel looks like;
+    skipped - categories with read evidence but no expression model."""
     ba = np.load(os.path.join(data_dir, "ba.npz"), allow_pickle=True)
     samples = [str(s) for s in ba["samples"]]
     subjects = [str(s) for s in ba["subjects"]]
     subj_of = dict(zip(samples, subjects))
     oof = np.load(os.path.join(data_dir, "oof_shipped.npz"), allow_pickle=True)
     models = json.load(open(os.path.join(data_dir, "shipped_model.json")))["models"]
-    cats = sorted({c for (_s, c) in evidence})
-    rows, skipped = [], []
+    with_reads = {c for (_s, c) in evidence}
+    bam_specimens = {s for (s, _c) in evidence}
+    rows, missing, skipped = [], [], []
     unique_sites = singleton_sites()
-    for c in cats:
-        if c not in models or c + "__oof" not in oof.files:
-            skipped.append(c)
+    for c in sorted(models):
+        if c + "__oof" not in oof.files:
+            if c in with_reads:
+                skipped.append(c)
             continue
         m = models[c]
         o, y, idx = oof[c + "__oof"], oof[c + "__y"], oof[c + "__idx"]
@@ -138,73 +151,116 @@ def expression_table(data_dir, evidence):
             p = nested_platt(o, y, np.array(subjects)[idx], p0)
         for pi, yi, ii in zip(p, y, idx):
             sid = samples[ii]
+            if c not in with_reads:
+                if sid in bam_specimens:
+                    missing.append((c, sid, subj_of[sid], float(pi), int(yi), "none", "none", abstained, 0, 0.0))
+                continue
             ev = evidence.get((sid, c))
             if ev is not None:
                 status = ev[1]
                 if ev[0] == "hotspot" and status == "positive" and yi and ev[2] in unique_sites:
                     status = "negative"                       # the catalogue holds this site only because this donor carries it
-                rows.append((c, sid, subj_of[sid], float(pi), int(yi), ev[0], status, abstained))
-    return rows, skipped
+                rows.append((c, sid, subj_of[sid], float(pi), int(yi), ev[0], status, abstained, ev[3], ev[4]))
+    return rows, missing, skipped, models
 
 
-# ---- likelihood ratios ------------------------------------------------------------------------------------------------------------
+# ---- grades and likelihood ratios ------------------------------------------------------------------------------------------------------
+def grade_rule(alt=GRADE_ALT, vaf=GRADE_VAF, itd_vaf=ITD_GRADE_VAF):
+    return {"alt": alt, "vaf": vaf, "itd_vaf": itd_vaf if vaf > 0 else 0.0}
+
+
+def thresholds(source, g):
+    return g["alt"], (g["itd_vaf"] if source == "itd" else g["vaf"])
+
+
+def state_of(source, status, alt, vaf, g):
+    if status == "positive":
+        a, v = thresholds(source, g)
+        return "strong" if (alt >= a and vaf >= v) else "weak"
+    return "negative" if status == "negative" else "low"
+
+
+def set_states(T, g):
+    for r in T:
+        r["state"] = state_of(r["source"], r["status"], r["alt"], r["vaf"], g)
+
+
 def rates_from(rows, prior=PRIOR):
-    """{category: (sensitivity, false_positive_rate, carriers, non_carriers)} with shrinkage toward the pooled rate of the same source.
-    `rows` are (category, source, label, status); a low-coverage row says nothing and is left out."""
-    per, pool = collections.defaultdict(lambda: [0, 0, 0, 0]), collections.defaultdict(lambda: [0, 0, 0, 0])
+    """{category: ({state: share of carriers}, {state: share of non-carriers}, carriers, non_carriers)} with every share shrunk toward the pooled
+    share of the same source of evidence. `rows` are (category, source, label, state); a low-coverage row says nothing and is left out."""
+    per = collections.defaultdict(lambda: [collections.Counter(), collections.Counter()])
+    pool = collections.defaultdict(lambda: [collections.Counter(), collections.Counter()])
     src_of = {}
-    for c, src, y, status in rows:
-        if status == "low_coverage":
+    for c, src, y, st in rows:
+        if st == "low":
             continue
         src_of[c] = src
-        pos = 1 if status == "positive" else 0
-        for acc in (per[c], pool[src]):
-            if y:
-                acc[0] += pos
-                acc[1] += 1
-            else:
-                acc[2] += pos
-                acc[3] += 1
+        per[c][0 if y else 1][st] += 1
+        pool[src][0 if y else 1][st] += 1
     out = {}
-    for c, (tp, n1, fp, n0) in per.items():
-        pt, pn1, pf, pn0 = pool[src_of[c]]
-        pool_s = (pt + 0.5) / (pn1 + 1.0)
-        pool_f = (pf + 0.5) / (pn0 + 1.0)
-        sens = min((tp + prior * pool_s) / (n1 + prior), SENS_CAP)
-        fpr = max((fp + prior * pool_f) / (n0 + prior), FPR_FLOOR)
-        out[c] = (sens, fpr, n1, n0)
+    for c, (car, non) in per.items():
+        pl = pool[src_of[c]]
+        pc, pn = {}, {}
+        for dist, cnts, k in ((pc, car, 0), (pn, non, 1)):
+            n, npool = sum(cnts.values()), sum(pl[k].values())
+            for st in STATES:
+                pp = (pl[k][st] + 0.5) / (npool + 0.5 * len(STATES))
+                dist[st] = (cnts[st] + prior * pp) / (n + prior)
+        pos = pc["strong"] + pc["weak"]
+        if pos > SENS_CAP:                                   # never trust a category to find more than 97 in 100 carriers
+            for st in ("strong", "weak"):
+                pc[st] *= SENS_CAP / pos
+            pc["negative"] = 1.0 - pc["strong"] - pc["weak"]
+        for st in ("strong", "weak"):                        # ... nor to have fewer than 3 false findings in 1,000 non-carriers
+            pn[st] = max(pn[st], FPR_FLOOR)
+        pn["negative"] = max(1.0 - pn["strong"] - pn["weak"], 1e-6)
+        out[c] = (pc, pn, sum(car.values()), sum(non.values()))
     return out
 
 
-def lr_pair(sens, fpr):
-    return sens / fpr, (1.0 - sens) / (1.0 - fpr)
+def ratios(pc, pn):
+    """The three likelihood ratios of a category. A positive finding never lowers a likelihood (a weak finding that non-carriers show as often as carriers
+    gets ratio 1), a negative one never raises it."""
+    return {"strong": max(pc["strong"] / pn["strong"], 1.0), "weak": max(pc["weak"] / pn["weak"], 1.0), "negative": min(pc["negative"] / pn["negative"], 1.0)}
 
 
-def cross_fit(T, seed=SEED):
-    """Donor-grouped folds: each row's ratios come from rows of other donors only. Adds lr_pos / lr_neg to every row."""
+def rate_dict(lr, source, g):
+    a, v = thresholds(source, g)
+    return {"lr_positive_strong": lr["strong"], "lr_positive_weak": lr["weak"], "lr_negative": lr["negative"], "strong_min_alt_reads": a, "strong_min_vaf": v}
+
+
+def fold_assignment(T, seed):
     donors = np.array(sorted({r["donor"] for r in T}))
     perm = np.random.RandomState(seed).permutation(len(donors))
     fold_of = {d: i % FOLDS for i, d in zip(range(len(donors)), donors[perm])}
     for r in T:
         r["fold"] = fold_of[r["donor"]]
+
+
+def cross_fit(T, g, seed=0):
+    """Donor-grouped folds: each row's ratios come from rows of other donors only. Sets `rate` (the dict the app reads) on every row of a category that
+    the reads are used for, None on the others."""
+    fold_assignment(T, seed)
+    for r in T:
+        r["rate"] = None
+    fit_rows = [r for r in T if not r["abstained"]]
     for f in range(FOLDS):
-        rates = rates_from([(r["cat"], r["source"], r["y"], r["status"]) for r in T if r["fold"] != f])
+        rates = rates_from([(r["cat"], r["source"], r["y"], r["state"]) for r in fit_rows if r["fold"] != f])
         for r in T:
-            if r["fold"] == f and r["cat"] in rates:
-                r["lr_pos"], r["lr_neg"] = lr_pair(*rates[r["cat"]][:2])
+            if r["fold"] == f and not r["abstained"] and r["cat"] in rates and rates[r["cat"]][2] >= MIN_CARRIERS - 1:
+                pc, pn, _n1, _n0 = rates[r["cat"]]
+                r["rate"] = rate_dict(ratios(pc, pn), r["source"], g)
 
 
-def after(rows, way, rate_of=None):
-    """Probability after the reads, row by row, with the app's own combination. `way` is 'none', 'positive' or 'both', or a dict
-    category -> way; `rate_of(row)` gives the ratios to use (default: the row's cross-fitted ones)."""
+def after(rows, validated=True):
+    """Probability after the reads, row by row, with the app's own combination (`rna_reads.combine_probability`) and each row's cross-fitted ratios."""
     out = []
     for r in rows:
-        w = way.get(r["cat"], "none") if isinstance(way, dict) else way
-        rate = rate_of(r) if rate_of else ({"lr_positive": r["lr_pos"], "lr_negative": r["lr_neg"]} if "lr_pos" in r else None)
-        if w == "none" or rate is None:
+        rate = r.get("rate")
+        if rate is None or r["abstained"]:
             out.append(r["p"])
             continue
-        p, _llr = RR.combine_probability(r["p"], {"status": r["status"]}, rate, w == "both")
+        p, _llr = RR.combine_probability(r["p"], {"status": r["status"], "alt_reads": r["alt"], "vaf": r["vaf"]}, rate, validated)
         out.append(p)
     return np.array(out)
 
@@ -246,54 +302,6 @@ def auroc(p, y):
     return float(roc_auc_score(y, p))
 
 
-def passes(b, a, auroc_b, auroc_a):
-    """The rule for using the reads in a category: no stat of the category may get worse in cross-validation.
-    `b` and `a` are `words` before and after; returns (ok, reason)."""
-    if a["likely"]["mutated"] < b["likely"]["mutated"]:
-        return False, "fewer real mutations rated likely (%d to %d)" % (b["likely"]["mutated"], a["likely"]["mutated"])
-    if a["unlikely"]["mutated"] > b["unlikely"]["mutated"]:
-        return False, "more real mutations rated unlikely (%d to %d)" % (b["unlikely"]["mutated"], a["unlikely"]["mutated"])
-    gained = a["likely"]["mutated"] - b["likely"]["mutated"]
-    added_false = a["false_likely"] - b["false_likely"]
-    if added_false > 0 and gained < REAL_PER_FALSE * added_false:
-        return False, "%d more false 'likely' for %d more real ones" % (added_false, gained)
-    if a["likely"]["rows"] and a["precision_likely"] < 0.5:
-        return False, "fewer than half of the 'likely' ratings are real (%.0f%%)" % (100 * a["precision_likely"])
-    if auroc_b is not None and auroc_a is not None and auroc_a < auroc_b - AUROC_TOL:
-        return False, "AUROC fell (%.3f to %.3f)" % (auroc_b, auroc_a)
-    if a["log_loss"] > b["log_loss"] + LOGLOSS_TOL:
-        return False, "log-loss rose (%.4f to %.4f)" % (b["log_loss"], a["log_loss"])
-    return True, "no stat of the category got worse"
-
-
-def choose_ways(T):
-    """For every category: the way to use the reads. Tries both findings, then positive findings only, then none.
-    Returns ({category: way}, {category: record of the scores of each way})."""
-    cats = sorted({r["cat"] for r in T})
-    y_all = np.array([r["y"] for r in T])
-    p0 = np.array([r["p"] for r in T])
-    scored = {w: after(T, w) for w in ("positive", "both")}
-    way, record = {}, {}
-    for c in cats:
-        m = np.array([r["cat"] == c for r in T])
-        y = y_all[m]
-        rec = {"source": next(r["source"] for r in T if r["cat"] == c), "abstained": bool(next(r["abstained"] for r in T if r["cat"] == c)),
-               "carriers": int(y.sum()), "non_carriers": int(len(y) - y.sum()),
-               "status_counts": dict(collections.Counter(r["status"] for r in T if r["cat"] == c)),
-               "expression_only": dict(words(p0[m], y), auroc=auroc(p0[m], y))}
-        chosen, why = "none", {}
-        for w in ("both", "positive"):
-            pw = scored[w][m]
-            rec[w] = dict(words(pw, y), auroc=auroc(pw, y))
-            ok, reason = passes(rec["expression_only"], rec[w], rec["expression_only"]["auroc"], rec[w]["auroc"])
-            why[w] = reason
-            if ok and chosen == "none":
-                chosen = w
-        way[c], rec["way"], rec["why"] = chosen, chosen, why
-        record[c] = rec
-    return way, record
-
-
 def reliability(p, y, edges=(0.0, 0.05, 0.2, 0.5, 0.8, 0.95, 1.01)):
     out = []
     p, y = np.asarray(p), np.asarray(y)
@@ -304,10 +312,15 @@ def reliability(p, y, edges=(0.0, 0.05, 0.2, 0.5, 0.8, 0.95, 1.01)):
     return out
 
 
+def headline(w):
+    return {"likely_real": w["likely"]["mutated"], "likely_rows": w["likely"]["rows"], "unlikely_real": w["unlikely"]["mutated"], "false_likely": w["false_likely"],
+            "log_loss": w["log_loss"]}
+
+
 # ---- TCGA-LAML: BeatAML ratios, positive findings only ---------------------------------------------------------------------------------
 def tcga_rows(args):
     """Hotspot categories of TCGA-LAML (TopHat, hg19, 50 bp): the expression likelihood the app shows (the shipped model's TCGA scores through
-    the app's calibration step), the read status, and the truth = the exome calls (cBioPortal labels plus the GDC MAFs)."""
+    the app's calibration step), the read status and counts, and the truth = the exome calls (cBioPortal labels plus the GDC MAFs)."""
     import importlib.util
     D = args.data
     spec = importlib.util.spec_from_file_location("calibration_utils", os.path.join(ROOT, "pipeline", "amlmm", "calibration_utils.py"))
@@ -342,27 +355,40 @@ def tcga_rows(args):
             p0 = r["calibrated_probability"]
             if p0 is None:
                 p0 = MOD[c]["n_pos"] / float(MOD[c]["n_total"])
-            rows.append({"cat": c, "case": case, "p": float(p0), "y": int(max(int(ty), 1 if c in gdc.get(case, ()) else 0)), "status": e[1], "abstained": weak})
+            rows.append({"cat": c, "case": case, "p": float(p0), "y": int(max(int(ty), 1 if c in gdc.get(case, ()) else 0)), "source": e[0], "status": e[1],
+                         "alt": e[3], "vaf": e[4], "abstained": weak, "rate": None})
     return rows
 
 
-def tcga_external(args, rates, way):
+def tcga_external(args, rates):
     rows = tcga_rows(args)
     rows = [r for r in rows if r["cat"] in rates]
     if not rows:
         return None
+    for r in rows:
+        r["rate"] = rates[r["cat"]]
     y = np.array([r["y"] for r in rows])
     p_before = np.array([r["p"] for r in rows])
-    p_after = after(rows, {c: ("positive" if w != "none" else "none") for c, w in way.items()}, rate_of=lambda r: rates[r["cat"]])
+    p_after = after(rows, validated=False)                 # a profile the ratios were not measured on: positive findings only
+    by_cat = {}
+    for c in sorted({r["cat"] for r in rows}):
+        m = np.array([r["cat"] == c for r in rows])
+        by_cat[c] = {"before": words(p_before[m], y[m]), "after": words(p_after[m], y[m])}
+    grades = {}
+    for gr in ("strong", "weak"):
+        sel = [r for r in rows if r["status"] == "positive" and state_of(r["source"], r["status"], r["alt"], r["vaf"], GRADE) == gr]
+        grades[gr] = {"real": sum(r["y"] for r in sel), "not_mutated": sum(1 - r["y"] for r in sel)}
     return {"cases": len({r["case"] for r in rows}), "rows": len(rows), "before": words(p_before, y), "after_positive_only": words(p_after, y),
             "reliability_before": reliability(p_before, y), "reliability_after": reliability(p_after, y),
             "read_found": int(sum(1 for r in rows if r["status"] == "positive" and r["y"] == 1)),
             "read_false_alarm": int(sum(1 for r in rows if r["status"] == "positive" and r["y"] == 0)),
-            "by_category": {c: {"before": words(p_before[[r["cat"] == c for r in rows]], y[[r["cat"] == c for r in rows]]),
-                                "after": words(p_after[[r["cat"] == c for r in rows]], y[[r["cat"] == c for r in rows]])} for c in sorted({r["cat"] for r in rows})}}
+            "findings_by_grade": grades, "by_category": by_cat}
 
 
 # ---- main ---------------------------------------------------------------------------------------------------------------------------------
+GRADE = grade_rule()
+
+
 def sha256_text(path):
     """SHA-256 of a text file with Windows line ends read as Unix ones, so a checkout on any system gives the same value."""
     with open(path, "rb") as fh:
@@ -371,9 +397,15 @@ def sha256_text(path):
 
 
 def line(name, w):
-    return "%-30s likely %4d rated, %4d real (catch %.0f%%, precision %.0f%%) | possible %4d, %3d real | unlikely %5d rated, %4d real (%.0f%% of carriers) | false likely %d | accuracy %.1f%% (always-no %.1f%%) | log-loss %.4f" % (
+    return "%-34s likely %4d rated, %4d real (catch %.0f%%, precision %.0f%%) | possible %4d, %3d real | unlikely %5d rated, %4d real (%.0f%% of carriers) | false likely %d | accuracy %.1f%% (always-no %.1f%%) | log-loss %.4f" % (
         name, w["likely"]["rows"], w["likely"]["mutated"], 100 * w["catch_likely"], 100 * (w["precision_likely"] or 0), w["possible"]["rows"], w["possible"]["mutated"],
         w["unlikely"]["rows"], w["unlikely"]["mutated"], 100 * w["miss_unlikely"], w["false_likely"], 100 * w["accuracy_at_50"], 100 * w["always_no_accuracy"], w["log_loss"])
+
+
+def run_cv(T, g, seed=0):
+    set_states(T, g)
+    cross_fit(T, g, seed)
+    return after(T)
 
 
 def main():
@@ -388,73 +420,137 @@ def main():
     args = ap.parse_args()
 
     evidence = read_evidence(args.evidence)
-    rows, skipped = expression_table(args.data, evidence)
-    T = [dict(cat=c, sid=s, donor=d, p=p, y=y, source=src, status=st, abstained=ab) for (c, s, d, p, y, src, st, ab) in rows]
+    rows, missing, skipped, models = expression_table(args.data, evidence)
+    keys = ("cat", "sid", "donor", "p", "y", "source", "status", "abstained", "alt", "vaf")
+    T = [dict(zip(keys, r)) for r in rows]
+    M = [dict(zip(keys, r)) for r in missing]
     print("evaluable rows %d, carriers %d, categories %d (no expression model for: %s)" % (len(T), sum(r["y"] for r in T), len({r["cat"] for r in T}), ", ".join(skipped) or "none"))
-    cross_fit(T)
-    way, record = choose_ways(T)
     y = np.array([r["y"] for r in T])
     p_before = np.array([r["p"] for r in T])
-    p_every = after(T, "both")
-    p_ship = after(T, way)
-    used = {c: w for c, w in way.items() if w != "none"}
-    print("\nreads used in %d of %d categories (%d with both findings, %d with positive findings only)" % (
-        len(used), len(way), sum(1 for w in used.values() if w == "both"), sum(1 for w in used.values() if w == "positive")))
-    for c in sorted(way):
-        if way[c] == "none":
-            print("  not used: %-28s both: %s | positive only: %s" % (c, record[c]["why"]["both"], record[c]["why"]["positive"]))
-    for name, p in (("expression only", p_before), ("reads, every category", p_every), ("reads, where they help", p_ship)):
-        print(line(name, words(p, y)))
-    au_b = [record[c]["expression_only"]["auroc"] for c in record if record[c]["expression_only"]["auroc"] is not None]
-    au_a = [(record[c][record[c]["way"]]["auroc"] if record[c]["way"] != "none" else record[c]["expression_only"]["auroc"]) for c in record if record[c]["expression_only"]["auroc"] is not None]
-    print("per-category AUROC: mean %.3f -> %.3f, median %.3f -> %.3f" % (np.mean(au_b), np.mean(au_a), np.median(au_b), np.median(au_a)))
-    out = {"schema": 1, "catalogue_version": RR.load_catalogue(args.catalogue).get("version"),
-           "settings": {"prior_strength": PRIOR, "false_positive_rate_floor": FPR_FLOOR, "sensitivity_cap": SENS_CAP, "folds": FOLDS, "auroc_tolerance": AUROC_TOL,
-                        "log_loss_tolerance": LOGLOSS_TOL, "real_per_false_likely": REAL_PER_FALSE, "max_probability": RR.MAX_PROBABILITY},
-           "beataml": {"specimens": len({r["sid"] for r in T}), "donors": len({r["donor"] for r in T}), "categories_evaluated": len(way), "categories_with_reads": len(used),
-                       "expression_only": words(p_before, y), "reads_every_category": words(p_every, y), "reads_where_they_help": words(p_ship, y),
-                       "auroc_mean": {"before": round(float(np.mean(au_b)), 4), "after": round(float(np.mean(au_a)), 4)},
-                       "auroc_median": {"before": round(float(np.median(au_b)), 4), "after": round(float(np.median(au_a)), 4)},
-                       "reliability_before": reliability(p_before, y), "reliability_after": reliability(p_ship, y)},
-           "by_source": {}, "categories": record}
-    out["findings_by_source"] = {}
+    cats = sorted({r["cat"] for r in T})
+    carriers = {c: sum(r["y"] for r in T if r["cat"] == c and r["status"] != "low_coverage") for c in cats}
+    abstained = {c for c in cats if next(r["abstained"] for r in T if r["cat"] == c)}
+    few = {c for c in cats if c not in abstained and carriers[c] < MIN_CARRIERS}
+    used = [c for c in cats if c not in abstained and c not in few]
+
+    # the reported figures: seed 0 and the grade chosen; and how far the donor folds, the thresholds and grading itself move them
+    per_seed = {s: headline(words(run_cv(T, GRADE, s), y)) for s in SEEDS}
+    sensitivity = []
+    for alt, vaf in GRADE_PAIRS:
+        sensitivity.append(dict(alt_reads=alt, share=vaf, **headline(words(run_cv(T, grade_rule(alt, vaf), 0), y))))
+    p_ungraded = run_cv(T, grade_rule(0, 0.0), 0)
+    sensitivity.append(dict(alt_reads=0, share=0.0, note="not graded: every positive finding has one ratio", **headline(words(p_ungraded, y))))
+    p_reads = run_cv(T, GRADE, 0)            # leaves the graded states and the seed-0 ratios on the rows
+    w_before, w_after, w_ungraded = words(p_before, y), words(p_reads, y), words(p_ungraded, y)
+    print("\nreads used in %d of %d categories with read evidence (not used: %d abstained by the model, %d with fewer than %d carriers)" % (len(used), len(cats), len(abstained), len(few), MIN_CARRIERS))
+    for name, w in (("expression only", w_before), ("reads, not graded", w_ungraded), ("reads, graded", w_after)):
+        print(line(name, w))
+    print("donor-fold seeds:", {s: v for s, v in per_seed.items()})
+    for rec in sensitivity:
+        print("  grade %2d reads / %.2f: likely %d real of %d, unlikely %d, false likely %d, log-loss %.4f  %s" % (rec["alt_reads"], rec["share"], rec["likely_real"], rec["likely_rows"],
+              rec["unlikely_real"], rec["false_likely"], rec["log_loss"], rec.get("note", "")))
+
+    # per category, per source, per grade
+    record = {}
+    for c in cats:
+        m = np.array([r["cat"] == c for r in T])
+        yc = y[m]
+        rows_c = [r for r in T if r["cat"] == c]
+        states = {k: dict(collections.Counter(r["state"] for r in rows_c if r["y"] == k)) for k in (1, 0)}
+        record[c] = {"source": rows_c[0]["source"], "abstained": c in abstained, "carriers": int(yc.sum()), "carriers_covered": int(carriers[c]), "non_carriers": int(len(yc) - yc.sum()),
+                     "states_carriers": states[1], "states_non_carriers": states[0],
+                     "expression_only": dict(words(p_before[m], yc), auroc=auroc(p_before[m], yc)),
+                     "reads": dict(words(p_reads[m], yc), auroc=auroc(p_reads[m], yc)), "reads_used": c in used}
+    au_b = [record[c]["expression_only"]["auroc"] for c in used if record[c]["expression_only"]["auroc"] is not None]
+    au_a = [record[c]["reads"]["auroc"] for c in used if record[c]["reads"]["auroc"] is not None]
+    print("per-category AUROC (categories with reads): mean %.3f -> %.3f, median %.3f -> %.3f" % (np.mean(au_b), np.mean(au_a), np.median(au_b), np.median(au_a)))
+    worse = [(c, record[c]["expression_only"]["auroc"], record[c]["reads"]["auroc"]) for c in used if record[c]["expression_only"]["auroc"] and record[c]["reads"]["auroc"] and record[c]["reads"]["auroc"] < record[c]["expression_only"]["auroc"] - 0.002]
+    print("categories whose AUROC is lower with reads:", ", ".join("%s %.3f -> %.3f" % w for w in worse) or "none")
+
+    findings = {}
+    for src in sorted({r["source"] for r in T}):
+        rs = [r for r in T if r["source"] == src and not r["abstained"] and r["cat"] in used]
+        cov = [r for r in rs if r["status"] != "low_coverage"]
+        findings[src] = {"carriers": sum(r["y"] for r in cov), "found_strong": sum(1 for r in cov if r["y"] and r["state"] == "strong"), "found_weak": sum(1 for r in cov if r["y"] and r["state"] == "weak"),
+                         "non_carriers": sum(1 for r in cov if not r["y"]), "false_strong": sum(1 for r in cov if not r["y"] and r["state"] == "strong"),
+                         "false_weak": sum(1 for r in cov if not r["y"] and r["state"] == "weak"), "low_coverage_rows": len(rs) - len(cov)}
+        print("  %-8s carriers %4d found strong %4d weak %3d | non-carriers %5d false strong %3d weak %3d" % (src, findings[src]["carriers"], findings[src]["found_strong"], findings[src]["found_weak"],
+              findings[src]["non_carriers"], findings[src]["false_strong"], findings[src]["false_weak"]))
+    by_source = {}
     for src in sorted({r["source"] for r in T}):
         m = np.array([r["source"] == src for r in T])
-        out["by_source"][src] = {"before": words(p_before[m], y[m]), "after": words(p_ship[m], y[m])}
-        rs = [r for r in T if r["source"] == src]
-        cov = [r for r in rs if r["status"] != "low_coverage"]
-        out["findings_by_source"][src] = {"carriers": sum(r["y"] for r in cov), "found": sum(1 for r in cov if r["y"] and r["status"] == "positive"),
-                                          "non_carriers": sum(1 for r in cov if not r["y"]), "false_findings": sum(1 for r in cov if not r["y"] and r["status"] == "positive"),
-                                          "low_coverage_rows": len(rs) - len(cov)}
-    # the final ratios: every row, the categories the reads help
-    final = rates_from([(r["cat"], r["source"], r["y"], r["status"]) for r in T])
+        by_source[src] = {"before": words(p_before[m], y[m]), "after": words(p_reads[m], y[m])}
+
+    # the same specimens over the whole panel (the categories without a read source stay as expression alone), and the hotspot categories alone
+    ya = np.array([r["y"] for r in T] + [r["y"] for r in M])
+    pa_before = np.concatenate([p_before, [r["p"] for r in M]])
+    pa_after = np.concatenate([p_reads, [r["p"] for r in M]])
+    w_all = {"categories": len({r["cat"] for r in T} | {r["cat"] for r in M}), "expression_only": words(pa_before, ya), "reads": words(pa_after, ya),
+             "without_read_source": sorted({r["cat"] for r in M})}
+    mh = np.array([r["source"] == "hotspot" and not r["abstained"] for r in T])
+    w_hot = {"categories": sorted({r["cat"] for r in T if r["source"] == "hotspot"}), "expression_only": words(p_before[mh], y[mh]), "reads": words(p_reads[mh], y[mh])}
+    print(line("whole panel, expression only", w_all["expression_only"]))
+    print(line("whole panel, reads", w_all["reads"]))
+    print(line("hotspot categories, expression", w_hot["expression_only"]))
+    print(line("hotspot categories, reads", w_hot["reads"]))
+
+    out = {"schema": 2, "catalogue_version": RR.load_catalogue(args.catalogue).get("version"),
+           "settings": {"prior_strength": PRIOR, "false_positive_rate_floor": FPR_FLOOR, "sensitivity_cap": SENS_CAP, "folds": FOLDS, "min_carriers": MIN_CARRIERS,
+                        "grade": {"strong_min_alt_reads": GRADE_ALT, "strong_min_share": GRADE_VAF, "flt3_itd_strong_min_share": ITD_GRADE_VAF}, "max_probability": RR.MAX_PROBABILITY},
+           "beataml": {"specimens": len({r["sid"] for r in T}), "donors": len({r["donor"] for r in T}), "categories_evaluated": len(cats), "categories_with_reads": len(used),
+                       "expression_only": w_before, "reads": w_after, "reads_not_graded": w_ungraded, "whole_panel": w_all, "hotspot_categories": w_hot,
+                       "auroc_mean": {"before": round(float(np.mean(au_b)), 4), "after": round(float(np.mean(au_a)), 4)},
+                       "auroc_median": {"before": round(float(np.median(au_b)), 4), "after": round(float(np.median(au_a)), 4)},
+                       "reliability_before": reliability(p_before, y), "reliability_after": reliability(p_reads, y)},
+           "donor_fold_seeds": {str(s): v for s, v in per_seed.items()}, "grade_sensitivity": sensitivity,
+           "by_source": by_source, "findings_by_source": findings, "categories": record}
+
+    # the final ratios: every row of the categories the reads are used for
+    fit_rows = [r for r in T if not r["abstained"]]
+    final = rates_from([(r["cat"], r["source"], r["y"], r["state"]) for r in fit_rows])
     rates = {}
-    for c in sorted(used):
-        sens, fpr, n1, n0 = final[c]
-        lp, ln = lr_pair(sens, fpr)
-        rates[c] = {"source": record[c]["source"], "lr_positive": round(lp, 3), "lr_negative": round(ln if used[c] == "both" else 1.0, 4),
-                    "negative_findings": "used" if used[c] == "both" else "not used", "sensitivity": round(sens, 4), "false_positive_rate": round(fpr, 5),
+    for c in used:
+        pc, pn, n1, n0 = final[c]
+        lr = ratios(pc, pn)
+        a, v = thresholds(record[c]["source"], GRADE)
+        rates[c] = {"source": record[c]["source"], "lr_positive_strong": round(lr["strong"], 3), "lr_positive_weak": round(lr["weak"], 3), "lr_negative": round(lr["negative"], 4),
+                    "strong_min_alt_reads": a, "strong_min_vaf": v,
+                    "sensitivity_strong": round(pc["strong"], 4), "sensitivity_weak": round(pc["weak"], 4),
+                    "false_positive_rate_strong": round(pn["strong"], 5), "false_positive_rate_weak": round(pn["weak"], 5),
                     "carriers": int(n1), "non_carriers": int(n0)}
-        for key, src in (("auroc_expression_only", record[c]["expression_only"]["auroc"]), ("auroc_with_reads", record[c][used[c]]["auroc"])):
+        for key, src in (("auroc_expression_only", record[c]["expression_only"]["auroc"]), ("auroc_with_reads", record[c]["reads"]["auroc"])):
             if src is not None:
                 rates[c][key] = round(src, 3)
-    withheld = {c: "; ".join("%s: %s" % (w, record[c]["why"][w]) for w in ("both", "positive")) for c in way if way[c] == "none"}
+    not_used = {}
+    for c in sorted(models):
+        if c in rates:
+            continue
+        if c in abstained or (models[c].get("cv_auroc") is None or models[c]["cv_auroc"] < ABSTAIN_BELOW):
+            not_used[c] = "the expression model does not rate this category (cross-validated AUROC below %.2f), and the reads refine a rating but do not create one" % ABSTAIN_BELOW
+        elif c in few:
+            not_used[c] = "fewer than %d carriers among the specimens measured" % MIN_CARRIERS
+        elif c in {r["cat"] for r in M}:
+            not_used[c] = "no read evidence is counted for this category"
+        else:
+            not_used[c] = "no read evidence in the measured specimens"
+    out["not_used"] = not_used
     if args.tcga_evidence and args.tcga_truth:
-        ext = tcga_external(args, rates, way)
+        ext = tcga_external(args, rates)
         out["tcga"] = ext
         if ext:
             print()
             print(line("TCGA-LAML expression only", ext["before"]))
             print(line("TCGA-LAML reads (positive)", ext["after_positive_only"]))
-            print("TCGA-LAML: %d cases, reads found %d of the %d carriers, %d false findings among %d non-carriers" % (
-                ext["cases"], ext["read_found"], ext["before"]["carriers"], ext["read_false_alarm"], ext["before"]["non_carriers"]))
+            print("TCGA-LAML: %d cases, reads found %d of the %d carriers, %d false findings among %d non-carriers; strong findings %s, weak findings %s" % (
+                ext["cases"], ext["read_found"], ext["before"]["carriers"], ext["read_false_alarm"], ext["before"]["non_carriers"], ext["findings_by_grade"]["strong"], ext["findings_by_grade"]["weak"]))
     out["files"] = {}
     if args.out_rates:
-        doc = {"schema": 1, "catalogue_version": out["catalogue_version"], "settings": out["settings"],
+        doc = {"schema": 2, "catalogue_version": out["catalogue_version"], "settings": out["settings"],
                "how": "Each ratio is (share of carriers with the finding) / (share of non-carriers with it), from the BeatAML specimens with an RNA BAM, shrunk toward the pooled "
-                      "rate of the same kind of evidence (scripts/rna_reads/fit_rates.py). A positive finding multiplies the odds by lr_positive; a covered position with no "
-                      "finding multiplies them by lr_negative on the validated profile only (1.0 where negative findings were not helpful in cross-validation).",
-               "categories": rates, "withheld": withheld}
+                      "rate of the same kind of evidence (scripts/rna_reads/fit_rates.py). A positive finding multiplies the odds by lr_positive_strong when at least "
+                      "strong_min_alt_reads reads show it and they are at least strong_min_vaf of the reads at the site, by lr_positive_weak otherwise; a covered position with "
+                      "no finding multiplies them by lr_negative, on the validated profile only. No category was chosen or dropped by its cross-validated score.",
+               "categories": rates, "not_used": not_used}
         with open(args.out_rates, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(doc, fh, indent=1, sort_keys=True)
             fh.write("\n")
@@ -463,7 +559,6 @@ def main():
     cat_path = args.catalogue or RR.CATALOGUE_PATH
     out["files"]["pipeline/rna_reads_catalogue.json"] = sha256_text(cat_path)
     out["generated"] = time.strftime("%Y-%m-%d")
-    out["withheld"] = withheld
     if args.out_evidence:
         with open(args.out_evidence, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(out, fh, indent=1, sort_keys=True)

@@ -24,8 +24,8 @@ Three tests. For the mutation models none of them is on patients a shipped model
 3. **Mutations cannot reach it from expression counts.** When the report says *likely*, the mutation was really there 70% of the time in
    cross-validation (the calibration curve fitted without the row's donor) and 49% in TCGA-LAML (34 of 70). But 58% and 56% of the real mutations are rated *unlikely*, and *likely* holds only 25% and 18% of them. In children, *likely* was right for FLT3-ITD (47 of 47)
    and NPM1 (45 of 48) but caught only 19% and 33% of their carriers. Only 9 of the 47 rated mutations have an AUROC of 0.95 or more; the median is 0.84.
-   The reads of the patient's own RNA are the one input that moves this a long way (v0.2.6, optional BAM, section 9): in BeatAML specimens that have a BAM, cross-validated, *likely* was right 88% of the time (77% from expression alone)
-   and held 78% of the real mutations (38%); the share of real mutations rated *unlikely* fell from 46% to 18%. On TCGA-LAML's hotspot categories (another aligner, shorter reads) *likely* was right 76% of the time and held 87% (14%). Still short of 95%.
+   The reads of the patient's own RNA are the one input that moves this a long way (v0.2.6, optional BAM, section 9): in BeatAML specimens that have a BAM, cross-validated, *likely* was right 89% of the time (77% from expression alone)
+   and held 78% of the real mutations (38%); the share of real mutations rated *unlikely* fell from 46% to 19%. On TCGA-LAML's hotspot categories (another aligner, shorter reads) *likely* was right 76% of the time and held 78% (14%). Still short of 95%.
 4. **The healthy-vs-AML check cannot tell remission marrow from AML:** it cleared none of 355 remission marrows in children (AUROC 0.85) and 11
    of 20 healthy marrows in the earlier test. It says "AML not ruled out", never "AML".
 5. **Plain accuracy hides all of this.** Only 4% of (patient, mutation) rows in TCGA-LAML are mutated, so "no mutation" every time scores
@@ -72,8 +72,8 @@ At the *likely* cut-off plain accuracy is 1.5 and 0.4 points above "no mutation,
 | Healthy-vs-AML check | AML side: 1,543 of 1,546 children and 151 of 151 adults not excluded. Healthy side: 0 of 355 remission marrows cleared (AUROC 0.85); 11 of 20 healthy marrows cleared | TARGET-AML; GSE114868 (`bulk_fusion_and_gate_validation.json`) | AML side yes, healthy side no | 20 healthy marrows to learn from; remission marrow is not healthy marrow (70 of the 355 have no clinical record) |
 | Mutation rated *unlikely* | really not mutated 97.6% (CV), 98.1% (TCGA-LAML); "no mutation" every time is 96.0% and 96.9%, and 58% and 56% of the real mutations are rated *unlikely* | both | **no**: it mostly repeats how rare mutations are | rare positives |
 | Mutation rated *likely* | really there 70% (CV), 49% (TCGA-LAML); holds 25% and 18% of the real mutations | both | **no** | section 4 |
-| Mutation rated *likely*, with the patient's RNA reads (optional BAM, v0.2.6) | really there 88% (BeatAML cross-validation, 450 specimens that have a BAM), 76% (TCGA-LAML hotspot categories, positive findings only); holds 78% and 87% of the real mutations, against 38% and 14% from expression alone on the same rows | both | **no** | section 9: missense changes, subclones, low-expression genes |
-| Mutation rated *unlikely*, with the patient's RNA reads | 18% (BeatAML) and 5% (TCGA-LAML) of the real mutations rated *unlikely*, against 46% and 46% from expression alone; "no mutation" every time scores 94.7% and 96.4% on those rows | both | **no** | section 9 |
+| Mutation rated *likely*, with the patient's RNA reads (optional BAM, v0.2.6) | really there 89% (BeatAML cross-validation, 450 specimens that have a BAM), 76% (TCGA-LAML hotspot categories, positive findings only); holds 78% and 78% of the real mutations, against 38% and 14% from expression alone on the same rows | both | **no** | section 9: missense changes, subclones, low-expression genes |
+| Mutation rated *unlikely*, with the patient's RNA reads | 19% (BeatAML) and 7% (TCGA-LAML) of the real mutations rated *unlikely*, against 46% and 47% from expression alone; "no mutation" every time scores 94.7% and 96.5% on those rows | both | **no** | section 9 |
 | Cell makeup, 9 lineages | dominant lineage right 86% (n = 192) | `coarse_deconv_validation.json`, not re-measured here | no | megakaryocytic r = 0.40 |
 | Remission (intensive) | AUROC 0.71 across 3 cohorts (base rate 67%) | `clinical_response_validation.json`, not re-measured here | not meaningful | biology and treatment variation |
 | Survival | C-index 0.73 (95% interval 0.68 to 0.78), 2-year AUC 0.80; age plus ELN risk alone 0.70 | TCGA-LAML, `VALIDATION_TCGA_LAML.md`, not re-measured here | not meaningful | same |
@@ -342,54 +342,65 @@ An independent reviewer rebuilt every number from the raw data and found no leak
 ## 9. The patient's RNA reads (v0.2.6)
 
 **What it adds.** An optional BAM (coordinate-sorted, indexed, the same patient's RNA). The app counts, in the reads themselves, the hotspot substitutions of 23 mutation categories (94 sites), the NPM1 four-base insertion, an FLT3 tandem duplication, and truncating changes
-(nonsense, frameshift, splice site) in 25 loss-of-function genes that no population database lists, and moves each mutation's likelihood by what it finds (`pipeline/amlmm/modalities/rna_reads.py`; `scripts/rna_reads/README.md`). A finding multiplies the odds by a ratio measured in BeatAML; a covered position with no finding lowers them
-only on the profile the ratios were measured on (hg38, STAR, 100-base paired reads), and a likelihood the reads raise is shown as at most 95%. Reads are used for 36 of the 44 categories that were checked, and only where, in cross-validation, no measured stat of that category got worse. The reader needs only Python's standard library
-and gives the same base counts as `samtools mpileup -q20 -Q20 -B` at 4,476 of 4,477 positions (60 BeatAML BAMs).
+(nonsense, frameshift, splice site) in 25 loss-of-function genes that no population database lists, and moves each mutation's likelihood by what it finds (`pipeline/amlmm/modalities/rna_reads.py`; `scripts/rna_reads/README.md`).
+A positive finding is graded by its read support: with at least 10 reads that are at least 15% of the reads at the site (2% for an FLT3 duplication, which is counted as a share of all reads over the region) it is *strong*, otherwise *weak*, and each grade has its own ratio, because they are right at very different rates:
+in BeatAML 93% of strong findings were real mutations (696 of 751) and 46% of weak ones (66 of 144); in TCGA-LAML 89% (59 of 66) and 60% (15 of 25). A strong finding multiplies the odds by a ratio measured in BeatAML (22 to 321, median 196), a weak one by a smaller one (2 to 71, median 13); a covered position with no finding lowers them
+only on the profile the ratios were measured on (hg38, STAR, 100-base paired reads), and a likelihood the reads raise is shown as at most 95%. The reads refine a likelihood the expression model gives: a category it abstains on (CBL, SMC1A, FLT3 other TKD/JM) stays *not rated*. Reads are used for the 41 categories that have a read source, a rating and at least 3 carriers
+(SETBP1 has 2); no category was chosen or dropped by how it scored. The reader needs only Python's standard library and gives the same base counts as `samtools mpileup -q20 -Q20 -B` at all but 1 of 4,477 positions (60 BeatAML BAMs); an independent check of 44,220 positions in 6 BAMs found 30 (0.07%) that differ by one read.
 
 **How it was measured.** The app's own extractor was run on 510 BeatAML and 179 TCGA-LAML RNA BAMs on the lab's cluster. BeatAML: 450 specimens from 410 donors that have a BAM and an exome-based label, the ratios cross-fitted by donor (a specimen's ratios never saw its donor), the expression likelihood taken out of fold; the
 hotspot catalogue was read off the same exome table, so a carrier of a site no other donor has counts as not found. TCGA-LAML: 137 patients, the BeatAML ratios applied with positive findings only (TopHat, hg19, 50-base reads, no NPM1 insertion in the alignments), truth from cBioPortal and the GDC MAFs.
-The choice of the 36 categories used the same BeatAML cross-validation, so the TCGA-LAML column is the independent one.
+Three things were checked because they could flatter the BeatAML column. (1) Choosing which categories use the reads by their cross-validated score, as the first version did, is optimistic: that choice is gone. (2) The grade limits (10 reads, 15%) were picked among five pairs on this cohort: the counts of real mutations rated *likely* move by about 2% at most and the log-loss by under 0.001 between them, and changing which donors are held out moves
+them by a few rows (*likely* 742 to 747, *unlikely* 179 to 182, false *likely* 88 to 96). (3) The list of changes seen in 1% or more of the specimens (the cohort filter) was built from the same 510 specimens: rebuilding it without each specimen's own entry changes the counts by 1 row.
+Grading itself pays: with one ratio for every finding the same cross-validation rates 117 non-mutated rows *likely* (graded: 92; expression alone: 108).
 
 | | BeatAML cross-validation: expression alone | with reads | TCGA-LAML hotspot categories: expression alone | with reads (positive only) |
 |---|---|---|---|---|
-| rows, real mutations | 17,994 rows, 962 real | same | 2,329 rows, 85 real | same |
-| real mutations rated *likely* | 368 (38%) | 755 (78%) | 12 (14%) | 74 (87%) |
-| rated *likely* that are real | 77% (368 of 476) | 88% (755 of 859) | 60% (12 of 20) | 76% (74 of 98) |
-| real mutations rated *unlikely* | 440 (46%) | 172 (18%) | 39 (46%) | 4 (5%) |
-| rated *likely* that are not mutated | 108 | 104 | 8 | 24 |
-| accuracy at 50% (always "no": 94.7% and 96.4%) | 96.1% | 98.3% | 96.5% | 98.5% |
-| log-loss | 0.1305 | 0.0686 | 0.1114 | 0.0761 |
-| per-mutation AUROC, mean (median) | 0.804 (0.818) | 0.902 (0.950) | | |
+| rows, real mutations | 17,994 rows, 962 real | same | 2,466 rows, 87 real | same |
+| real mutations rated *likely* | 368 (38%) | 747 (78%) | 12 (14%) | 68 (78%) |
+| rated *likely* that are real | 77% (368 of 476) | 89% (747 of 839) | 60% (12 of 20) | 76% (68 of 90) |
+| real mutations rated *unlikely* | 440 (46%) | 182 (19%) | 41 (47%) | 6 (7%) |
+| rated *likely* that are not mutated | 108 | 92 | 8 | 22 |
+| accuracy at 50% (always "no": 94.7% and 96.5%) | 96.1% | 98.3% | 96.6% | 98.3% |
+| log-loss | 0.1305 | 0.0667 | 0.1083 | 0.0706 |
+| per-mutation AUROC, mean (median), the 41 categories with reads | 0.820 (0.829) | 0.933 (0.952) | | |
+
+The two columns are not like for like (TCGA-LAML can only be read at the hotspot sites). On the 18 hotspot categories alone BeatAML gives: *likely* holds 89% of the real mutations (expression alone 29%), 9% are rated *unlikely* (52%), 93% of the *likely* ratings are real (72%), 25 non-mutated rows rated *likely* (42).
+Over all 50 categories of the panel on the same specimens (6 have no read source and stay as they were): *likely* holds 74% of the real mutations (38%), 22% are rated *unlikely* (46%), 88% of the *likely* ratings are real (77%), 106 non-mutated rows rated *likely* (122), accuracy 98.1% (always "no": 94.8%).
 
 What the reads find, against the exome labels (BeatAML, rows with enough coverage): hotspot sites 337 of 370 real mutations (91%) with 34 findings in 6,926 patients without (0.5%); the NPM1 insertion 86 of 86 with 9 in 322 (2.8%); an FLT3 duplication 93 of 105 (89%) with 18 in 338 (5.3%);
-truncating changes in the 25 genes 247 of 382 (65%, since a missense change is not looked for) with 79 in 8,583 (0.9%). Part of the false findings are probably real mutations the exome missed: 6 of TCGA-LAML's 16 extra false *likely* ratings are SRSF2 findings at 38-58% of reads with the P95H/L/R spectrum
-(exome capture covers the first exon of SRSF2 poorly), and against the clinical panel as a second truth an earlier count of the hotspot findings (samtools pileups) had 10 wrong in 4,751 rows (precision 96.7%).
+truncating changes in the 25 genes 246 of 367 (67%, since a missense change is not looked for) with 72 in 7,705 (0.9%). Part of the false findings are real mutations the exome missed: read by read, all 9 of the NPM1 and all 18 of the FLT3 false findings are insertions or duplications, 7 of TCGA-LAML's 22 false *likely* ratings are SRSF2 findings at 38-58% of reads with the P95H/L/R spectrum
+(exome capture covers the first exon of SRSF2 poorly), and against the clinical panel as a second truth an earlier count of the hotspot findings (samtools pileups) had 10 wrong in 4,751 rows (precision 96.7%). So the measured precision is conservative.
 
 The mutations with 20 or more real cases (real mutations rated *likely* and *unlikely*, expression alone, then with reads):
 
 | Mutation | Real | *likely*: alone | with reads | *unlikely*: alone | with reads | AUROC alone | with reads |
 |---|---|---|---|---|---|---|---|
-| FLT3-ITD | 105 | 72 | 90 | 24 | 12 | 0.90 | 0.93 |
-| NPM1 exon 12 | 86 | 77 | 86 | 2 | 0 | 0.99 | 0.99 |
-| DNMT3A R882 | 51 | 23 | 50 | 12 | 1 | 0.90 | 0.99 |
+| FLT3-ITD | 105 | 72 | 90 | 24 | 13 | 0.90 | 0.94 |
+| NPM1 exon 12 | 86 | 77 | 85 | 2 | 1 | 0.99 | 0.99 |
 | TET2 | 51 | 22 | 43 | 19 | 8 | 0.81 | 0.93 |
-| RUNX1 loss of function | 49 | 33 | 41 | 6 | 4 | 0.95 | 0.97 |
+| DNMT3A R882 | 51 | 23 | 50 | 12 | 1 | 0.90 | 0.99 |
+| RUNX1 loss of function | 49 | 33 | 41 | 6 | 4 | 0.95 | 0.98 |
 | SRSF2 | 47 | 39 | 45 | 5 | 2 | 0.98 | 1.00 |
-| DNMT3A, not R882 | 38 | 0 | 17 | 31 | 20 | 0.66 | 0.83 |
+| DNMT3A, not R882 | 38 | 0 | 16 | 31 | 20 | 0.66 | 0.83 |
 | IDH2 R140 | 37 | 8 | 37 | 17 | 0 | 0.87 | 1.00 |
-| IDH1 R132 | 35 | 11 | 34 | 12 | 0 | 0.90 | 1.00 |
 | WT1 loss of function | 35 | 11 | 23 | 17 | 11 | 0.85 | 0.89 |
-| ASXL1 | 34 | 8 | 18 | 15 | 10 | 0.83 | 0.89 |
-| FLT3 TKD D835/I836 | 31 | 0 | 25 | 29 | 6 | 0.75 | 0.92 |
+| IDH1 R132 | 35 | 11 | 34 | 12 | 1 | 0.90 | 1.00 |
+| ASXL1 | 34 | 8 | 19 | 15 | 12 | 0.83 | 0.88 |
+| FLT3 TKD D835/I836 | 31 | 0 | 24 | 29 | 6 | 0.75 | 0.93 |
 | TP53 hotspot (DNA-binding) | 29 | 9 | 18 | 9 | 5 | 0.87 | 0.94 |
 | BCOR | 26 | 13 | 26 | 6 | 0 | 0.97 | 1.00 |
-| NRAS G12 | 22 | 0 | 21 | 22 | 1 | 0.63 | 0.96 |
-| NRAS Q61 | 22 | 0 | 22 | 16 | 0 | 0.81 | 0.99 |
-| STAG2 (reads not used) | 22 | 13 | 13 | 5 | 5 | 0.83 | 0.83 |
+| STAG2 | 22 | 13 | 18 | 5 | 4 | 0.83 | 0.84 |
+| NRAS Q61 | 22 | 0 | 19 | 16 | 3 | 0.81 | 1.00 |
+| NRAS G12 | 22 | 0 | 19 | 22 | 3 | 0.63 | 0.97 |
 
-**What it does not reach.** 95% for a mutation needs both recall and precision with a lower bound of 90% in a cohort that did not train it (section 6); 78% of the real mutations rated *likely* and 88% precision do not meet it, and 18% of the real mutations are still rated *unlikely*. They are the ones the reads cannot show:
-missense changes in loss-of-function genes (DNMT3A outside R882 20 of 38, WT1, EZH2, GATA2, SMC3 and SMC1A, which are mostly missense), subclones under about 5 to 10% of reads, genes the RNA does not cover well (827 gene-by-specimen rows had too few reads), and the FLT3 duplications the scan misses (12 of 105). The next steps are missense changes
-in known domains, a coverage-aware rule per gene and a second cohort of RNA BAMs with sequencing-based labels (BeatAML and TCGA-LAML are the two that have been used). Absence of reads lowers a likelihood only on the profile it was measured on; a mutation the patient's reads do not show can still be there. Eight categories (CBL, IKZF1, KRAS G13, NF1, SETBP1, SMC1A, SMC3, STAG2)
-keep the expression likelihood because the reads made one of their measured numbers worse, and two (CREBBP, GATA2) use positive findings only.
+**What it does not reach.** 95% for a mutation needs both recall and precision with a lower bound of 90% in a cohort that did not train it (section 6); 78% of the real mutations rated *likely* and 89% precision do not meet it, and 19% of the real mutations are still rated *unlikely*. They are the ones the reads cannot show:
+missense changes in loss-of-function genes (DNMT3A outside R882 20 of 38, WT1, EZH2, GATA2, SMC3 and SMC1A, which are mostly missense), subclones under about 5 to 10% of reads, genes the RNA does not cover well (551 specimen-by-category rows had too few reads), and the FLT3 duplications the scan misses (12 of 105). The next steps are missense changes
+in known domains, a coverage-aware rule per gene and a second cohort of RNA BAMs with sequencing-based labels (BeatAML and TCGA-LAML are the two that have been used).
+
+**What is not established.** (1) Findings and expression are not independent (a finding is likelier where the gene is expressed), so the ratios, which multiply, overstate the evidence a little: in BeatAML the stated likelihoods of 95% or more were right 94% of the time (546 of 580) and those of 80 to 95% 86% (134 of 155); in TCGA-LAML 93% (51 of 55) and 75% (12 of 16).
+Between 20% and 80% the TCGA-LAML likelihoods are too high (stated 30%, 10% happened; 64% and 26%), partly because the expression-only likelihood of 8 categories there was calibrated on TCGA-LAML itself. (2) Outside BeatAML only the 18 hotspot categories were checked, on one cohort with another aligner and shorter reads; the NPM1, FLT3-duplication and truncating-gene scans have no second cohort.
+(3) The BAM must be from the same specimen as the expression file; the app asks the person to confirm it and cannot check it, and a BAM from another patient would move a likelihood up by as much as 320 times or down to a thirtieth. (4) A mutation the reads do not show can still be there: absence lowers a likelihood only on the profile it was measured on, and a missense change in a gene scanned for truncating changes is not looked for
+(the report's sentence for such a category says so). (5) The survival, therapy and drug layers read the likelihood the reads produced. The survival model was fitted on the exome labels, so likelihoods closer to them are the intended input, but its accuracy with read-informed likelihoods was not measured separately, and the therapy layer's evidence grade still comes from the expression model's AUROC. (6) For 8 categories the app shows an expression likelihood calibrated on other cohorts, not the BeatAML out-of-fold one the ratios were fitted on; an audit's emulation of that on the first version of this fit moved the real mutations rated *likely* from 755 to 738 and those rated *unlikely* from 172 to 190.
 
 `desktop/test/reads-evidence.test.mjs` ties the numbers the report quotes to `deliverables/rna_reads_evidence.json` and to the shipped catalogue and ratios; change either and it fails until `scripts/rna_reads/fit_rates.py` and `make_evidence.py` have been run again.

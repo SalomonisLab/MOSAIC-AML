@@ -1365,7 +1365,7 @@ test("v0.2.6: the note says how many likelihoods the reads changed, and whether 
   const good = text(await render("Mutations", { report: readsReport({ available: true, source: "patient.bam", profile: { validated: true, build: "hg38", aligner: "star" }, categories_with_reads: 12, probabilities_changed: 9, notes: [] }) }));
   assert.match(good, /Mutations predicted from expression and RNA reads/);
   assert.match(good, /RNA reads checked \(patient\.bam\): they changed 9 of the 12 likelihoods they can speak to\./);
-  assert.match(good, /A likelihood the reads raise is shown as at most 95%\. The Model accuracy column is for expression alone; the table at the end of this section shows what the reads add\./);
+  assert.match(good, /A likelihood the reads raise is shown as at most 95%\. The reads are taken to come from the same specimen as the expression file; the app cannot check that\. The Model accuracy column is for expression alone; the table at the end of this section shows what the reads add\./);
   assert.match(good, /match the profile the method was measured on, so reads that do not show a mutation also lower its likelihood/);
   const other = text(await render("Mutations", { report: readsReport({ available: true, source: "tcga.bam", profile: { validated: false, validated_profile: "hg38, STAR, 100-base paired reads" }, categories_with_reads: 5, probabilities_changed: 2, notes: ["Aligned to hg19, so only the hotspot sites were read."] }) }));
   assert.match(other, /not on the profile the method was measured on \(hg38, STAR, 100-base paired reads\), so only reads that show a mutation raise a likelihood; reads that do not show one change nothing\./);
