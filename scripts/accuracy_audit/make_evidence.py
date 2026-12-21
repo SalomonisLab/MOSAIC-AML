@@ -191,7 +191,7 @@ evidence = {
     "mutation_categories": per_cat,
     "fusions": fusions,
     "healthy_vs_aml_check_on_tcga": gate,
-    **({"cohort_amlcg": AMLCG, "mutation_words_amlcg": {**amlcg_words, "genes": len(A32["mutations"]), "rows": A32["mutation_words"]["all_rows"], "mutated": A32["mutation_words"]["all_real"],
+    **({"cohort_amlcg": AMLCG, "mutation_words_amlcg": {**amlcg_words, "genes": len(A32["mutation_genes"]), "rows": A32["mutation_words"]["all_rows"], "mutated": A32["mutation_words"]["all_real"],
                                                        "pooled_auroc": A32["mutation_pooled_auroc"], "reliability": A32["reliability"], "per_gene": A32["mutations"]},
         "healthy_vs_aml_check_on_amlcg": A32["gate"], "survival_on_amlcg": A33, "healthy_vs_aml_check_on_rnaseq_marrow": A34} if AMLCG else {}),
     **({"healthy_vs_aml_check_on_target": TARGET["gate"], "mutations_on_target": TARGET["mutations"]} if TARGET else {}),
@@ -220,7 +220,7 @@ slim = {
 if TARGET:
     slim["children"] = {"name": "TARGET-AML", "patients": TARGET["cohort"]["tumours"]}
 if AMLCG:
-    slim["external2"] = {"name": AMLCG["name"], "patients": AMLCG["patients"], "genes": len(A32["mutations"])}
+    slim["external2"] = {"name": AMLCG["name"], "patients": AMLCG["patients"], "genes": len(A32["mutation_genes"])}
     slim["mutationWords"]["external2"] = amlcg_words
     for n, f in fusions.items():
         slim["fusions"][n]["amlcg"] = record(f["amlcg"]) if f.get("amlcg") else None

@@ -4,7 +4,7 @@
  "cohort": {
   "name": "AMLCG",
   "patients": 246,
-  "source": "Herold et al. 2020, PMID 32358566, GEO GSE146173",
+  "source": "Bamopoulos et al. 2020, PMID 32358566, GEO GSE146173",
   "median_age_years": 58.0
  },
  "survival": {

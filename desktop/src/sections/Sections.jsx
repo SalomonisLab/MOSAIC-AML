@@ -305,22 +305,24 @@ const alarms = (n) => `${n} false alarm${n === 1 ? "" : "s"}`;
 
 // The hover text of one cohort's line: the counts behind it, how many of the patients it flagged really had it, and what a model that
 // always answered no would have scored (it is right for everyone without the signature, so its plain accuracy is high and it finds nothing).
-function recordTitle(name, c) {
+// `direct`: no signature was built on this cohort, so the counts are the shipped signature's own; otherwise a copy built without it was scored.
+function recordTitle(name, c, direct) {
   const flagged = c.found + c.false_alarms;
   const never = Number.isFinite(c.accuracy_if_never_present) ? ` A model that always answered no would be right for ${(100 * c.accuracy_if_never_present).toFixed(1)}% of these patients and find none of the cases.` : "";
-  return `Checked on ${c.patients} ${name} patients with a copy of the signature built without that cohort: it found ${c.found} of the ${c.positives} who have it and raised ${alarms(c.false_alarms)} among the ${c.patients - c.positives} who do not${flagged ? `; ${c.found} of the ${flagged} it flagged really had it` : ""}.${never}`;
+  const how = direct ? "patients, a cohort no signature was built on" : "patients with a copy of the signature built without that cohort";
+  return `Checked on ${c.patients} ${name} ${how}: it found ${c.found} of the ${c.positives} who have it and raised ${alarms(c.false_alarms)} among the ${c.patients - c.positives} who do not${flagged ? `; ${c.found} of the ${flagged} it flagged really had it` : ""}.${never}`;
 }
 
 // What a fusion signature did on patients it was never built on: how many real cases it found and how many false alarms it raised.
-// The shipped signatures were trained on both cohorts, so each cohort is scored by a copy built without it. Every cohort that has
-// cases is listed (adults and children); a cohort with none says so rather than leaving a gap.
+// The shipped signatures were trained on TCGA-LAML and TARGET-AML, so those two are scored by a copy built without the cohort; AMLCG
+// trained nothing, so the shipped signature scored it directly. Every cohort that has cases is listed; a cohort with none says so.
 function FusionRecord({ ev }) {
   const V = VALIDATION;
   const cohorts = [[V.external.name, ev.tcga]].concat(V.children ? [[V.children.name, ev.target]] : []).concat(V.external2 ? [[V.external2.name, ev.amlcg]] : []);
   return (
     <div className="small" data-fusion-evidence>
       {cohorts.map(([name, c]) => c
-        ? <div key={name} title={recordTitle(name, c)}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
+        ? <div key={name} title={recordTitle(name, c, c === ev.amlcg)}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
         : <div key={name}>{name}: no cases</div>)}
     </div>
   );

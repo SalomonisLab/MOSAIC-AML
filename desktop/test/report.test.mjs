@@ -1301,7 +1301,7 @@ test("Fusion screen: a line's hover says how many of the flagged patients were r
   // the capped signature's reason carries the same baseline
   assert.ok(markup.includes("Answering no for everyone would already be right for 87% of TCGA-LAML patients, 92% of TARGET-AML patients and 84% of AMLCG patients, and would find none of the cases."));
   // adults never seen by any signature (AMLCG), inv(16): 8 flagged, 7 right; "no" for everyone would be right for 231 of 238
-  assert.ok(markup.includes("Checked on 238 AMLCG patients with a copy of the signature built without that cohort: it found 7 of the 7 who have it and raised 1 false alarm among the 231 who do not; 7 of the 8 it flagged really had it. A model that always answered no would be right for 97.1% of these patients and find none of the cases."));
+  assert.ok(markup.includes("Checked on 238 AMLCG patients, a cohort no signature was built on: it found 7 of the 7 who have it and raised 1 false alarm among the 231 who do not; 7 of the 8 it flagged really had it. A model that always answered no would be right for 97.1% of these patients and find none of the cases."));
   // a cohort with no cases is not given a baseline
   assert.doesNotMatch(markup, /TARGET-AML patients with a copy[^<]*PML/);
 });
@@ -1316,7 +1316,7 @@ test("Mutations: a table says how often each word was right, from the measured r
   const share = (t) => `${Math.round((100 * t.mutated) / t.rows)}% (${t.mutated.toLocaleString("en-US")} of ${t.rows.toLocaleString("en-US")})`;
   assert.match(page, /Mutation really there, BeatAML cross-validation/);
   assert.match(page, /Mutation really there, TCGA-LAML \(independent\)/);
-  assert.match(page, /Mutation really there, AMLCG \(independent, 17 genes\)/);
+  assert.match(page, /Mutation really there, AMLCG \(independent, 15 genes\)/);
   for (const w of ["likely", "possible", "unlikely"]) {
     assert.ok(page.includes(share(W.cv[w])), `${w} cv ${share(W.cv[w])}`);
     assert.ok(page.includes(share(W.external[w])), `${w} external ${share(W.external[w])}`);
