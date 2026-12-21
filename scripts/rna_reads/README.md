@@ -239,7 +239,7 @@ Not established. (1) The gain of the alleles is not measured in any cohort that 
 ## Categories the expression model cannot rate (v0.2.10)
 
 The expression model gives no likelihood for three categories whose cross-validated AUROC is under 0.65: CBL (0.33), SMC1A (0.64) and FLT3 other TKD/JM (0.62). Until v0.2.9 the reads, which refine a likelihood the model gives, had nothing to refine,
-so the app showed all three as *not rated*, although the missense scan finds changes in CBL and SMC1A (7 real mutations each among 408 rows of the BeatAML cross-validation). Since v0.2.10 a category the model cannot rate is rated by the reads alone when the final fit has ratios for it,
+so the app showed all three as *not rated*, although the missense scan finds changes in CBL and SMC1A (7 real mutations each among 408 rows of the BeatAML cross-validation: CBL's 7 specimens from 5 donors, SMC1A's 7 specimens from 7 donors). Since v0.2.10 a category the model cannot rate is rated by the reads alone when the final fit has ratios for it,
 that is when at least 3 specimens carry it: CBL and SMC1A. FLT3 other TKD/JM has no read evidence counted, so it stays *not rated*.
 
 - The likelihood starts from the share of the 615 BeatAML patients the caller was trained on who carry the mutation (CBL 13, 2.1%; SMC1A 10, 1.6%; `reads_only.prior` in `pipeline/rna_reads_rates.json`) instead of the model's likelihood, and the category's own ratios move it as they move any other category's
@@ -257,10 +257,12 @@ What it does (BeatAML, 450 specimens, 962 real mutations, the ratios cross-fitte
 | real mutations rated unlikely | 134 (13.9%) | 126 (13.1%) | -8 (-14 to -3) | -10.5 (-12 to -8), lower in all 30 |
 | log-loss | 0.0579 | 0.0560 | -0.0019 (-0.0032 to -0.0007) | -0.0019, lower in all 30 |
 
-Per category: CBL (7 real mutations in 408 rows) has an AUROC of 0.84 (the expression model: 0.33); 8 rows are rated *possible* and 1 of them is real, and 6 of the 7 real mutations stay *unlikely*. SMC1A (7 in 408) has 0.98; 15 rows are *possible* and all 7 real mutations are among them (7 of 7, lower 95% Wilson bound 65%).
+Per category: CBL (7 real mutations in 408 rows) has an AUROC of 0.84 (0.44 to 0.99 over donor-bootstrap resamples; the expression model: 0.33); 8 rows are rated *possible* and 1 of them is real, and 6 of the 7 real mutations stay *unlikely*. SMC1A (7 in 408) has 0.98 (0.97 to 0.99); 15 rows are *possible* and all 7 real mutations are among them (7 of 7, lower 95% Wilson bound 65%).
 So 8 of the 14 real mutations of the two categories move from *unlikely* to *possible* and none can reach *likely*. Without the ceiling, 863 rows would be rated *likely* instead of 860, 768 real and 95 not mutated against 767 and 93: the cap costs one real mutation and saves two false ones (`reads_alone_without_ceiling`).
 
-Not established. (1) 7 carriers in each category, in one cohort, one aligner and one read length: the AUROCs of 0.84 and 0.98 rest on 7 cases each, and the carrier rate that the likelihood starts from is BeatAML's. (2) The ceiling of 49% is a choice; what the row shows is *possible*, a lead for sequencing and not a finding, and nothing in the treatment, drug or survival sections uses it.
+The likelihood starts from the caller's training prevalence over its whole cohort (CBL 13 of 615, SMC1A 10 of 615), which holds the held-out fold's own carriers; the cross-validation above starts from it too, as the app does. Taking each held-out fold's specimens out of that rate first (`reads_alone_start` in the record, five donor-fold seeds) leaves the rows rated *likely* as they are (no change in any seed) and the log-loss effect the same (-0.00195 against -0.00198, lower in all five seeds), and gives a smaller move of real mutations out of *unlikely*: -8.0 (-9 to -4) instead of -11.2 (-12 to -8). The ranges of the two AUROCs are donor-bootstrap ranges over 2,000 draws (`reads_alone_auroc`); CBL's reaches below 0.5, so for CBL the reads may rank no better than chance.
+
+Not established. (1) 7 carrier specimens in each category (CBL's from 5 donors), in one cohort, one aligner and one read length: the AUROCs of 0.84 and 0.98 rest on 7 cases each, CBL's range includes chance, and the carrier rate that the likelihood starts from is BeatAML's. (2) The ceiling of 49% is a choice; what the row shows is *possible*, a lead for sequencing and not a finding, and nothing in the treatment, drug or survival sections uses it.
 (3) CBL's reads rate only 1 of its 7 real mutations *possible*; why the other 6 are missed was not examined. (4) TCGA-LAML (TopHat, hg19) is not scanned for missense changes, so there is no second cohort to repeat this on.
 
 ## Rebuilding it

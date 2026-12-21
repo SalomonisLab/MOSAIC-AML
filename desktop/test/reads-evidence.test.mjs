@@ -77,6 +77,48 @@ test("reads evidence: the record was measured with the rates and the catalogue t
   }
 });
 
+test("reads evidence: how far the reads-alone result depends on the carrier rate it starts from, and the donors and ranges behind the two categories", () => {
+  const s = record.reads_alone_start;
+  assert.deepEqual(s.categories, ["CBL", "SMC1A"]);
+  assert.ok(s.seeds.length >= 5, "five donor-fold seeds at least");
+  for (const name of ["training_cohort", "fold_left_out"]) {
+    const d = s[name].difference;
+    assert.deepEqual(Object.keys(s[name].per_seed), s.seeds.map(String), name);
+    // the ceiling keeps the two categories out of "likely", however the carrier rate is set
+    for (const k of ["likely_real", "false_likely"]) assert.deepEqual([d[k].min, d[k].max], [0, 0], `${name}: ${k}`);
+    // and in every seed the reads move real mutations out of "unlikely" and the log-loss down
+    assert.equal(d.unlikely_real.seeds_below_zero, s.seeds.length, name);
+    assert.equal(d.log_loss.seeds_below_zero, s.seeds.length, name);
+  }
+  // the shipped side is the record's own headline (seed 0), rated and not rated
+  assert.equal(s.training_cohort.per_seed["0"].rated.unlikely_real, record.beataml.reads.unlikely.mutated);
+  assert.equal(s.training_cohort.per_seed["0"].not_rated.unlikely_real, record.beataml.reads_without_reads_alone.unlikely.mutated);
+  assert.equal(s.training_cohort.per_seed["0"].rated.log_loss, record.beataml.reads.log_loss);
+  // the donors behind the carriers, and the AUROC ranges
+  for (const [cat, donors] of [["CBL", 5], ["SMC1A", 7]]) {
+    assert.equal(record.categories[cat].carrier_donors, donors, cat);
+    assert.equal(record.categories[cat].carriers, 7, cat);
+    const a = record.reads_alone_auroc[cat];
+    assert.equal(a.carrier_donors, donors, cat);
+    assert.equal(a.carrier_specimens, record.categories[cat].carriers, cat);
+    assert.equal(a.auroc, Math.round(record.categories[cat].reads.auroc * 1e4) / 1e4, `${cat}: the AUROC is the record's`);
+    assert.ok(a.ci95[0] <= a.auroc && a.auroc <= a.ci95[1], `${cat}: the range holds the AUROC`);
+  }
+  assert.ok(record.reads_alone_auroc.CBL.ci95[0] < 0.5, "CBL's range includes chance, and the prose says so");
+  // the two documents quote these numbers
+  const one = (x) => x.toFixed(1);
+  const effect = (name) => { const d = s[name].difference.unlikely_real; return `${one(d.mean)} (${d.min} to ${d.max})`; };
+  const logLoss = (name) => s[name].difference.log_loss.mean.toFixed(5);
+  const auroc = (cat) => { const a = record.reads_alone_auroc[cat]; return `${a.auroc.toFixed(2)} (${a.ci95[0].toFixed(2)} to ${a.ci95[1].toFixed(2)}`; };
+  for (const file of ["scripts/rna_reads/README.md", "deliverables/ACCURACY_PLAN.md"]) {
+    const doc = fs.readFileSync(path.join(repo, file), "utf8").replace(/\r\n/g, "\n");
+    for (const needle of [effect("training_cohort"), effect("fold_left_out"), logLoss("training_cohort"), logLoss("fold_left_out"), auroc("CBL"), auroc("SMC1A"),
+      "7 specimens from 5 donors", "7 specimens from 7 donors"]) {
+      assert.ok(doc.includes(needle), `${file} quotes ${needle}`);
+    }
+  }
+});
+
 test("reads evidence: the numbers add up and the reads did not make the headline worse", () => {
   for (const [name, w] of [["beataml expression", record.beataml.expression_only], ["beataml reads", record.beataml.reads], ["beataml ungraded", record.beataml.reads_not_graded],
     ["panel expression", record.beataml.whole_panel.expression_only], ["panel reads", record.beataml.whole_panel.reads],

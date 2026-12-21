@@ -1492,6 +1492,118 @@ class FitScanTests(unittest.TestCase):
         FR.cross_fit(T, FR.GRADE, 0, **kw)
         return T
 
+    def alone_cohort(self, carriers=100):
+        extra = [{"cat": "ABST", "sid": "A%d" % i, "donor": "D%d" % (i // 2), "p": 0.3, "y": 1 if i < carriers else 0, "source": "hotspot",
+                  "status": "positive" if i < carriers else "negative", "abstained": True, "alt": 12, "vaf": 0.3, "ms": None} for i in range(300)]
+        return self.cohort() + extra
+
+    def test_the_start_of_a_held_out_fold_leaves_the_fold_s_own_specimens_out_of_the_cohort_rate(self):
+        rows = [{"fold": 0, "y": 1}, {"fold": 0, "y": 0}, {"fold": 0, "y": 0}, {"fold": 1, "y": 1}, {"fold": 1, "y": 1}, {"fold": 2, "y": 0}]
+        self.assertAlmostEqual(FR.start_for_fold(rows, 0, 13, 615), (13 - 1) / float(615 - 3))
+        self.assertAlmostEqual(FR.start_for_fold(rows, 1, 13, 615), (13 - 2) / float(615 - 2))
+        self.assertAlmostEqual(FR.start_for_fold(rows, 2, 13, 615), 13 / float(615 - 1))             # a fold with no carrier: all the cohort's carriers stay
+        self.assertAlmostEqual(FR.start_for_fold(rows, 4, 13, 615), 13 / 615.0)                      # a fold with no rows: the cohort's own rate
+
+    def test_the_reads_alone_effect_is_also_measured_from_a_start_without_the_held_out_fold_and_every_start_is_put_back(self):
+        import numpy as np
+        T = self.alone_cohort() + [{"cat": "ABS2", "sid": "B%d" % i, "donor": "D%d" % (i // 3 + 150), "p": 0.2, "y": 1 if i < 40 else 0, "source": "hotspot",
+                                    "status": "positive" if i < 40 else "negative", "abstained": True, "alt": 12, "vaf": 0.3, "ms": None} for i in range(300)]
+        y = np.array([r["y"] for r in T])
+        models = {"ABST": {"n_pos": 100, "n_total": 300}, "ABS2": {"n_pos": 40, "n_total": 300}}
+        before = [r["p"] for r in T]
+        out = FR.start_sensitivity(T, y, models, ["ABST", "ABS2"], (0, 1))
+        self.assertEqual([r["p"] for r in T], before)                                                # every start is back where it was
+        self.assertEqual((out["seeds"], out["categories"]), ([0, 1], ["ABST", "ABS2"]))
+        for name in ("training_cohort", "fold_left_out"):
+            self.assertEqual(set(out[name]["per_seed"]), {"0", "1"})
+            self.assertEqual(set(out[name]["difference"]), {"likely_real", "unlikely_real", "false_likely", "log_loss"})
+            for m, d in out[name]["difference"].items():                                              # rated minus not rated, seed by seed
+                want = [out[name]["per_seed"][s]["rated"][m] - out[name]["per_seed"][s]["not_rated"][m] for s in ("0", "1")]
+                self.assertEqual((d["mean"], d["min"], d["max"]), (round(sum(want) / 2.0, 5), round(min(want), 5), round(max(want), 5)), (name, m))
+                self.assertEqual((d["seeds_below_zero"], d["seeds_above_zero"]), (sum(1 for x in want if x < 0), sum(1 for x in want if x > 0)), (name, m))
+        for s in (0, 1):                                                                              # the shipped side is the ordinary run, next to the same run with the rule switched off
+            self.assertEqual(out["training_cohort"]["per_seed"][str(s)]["rated"], FR.headline(FR.words(FR.run_cv(T, FR.GRADE, s), y)))
+            self.assertEqual(out["training_cohort"]["per_seed"][str(s)]["not_rated"], FR.headline(FR.words(FR.run_cv(T, FR.GRADE, s, reads_only=False), y)))
+        FR.set_states(T, FR.GRADE)                                                                    # the second side of seed 0 by hand: each held-out fold's rows start from the cohort rate without that fold
+        FR.cross_fit(T, FR.GRADE, 0)
+        for cat, n_pos in (("ABST", 100), ("ABS2", 40)):
+            rows = [r for r in T if r["cat"] == cat]
+            for f in range(FR.FOLDS):
+                start = (n_pos - sum(r["y"] for r in rows if r["fold"] == f)) / float(300 - sum(1 for r in rows if r["fold"] == f))
+                for r in rows:
+                    if r["fold"] == f:
+                        r["p"] = start
+        self.assertEqual(out["fold_left_out"]["per_seed"]["0"]["rated"], FR.headline(FR.words(FR.after(T), y)))
+        for r, p in zip(T, before):
+            r["p"] = p
+        real = FR.start_for_fold                                                                      # the second side takes its start from start_for_fold, and only that side
+        try:
+            FR.start_for_fold = lambda rows, fold, n_pos, n_total: 0.9
+            moved = FR.start_sensitivity(T, y, models, ["ABST", "ABS2"], (0, 1))
+        finally:
+            FR.start_for_fold = real
+        self.assertEqual(moved["training_cohort"], out["training_cohort"])
+        self.assertNotEqual(moved["fold_left_out"], out["fold_left_out"])
+
+    def test_the_auroc_of_a_category_rated_alone_comes_with_a_donor_bootstrap_range_and_the_donors_behind_it(self):
+        import numpy as np
+        T = self.alone_cohort()
+        ranked = np.array([0.9 if r["y"] else 0.1 for r in T])                                       # every carrier above every non-carrier
+        a = FR.alone_auroc_ranges(T, ranked, ["ABST"], resamples=200)["ABST"]
+        self.assertEqual((a["auroc"], a["ci95"]), (1.0, [1.0, 1.0]))
+        self.assertEqual((a["carrier_specimens"], a["carrier_donors"]), (100, 50))                  # two specimens of each of 50 donors
+        self.assertEqual(a["resamples"], 200)
+        self.assertLessEqual(a["resamples_with_both_classes"], 200)
+        self.assertGreater(a["resamples_with_both_classes"], 150)
+        b = FR.alone_auroc_ranges(T, np.full(len(T), 0.2), ["ABST"], resamples=200)["ABST"]
+        self.assertEqual((b["auroc"], b["ci95"]), (0.5, [0.5, 0.5]))                                 # no ranking at all
+        self.assertEqual(FR.alone_auroc_ranges(T, ranked, ["ABST"], resamples=200), {"ABST": a})     # the same draws every time
+        mixed = np.array([(0.9 if int(r["sid"][1:]) % 10 < 7 else 0.1) if (r["cat"] == "ABST" and r["y"]) else 0.5 for r in T])      # 70 of the 100 carriers above every non-carrier, 30 below
+        m = FR.alone_auroc_ranges(T, mixed, ["ABST"], resamples=200)["ABST"]
+        self.assertAlmostEqual(m["auroc"], 0.7, places=3)
+        self.assertLess(m["ci95"][0], 0.7)
+        self.assertGreater(m["ci95"][1], 0.7)                                                         # a range that holds its AUROC and is not a point
+        self.assertEqual(set(FR.alone_auroc_ranges(T, mixed, ["ABST", "PLAIN"], resamples=50)), {"ABST", "PLAIN"})
+        # the same range worked out the long way: the donors drawn by the same generator, their rows written out one by one, the 2.5th and 97.5th percentiles of the AUROCs
+        from sklearn.metrics import roc_auc_score
+        donors = sorted({r["donor"] for r in T})
+        draws = np.random.RandomState(0).randint(0, len(donors), size=(200, len(donors)))
+        abst = {d: [(r["y"], mixed[i]) for i, r in enumerate(T) if r["cat"] == "ABST" and r["donor"] == d] for d in donors}
+        values = []
+        for draw in draws:
+            pairs = [pair for k in draw for pair in abst[donors[k]]]
+            if 0 < sum(p[0] for p in pairs) < len(pairs):
+                values.append(roc_auc_score([p[0] for p in pairs], [p[1] for p in pairs]))
+        self.assertEqual(m["resamples_with_both_classes"], len(values))
+        self.assertEqual(m["ci95"], [round(float(x), 4) for x in np.percentile(values, [2.5, 97.5])])
+
+    def test_a_resample_that_holds_no_carrier_or_no_non_carrier_has_no_auroc_and_is_left_out_of_the_range_and_counted_out(self):
+        import numpy as np
+        from sklearn.metrics import roc_auc_score
+        # four donors of two specimens, the first donor holds both carriers: a draw of four donors misses it three times in four, and a draw of only that donor holds no non-carrier
+        T = [{"cat": "RARE", "sid": "R%d" % i, "donor": "D%d" % (i // 2), "y": 1 if i < 2 else 0} for i in range(8)]
+        p = np.array([0.9, 0.4, 0.5, 0.3, 0.6, 0.2, 0.45, 0.1])                                      # the AUROC is 9 of 12 pairs and moves with the donors drawn
+        a = FR.alone_auroc_ranges(T, p, ["RARE"], resamples=200)["RARE"]
+        donors = sorted({r["donor"] for r in T})
+        draws = np.random.RandomState(0).randint(0, len(donors), size=(200, len(donors)))
+        by_donor = {d: [(r["y"], p[i]) for i, r in enumerate(T) if r["donor"] == d] for d in donors}
+        values = []
+        for draw in draws:
+            pairs = [pair for k in draw for pair in by_donor[donors[k]]]
+            if 0 < sum(x[0] for x in pairs) < len(pairs):
+                values.append(roc_auc_score([x[0] for x in pairs], [x[1] for x in pairs]))
+        self.assertLess(100, len(values))
+        self.assertLess(len(values), 200)                                                              # some draws hold only one class here
+        self.assertEqual((a["auroc"], a["resamples"], a["carrier_specimens"], a["carrier_donors"]), (0.75, 200, 2, 1))
+        self.assertEqual(a["resamples_with_both_classes"], len(values))                                # and they are counted out
+        self.assertEqual(a["ci95"], [round(float(x), 4) for x in np.percentile(values, [2.5, 97.5])])
+        self.assertTrue(all(0.0 <= x <= 1.0 for x in a["ci95"]))                                       # a draw with no carrier would have made the range NaN
+        # no draw at all holds both classes: no range, nothing counted in
+        few = [{"cat": "FEW", "sid": "F%d" % i, "donor": "D%d" % (i // 2), "y": 1 if i >= 4 else 0} for i in range(6)]       # three donors, the carriers all in the last
+        self.assertEqual(np.random.RandomState(0).randint(0, 3, size=(1, 3)).tolist(), [[0, 1, 0]])      # the one draw is donors 0, 1, 0: no carrier in it
+        f = FR.alone_auroc_ranges(few, np.array([0.1, 0.3, 0.2, 0.4, 0.8, 0.6]), ["FEW"], resamples=1)["FEW"]
+        self.assertEqual((f["auroc"], f["ci95"], f["resamples"], f["resamples_with_both_classes"]), (1.0, None, 1, 0))
+
     def test_the_ceiling_of_a_missense_change_alone_stays_under_the_therapy_gate_and_the_word_likely(self):
         from amlmm import therapy
         self.assertEqual(FR.MISSENSE_CEILING, 0.39)

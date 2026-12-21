@@ -610,6 +610,70 @@ def run_cv(T, g, seed=0, scan=True, ceiling=None, reads_only=True, alone_ceiling
     return after(T)
 
 
+# ---- how far the reads-alone result depends on the carrier rate it starts from, and how wide the AUROC of its categories is -------------------------------
+def start_for_fold(rows, fold, n_pos, n_total):
+    """The carrier rate of the caller's training cohort with the held-out fold's own specimens taken out of it: (n_pos - carriers in the fold) / (n_total - rows in the fold).
+    `rows` are the rows of one category. The rate the app starts from is the whole cohort's, which is right for a new patient; for a held-out row it holds that row's own label."""
+    held = [r for r in rows if r["fold"] == fold]
+    return (n_pos - sum(r["y"] for r in held)) / float(n_total - len(held))
+
+
+def start_sensitivity(T, y, models, alone, seeds):
+    """The reads-alone effect (rated minus not rated) when the carrier rate the likelihood starts from is the caller's whole training cohort's, as shipped (it holds the
+    held-out fold's own carriers), and when each held-out fold's specimens are first taken out of it (`start_for_fold`), over `seeds` donor-fold seeds. Both sides of a
+    comparison start from the same rate. Puts every row's start back; leaves the rows with the folds and ratios of the last run, as `scan_effect` does."""
+    saved = [r["p"] for r in T]
+    rows_of = {c: [r for r in T if r["cat"] == c] for c in alone}
+
+    def one(seed, rated, fold_left_out):
+        set_states(T, GRADE)
+        cross_fit(T, GRADE, seed, reads_only=rated)
+        if fold_left_out:
+            for c in alone:
+                for f in range(FOLDS):
+                    start = start_for_fold(rows_of[c], f, models[c]["n_pos"], models[c]["n_total"])
+                    for r in rows_of[c]:
+                        if r["fold"] == f:
+                            r["p"] = start
+        return headline(words(after(T), y))
+
+    out = {"seeds": [int(s) for s in seeds], "categories": list(alone)}
+    for name, left_out in (("training_cohort", False), ("fold_left_out", True)):
+        per_seed = {str(s): {"rated": one(s, True, left_out), "not_rated": one(s, False, left_out)} for s in seeds}
+        diffs = {m: [per_seed[str(s)]["rated"][m] - per_seed[str(s)]["not_rated"][m] for s in seeds] for m in ("likely_real", "unlikely_real", "false_likely", "log_loss")}
+        out[name] = {"per_seed": per_seed,
+                     "difference": {m: {"mean": round(float(np.mean(v)), 5), "min": round(float(np.min(v)), 5), "max": round(float(np.max(v)), 5),
+                                        "seeds_below_zero": int(sum(1 for x in v if x < 0)), "seeds_above_zero": int(sum(1 for x in v if x > 0))} for m, v in diffs.items()}}
+    for r, p in zip(T, saved):
+        r["p"] = p
+    return out
+
+
+def alone_auroc_ranges(T, p, alone, resamples=RESAMPLES):
+    """The AUROC of each category the reads rate alone, with its 95% range over donor-bootstrap resamples (whole donors drawn with replacement, the draws of the headline study).
+    A draw with no carrier or no non-carrier has no AUROC and is left out; how many are left in is reported. The range is wide because the carriers are few."""
+    donors = sorted({r["donor"] for r in T})
+    at = {d: i for i, d in enumerate(donors)}
+    n = len(donors)
+    draws = np.random.RandomState(0).randint(0, n, size=(resamples, n))
+    p = np.asarray(p, float)
+    out = {}
+    for c in alone:
+        ix = [i for i, r in enumerate(T) if r["cat"] == c]
+        yc = np.array([T[i]["y"] for i in ix])
+        pc = p[ix]
+        d_of = np.array([at[T[i]["donor"]] for i in ix])
+        values = []
+        for draw in draws:
+            w = np.bincount(draw, minlength=n)[d_of].astype(float)
+            if (w * yc).sum() > 0 and (w * (1 - yc)).sum() > 0:
+                values.append(float(roc_auc_score(yc, pc, sample_weight=w)))
+        out[c] = {"auroc": round(float(roc_auc_score(yc, pc)), 4), "ci95": [round(float(x), 4) for x in np.percentile(values, [2.5, 97.5])] if values else None,
+                  "resamples": int(resamples), "resamples_with_both_classes": len(values), "carrier_specimens": int(yc.sum()),
+                  "carrier_donors": len({T[i]["donor"] for i in ix if T[i]["y"]})}
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--evidence", required=True)
@@ -641,6 +705,7 @@ def main():
     per_seed = {s: headline(words(run_cv(T, GRADE, s), y)) for s in SEEDS}
     per_seed_no_scan = {s: headline(words(run_cv(T, GRADE, s, scan=False), y)) for s in SEEDS}
     per_seed_no_reads_only = {s: headline(words(run_cv(T, GRADE, s, reads_only=False), y)) for s in SEEDS}
+    start_sens = start_sensitivity(T, y, models, alone, SEEDS)                       # the same study with the carrier rate of each held-out fold's training rows
     sensitivity = []
     for alt, vaf in GRADE_PAIRS:
         sensitivity.append(dict(alt_reads=alt, share=vaf, **headline(words(run_cv(T, grade_rule(alt, vaf), 0), y))))
@@ -656,6 +721,7 @@ def main():
     effect = scan_effect(T, y, p_reads, p_no_scan)
     effect_reads_only = scan_effect(T, y, p_reads, p_no_reads_only, without={"reads_only": False}, names=("reads_only", "without"))
     run_cv(T, GRADE, 0)                      # the study left the rows with the ratios of its last seed: put the reported fit back
+    alone_auroc = alone_auroc_ranges(T, p_reads, alone)
     print("\nreads used in %d of %d categories with read evidence (%d refine the model's rating, %d rate it alone: %s; not used: %d abstained by the model with fewer than %d carriers, %d with fewer than %d carriers)" % (
         len(used), len(cats), len(expr_used), len(alone), ", ".join(alone) or "none", len(abstained) - len(alone), MIN_CARRIERS, len(few), MIN_CARRIERS))
     for name, w in (("expression only", w_before), ("reads, not graded", w_ungraded), ("reads, graded, no missense scan", w_no_scan), ("reads, graded, with the scan", w_after),
@@ -683,6 +749,14 @@ def main():
     for m, d in effect_reads_only["seeds"]["difference"].items():
         print("  over %d seeds, rated minus not rated, %-14s mean %9.5f, range %9.5f to %9.5f (below zero in %d seeds, above in %d)" % (effect_reads_only["seeds"]["count"], m, d["mean"], d["min"],
               d["max"], d["seeds_below_zero"], d["seeds_above_zero"]))
+    print("the carrier rate the reads-alone likelihood starts from, rated minus not rated over %d donor-fold seeds (the caller's whole training cohort, which holds the held-out fold's own carriers, against that cohort with the fold's specimens taken out):" % len(SEEDS))
+    for name in ("training_cohort", "fold_left_out"):
+        for m in ("unlikely_real", "likely_real", "false_likely", "log_loss"):
+            d = start_sens[name]["difference"][m]
+            print("  %-16s %-14s mean %9.5f, range %9.5f to %9.5f (below zero in %d of %d seeds)" % (name, m, d["mean"], d["min"], d["max"], d["seeds_below_zero"], len(SEEDS)))
+    for c, a in alone_auroc.items():
+        print("  %s: AUROC %.3f, 95%% range %s over %d of %d donor-bootstrap resamples that hold a carrier and a non-carrier; %d carrier specimens of %d donors" % (
+            c, a["auroc"], a["ci95"], a["resamples_with_both_classes"], a["resamples"], a["carrier_specimens"], a["carrier_donors"]))
     for m, d in effect["seeds"]["difference"].items():
         print("  over %d seeds, scan minus no scan, %-14s mean %9.5f, range %9.5f to %9.5f (below zero in %d seeds, above in %d)" % (effect["seeds"]["count"], m, d["mean"], d["min"], d["max"],
               d["seeds_below_zero"], d["seeds_above_zero"]))
@@ -694,7 +768,7 @@ def main():
         yc = y[m]
         rows_c = [r for r in T if r["cat"] == c]
         states = {k: dict(collections.Counter(r["state"] for r in rows_c if r["y"] == k)) for k in (1, 0)}
-        record[c] = {"source": rows_c[0]["source"], "abstained": c in abstained, "carriers": int(yc.sum()), "carriers_covered": int(carriers[c]), "non_carriers": int(len(yc) - yc.sum()),
+        record[c] = {"source": rows_c[0]["source"], "abstained": c in abstained, "carriers": int(yc.sum()), "carrier_donors": len({r["donor"] for r in rows_c if r["y"]}), "carriers_covered": int(carriers[c]), "non_carriers": int(len(yc) - yc.sum()),
                      "states_carriers": states[1], "states_non_carriers": states[0],
                      "expression_only": dict(words(p_before[m], yc), auroc=auroc(p_before[m], yc)),
                      "reads_without_scan": dict(words(p_no_scan[m], yc), auroc=auroc(p_no_scan[m], yc)),
@@ -764,6 +838,7 @@ def main():
                        "reliability_without_missense_scan": reliability(p_no_scan, y)},
            "donor_fold_seeds": {str(s): v for s, v in per_seed.items()}, "donor_fold_seeds_without_missense_scan": {str(s): v for s, v in per_seed_no_scan.items()},
            "donor_fold_seeds_without_reads_alone": {str(s): v for s, v in per_seed_no_reads_only.items()}, "reads_alone_effect": effect_reads_only,
+           "reads_alone_start": start_sens, "reads_alone_auroc": alone_auroc,
            "grade_sensitivity": sensitivity, "ceiling_sensitivity": ceiling_sensitivity, "scan_effect": effect, "scan_auroc_direction": direction,
            "by_source": by_source, "findings_by_source": findings, "missense_scan": scan_findings, "categories": record}
 
