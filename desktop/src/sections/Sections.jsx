@@ -215,12 +215,15 @@ function FusionVerdict({ p }) {
   return <VerdictBadge v={v} title={`Likelihood ${pct(prob)}: of reference patients whose score was this high, about ${pct(prob)} truly had it.${cut}${cappedAtPossible(p) ? ` ${ceilingNote(p.fusion)}` : ""}`} />;
 }
 
-// Why a signature never reads "likely": how often its flagged rows were real in the cohorts it was checked on.
+// Why a signature never reads "likely": what it did on the cohorts it was checked on (the same counts as the Model accuracy column).
 function ceilingNote(fusion) {
   const ev = VALIDATION.fusions && VALIDATION.fusions[fusion];
   const cohorts = ev ? [[VALIDATION.external.name, ev.tcga], [(VALIDATION.children || {}).name, ev.target]] : [];
-  const parts = cohorts.filter(([, c]) => c && c.found + c.false_alarms > 0).map(([name, c]) => `${Math.round((100 * c.found) / (c.found + c.false_alarms))}% in ${name}`);
-  return `It is never rated above possible: it is only partly visible in expression${parts.length ? `, and the rows it flagged were real only ${parts.join(" and ")}` : ""}.`;
+  const seen = cohorts.filter(([, c]) => c && c.positives > 0);
+  const parts = seen.map(([name, c]) => `${name}: found ${c.found} of ${c.positives}, ${alarms(c.false_alarms)}`);
+  // most patients do not have it, so "no" for everyone is right most of the time: say how often, so a high percentage is not read as skill
+  const never = seen.filter(([, c]) => Number.isFinite(c.accuracy_if_never_present)).map(([name, c]) => `${(100 * c.accuracy_if_never_present).toFixed(0)}% of ${name} patients`);
+  return `It is never rated above possible: it is only partly visible in expression${parts.length ? ` (${parts.join("; ")})` : ""}.${never.length ? ` Answering no for everyone would already be right for ${never.join(" and ")}, and would find none of the cases.` : ""}`;
 }
 
 // The row is drawn from the word it carries (an older report may still say "present" for a signature that now tops out at "possible");
@@ -232,15 +235,24 @@ function fusionRowClass(p) {
 
 const alarms = (n) => `${n} false alarm${n === 1 ? "" : "s"}`;
 
+// The hover text of one cohort's line: the counts behind it, how many of the patients it flagged really had it, and what a model that
+// always answered no would have scored (it is right for everyone without the signature, so its plain accuracy is high and it finds nothing).
+function recordTitle(name, c) {
+  const flagged = c.found + c.false_alarms;
+  const never = Number.isFinite(c.accuracy_if_never_present) ? ` A model that always answered no would be right for ${(100 * c.accuracy_if_never_present).toFixed(1)}% of these patients and find none of the cases.` : "";
+  return `Checked on ${c.patients} ${name} patients with a copy of the signature built without that cohort: it found ${c.found} of the ${c.positives} who have it and raised ${alarms(c.false_alarms)} among the ${c.patients - c.positives} who do not${flagged ? `; ${c.found} of the ${flagged} it flagged really had it` : ""}.${never}`;
+}
+
 // What a fusion signature did on patients it was never built on: how many real cases it found and how many false alarms it raised.
-// Every cohort that has cases is listed (adults and children); a cohort with none says so rather than leaving a gap.
+// The shipped signatures were trained on both cohorts, so each cohort is scored by a copy built without it. Every cohort that has
+// cases is listed (adults and children); a cohort with none says so rather than leaving a gap.
 function FusionRecord({ ev }) {
   const V = VALIDATION;
   const cohorts = [[V.external.name, ev.tcga]].concat(V.children ? [[V.children.name, ev.target]] : []);
   return (
     <div className="small" data-fusion-evidence>
       {cohorts.map(([name, c]) => c
-        ? <div key={name} title={`Checked on ${c.patients} ${name} patients the signature was never built on: it found ${c.found} of the ${c.positives} who have it and raised ${alarms(c.false_alarms)} among the ${c.patients - c.positives} who do not.`}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
+        ? <div key={name} title={recordTitle(name, c)}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
         : <div key={name}>{name}: no cases</div>)}
     </div>
   );
@@ -249,25 +261,42 @@ function FusionRecord({ ev }) {
 const BAND_TEXT = { likely: `${pct(LIKELY_AT)} or more`, possible: `${pct(POSSIBLE_AT)} to ${pct(LIKELY_AT)}`, unlikely: `under ${pct(POSSIBLE_AT)}` };
 const outOf = (k, n) => `${n ? Math.round((100 * k) / n) : 0}% (${k.toLocaleString("en-US")} of ${n.toLocaleString("en-US")})`;
 
-// What each word is worth: how often the mutation was really there for rows given that word, measured against known answers, in
-// cross-validation on the training cohort and in a cohort no model was fitted to. Measured on past data, not a promise for new data.
+// What each word is worth: how often the mutation was really there for rows given that word, and how many of all the real mutations
+// got that word (what it catches), measured against known answers, in cross-validation on the training cohort and in a cohort no
+// model was fitted to. Measured on past data, not a promise for new data.
 export function WordAccuracy() {
   const V = VALIDATION;
+  const WORDS = ["likely", "possible", "unlikely"];
+  const total = (tag, key) => WORDS.reduce((s, w) => s + V.mutationWords[tag][w][key], 0);
+  const never = (tag) => `${(100 * (1 - total(tag, "mutated") / total(tag, "rows"))).toFixed(1)}%`;     // right for every row if it always said "no mutation"
+  const tagName = (tag) => (tag === "cv" ? V.cv.name : V.external.name);
+  const cell = (tag, w) => {
+    const t = V.mutationWords[tag][w], real = total(tag, "mutated");
+    return (
+      <td key={tag}>
+        {outOf(t.mutated, t.rows)}
+        <div className="muted small" title={`${tagName(tag)} has ${real.toLocaleString("en-US")} real mutations among these rows; this word was given to ${t.mutated.toLocaleString("en-US")} of them`}>holds {outOf(t.mutated, real)} of all real mutations</div>
+      </td>
+    );
+  };
   return (
     <div className="word-accuracy" data-word-accuracy>
       <table className="mut">
         <thead><tr><th>Rated</th><th>Mutation really there, {V.cv.name}</th><th>Mutation really there, {V.external.name} (independent)</th></tr></thead>
         <tbody>
-          {["likely", "possible", "unlikely"].map((w) => (
+          {WORDS.map((w) => (
             <tr key={w}>
               <td><b>{w}</b> <span className="muted small">{BAND_TEXT[w]}</span></td>
-              <td>{outOf(V.mutationWords.cv[w].mutated, V.mutationWords.cv[w].rows)}</td>
-              <td>{outOf(V.mutationWords.external[w].mutated, V.mutationWords.external[w].rows)}</td>
+              {cell("cv", w)}
+              {cell("external", w)}
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="muted small">Checked against known answers (each patient and mutation counted once), not a promise for new data.</p>
+      <p className="muted small" data-word-baseline>
+        Checked against known answers (each specimen or patient and mutation counted once; {V.cv.name}: {V.cv.specimens.toLocaleString("en-US")} specimens from {V.cv.donors.toLocaleString("en-US")} donors), not a promise for new data.
+        Most rows have no mutation, so a model that always answered no would be right for {never("cv")} of the {V.cv.name} rows and {never("external")} of the {V.external.name} rows and find none of the real mutations: the second line of each cell is what the word catches.
+      </p>
     </div>
   );
 }
@@ -350,7 +379,7 @@ export function Mutations({ report, showAll = false }) {
           </p>
           {fusionShown.length > 0 && (
           <table className="mut">
-            <thead><tr><th>Fusion / karyotype</th><th title="The likelihood to the right, in words: likely 50% or more, possible 20% to 50%, unlikely under 20%">Assessment</th><th>Likelihood</th><th title="AUROC, and how many real cases the signature found and how many false alarms it raised in adults (TCGA-LAML) and in children (TARGET-AML), cohorts it was never built on">Model accuracy</th><th>Confirmatory test</th></tr></thead>
+            <thead><tr><th>Fusion / karyotype</th><th title="The likelihood to the right, in words: likely 50% or more, possible 20% to 50%, unlikely under 20%">Assessment</th><th>Likelihood</th><th title="AUROC (FIMM: patients of a cohort the signature was never built on, a patient's specimens averaged; CV: cross-validated on the training cohorts), and how many real cases the signature found and how many false alarms it raised in adults (TCGA-LAML) and in children (TARGET-AML), each scored by a copy of the signature built without that cohort. Hover a line for the share of flagged patients that were right and for what always answering no would score">Model accuracy</th><th>Confirmatory test</th></tr></thead>
             <tbody>
               {fusionShown.map((p) => {
                 const ev = fusionEvidence[p.fusion];

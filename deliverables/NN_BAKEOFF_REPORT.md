@@ -122,7 +122,8 @@ Wired end-to-end across `pipeline/amlmm/modalities/vcf_fusion_ingest.py`, `pipel
 ## Round 3 & Round 4 Hardening, External Validation & Honest Failure Audits
 
 ### Improvement #1 — Bulk Healthy-Marrow Gate + Bulk Cytogenetic Fusion-Signature + eCNV Caller (v2, SHIPPED)
-- **Files**: `pipeline/train_bulk_fusion_and_gate.py`, `pipeline/bulk_fusion_gate_layer.py`, `pipeline/bulk_fusion_caller.pkl` (`458,859` bytes = `448.1 KiB`), `pipeline/bulk_control_gate.pkl` (`380,102` bytes = `371.2 KiB`, universe-locked to 14,237 protein-coding genes), `deliverables/bulk_fusion_and_gate_validation.json`, wired into both `main_bulk` and `main` (scRNA pseudobulk) in `pipeline/ingest_patient.py`.
+- *Version 3 of the fusion caller (2026-12-21) replaced the one described here with a caller trained on BeatAML, TCGA-LAML and TARGET-AML together; its numbers are in `README.md` and `deliverables/bulk_fusion_and_gate_validation.json`. The fusion figures below are version 2's, kept as the record of this round. The gate is unchanged.*
+- **Files**: `pipeline/train_bulk_fusion_and_gate.py`, `pipeline/bulk_fusion_gate_layer.py`, `pipeline/bulk_fusion_caller.pkl` (as of version 2; `458,859` bytes = `448.1 KiB`), `pipeline/bulk_control_gate.pkl` (`380,102` bytes = `371.2 KiB`, universe-locked to 14,237 protein-coding genes), `deliverables/bulk_fusion_and_gate_validation.json`, wired into both `main_bulk` and `main` (scRNA pseudobulk) in `pipeline/ingest_patient.py`.
 - **Bulk Fusion-Signature + Positional eCNV Caller v2** (38 autosomal eCNV arms + orthogonal KMT2A-vs-HOXB contrast; strict inner-fold top-4,000 variance selection on BeatAML2 5-fold donor CV → **Zero-Refit External FIMM AML** `n=163`):
   - `inv16` (`CBFB::MYH11`): BeatAML CV `0.9715` (`AUPRC 0.9576`) → **External FIMM AUROC `1.0000` (`AUPRC 1.0000`, Brier `0.0057`)**
   - `t8_21` (`RUNX1::RUNX1T1`): BeatAML CV `0.8081` (`AUPRC 0.6973`) → **External FIMM AUROC `0.9975` (`AUPRC 0.9267`, Brier `0.0120`)**

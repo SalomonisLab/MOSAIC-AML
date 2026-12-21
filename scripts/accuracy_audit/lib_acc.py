@@ -120,3 +120,23 @@ def committed_profile(y, s, target=0.95, z=1.96):
     out["out_spec"] = out["out_neg"] / N if N else 0.0
     out["out_npv"] = out["out_neg"] / out["out_calls"] if out["out_calls"] else float("nan")
     return out
+
+
+def fusion_heldout():
+    """The fusion signatures' probabilities for TCGA-LAML and TARGET-AML, from copies of the shipped caller built WITHOUT the cohort being scored
+    (train_fusion_pooled.py writes them). The shipped caller itself was trained on both cohorts, so its own scores of them would be in-sample.
+    Returns None when the shipped caller is version 2 (BeatAML only: scoring both cohorts with it is already out-of-sample).
+    Rows are positions in tcga.npz / target.npz (a child's normal marrow shares the case id, so ids alone do not identify a row)."""
+    import pickle
+    with open(os.path.join(PIPELINE, "bulk_fusion_caller.pkl"), "rb") as f:
+        version = str(pickle.load(f).get("version", ""))
+    if not version.startswith("3"):
+        return None
+    path = os.path.join(D, "fusion_v3_scores.npz")
+    if not os.path.exists(path):
+        raise SystemExit("bulk_fusion_caller.pkl is version %s: run train_fusion_pooled.py first (it writes %s)" % (version, path))
+    z = np.load(path, allow_pickle=True)
+    out = {"version": version, "names": [str(n) for n in z["names"]], "cut": np.array(z["cut"], float)}
+    for key in ("tcga", "target"):
+        out[key] = {k: z[key + "_" + k] for k in ("P", "ids", "fus", "rows")}
+    return out

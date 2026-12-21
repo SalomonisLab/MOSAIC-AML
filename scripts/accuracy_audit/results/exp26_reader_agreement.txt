@@ -1,0 +1,30 @@
+== BEFORE: 151 patients x 50 categories = 7550 cells
+   cells agreeing 7416 (98.23%); marked sequenced but the label says absent: 27; label present but not marked: 107
+   marked sequenced: 246, the label agrees for 219 (89.0%);  labelled carriers: 326, marked: 219 (67.2%)
+
+== AFTER: 151 patients x 50 categories = 7550 cells
+   cells agreeing 7474 (98.99%); marked sequenced but the label says absent: 1; label present but not marked: 75
+   marked sequenced: 252, the label agrees for 251 (99.6%);  labelled carriers: 326, marked: 251 (77.0%)
+
+categories where a patient was marked sequenced and the label says absent (before -> after):
+  NPM1_exon12_frameshift                  1 ->  1   after: TCGA-AB-2924
+  DNMT3A_R882                            14 ->  0   after: -
+  KRAS_G12                                2 ->  0   after: -
+  KRAS_G13                                2 ->  0   after: -
+  TP53_hotspot_DBD                        2 ->  0   after: -
+  TP53_LOF/splice/frameshift              6 ->  0   after: -
+
+categories where a labelled carrier was not marked (after; the reader keeps variants of uncertain significance and non-hotspot variants out of the flag by design):
+  FLT3_other_TKD_or_JM                   missed 34 of 35 carriers
+  KMT2A_fusion                           missed  8 of  8 carriers
+  CEBPA_Nterminal_frameshift/nonsense    missed  6 of  6 carriers
+  CEBPA_biallelic_or_double              missed  5 of  5 carriers
+  CEBPA_bZIP                             missed  4 of 11 carriers
+  TET2                                   missed  4 of 12 carriers
+  WT1_LOF                                missed  3 of 10 carriers
+  SUZ12                                  missed  3 of  3 carriers
+  DNMT3A_nonR882                         missed  2 of 16 carriers
+  NF1                                    missed  2 of  2 carriers
+  SETBP1                                 missed  2 of  2 carriers
+  PTPN11_other                           missed  1 of  5 carriers
+  BCORL1                                 missed  1 of  1 carriers

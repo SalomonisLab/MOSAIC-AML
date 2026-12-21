@@ -1,38 +1,40 @@
 # MOSAIC-AML accuracy: where 95% holds, where it cannot, and how to get further
 
-Measured 2026-12-20 and 21 on the models shipped in v0.2.2 to v0.2.4 (`pipeline/bulk_mutation_predictor.pkl`, `pipeline/bulk_fusion_caller.pkl`; no model has changed since v0.2.1).
+Measured 2026-12-20 and 21. The mutation model (`pipeline/bulk_mutation_predictor.pkl`) has not changed since v0.2.1; the fusion caller (`pipeline/bulk_fusion_caller.pkl`) is version 3 since v0.2.5, trained on adults and children together.
 Every number here can be rebuilt from raw data (`scripts/accuracy_audit/README.md`); the full record is `deliverables/accuracy_evidence.json`.
-Three tests, none of them on patients a shipped model was built on:
+An independent review of this plan on 2026-12-21 found a mistake in how the complex-karyotype label was built and several statements stronger than the evidence; this version corrects them (section 8).
+Every figure is printed beside the share of real cases it finds and beside what a model that gave the same answer every time would score, because most patients do not have any one abnormality and a high percentage can mean nothing more.
+Three tests. For the mutation models none of them is on patients a shipped model was built on. The fusion caller was trained on all three cohorts (version 3), so its numbers for TCGA-LAML and TARGET-AML come from copies of it built without that cohort, and FIMM, which no version of it was trained on, is tested without refitting (section 3, section 7):
 
 | Test | Who | Size |
 |---|---|---|
-| **BeatAML 2.0 cross-validation** | adults; each patient scored by a model that never saw them | 671 patients |
+| **BeatAML 2.0 cross-validation** | adults; each specimen scored by a model that never saw its donor | 671 specimens from 613 donors |
 | **TCGA-LAML** | adults, public | 151 patients (the 2-parameter calibration of 8 mutations used it; kept apart below) |
-| **TARGET-AML** | children (median age 10), public, bone marrow | 1,546 patients with labels, plus 355 remission marrows |
+| **TARGET-AML** | children and young adults (median age 10; 107 of the 1,527 with a recorded age are 18 to 30), public, bone marrow | 1,546 patients with labels, plus 355 remission marrows (70 of them have no clinical record) |
 
 ## In short
 
-1. **inv(16) reaches 95%, t(8;21) is close, and nothing else does.** On 1,493 labelled children the inv(16) signature found 157 of 168 real
-   cases (93%) with 4 false alarms in 1,325 patients without it (precision 98%; balanced accuracy 96.6%); in 151 adults it found 10 of 10
-   with none. t(8;21): 186 of 212 found (88%), precision 95%. An earlier version of this plan called three signatures "met" from 7 to 15 adult
-   cases; that was too few to say, and the larger test is the one to read.
-2. **APL is unproven:** 14 of 15 in adults, no cases in TARGET-AML (it excluded APL) or in the FIMM cohort. KMT2A finds 69% of cases (precision
-   89%). Complex karyotype / -7 raises 425 false alarms in 1,171 children (precision 38%), so since v0.2.4 the report never rates it above *possible*
-   and never lists it as called.
-3. **Mutations cannot reach it from expression counts.** When the report says *likely*, the mutation was really there 74% of the time in
-   cross-validation and 47% in TCGA-LAML. In children, *likely* was right for FLT3-ITD (47 of 47) and NPM1 (45 of 48) but caught only 19%
-   and 33% of their carriers. Only 9 of the 47 rated mutations have an AUROC of 0.95 or more; the median is 0.84.
+1. **Nothing reaches 95% by the rule in section 6; inv(16) and t(8;21) come closest.** On 1,492 labelled children, scored by a copy of the signature built without any child, inv(16) found 154 of 168 real
+   cases (92%) with 4 false alarms in 1,324 patients without it (precision 97%) and t(8;21) found 196 of 211 (93%) with 8 false alarms (precision 96%). Their balanced accuracy is 95.7% (95% interval
+   93.5 to 97.7) and 96.1% (94.3 to 97.8), but that figure is mostly the many patients correctly left alone: the share of real cases found is 92% and 93%, and its lower bound (86.5% and 88.6%) is under the 90% the rule asks for.
+   In 151 adults they found 10 of 10 and 7 of 7 with none (intervals 72 to 100% and 65 to 100%). An earlier version of this plan called three signatures "met"; that was too strong.
+2. **APL is unproven; KMT2A and the complex karyotype are weak.** APL: 14 of 15 in adults (11 to 14, depending on a choice made after seeing the cohort, section 7), no cases in TARGET-AML (it excluded APL) or in the FIMM cohort.
+   KMT2A finds 79% of children's cases (249 of 315, precision 87%) and 7 of 9 adults'. Complex karyotype / -7, as ELN 2022 defines it (section 3), finds 29% of children's cases (34 of 119) with 36 false alarms in 1,375 patients without it
+   (precision 49%), and its plain accuracy (91.9%) is no better than saying "no" for every child (92.0%); in adults it finds 17 of 19 with 14 false alarms in 132 (precision 55%). Since v0.2.4 the report never rates it above *possible* and never lists it as called.
+3. **Mutations cannot reach it from expression counts.** When the report says *likely*, the mutation was really there 70% of the time in
+   cross-validation (the calibration curve fitted without the row's donor) and 49% in TCGA-LAML (34 of 70). But 58% and 56% of the real mutations are rated *unlikely*, and *likely* holds only 25% and 18% of them. In children, *likely* was right for FLT3-ITD (47 of 47)
+   and NPM1 (45 of 48) but caught only 19% and 33% of their carriers. Only 9 of the 47 rated mutations have an AUROC of 0.95 or more; the median is 0.84.
 4. **The healthy-vs-AML check cannot tell remission marrow from AML:** it cleared none of 355 remission marrows in children (AUROC 0.85) and 11
    of 20 healthy marrows in the earlier test. It says "AML not ruled out", never "AML".
 5. **Plain accuracy hides all of this.** Only 4% of (patient, mutation) rows in TCGA-LAML are mutated, so "no mutation" every time scores
-   96.0%; the *likely* cut-off scores 96.3%. No model change reached 95% either: 22 model variants from 10 families (best +0.015 AUROC),
-   stacking (worse), 121 extra labelled patients in training (+0.008), matching the cohorts' gene scales, other cut-offs.
+   96.0%; the *likely* cut-off scores 96.4% and finds a quarter of the real mutations. The same holds for the fusion signatures: in children, saying "no" for everyone is right for 92.0% (complex), 78.9% (KMT2A), 85.9% (t(8;21)) and 88.7% (inv(16)).
+   No model change reached 95% either: 22 model variants from 10 families (best +0.015 AUROC), stacking (worse), 121 extra labelled patients in training (+0.008), matching the cohorts' gene scales, other cut-offs.
 
 6. **Round 2 (section 7): the signatures are at their ceiling, and some "misses" were never visible.** BeatAML labels the patient's diagnosis, but the RNA
    is the specimen's: 25 specimens were taken in remission and 60 hold under 20% blasts. Of the cases the signatures missed in BeatAML, 2 of 2 inv(16), 3 of 6
    t(8;21) and 2 of 4 APL are such specimens. On specimens that hold leukaemia, inv(16) is found 40 of 40 times with no false alarm (APL 17 of 19,
-   t(8;21) 12 of 15, KMT2A 23 of 42). Training on adults and children together, bigger gene panels, adding RUNX1T1 (the t(8;21) marker, missing from the
-   model's gene list) and chromosome-arm copy events changed nothing that matters for discrimination.
+   t(8;21) 12 of 15, KMT2A 23 of 42). Bigger gene panels, adding RUNX1T1 (the t(8;21) marker, missing from the model's gene list) and chromosome-arm copy events changed nothing that
+   matters for discrimination. Training on adults and children together leaves the ranking as it was and moves the cut-off and, above all, the stated likelihoods: that is version 3 of the fusion caller (v0.2.5, section 7).
 
 ## 1. What "accurate" has to mean
 
@@ -46,23 +48,28 @@ Three tests, none of them on patients a shipped model was built on:
 | Rows (patient x mutation), 47 rated mutations | BeatAML cross-validation | TCGA-LAML |
 |---|---|---|
 | share truly mutated | 5.5% | 4.0% |
-| accuracy if the report always said "no mutation" | 94.5% | 96.0% |
-| accuracy at the *likely* cut-off (50%) | 96.1% | 96.3% |
+| accuracy if the report always said "no mutation" (finds none of the real mutations) | 94.5% | 96.0% |
+| accuracy at the *likely* cut-off (50%) | 96.0% | 96.4% |
+| share of the real mutations found at the *likely* cut-off | 38% | 25% |
 | balanced accuracy at the *likely* cut-off | 69% | 62% |
+| accuracy at the *possible-or-better* cut-off (20%) | 94.2% | 94.1% |
+| share of the real mutations found at the *possible-or-better* cut-off | 57% | 55% |
 | balanced accuracy at the *possible-or-better* cut-off (20%) | 77% | 75% |
+
+At the *likely* cut-off plain accuracy is 1.5 and 0.4 points above "no mutation, every time"; at the possible-or-better cut-off it is below it in both cohorts. What the words add is the share of real mutations found, not plain accuracy.
 
 ## 2. Scoreboard
 
 | Output | Measured | Where | 95%? | What limits it |
 |---|---|---|---|---|
-| inv(16) signature | recall 93% (89-96%), precision 98% (94-99%), balanced accuracy 96.6%; adults 10 of 10, no false alarm | TARGET-AML (1,493 labelled), TCGA-LAML | **met** by balanced accuracy; recall is 93% | 11 of 168 real cases missed |
-| t(8;21) signature | recall 88% (83-91%), precision 95% (91-97%), balanced accuracy 93.5%; adults 7 of 7 | same | close | recall |
-| APL signature | adults: found 14 of 15, 0 false alarms in 136 | TCGA-LAML only | unproven | no APL cases in TARGET-AML or FIMM |
-| KMT2A rearrangement | recall 69% (64-74%), precision 89% (84-92%); adults 5 of 10 | same | no | half to two thirds of cases look normal in expression |
-| Complex karyotype / -7 | recall 81%, precision 38% (425 false alarms); adults precision 44% | same | no | complexity is only partly visible in expression; never rated above *possible* since v0.2.4 |
-| Healthy-vs-AML check | AML side: 1,543 of 1,546 children and 151 of 151 adults not excluded. Healthy side: 0 of 355 remission marrows cleared (AUROC 0.85); 11 of 20 healthy marrows cleared | TARGET-AML; GSE114868 (`bulk_fusion_and_gate_validation.json`) | AML side yes, healthy side no | 20 healthy marrows to learn from; remission marrow is not healthy marrow |
-| Mutation rated *unlikely* | really not mutated 97.6% (CV), 98.1% (TCGA-LAML) | both | met, but see section 1 | rare positives |
-| Mutation rated *likely* | really there 74% (CV), 47% (TCGA-LAML) | both | **no** | section 4 |
+| inv(16) signature | recall 92% (86-95%), precision 97% (94-99%), balanced accuracy 95.7% (93.5-97.7); adults 10 of 10, no false alarm | TARGET-AML (1,492 labelled), TCGA-LAML; scored by copies built without the cohort | **no**: the closest; recall's lower bound is 86.5%, the rule asks 90% | 14 of 168 real cases missed |
+| t(8;21) signature | recall 93% (89-96%), precision 96% (92-98%), balanced accuracy 96.1% (94.3-97.8); adults 7 of 7 | same | **no**: recall's lower bound is 88.6% | recall |
+| APL signature | adults: found 14 of 15, 0 false alarms in 136 (11 to 14 of 15, depending on a choice made after seeing the cohort) | TCGA-LAML only | unproven | no APL cases in TARGET-AML or FIMM |
+| KMT2A rearrangement | recall 79% (74-83%), precision 87% (83-91%); adults 7 of 9 | same | no | about a fifth of cases look normal in expression |
+| Complex karyotype / -7 | children: recall 29% (21-37%), precision 49% (36 false alarms in 1,375), plain accuracy 91.9% against 92.0% for always "no"; adults: found 17 of 19, 14 false alarms in 132 | same | no | complexity is only partly visible in expression; never rated above *possible* since v0.2.4 |
+| Healthy-vs-AML check | AML side: 1,543 of 1,546 children and 151 of 151 adults not excluded. Healthy side: 0 of 355 remission marrows cleared (AUROC 0.85); 11 of 20 healthy marrows cleared | TARGET-AML; GSE114868 (`bulk_fusion_and_gate_validation.json`) | AML side yes, healthy side no | 20 healthy marrows to learn from; remission marrow is not healthy marrow (70 of the 355 have no clinical record) |
+| Mutation rated *unlikely* | really not mutated 97.6% (CV), 98.1% (TCGA-LAML); "no mutation" every time is 96.0% and 96.9%, and 58% and 56% of the real mutations are rated *unlikely* | both | **no**: it mostly repeats how rare mutations are | rare positives |
+| Mutation rated *likely* | really there 70% (CV), 49% (TCGA-LAML); holds 25% and 18% of the real mutations | both | **no** | section 4 |
 | Cell makeup, 9 lineages | dominant lineage right 86% (n = 192) | `coarse_deconv_validation.json`, not re-measured here | no | megakaryocytic r = 0.40 |
 | Remission (intensive) | AUROC 0.71 across 3 cohorts (base rate 67%) | `clinical_response_validation.json`, not re-measured here | not meaningful | biology and treatment variation |
 | Survival | C-index 0.73 (95% interval 0.68 to 0.78), 2-year AUC 0.80; age plus ELN risk alone 0.70 | TCGA-LAML, `VALIDATION_TCGA_LAML.md`, not re-measured here | not meaningful | same |
@@ -75,27 +82,31 @@ every patient's outcome correctly; here age plus ELN risk reaches 0.70 and the b
 
 ![fusion signatures in adults and children](figures/Acc1_fusion_signatures.png)
 
-Each at its own cut-off. The third panel is the part a chart of the real cases alone would hide: the patients without the abnormality.
+Each at its own cut-off, scored by a copy of the signature built without that cohort (version 3 was trained on both cohorts; section 7). The first panel is the share of real cases found; the third is the part a chart of the real cases alone would hide: the patients without the abnormality; the fourth puts the plain accuracy beside what "no" for everyone would score.
 
-| Signature | Cohort | Real cases | Found | False alarms (of those without it) | Precision | Balanced accuracy |
-|---|---|---|---|---|---|---|
-| APL, PML::RARA | adults | 15 | 14 (93%, 70-99%) | 0 of 136 | 100% | 96.7% |
-| | children | none: TARGET-AML excluded APL | | | | |
-| inv(16), CBFB::MYH11 | adults | 10 | 10 (100%, 72-100%) | 0 of 141 | 100% | 100% |
-| | children | 168 | 157 (93%, 89-96%) | 4 of 1,325 | 98% | 96.6% |
-| t(8;21), RUNX1::RUNX1T1 | adults | 7 | 7 (100%, 65-100%) | 0 of 144 | 100% | 100% |
-| | children | 212 | 186 (88%, 83-91%) | 10 of 1,281 | 95% | 93.5% |
-| KMT2A rearranged | adults | 10 | 5 (50%, 24-76%) | 2 of 141 | 71% | 74.3% |
-| | children | 315 | 217 (69%, 64-74%) | 27 of 1,178 | 89% | 83.3% |
-| Complex karyotype / -7 | adults | 34 | 31 (91%, 77-97%) | 40 of 117 | 44% | 78.5% |
-| | children | 324 | 263 (81%, 77-85%) | 425 of 1,171 | 38% | 72.4% |
+| Signature | Cohort | Real cases | Found (share, 95% interval) | False alarms (of those without it) | Precision | Balanced accuracy | Plain accuracy (always "no") |
+|---|---|---|---|---|---|---|---|
+| APL, PML::RARA | adults | 15 | 14 (93%, 70-99%) | 0 of 136 | 100% | 96.7% | 99.3% (90.1%) |
+| | children | none: TARGET-AML excluded APL | | | | | |
+| inv(16), CBFB::MYH11 | adults | 10 | 10 (100%, 72-100%) | 0 of 141 | 100% | 100% | 100% (93.4%) |
+| | children | 168 | 154 (92%, 86-95%) | 4 of 1,324 | 97% | 95.7% | 98.8% (88.7%) |
+| t(8;21), RUNX1::RUNX1T1 | adults | 7 | 7 (100%, 65-100%) | 0 of 144 | 100% | 100% | 100% (95.4%) |
+| | children | 211 | 196 (93%, 89-96%) | 8 of 1,281 | 96% | 96.1% | 98.5% (85.9%) |
+| KMT2A rearranged | adults | 9 | 7 (78%, 45-94%) | 2 of 142 | 78% | 88.2% | 97.4% (94.0%) |
+| | children | 315 | 249 (79%, 74-83%) | 36 of 1,177 | 87% | 88.0% | 93.2% (78.9%) |
+| Complex karyotype / -7 | adults | 19 | 17 (89%, 69-97%) | 14 of 132 | 55% | 89.4% | 89.4% (87.4%) |
+| | children | 119 | 34 (29%, 21-37%) | 36 of 1,375 | 49% | 63.0% | 91.9% (92.0%) |
 
-In children, accuracy against "always no": inv(16) 99.0% vs 88.8%, t(8;21) 97.6% vs 85.8%, KMT2A 91.6% vs 78.9%, complex 67.5% vs 78.3%.
+Balanced accuracy has a 95% interval from resampling patients (`exp30`): inv(16) children 93.5 to 97.7%, t(8;21) children 94.3 to 97.8%, KMT2A children 85.7 to 90.3%, complex children 58.9 to 67.1%.
+The complex karyotype row is the one to read twice: in children its plain accuracy is no better than "no" for everyone, and it finds under a third of the real cases.
 
-Things to know. The signatures were built on adult bone marrow and still work on children, which is encouraging; the children's age group, and a
-RNA-seq protocol that may differ, could still shift the cut-offs. Labels are the cohorts' own clinical cytogenetics (TARGET's *MLL* and 11q23 columns for KMT2A,
-the shipped karyotype parser for complex), so a "false alarm" can be an event the karyotype missed. The APL cut-off is set sensitive on purpose
-(from 45%, for same-day FISH). In BeatAML's own cross-validation the signatures looked weaker than in the external cohorts, notably t(8;21) (AUROC 0.81,
+Things to know. Version 2 was built on adult bone marrow only and still worked on children (157 of 168 inv(16), 185 of 211 t(8;21)); version 3 adds the children to the training, and the table scores them with a copy that has seen no
+child, so those counts are what a new cohort would get. A child from a program like TARGET's, scored by a model that has seen other children of it, does better (section 7), and the children's age group and a RNA-seq protocol
+that may differ could still shift the cut-offs in another cohort. Labels are the cohorts' own clinical cytogenetics, so a "false alarm" can be an event the karyotype missed: TARGET's *MLL* and 11q23 columns for KMT2A; TCGA-LAML's inferred genomic rearrangement, then its karyotype, for KMT2A
+(a breakpoint in 11q22 to q23; the review found three patients whose label disagreed with TCGA's own inferred genomic rearrangement, which now decides). The complex label follows ELN 2022: three or more unrelated chromosome abnormalities in the absence of a class-defining
+rearrangement (t(15;17), t(8;21), inv(16), t(6;9), inv(3), t(9;22), t(1;22), t(8;16), t(5;11), 11q23), a karyotype of gains only is hyperdiploid and not complex, and -7 or del(7q), read by `pipeline/karyotype_labels.py`
+(section 8 says why that reader replaced the first one; its counts agree with TARGET's own curated abnormality counts for 96.2% of 1,951 children, `exp28`). The APL cut-off is set sensitive on purpose
+(from 45%, for same-day FISH). In version 2's cross-validation on BeatAML alone the signatures looked weaker than in the external cohorts, notably t(8;21) (AUROC 0.81,
 average precision 0.70, 19 cases) and APL (0.90, 21 cases). Round 2 explains most of it: BeatAML labels the patient's diagnosis, and remission or low-blast
 specimens carry the label without the leukaemia (section 7).
 
@@ -103,27 +114,37 @@ specimens carry the label without the leukaemia (section 7).
 
 ![what the words were worth](figures/Acc2_mutation_words.png)
 
-**What each word was worth** (47 rated mutations; the 8 calibrated on TCGA-LAML are listed separately because TCGA-LAML is not a fair test of them):
+**What each word was worth** (47 rated mutations; the 8 calibrated on TCGA-LAML are listed separately because TCGA-LAML is not a fair test of them). In cross-validation each row's probability comes from a calibration curve fitted without that row's donor; the first version of this table fitted the curve on the same rows and read 74% for *likely*:
 
 | Rated | 39 mutations, BeatAML cross-validation | 39 mutations, TCGA-LAML | 8 calibrated on TCGA-LAML, cross-validation | the same 8, TCGA-LAML (not independent) |
 |---|---|---|---|---|
-| *likely* (50% or more) | 74% (236 of 319) | 47% (33 of 70) | 85% (367 of 430) | 84% (37 of 44) |
-| *possible* (20% to 50%) | 33% (175 of 525) | 19% (48 of 252) | 24% (149 of 626) | 45% (38 of 84) |
-| *unlikely* (under 20%) | 2.4% (548 of 23,197) | 1.9% (105 of 5,567) | 3.2% (125 of 3,918) | 2.3% (25 of 1,080) |
+| *likely* (50% or more) | 70% (238 of 339) | 49% (34 of 70) | 85% (367 of 430) | 84% (37 of 44) |
+| *possible* (20% to 50%) | 32% (165 of 519) | 19% (48 of 252) | 24% (149 of 626) | 45% (38 of 84) |
+| *unlikely* (under 20%) | 2.4% (556 of 23,183) | 1.9% (103 of 5,567) | 3.2% (125 of 3,918) | 2.3% (25 of 1,080) |
 
 Share of rows truly mutated, so for *unlikely* lower is better. The 8 are FLT3-ITD, NPM1, IDH1, SRSF2, TET2, ASXL1, STAG2 and BCOR.
+
+**What each word catches**: the share of all the real mutations that got the word (the second panel of the figure). A model that always said "no mutation" would be right for 96.0%, 96.9%, 87.1% and 91.7% of the rows of those four columns and would catch none:
+
+| Rated | 39, cross-validation (959 real mutations) | 39, TCGA-LAML (185) | 8, cross-validation (641) | the same 8, TCGA-LAML (100) |
+|---|---|---|---|---|
+| *likely* | 25% (238) | 18% (34) | 57% (367) | 37% (37) |
+| *possible* | 17% (165) | 26% (48) | 23% (149) | 38% (38) |
+| *unlikely* | 58% (556) | 56% (103) | 20% (125) | 25% (25) |
+
+More than half of the real mutations in the 39 are rated *unlikely*, and that word is right 97.6% of the time only because it is given to almost every row.
 
 **The strongest mutations** (by cross-validation AUROC; * = calibrated on TCGA-LAML). The report rates 47 mutations; the median AUROC is 0.84, 17
 reach 0.90, 16 are under 0.80, and 3 are too weak to rate at all (FLT3 other, CBL, SMC1A).
 
 | Mutation | Carriers (CV) | AUROC (CV) | Rated likely, really there (CV) | Carriers (TCGA) | AUROC (TCGA) | Rated likely, really there (TCGA) |
 |---|---|---|---|---|---|---|
-| U2AF1 S34 | 23 | 0.99 | 15 of 18 | 6 | 1.00 | 4 of 4 |
+| U2AF1 S34 | 23 | 0.99 | 15 of 19 | 6 | 1.00 | 4 of 4 |
 | SRSF2 * | 72 | 0.99 | 51 of 55 | 0 | n/a | 0 of 1 |
 | NPM1 * | 140 | 0.98 | 136 of 155 | 36 | 0.98 | 19 of 20 |
-| KMT2A fusion | 43 | 0.97 | 36 of 38 | 10 | 0.88 | 4 of 6 |
+| KMT2A fusion | 43 | 0.97 | 36 of 38 | 9 | 0.91 | 5 of 6 |
 | CEBPA N-terminal | 32 | 0.96 | 18 of 23 | 6 | 0.85 | 2 of 3 |
-| RUNX1 loss of function | 75 | 0.96 | 50 of 63 | 13 | 0.94 | 12 of 26 |
+| RUNX1 loss of function | 75 | 0.96 | 51 of 66 | 13 | 0.94 | 12 of 26 |
 | IDH1 R132 * | 49 | 0.92 | 16 of 24 | 14 | 0.96 | 1 of 1 |
 
 Where TCGA-LAML has no or few carriers, every *likely* row is a false alarm by construction (SRSF2: 0 carriers). RUNX1 is the largest source of
@@ -163,7 +184,7 @@ bound 95%) none has one: it needs about 73 perfect calls. In TCGA-LAML the cut-o
 | Idea | Result | Verdict |
 |---|---|---|
 | Rebuild the shipped cross-validation from raw data | mean AUROC 0.8230 vs 0.8230 shipped, largest difference 0.0005 | the numbers are real |
-| A third, larger cohort: 1,546 children (TARGET-AML), untouched by any training | inv(16) and t(8;21) hold up (precision 98%, 95%); KMT2A recall 69%; complex precision 38%; the healthy-vs-AML check cleared none of 355 remission marrows | the test that matters |
+| A third, larger cohort: 1,546 children (TARGET-AML), untouched by version 2 (BeatAML only; version 3 has since trained on them) | version 2: inv(16) and t(8;21) hold up (precision 98%, 95%); KMT2A recall 69%; complex karyotype over-flagged (94 of 119 found, 593 false alarms, precision 14%, on the corrected labels); the healthy-vs-AML check cleared none of 355 remission marrows | the test that matters |
 | 22 variants of 10 model families: ridge, SVM, L1, PCA, nearest-centroid, extra-trees, logistic (3 gene choices); two-model and three-model ensembles | best ridge / SVM 0.838 vs 0.823 (+0.015); average precision 0.42 vs 0.37; no ensemble reached 0.84; on TCGA-LAML 0.869 vs 0.863. Gradient boosting and shrinkage LDA were started and dropped as too slow | small, not 95% |
 | Stack all 47 scores into one model | mean AUROC 0.841 to 0.811; better for 10 of 47 | worse |
 | Neural networks, foundation models | see `NN_BAKEOFF_REPORT.md`: none passed the promotion gates | no |
@@ -174,32 +195,34 @@ bound 95%) none has one: it needs about 73 perfect calls. In TCGA-LAML the cut-o
 | Other cut-offs: F1-max (deployed) vs Youden vs 95% specificity | balanced accuracy 0.73 to 0.80 (CV), 0.67 to 0.74 (TCGA) at Youden; plain accuracy falls 0.92 to 0.80 | a trade, not a fix |
 | One global correction for the cohort shift (slope and intercept on the log-odds) | slope 0.75, intercept -0.80 on TCGA-LAML; Brier 0.0329 to 0.0322 in a patient split-half test; rows shown at 75% on average would read 55% | too small a gain to change the numbers; the report quotes measured accuracy instead |
 | A 95% precision zone per mutation (cut-off chosen in cross-validation) | 10 of 50 mutations have one; 174 of 1,650 carriers (10.5%) fall in them; tested on TCGA-LAML 7 of 13 calls were right | rare categories cannot support it |
-| Train the fusion signatures on adults and children together (BeatAML, TCGA-LAML, TARGET-AML, FIMM), each tested on the cohort left out (`exp20`) | AUROC unchanged (inv(16) 0.99, t(8;21) 0.995 in children). At the cut-off, in held-out children: t(8;21) recall 88% (shipped) to 95% at 95% precision, inv(16) 93.5% to 95.8% at 97%, KMT2A 69% to 70% at 88%; APL and complex no better | operating point, not discrimination |
+| Train the fusion signatures on adults and children together (BeatAML, TCGA-LAML, TARGET-AML, FIMM), each tested on the cohort left out (`exp20`) | AUROC unchanged (inv(16) 0.99, t(8;21) 0.995 in children). At the cut-off, in held-out children, with FIMM in the training too: t(8;21) recall 88% (version 2) to 95% at 95% precision, inv(16) 93.5% to 95.8% at 97%, KMT2A 69% to 71% at 88%; APL no better; complex karyotype at version 2's 55% cut-off finds 1 of 119 (version 3's own cut-off is 20%, section 7) | operating point, not discrimination. **Shipped as version 3 with FIMM kept out of training as the external test**, which gives 93% at 96% (t(8;21)) and 92% at 97.5% (inv(16)) in children scored by a copy that has seen none (section 7) |
 | Bigger gene panels (4,000 or 8,000 top-variance genes) and RUNX1T1 added (`exp20`, `exp21`) | no AUROC gain for any signature (largest change 0.02); RUNX1T1 is missing from the model's 14,237-gene list, and alone it ranks t(8;21) at AUROC 0.99 in children and 1.00 in TCGA-LAML | no |
 | Chromosome-arm copy events read from expression, against TARGET-AML's cytogenetic columns (`exp24`) | monosomy 7 AUROC 0.96 (29 cases, 2% of patients: 26% precision at the best cut); trisomy 8 0.81; del(5q) 0.83; del(7q) 0.64; trisomy 21 0.67 | too weak to replace the complex signature |
 | Retrain the healthy-vs-AML check with TARGET-AML's remission marrow (`exp22`) | held-out children: remission marrow called control 89% (14% before), AML not excluded 95%, AUROC 0.97 (0.85 before); but AML not excluded in an adult microarray falls from 95% to 63-66%, and no unsorted adult healthy RNA-seq cohort exists here to check | not shipped; needs adult healthy marrow RNA-seq |
 | Train and score the mutation models only on specimens that hold leukaemia (`exp23`; not remission, blasts not under 20%: 601 of 671) | mean AUROC over 47 mutations 0.831 (scored there, trained on all) to 0.839 (trained there); better for 20, worse for 27 | +0.008, within noise |
+| An upload in another unit: raw counts, TPM, FPKM, or counts per gene length (TCGA-LAML, the same 151 files; `exp25`) | mutation AUROC 0.846, 0.846, 0.846, 0.845 (27 categories); fusion signatures (in-sample for version 3, so only the invariance is shown) and the healthy check unchanged (AUROC within 0.001) | the unit does not matter: both models rank within each sample |
 
 ## 6. Plan
 
 | # | Step | What it can reach | Evidence it works | Needs | Status |
 |---|---|---|---|---|---|
 | 1 | Say how sure, and how often right: words on the same bands everywhere, the table in section 4, each fusion signature's record in adults and children | no overclaiming | live-checked on the 8 demo patients (106 checks) | nothing | done |
-| 2 | Take measured genotypes as input and let them override the expression guess (typed list, VCF, MAF, fusion table) | mutation and fusion accuracy equal to the assay's | exists; shown as "sequenced" | users supply them | exists |
-| 3 | Read the variant from the RNA reads: NPM1 insertion, FLT3-ITD, IDH1/2, DNMT3A R882, SRSF2 P95, U2AF1 S34, SF3B1 K700, N/KRAS, TP53 hotspots | the only route to 95% for specific mutations from RNA data | **not measured here**: no read-level data on disk | BAM/FASTQ input; validate on BeatAML and TCGA reads | proposed |
+| 2 | Take measured genotypes as input and let them override the expression guess (typed list, VCF, MAF, fusion table) | mutation and fusion accuracy equal to the assay's | exists; shown as "sequenced". The 151 TCGA-LAML patients' MAFs through the reader (`exp26`): of 252 "sequenced" tags 251 agree with the label rule (99.6%); the tags were 219 of 246 (89.0%) until v0.2.5 stopped tagging every category of a gene for any variant of it. The reader tags 251 of the 326 labelled carriers: the rest are variants of uncertain significance and non-hotspot variants it keeps out on purpose, KMT2A fusions (a karyotype, not a MAF), and genes it does not read (NF1, SETBP1, SUZ12, BCORL1). This checks the reader against the label rule, both built on the same cBioPortal calls, not against the assay | users supply them | exists |
+| 3 | Read the variant from the RNA reads: NPM1 insertion, FLT3-ITD, IDH1/2, DNMT3A R882, SRSF2 P95, U2AF1 S34, SF3B1 K700, N/KRAS, TP53 hotspots | the only route to 95% for specific mutations from RNA data | **not measured in this version**: the reads are on the lab's cluster (BeatAML 510 RNA BAMs, TCGA-LAML 179), not on this machine; measured next | BAM/FASTQ input; validate on BeatAML and TCGA reads | in progress |
 | 4 | More cohorts: an APL cohort (none of the three has enough), adult cohorts with 50 or more cases of each signature, variant-level mutation labels; leave-cohort-out as the gate | a 95% claim for t(8;21) and APL; about +0.01 AUROC per 120 patients for mutations | section 5 | data access | TARGET-AML done; the rest proposed |
 | 5 | Optional cohort mode for uploads of 30 or more patients: put the batch on its own gene scale, drop genes that differ most | balanced accuracy +6 points (0.755 to 0.82) in the oracle test | section 5 | batch size | proposed |
-| 6 | Ridge recipe (+0.015 AUROC) at the next retrain, after checking what consumes mutation calls (the survival layer's mutation block) | small | section 5 | retrain and downstream regression | proposed |
+| 6 | Ridge recipe at the next retrain, after checking what consumes mutation calls (the survival layer's mutation block) | small, real: mean cross-validation AUROC 0.8230 to 0.8384 (alpha 3000, better for 41 of 50), TCGA-LAML 0.866 to 0.876 over 21 categories | section 5; `exp27` with the app's own trainer | retrain, refit the external calibration, downstream regression | next release |
 | 7 | Healthy-marrow reference set for the healthy-vs-AML check, then a report line when it cannot tell | healthy side above today's 55% (20 healthy marrows) and 0% (355 remission marrows) | round 2 (`exp22`): trained with TARGET-AML's remission marrow, held-out children 89% called control; adult microarray AML not excluded falls to 63-66% | unsorted adult healthy marrow RNA-seq to test it on | tested, not shipped |
-| 8 | KMT2A and complex-karyotype signatures: more positives for training and chromosome-arm copy features, checked on a cohort that trained nothing | KMT2A recall above 69%; complex precision above 38% | round 2 (`exp20`, `exp24`): training on the other cohorts, bigger panels and arm events gave no better discrimination | RNA reads (step 3) | tested, no gain |
+| 8 | KMT2A and complex-karyotype signatures: more positives for training and chromosome-arm copy features, checked on a cohort that trained nothing | KMT2A recall above 69%; complex better than "no" for everyone | round 2 (`exp20`, `exp24`): bigger panels and arm events gave no better discrimination; version 3 (pooled training) gives KMT2A recall 79% at 87% precision in held-out children (adults 7 of 9), and complex 29% recall at 49% precision with a likelihood that is no longer inflated | RNA reads (step 3) | tested; KMT2A gained, complex did not |
 | 9 | Survival, remission, drug: report intervals and decision value, not accuracy; improvements need treatment-aware data | see `OPTIMIZATION_ROADMAP.md` | existing | treatment-annotated cohorts | existing |
-| 10 | A word ceiling from measured precision: a signature whose *likely* rows are right too rarely never reads *likely* | no overclaiming | complex karyotype: 44% in adults, 38% in children (section 3) | nothing | done for complex (v0.2.4); no mutation has enough held-out rows for a rule yet |
-| 11 | Retrain the fusion signatures on the pooled cohorts at the next model release | t(8;21) recall in children 88% to about 95% at the same precision (a different cut-off, not better ranking) | round 2 (`exp20`), leave-one-cohort-out | a retrain, and evidence rebuilt from leave-one-cohort-out scores | proposed |
+| 10 | A word ceiling from measured precision: a signature whose *likely* rows are right too rarely never reads *likely* | no overclaiming | complex karyotype rated *likely*: right 15 of 23 in adults, 2 of 7 in children (section 7) | nothing | done for complex (v0.2.4); no mutation has enough held-out rows for a rule yet |
+| 11 | Retrain the fusion signatures on the pooled cohorts, with the evidence rebuilt from leave-one-cohort-out scores | t(8;21) in children: balanced accuracy 93.4% to 96.1%; complex mean stated likelihood 50% to 15% in adults and 4% in children, where 13% and 8% really had it | round 2 (`exp20`) and `train_fusion_pooled.py`; section 7 | nothing | **done (v0.2.5)** |
 
 **The rule for claiming 95% from now on.** A signature or mutation may be called 95% accurate only when, in a cohort that did not train it with at
 least 100 real cases and 100 patients without, the lower bound of the 95% interval is 90% or more for both recall and precision, and a second
 independent cohort agrees (point estimates of 90% or more), with the cut-off fixed before looking at the cohort. Today no output passes.
-inv(16) is the nearest: precision 94% and recall 89% at the lower bound in children, 10 of 10 and no false alarm in adults, and 40 of 40 on BeatAML specimens that hold leukaemia. t(8;21) is at 91% and 83%.
+inv(16) is the nearest on precision (94% at the lower bound in children) but its recall is 87% at the lower bound (92% found); t(8;21) is at 92% and 89% (96% precision, 93% recall), a point short of the rule. Both are 10 of 10 and 7 of 7 with no false alarm in adults.
+Scored by a model that has seen other children of the same program they reach 94% at the lower bound for both (section 7), but that is not a cohort that did not train it. What would settle t(8;21): a second cohort of children, or 100 more adults.
 
 `desktop/test/validation.test.mjs` keeps the report's quoted numbers tied to this evidence and to the shipped models: retrain a model and the test
 fails until the evidence is rebuilt and the wording reviewed.
@@ -219,7 +242,7 @@ model is the one trained on TCGA-LAML, TARGET-AML and FIMM and scored on BeatAML
 | inv(16) | 43 | 41 (95%) | 2 of 2 | 40 of 40 (100%) | 0 |
 | t(8;21) | 19 | 13 (68%) | 3 of 6 | 12 of 15 (80%) | 0 |
 | APL | 21 | 17 (81%) | 2 of 4 | 17 of 19 (89%) | 0 |
-| KMT2A | 43 | 23 (53%) | 1 of 20 | 23 of 42 (55%) | 0 |
+| KMT2A | 43 | 26 (60%) | 1 of 17 | 26 of 42 (62%) | 0 |
 
 Two APL specimens with a classic t(15;17) karyotype, at diagnosis with 47% and 60% blasts, score about 0: an atypical APL or a sample problem; nothing in the clinical data says which.
 
@@ -230,16 +253,83 @@ Two APL specimens with a classic t(15;17) karyotype, at diagnosis with 47% and 6
 | t(8;21) | RUNX1T1 | 0.95 | 1.00 | 0.99 | 0.995 |
 | inv(16) | MYH11 | 0.98 | 0.98 | 0.75 | 0.99 |
 | inv(16) | CBFB (low) | 0.96 | 0.98 | 0.95 | 0.99 |
-| KMT2A | HOXA9 | 0.73 | 0.79 | 0.82 | 0.82 |
+| KMT2A | HOXA9 | 0.73 | 0.84 | 0.82 | 0.82 |
 | APL | CTSG | 0.75 | 0.90 | none | none |
 
 RUNX1T1, the one gene that marks t(8;21), is missing from the model's 14,237-gene list. Adding it changed nothing (the other signature genes carry the same signal), and
-one gene ranks t(8;21) as well as the whole 3,700-gene model: that is why more data and more genes cannot lift it. For KMT2A no single gene passes 0.82 and the model
-reaches 0.97 in children; the remaining errors are cases whose expression looks like other AML.
+one gene ranks t(8;21) as well as the whole 3,700-gene model: that is why more data and more genes cannot lift it. For KMT2A no single gene passes 0.84 in any cohort (HOXA9, 0.73 to 0.84) and the model
+reaches 0.96 in children; the remaining errors are cases whose expression looks like other AML.
 
-**Trained on the other cohorts** (section 5): inv(16) and t(8;21) reach 95% recall and precision at their cut-off in held-out children (95.8% and 97.0%; 95.3% and
-94.8%), against 93.5% and 98% (inv(16)) and 88% and 95% (t(8;21)) for the shipped models. The ranking does not change (AUROC 0.992 and 0.995 both ways), so the gain is where the
-cut-off sits for a cohort with more cases, not a better model, and KMT2A gains nothing (recall in children 70%, shipped 69%). A model retrained this way would need
-its evidence rebuilt from leave-one-cohort-out scores, because it would no longer be independent of any cohort here (step 11).
+**Trained on the other cohorts, shipped as version 3 (v0.2.5).** `scripts/accuracy_audit/train_fusion_pooled.py`, output in `results/train_fusion_pooled.txt`. The recipe was fixed
+before its evidence was computed: same features, runtime and cut-offs as version 2; trained on BeatAML (eligible specimens), TCGA-LAML and TARGET-AML (2,367 patients);
+FIMM kept out of training as the external test; the APL signature on the two adult cohorts only (below); Platt calibration on the pooled out-of-fold scores. Because the shipped
+caller has now seen TCGA-LAML and TARGET-AML, each of those two cohorts is scored by a copy built on the other cohorts only (leave-one-cohort-out), on the same
+patients version 2 scored, with the labels as corrected in section 8 for both versions (version 2's scores are the cached ones of v0.2.4; `exp30`). Found / false alarms at each signature's own cut-off (version 2's complex cut-off was 55%, version 3's is 20%):
 
-**What would move the numbers.** Reading the fusion from RNA reads (step 3) and unsorted adult healthy-marrow RNA-seq (step 7). Neither is on this machine.
+| Signature | Cohort | Version 2 (BeatAML only) | Version 3 (copy built without the cohort) |
+|---|---|---|---|
+| APL | adults | 14 of 15 / 0 | 14 of 15 / 0 |
+| inv(16) | adults | 10 of 10 / 0 | 10 of 10 / 0 |
+| | children | 157 of 168 / 4 | 154 of 168 / 4 |
+| t(8;21) | adults | 7 of 7 / 0 | 7 of 7 / 0 |
+| | children | 185 of 211 / 10 | 196 of 211 / 8 |
+| KMT2A | adults | 6 of 9 / 1 | 7 of 9 / 2 |
+| | children | 217 of 315 / 27 | 249 of 315 / 36 |
+| Complex / -7 | adults | 19 of 19 / 52 | 17 of 19 / 14 |
+| | children | 94 of 119 / 593 | 34 of 119 / 36 |
+
+Where it is better: t(8;21) in children (balanced accuracy 93.4% to 96.1%), KMT2A (recall 69% to 79% in children, 6 to 7 of 9 in adults, at 89% and 87% precision), and **the stated likelihood of the complex signature**, which was four to six times what it should
+be (mean 50% where 13% of adults and 8% of children really had it) and is now 15% and 4%; the other four signatures were already close (stated against real share, children:
+inv(16) 10.8% and 11.3%, t(8;21) 12.7% and 14.1%, KMT2A 19.3% and 21.1%). Where it is not: inv(16) in children finds 3 fewer of 168 (balanced accuracy 96.6% to 95.7%), KMT2A raises 9 more false alarms in children, and the complex signature finds
+far fewer cases (94 to 34 of 119 in children) because version 2 flagged nearly everything (593 false alarms in 1,375). KMT2A's children's recall moved from 72% to 79% when three adults' labels were corrected (section 8) while its ranking stayed
+(AUROC 0.960): it is the cut-off that is sensitive to a handful of training labels, not the ranking. On FIMM, which neither version trained on, version 3's AUROC per patient (130 patients, a patient's specimens averaged) is inv(16) 1.000 (8 positive patients),
+t(8;21) 1.000 (3), KMT2A 1.000 (3), complex 0.809 (17 of 119; Brier 0.088), and APL raises no false positive in 130 patients; counted by specimen the same four are 1.000, 0.9975, 0.998 and 0.810. With 3 positive patients an AUROC of 1.000 has a wide interval.
+The ranking barely moves between versions (children AUROC inv(16) 0.992 and 0.989, t(8;21) 0.994 and 0.988): what training on the other cohorts changes is where the cut-off falls, and how honest the stated likelihood is.
+
+**Is the stated likelihood right inside its bands?** The means above hide it. In held-out children, inv(16), t(8;21) and KMT2A pooled: rows stated 20% to 50% (mean 33%) were real 68% of the time (42 of 62), rows stated 50% to 80% (mean 67%) 87% (96 of 110) and rows stated 80% or more (mean 96%) 94% (503 of 537);
+the words under-state in the middle and are close at the top. The complex signature over-states: stated 50% to 80% (mean 62%) it was real 29% of the time (2 of 7), stated 20% to 50% (mean 30%) 51% (32 of 63). In adults the counts are too small to say (1, 3 and 23 rows).
+The likelihood is conditional on the mix of cohorts the signature was trained on: the mean stated t(8;21) likelihood is 4.9% in adults and 12.7% in children, so a patient from a new site gets the prior of that mix (`exp30`).
+
+**One decision made after seeing a result, and said so.** The first full run used TARGET-AML's children as APL negatives (APL was excluded from that cohort). The adults' ranking was the same
+(AUROC 0.969 and 0.970) but recall at the same cut-off fell from 14 of 15 to 11 of 15, because the extra negatives moved the prior. TARGET-AML cannot tell an APL signature anything about APL against other AML,
+so the APL signature is trained on the adult cohorts only; the adult result is therefore 11 to 14 of 15, depending on a choice made after seeing the cohort, and the held-out copy that gives it is trained on BeatAML alone (601 specimens, 19 cases), so it says nothing
+about the shipped APL signature (BeatAML and TCGA-LAML), whose only estimate is out-of-fold: 31 of 34. Adding FIMM to the training of the held-out copies (tried afterwards, not shipped) moved children's inv(16) recall from 91.7% to 95.8% and its false alarms from 4 to 11, and
+changed nothing else that matters, so FIMM stays the external test.
+
+**What a new child from a program like TARGET's gets** is better than the table, which is built without any child. In 5-fold cross-validation grouped by patient over the pooled training rows, with other children in the training
+folds: inv(16) 164 of 168 children found (98%; 94% to 99%) with 5 false alarms (precision 97%), t(8;21) 205 of 211 (97%; 94% to 99%) with 5 false alarms (precision 98%), KMT2A 275 of 315 with 40 false alarms,
+complex 77 of 119 with 86. In TCGA-LAML KMT2A is 7 of 9 with none. In BeatAML's eligible specimens the same cross-validation finds inv(16) 40 of 40, t(8;21) 12 of 15, KMT2A 37 of 42 (none false), APL 17 of 19 (1 false), complex 70 of 92 (67 false). These are not an independent
+test of the shipped caller on a new cohort, which is what the leave-one-cohort-out table is, but they are the numbers for a patient resembling the training cohorts; the plan's rule for claiming 95% asks for the stricter one.
+
+**Two label corrections.** (1) The TCGA-LAML label for KMT2A accepted any t(x;11) and any "(q23)", so a 12q23 deletion (TCGA-AB-2920) and a t(10;11)(q26;q13), which is 11q13 and not KMT2A (TCGA-AB-2885), counted as positives; it then needed a breakpoint on chromosome 11 in q22 to q23.
+The review of 2026-12-21 found that three patients' labels still disagreed with TCGA's own inferred genomic rearrangement (a t(10;11)(p12;q14) counted as KMT2A, a t(10;11)(p12;q23) and a t(11;19)(q23.3;p13.3) counted as not), so the inferred rearrangement now decides:
+9 patients are positive. (2) **The complex-karyotype label** (the review's main finding). The first reader counted the sex-chromosome complement and an explicit loss of the Y or X as two abnormalities, so a t(8;21) with loss of the Y read as "complex" with only two; it lost the abnormalities a sideline shares with its stemline (idem),
+and read der(7) and i(7) as del(7). It affected 61 of 323 positives in TARGET-AML, 4 of 34 in TCGA-LAML and 6 of 146 in BeatAML, and 59% of TARGET's "complex" positives carried a core-binding-factor or KMT2A label, which ELN 2022 excludes from "complex". `pipeline/karyotype_labels.py` now reads the karyotype (20 tests); the label is
+three or more unrelated abnormalities with no class-defining abnormality, or -7 or del(7q); a karyotype of gains only is hyperdiploid. Against TARGET's own curated abnormality counts (1,951 children) the new reader's count is equal for 87.3% (old 73.6%) and agrees on "three or more" for 96.2% (old 89.0%) (`exp28`). The positives became 119 of 1,494 in TARGET-AML (323 before), 19 of 151 in TCGA-LAML (34),
+101 of 591 in BeatAML (146) and 17 of 119 patients in FIMM; the complex head was retrained on them (four settings within 0.002 AUROC, `exp29`), and its evidence cut-off is 20%, the lowest word the report gives it, instead of 55%. The evidence record, the figures and `exp18` to `exp30` were rebuilt with the corrected labels;
+`exp1` to `exp17` printed their outputs before the corrections, and the only rows they could move are the KMT2A and complex ones.
+
+**Two things that change with the model.** (1) The eight public demo patients are TCGA-LAML patients, so version 3's fusion results on them are no longer an independent test (the mutation results still are): no call changes on any of the eight, and the APL demo's
+likelihood rises from 50% to 98% because that patient is now training data. (2) The cross-validated AUROC stored with the caller is now pooled over cohorts that include
+children, where the complex signature is hardest, so its floors in `pipeline/check_metric_gates.py` move: cross-validation 0.88 to 0.90 (measured 0.924 on the corrected label, 0.879 on the old one), FIMM 0.84 to 0.78 (measured 0.809 per patient on the corrected label; 0.868 per specimen on the old one).
+
+**What would move the numbers.** Reading the fusion from RNA reads (step 3) and unsorted adult healthy-marrow RNA-seq (step 7). Neither was measured in this version: the reads are on the lab's cluster (step 3 is in progress), and no unsorted adult healthy marrow RNA-seq set is at hand.
+
+## 8. The review of 2026-12-21: what it found and what changed
+
+An independent reviewer rebuilt every number from the raw data and found no leakage (every held-out copy reproduced, the model file reproduced, every count reproduced). It found one mistake in the labels and several statements stronger than the evidence:
+
+| # | Finding | What changed |
+|---|---|---|
+| Critical | The first karyotype reader double-counted the sex complement and an explicit -Y / -X, lost the abnormalities of a sideline, and read der(7) / i(7) as del(7): 61 of 323 TARGET-AML "complex" positives, 4 of 34 in TCGA-LAML, 6 of 146 in BeatAML | `pipeline/karyotype_labels.py` (20 tests), every cohort relabelled by the ELN definition, validated against TARGET's curated counts (`exp28`); the caller retrained; complex karyotype in children fell from "143 of 323 found, 119 false alarms" to "34 of 119, 36 false alarms" (section 3) |
+| High | The plan called three signatures "met" and said "reach 95%" from point estimates | removed; section 6's rule stands (nothing passes); balanced accuracy is printed with intervals and recall's lower bound beside it (`exp30`) |
+| Medium | TCGA-LAML KMT2A labels disagreed with TCGA's own inferred rearrangement in three patients | the inferred rearrangement decides (9 positives; adults 7 of 9) |
+| Medium | FIMM's 163 specimens are 130 patients (t(8;21): 3 positive patients, not 5; complex 17 of 119, not 23 of 149) | FIMM is scored per patient, a patient's specimens averaged; counts and unit printed |
+| Medium | Adult APL 14 of 15 is the better of two choices made after seeing the cohort, from a copy trained on BeatAML only | reported as 11 to 14 of 15 with the limits stated (section 7) |
+| Medium | BeatAML "likely 74%" used a calibration curve fitted on the same rows | the cross-validation column calibrates without the row's donor: 70% |
+| Medium | "Unlikely 97.6%, met" is mostly prevalence ("no mutation" every time scores 96.0%) and 57% of the real mutations are rated *unlikely* | the scoreboard says no; every table gives the baseline and the share of real cases found; the report shows both |
+| Medium | Pooled and mean-only summaries hid weaker cohorts and bands | by band in section 7; the likelihood is described as conditional on the training mix |
+| Medium | The scoreboard's children row was version 2 text under a version 3 label | labelled version 2 and rescored on the corrected labels (section 5, section 7) |
+| Low | "671 patients" are 671 specimens of 613 donors; 70 of 355 TARGET remission marrows have no clinical record; 7% of TARGET "children" are 18 to 30; 96.365% printed as 96.3% | each stated or corrected |
+| Low | `exp4` and `exp15` would now print in-sample numbers under a version 2 title; README wording of the Platt calibration and of the APL qualifier | marked in `scripts/accuracy_audit/README.md`; README reworded |
+| Low | The runtime on a whole table differs from the evaluation path by up to 0.017 (0.106 for complex); the BeatAML-only recipe finds more BeatAML KMT2A cases than the pooled copy (84% against 60%); the cut-offs were set before the TCGA-LAML and TARGET-AML analyses | noted, not changed |

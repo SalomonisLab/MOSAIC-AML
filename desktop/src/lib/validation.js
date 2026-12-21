@@ -4,15 +4,16 @@
 // What the report quotes next to its words. mutationWords covers the mutations whose displayed likelihood was not tuned on TCGA-LAML
 // (all but 8), so its TCGA-LAML column is an independent test. Fusion counts are TCGA-LAML at the signatures' own cut-offs.
 export const VALIDATION = {
-  "generated": "2026-12-20",
+  "generated": "2026-12-21",
   "models": {
     "pipeline/bulk_mutation_predictor.pkl": "78576fb637e6d872069be88859d284c355623eb605c26ec7d4b85f844f1bfe45",
-    "pipeline/bulk_fusion_caller.pkl": "1e89d44b6c4980a3014b2187cffa2d0f21408425a37867260cf2f54bf0fc16fd",
+    "pipeline/bulk_fusion_caller.pkl": "dcba9cd8f3954f08631dbaba471a01068caea8e18ba59490512c08603609240a",
     "desktop/engine/calibration.json": "1ae6e49752eff88e15e91253751dcd1f898b46524b1a29e9f0483c35c3157dc6"
   },
   "cv": {
     "name": "BeatAML cross-validation",
-    "patients": 671
+    "specimens": 671,
+    "donors": 613
   },
   "external": {
     "name": "TCGA-LAML",
@@ -21,22 +22,22 @@ export const VALIDATION = {
   "mutationWords": {
     "cv": {
       "likely": {
-        "rows": 319,
-        "mutated": 236
+        "rows": 339,
+        "mutated": 238
       },
       "possible": {
-        "rows": 525,
-        "mutated": 175
+        "rows": 519,
+        "mutated": 165
       },
       "unlikely": {
-        "rows": 23197,
-        "mutated": 548
+        "rows": 23183,
+        "mutated": 556
       }
     },
     "external": {
       "likely": {
         "rows": 70,
-        "mutated": 33
+        "mutated": 34
       },
       "possible": {
         "rows": 252,
@@ -44,7 +45,7 @@ export const VALIDATION = {
       },
       "unlikely": {
         "rows": 5567,
-        "mutated": 105
+        "mutated": 103
       }
     }
   },
@@ -54,7 +55,16 @@ export const VALIDATION = {
         "patients": 151,
         "positives": 15,
         "found": 14,
-        "false_alarms": 0
+        "false_alarms": 0,
+        "rated_likely": {
+          "real": 14,
+          "false": 0
+        },
+        "rated_possible_or_more": {
+          "real": 14,
+          "false": 0
+        },
+        "accuracy_if_never_present": 0.9007
       },
       "target": null
     },
@@ -63,13 +73,31 @@ export const VALIDATION = {
         "patients": 151,
         "positives": 10,
         "found": 10,
-        "false_alarms": 0
+        "false_alarms": 0,
+        "rated_likely": {
+          "real": 10,
+          "false": 0
+        },
+        "rated_possible_or_more": {
+          "real": 10,
+          "false": 0
+        },
+        "accuracy_if_never_present": 0.9338
       },
       "target": {
-        "patients": 1493,
+        "patients": 1492,
         "positives": 168,
-        "found": 157,
-        "false_alarms": 4
+        "found": 154,
+        "false_alarms": 4,
+        "rated_likely": {
+          "real": 154,
+          "false": 4
+        },
+        "rated_possible_or_more": {
+          "real": 157,
+          "false": 7
+        },
+        "accuracy_if_never_present": 0.8874
       }
     },
     "t8_21": {
@@ -77,41 +105,95 @@ export const VALIDATION = {
         "patients": 151,
         "positives": 7,
         "found": 7,
-        "false_alarms": 0
+        "false_alarms": 0,
+        "rated_likely": {
+          "real": 7,
+          "false": 0
+        },
+        "rated_possible_or_more": {
+          "real": 7,
+          "false": 0
+        },
+        "accuracy_if_never_present": 0.9536
       },
       "target": {
-        "patients": 1493,
-        "positives": 212,
-        "found": 186,
-        "false_alarms": 10
+        "patients": 1492,
+        "positives": 211,
+        "found": 196,
+        "false_alarms": 8,
+        "rated_likely": {
+          "real": 196,
+          "false": 8
+        },
+        "rated_possible_or_more": {
+          "real": 205,
+          "false": 13
+        },
+        "accuracy_if_never_present": 0.8586
       }
     },
     "kmt2a": {
       "tcga": {
         "patients": 151,
-        "positives": 10,
-        "found": 5,
-        "false_alarms": 2
+        "positives": 9,
+        "found": 7,
+        "false_alarms": 2,
+        "rated_likely": {
+          "real": 7,
+          "false": 2
+        },
+        "rated_possible_or_more": {
+          "real": 8,
+          "false": 2
+        },
+        "accuracy_if_never_present": 0.9404
       },
       "target": {
-        "patients": 1493,
+        "patients": 1492,
         "positives": 315,
-        "found": 217,
-        "false_alarms": 27
+        "found": 249,
+        "false_alarms": 36,
+        "rated_likely": {
+          "real": 249,
+          "false": 36
+        },
+        "rated_possible_or_more": {
+          "real": 279,
+          "false": 48
+        },
+        "accuracy_if_never_present": 0.7889
       }
     },
     "complex_or_del7": {
       "tcga": {
         "patients": 151,
-        "positives": 34,
-        "found": 31,
-        "false_alarms": 40
+        "positives": 19,
+        "found": 17,
+        "false_alarms": 14,
+        "rated_likely": {
+          "real": 15,
+          "false": 8
+        },
+        "rated_possible_or_more": {
+          "real": 17,
+          "false": 14
+        },
+        "accuracy_if_never_present": 0.8742
       },
       "target": {
-        "patients": 1495,
-        "positives": 324,
-        "found": 263,
-        "false_alarms": 425
+        "patients": 1494,
+        "positives": 119,
+        "found": 34,
+        "false_alarms": 36,
+        "rated_likely": {
+          "real": 2,
+          "false": 5
+        },
+        "rated_possible_or_more": {
+          "real": 34,
+          "false": 36
+        },
+        "accuracy_if_never_present": 0.9203
       }
     }
   },

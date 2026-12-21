@@ -22,7 +22,8 @@ const sha = (rel, text = false) => {
 test("accuracy evidence: the quoted numbers are the ones in the full record", () => {
   assert.equal(VALIDATION.generated, evidence.generated);
   assert.deepEqual(VALIDATION.models, evidence.models);
-  assert.equal(VALIDATION.cv.patients, evidence.cohorts.cv.patients);
+  assert.equal(VALIDATION.cv.specimens, evidence.cohorts.cv.specimens);                    // BeatAML rows are specimens, not patients
+  assert.equal(VALIDATION.cv.donors, evidence.cohorts.cv.donors);
   assert.equal(VALIDATION.external.patients, evidence.cohorts.external.patients);
   for (const tag of ["cv", "external"]) {
     for (const word of ["likely", "possible", "unlikely"]) {
@@ -30,7 +31,12 @@ test("accuracy evidence: the quoted numbers are the ones in the full record", ()
       assert.deepEqual(VALIDATION.mutationWords[tag][word], { rows: full.rows, mutated: full.mutated }, `${tag} ${word}`);
     }
   }
-  const slim = (f) => ({ patients: f.patients, positives: f.positives, found: f.found, false_alarms: f.false_alarms });
+  const slim = (f) => ({
+    patients: f.patients, positives: f.positives, found: f.found, false_alarms: f.false_alarms,
+    rated_likely: { real: f.likely.real, false: f.likely.rows - f.likely.real },
+    rated_possible_or_more: { real: f.likely.real + f.possible.real, false: (f.likely.rows + f.possible.rows) - (f.likely.real + f.possible.real) },
+    accuracy_if_never_present: f.accuracy_if_never_present,
+  });
   for (const [name, f] of Object.entries(evidence.fusions)) {
     assert.deepEqual(VALIDATION.fusions[name].tcga, slim(f), `${name} TCGA-LAML`);
     assert.deepEqual(VALIDATION.fusions[name].target, f.target ? slim(f.target) : null, `${name} TARGET-AML`);
@@ -54,6 +60,16 @@ test("accuracy evidence: the numbers add up", () => {
     assert.ok(f.found <= f.positives && f.found + f.missed === f.positives, `${name}: found and missed add up`);
     assert.equal(f.likely.rows + f.possible.rows + f.unlikely.rows, f.patients, `${name}: bands cover every patient`);
     assert.equal(f.likely.real + f.possible.real + f.unlikely.real, f.positives, `${name}: bands cover every real case`);
+    // every figure has its same-answer-every-time baseline beside it, and the catch counts are consistent with the words
+    for (const [tag, c] of [["TCGA-LAML", f], ["TARGET-AML", f.target]].filter(([, c]) => c)) {
+      assert.equal(c.accuracy_if_never_present, Math.round(10000 * (1 - c.positives / c.patients)) / 10000, `${name} ${tag}: the always-no accuracy is 1 - prevalence`);
+      assert.ok(c.found <= c.positives && c.false_alarms <= c.patients - c.positives, `${name} ${tag}: counts are possible`);
+      assert.ok(c.likely.real <= c.likely.rows && c.possible.real <= c.possible.rows && c.unlikely.real <= c.unlikely.rows, `${name} ${tag}: real cases are rows`);
+    }
+  }
+  for (const tag of ["cv", "external"]) {
+    const t = evidence.mutation_words.calibrated_without_tcga[tag];
+    assert.equal(t.accuracy_if_never_a_mutation, Math.round(10000 * (1 - t.mutated / t.rows)) / 10000, `${tag}: the always-no accuracy of the mutation rows is 1 - prevalence`);
   }
 });
 

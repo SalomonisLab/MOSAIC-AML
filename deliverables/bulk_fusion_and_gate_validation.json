@@ -1,82 +1,108 @@
 {
-  "generated": "2026-12-16 20:32",
-  "seconds": 36.5,
+  "generated": "2026-12-21 02:37",
+  "seconds": 23.6,
   "bulk_fusion_caller": {
-    "version": "2.0-rank-probit-ecNV",
-    "n_genes": 4013,
+    "version": "3.0-pooled-rank-probit-ecNV",
+    "n_genes": 3742,
     "n_ecNV_arms": 38,
-    "model_size_kb": 448.1,
+    "model_size_kb": 444.6,
+    "trained_on": [
+      "BeatAML",
+      "TCGA-LAML",
+      "TARGET-AML"
+    ],
+    "external": "FIMM (zero refit)",
     "categories": {
       "t15_17": {
-        "n_train": 671,
-        "n_pos": 21,
-        "cv_auroc": 0.9029,
-        "cv_auprc": 0.8227,
-        "cv_brier": 0.0069,
+        "n_train": 752,
+        "n_pos": 34,
+        "cv_auroc": 0.9582,
+        "cv_auprc": 0.9197,
+        "cv_brier": 0.0047,
         "external_fimm": {
-          "n": 163,
+          "n": 130,
           "n_pos": 0,
+          "n_specimens": 163,
+          "n_pos_specimens": 0,
+          "unit": "patients: the mean score of a patient's specimens",
           "fpr_at_threshold": 0.0,
           "n_false_positives": 0,
           "specificity_at_threshold": 1.0,
-          "max_prob": 0.0165,
-          "mean_prob": 0.0022
+          "n_false_positives_specimens": 0,
+          "max_prob": 0.0373,
+          "mean_prob": 0.0052
         }
       },
       "inv16": {
-        "n_train": 671,
-        "n_pos": 43,
-        "cv_auroc": 0.9715,
-        "cv_auprc": 0.9576,
-        "cv_brier": 0.0053,
+        "n_train": 2244,
+        "n_pos": 218,
+        "cv_auroc": 0.9952,
+        "cv_auprc": 0.9682,
+        "cv_brier": 0.0041,
         "external_fimm": {
-          "n": 163,
+          "n": 130,
           "n_pos": 8,
+          "n_specimens": 163,
+          "n_pos_specimens": 8,
+          "unit": "patients: the mean score of a patient's specimens",
           "auroc": 1.0,
           "auprc": 1.0,
-          "brier": 0.0057
+          "brier": 0.0008,
+          "auroc_specimens": 1.0
         }
       },
       "t8_21": {
-        "n_train": 671,
-        "n_pos": 19,
-        "cv_auroc": 0.8081,
-        "cv_auprc": 0.6973,
-        "cv_brier": 0.0106,
+        "n_train": 2244,
+        "n_pos": 233,
+        "cv_auroc": 0.9894,
+        "cv_auprc": 0.9733,
+        "cv_brier": 0.006,
         "external_fimm": {
-          "n": 163,
-          "n_pos": 5,
-          "auroc": 0.9975,
-          "auprc": 0.9267,
-          "brier": 0.012
+          "n": 130,
+          "n_pos": 3,
+          "n_specimens": 163,
+          "n_pos_specimens": 5,
+          "unit": "patients: the mean score of a patient's specimens",
+          "auroc": 1.0,
+          "auprc": 1.0,
+          "brier": 0.0034,
+          "auroc_specimens": 0.9975
         }
       },
       "kmt2a": {
-        "n_train": 671,
-        "n_pos": 43,
-        "cv_auroc": 0.9638,
-        "cv_auprc": 0.907,
-        "cv_brier": 0.0111,
+        "n_train": 2244,
+        "n_pos": 366,
+        "cv_auroc": 0.9788,
+        "cv_auprc": 0.9043,
+        "cv_brier": 0.0317,
         "external_fimm": {
-          "n": 163,
+          "n": 130,
           "n_pos": 3,
-          "auroc": 0.9833,
-          "auprc": 0.5873,
-          "brier": 0.0207
+          "n_specimens": 163,
+          "n_pos_specimens": 3,
+          "unit": "patients: the mean score of a patient's specimens",
+          "auroc": 1.0,
+          "auprc": 1.0,
+          "brier": 0.0312,
+          "auroc_specimens": 0.9979
         }
       },
       "complex_or_del7": {
-        "n_train": 591,
-        "n_pos": 146,
-        "cv_auroc": 0.9027,
-        "cv_auprc": 0.8192,
-        "cv_brier": 0.0939,
+        "n_train": 2169,
+        "n_pos": 230,
+        "cv_auroc": 0.9239,
+        "cv_auprc": 0.6363,
+        "cv_brier": 0.057,
         "external_fimm": {
-          "n": 149,
-          "n_pos": 23,
-          "auroc": 0.8651,
-          "auprc": 0.7792,
-          "brier": 0.1735
+          "n": 119,
+          "n_pos": 17,
+          "n_specimens": 149,
+          "n_pos_specimens": 22,
+          "unit": "patients: the mean score of a patient's specimens",
+          "auroc": 0.8085,
+          "auprc": 0.6541,
+          "brier": 0.0882,
+          "auroc_specimens": 0.8096
         }
       }
     }

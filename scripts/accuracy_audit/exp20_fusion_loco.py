@@ -13,7 +13,7 @@ from round2_lib import NAMES, ORDER
 
 C = float(os.environ.get("C", "0.02")); CW = os.environ.get("CW", "balanced")
 VARIANTS = os.environ.get("VARIANTS", "shipped,runx1t1,top4000,top8000").split(",")
-CUT = {"t15_17": 0.45, "complex_or_del7": 0.55}                      # the shipped cut-offs: 45% for the urgent APL screen, 55% complex, 50% the rest
+CUT = {"t15_17": 0.45, "complex_or_del7": 0.55}                      # version 2's cut-offs, which this comparison was designed with: 45% for the urgent APL screen, 55% complex, 50% the rest (version 3 puts complex at 20%)
 
 
 def make_panel(variant, cs, train):

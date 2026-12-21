@@ -1,0 +1,13 @@
+loaded | 4s
+version 2: C 0.008, no weights pooled OOF AUROC 0.9239 AP 0.6363 | BeatAM: possible+ 70/92 (fa 67) likely 57 (fa 14) | TCGA-L: possible+ 17/19 (fa 12) likely 12 (fa 6) | TARGET: possible+ 77/119 (fa 86) likely 53 (fa 24) |
+      held-out copy, TCGA-LAML  AUROC 0.939 | possible+ 17/19 (fa 14) | likely 15/19 (fa 8)
+      held-out copy, TARGET-AML AUROC 0.857 | possible+ 34/119 (fa 36) | likely 2/119 (fa 5)
+C 0.008, balanced              pooled OOF AUROC 0.9242 AP 0.6368 | BeatAM: possible+ 69/92 (fa 67) likely 57 (fa 14) | TCGA-L: possible+ 17/19 (fa 12) likely 12 (fa 7) | TARGET: possible+ 76/119 (fa 88) likely 53 (fa 23) |
+      held-out copy, TCGA-LAML  AUROC 0.941 | possible+ 17/19 (fa 15) | likely 15/19 (fa 9)
+      held-out copy, TARGET-AML AUROC 0.855 | possible+ 35/119 (fa 36) | likely 2/119 (fa 5)
+C 0.02, balanced               pooled OOF AUROC 0.9221 AP 0.6347 | BeatAM: possible+ 70/92 (fa 69) likely 55 (fa 16) | TCGA-L: possible+ 17/19 (fa 11) likely 11 (fa 7) | TARGET: possible+ 76/119 (fa 90) likely 50 (fa 20) |
+      held-out copy, TCGA-LAML  AUROC 0.942 | possible+ 17/19 (fa 14) | likely 15/19 (fa 9)
+      held-out copy, TARGET-AML AUROC 0.851 | possible+ 32/119 (fa 38) | likely 2/119 (fa 5)
+C 0.02, no weights             pooled OOF AUROC 0.9224 AP 0.6351 | BeatAM: possible+ 69/92 (fa 68) likely 56 (fa 15) | TCGA-L: possible+ 17/19 (fa 11) likely 11 (fa 7) | TARGET: possible+ 75/119 (fa 88) likely 52 (fa 22) |
+      held-out copy, TCGA-LAML  AUROC 0.941 | possible+ 17/19 (fa 14) | likely 15/19 (fa 9)
+      held-out copy, TARGET-AML AUROC 0.852 | possible+ 32/119 (fa 37) | likely 2/119 (fa 5)

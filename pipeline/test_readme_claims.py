@@ -243,8 +243,8 @@ CLAIMS: list[tuple] = [
     ("Fusion t(8;21) FIMM AUROC", [r"t\(8;21\)\s+" + _NUM], _fus("t8_21", "external_fimm", "auroc"), 1),
     ("Fusion KMT2Ar FIMM AUROC", [r"KMT2Ar\s+" + _NUM], _fus("kmt2a", "external_fimm", "auroc"), 1),
     ("Fusion complex/-7 FIMM AUROC", [r"complex/-7\s+" + _NUM], _fus("complex_or_del7", "external_fimm", "auroc"), 1),
-    ("Fusion t(15;17) BeatAML2 CV AUROC",
-     [r"t\(15;17\) APL: BeatAML2 CV AUROC\s+" + _NUM, r"BeatAML2 CV t\(15;17\) APL\s+" + _NUM],
+    ("Fusion t(15;17) cross-validated AUROC",
+     [r"t\(15;17\) APL: cross-validated AUROC\s+" + _NUM, r"t\(15;17\) APL: BeatAML2 CV AUROC\s+" + _NUM, r"BeatAML2 CV t\(15;17\) APL\s+" + _NUM],
      _fus("t15_17", "cv_auroc"), 1),
 ]
 

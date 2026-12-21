@@ -106,6 +106,38 @@
         "REMOVED-FIELD"
       ],
       "reason": "Round 9 follow-up (P1b): the typed tokens 'FLT3 ITD' and 'TP53 mut' used to be unrecognized and ignored; the typed-mutation grammar now reads them as FLT3_ITD and TP53, so they count as sequenced findings and reach the models that take supplied mutations. They are no longer listed as unrecognized; 'foo' still is."
+    },
+    {
+      "case": "06*",
+      "path": "mutations.TP53_LOF/splice/frameshift.supplied_truth",
+      "kinds": [
+        "REMOVED-FIELD"
+      ],
+      "reason": "The sequenced flag marks the category a variant falls in. This patient's TP53 variant is H193Y, a missense in the DNA-binding domain (TP53_hotspot_DBD, still marked), not loss of function; the old rule marked every TP53 category for any TP53 variant."
+    },
+    {
+      "case": "06*",
+      "path": "mutations.PTPN11_other.supplied_truth",
+      "kinds": [
+        "NEW-FIELD"
+      ],
+      "reason": "This patient's PTPN11 variant is G60V (N-SH2 activating cluster; the reader calls it pathogenic-like). It falls in PTPN11_other (not E76, D61 or A72), which the old rule never marked because PTPN11 has no gene-level anchor."
+    },
+    {
+      "case": "*",
+      "path": "fusion_signatures.per_fusion.*.calibrated_probability",
+      "kinds": [
+        "CHANGED"
+      ],
+      "reason": "The fusion signatures are retrained on adults and children together (version 3, pooled BeatAML, TCGA-LAML and TARGET-AML; complex-karyotype labels read from the ISCN text). Each signature's probability moves; no present/absent call in these eight demonstration cases changes."
+    },
+    {
+      "case": "*",
+      "path": "qc.gene_overlap_fusion_caller",
+      "kinds": [
+        "CHANGED"
+      ],
+      "reason": "The version 3 fusion caller reads a different gene list than version 2, so its gene overlap with the demonstration tables moves from 0.989 to 0.999."
     }
   ]
 }

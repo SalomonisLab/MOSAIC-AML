@@ -1,0 +1,44 @@
+1. BALANCED ACCURACY WITH 95% INTERVALS (patient bootstrap), version 3 held-out copies, at each signature's own cut-off
+   signature      cohort                 cases     n | found  balanced accuracy   | recall              | precision          
+   APL            TCGA-LAML (adults)        15   151 |  14/15  |  96.7% (88.9-100.0)   |  93.3% (77.8-100.0)  | 100.0% (100.0-100.0)
+   inv(16)        TCGA-LAML (adults)        10   151 |  10/10  | 100.0% (100.0-100.0)   | 100.0% (100.0-100.0)  | 100.0% (100.0-100.0)
+   t(8;21)        TCGA-LAML (adults)         7   151 |   7/7   | 100.0% (100.0-100.0)   | 100.0% (100.0-100.0)  | 100.0% (100.0-100.0)
+   KMT2A          TCGA-LAML (adults)         9   151 |   7/9   |  88.2% (71.9-99.7)   |  77.8% (44.4-100.0)  |  77.8% (45.5-100.0)
+   Complex / -7   TCGA-LAML (adults)        19   151 |  17/19  |  89.4% (81.1-95.9)   |  89.5% (73.3-100.0)  |  54.8% (36.8-72.4)
+   inv(16)        TARGET-AML (children)    168  1492 | 154/168 |  95.7% (93.5-97.7)   |  91.7% (87.3-95.6)  |  97.5% (94.7-99.4)
+   t(8;21)        TARGET-AML (children)    211  1492 | 196/211 |  96.1% (94.3-97.8)   |  92.9% (89.3-96.2)  |  96.1% (93.2-98.5)
+   KMT2A          TARGET-AML (children)    315  1492 | 249/315 |  88.0% (85.7-90.3)   |  79.0% (74.5-83.5)  |  87.4% (83.4-91.0)
+   Complex / -7   TARGET-AML (children)    119  1494 |  34/119 |  63.0% (58.9-67.1)   |  28.6% (20.6-36.8)  |  48.6% (36.8-60.3)
+   The plan rule for claiming 95%: lower bounds of recall and precision both 90% or more, in a cohort that did not train it with 100 or more cases and 100 or more patients without.
+
+2. VERSION 2 (BeatAML only) AGAINST VERSION 3 (pooled, held-out copies), the same patients, the same corrected labels, each at its own cut-off
+   signature      cohort                 | version 2 found / false alarms | version 3 found / false alarms
+   APL            TCGA-LAML (adults)     |   14 of 15   / 0    of 136    |   14 of 15   / 0    of 136   | v2 mean stated 7.8%, v3 8.6%, real share 9.9%
+   inv(16)        TCGA-LAML (adults)     |   10 of 10   / 0    of 141    |   10 of 10   / 0    of 141   | v2 mean stated 6.8%, v3 6.8%, real share 6.6%
+   t(8;21)        TCGA-LAML (adults)     |    7 of 7    / 0    of 144    |    7 of 7    / 0    of 144   | v2 mean stated 5.2%, v3 4.9%, real share 4.6%
+   KMT2A          TCGA-LAML (adults)     |    6 of 9    / 1    of 142    |    7 of 9    / 2    of 142   | v2 mean stated 5.7%, v3 6.8%, real share 6.0%
+   Complex / -7   TCGA-LAML (adults)     |   19 of 19   / 52   of 132    |   17 of 19   / 14   of 132   | v2 mean stated 50.3%, v3 15.2%, real share 12.6%
+   inv(16)        TARGET-AML (children)  |  157 of 168  / 4    of 1324   |  154 of 168  / 4    of 1324  | v2 mean stated 11.2%, v3 10.8%, real share 11.3%
+   t(8;21)        TARGET-AML (children)  |  185 of 211  / 10   of 1281   |  196 of 211  / 8    of 1281  | v2 mean stated 12.1%, v3 12.7%, real share 14.1%
+   KMT2A          TARGET-AML (children)  |  217 of 315  / 27   of 1177   |  249 of 315  / 36   of 1177  | v2 mean stated 16.8%, v3 19.3%, real share 21.1%
+   Complex / -7   TARGET-AML (children)  |   94 of 119  / 593  of 1375   |   34 of 119  / 36   of 1375  | v2 mean stated 50.7%, v3 4.4%, real share 8.0%
+   (version 2's complex cut-off was 0.55; version 3's is 0.20)
+
+3. THE STATED LIKELIHOOD BY BAND (version 3, held-out copies): mean stated / share really present / rows
+   signature      cohort                 | 0-20% | 20-50% | 50-80% | 80-100%
+   APL            TCGA-LAML (adults)     |    0% /    1% /  137 |       -         |   69% /  100% /    3 |   95% /  100% /   11
+   inv(16)        TCGA-LAML (adults)     |    0% /    0% /  141 |       -         |       -         |   99% /  100% /   10
+   t(8;21)        TCGA-LAML (adults)     |    0% /    0% /  144 |       -         |       -         |   99% /  100% /    7
+   KMT2A          TCGA-LAML (adults)     |    1% /    1% /  141 |   40% /  100% /    1 |   66% /   33% /    3 |   97% /  100% /    6
+   Complex / -7   TCGA-LAML (adults)     |    3% /    2% /  120 |   30% /   25% /    8 |   63% /   67% /   15 |   90% /   62% /    8
+   inv(16)        TARGET-AML (children)  |    0% /    1% / 1328 |   34% /   50% /    6 |   75% /  100% /    3 |  100% /   97% /  155
+   t(8;21)        TARGET-AML (children)  |    1% /    0% / 1274 |   34% /   64% /   14 |   67% /   96% /   47 |   93% /   96% /  157
+   KMT2A          TARGET-AML (children)  |    2% /    3% / 1165 |   33% /   71% /   42 |   66% /   80% /   60 |   96% /   89% /  225
+   Complex / -7   TARGET-AML (children)  |    3% /    6% / 1424 |   30% /   51% /   63 |   62% /   29% /    7 |       -        
+
+   inv(16)+t(8;21)+KMT2A pooled, TCGA-LAML (adults)     possible  stated 40%, really present 100% (1 of 1)
+   inv(16)+t(8;21)+KMT2A pooled, TCGA-LAML (adults)     50-80%    stated 66%, really present 33% (1 of 3)
+   inv(16)+t(8;21)+KMT2A pooled, TCGA-LAML (adults)     80%+      stated 98%, really present 100% (23 of 23)
+   inv(16)+t(8;21)+KMT2A pooled, TARGET-AML (children)  possible  stated 33%, really present 68% (42 of 62)
+   inv(16)+t(8;21)+KMT2A pooled, TARGET-AML (children)  50-80%    stated 67%, really present 87% (96 of 110)
+   inv(16)+t(8;21)+KMT2A pooled, TARGET-AML (children)  80%+      stated 96%, really present 94% (503 of 537)

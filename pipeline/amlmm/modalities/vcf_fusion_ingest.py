@@ -334,6 +334,83 @@ def _is_anchoring_variant(v: dict[str, Any]) -> bool:
             and not str(v.get("token") or "").endswith(_NON_ACTIONABLE_SUFFIXES))
 
 
+# --------------------------------------------------------------------------------------------------
+# The mutation categories of the bulk model that one variant falls in.
+#
+# The model's categories were labelled by one rule (bulk_external._fine: a protein change -> the variant-level category, such as
+# DNMT3A R882 or not-R882, TP53 DNA-binding-domain missense or loss of function). The report's "sequenced" flag has to follow
+# the same rule. A bare gene token ("DNMT3A", "TP53", "KRAS") says only that the gene carries a variant, so using it to mark
+# every variant-level category of the gene marked categories the file does not show: on 151 TCGA-LAML patients' MAFs it marked
+# DNMT3A R882 for 14 patients whose DNMT3A variant was a truncation or another codon, and TP53 loss of function for 6 patients
+# whose only TP53 variant was a missense. (scripts/accuracy_audit/exp26_reader_agreement.py)
+# --------------------------------------------------------------------------------------------------
+# categories of the model that are a whole gene (any variant of the gene): the category is the gene's name
+_GENE_LEVEL_CATEGORIES = frozenset({
+    "TET2", "ASXL1", "SRSF2", "STAG2", "BCOR", "GATA2", "PHF6", "EZH2", "NF1", "RAD21", "CBL", "BCORL1", "SMC3", "SMC1A",
+    "ZRSR2", "IKZF1", "CSF3R", "SUZ12", "SETBP1", "ETV6", "CREBBP"})
+_TRUNCATING_OR_INFRAME = ("frameshift", "nonsense", "splice", "inframe_indel")
+
+
+def model_categories_for_variant(gene: Any, hgvsp: Any = "", consequence: Any = "", token: Any = "") -> list[str] | None:
+    """The categories of the bulk mutation model this variant falls in, by the rule that labelled the model's training data
+    (bulk_external._fine, with this module's protein-change parser): [] when the variant falls in none (e.g. KRAS A146T), and
+    None when the variant does not say enough to place it (no protein change and no consequence, or a codon rule and no
+    codon), so the caller can keep the gene-level reading.
+
+    A category name need not be one the shipped model carries; the caller compares by name."""
+    g = str(gene or "").strip().upper()
+    tok = str(token or "").strip()
+    pc = _parse_protein_change(hgvsp, consequence)
+    pos, kind, op = pc["pos"], pc["kind"], pc["op"]
+    if g == "FLT3" and tok == "FLT3_ITD":
+        return ["FLT3_ITD"]
+    if g in _GENE_LEVEL_CATEGORIES:
+        return [g]
+    if g in ("RUNX1", "WT1"):
+        return [g + "_LOF"]
+    if g == "KMT2D":
+        return ["MLL2_KMT2D_mutation"]
+    if g == "NPM1":
+        if tok == "NPM1_exon12_frameshift" or kind == "frameshift" or (kind == "inframe_indel" and op in ("ins", "dup")):
+            return ["NPM1_exon12_frameshift"]
+        return [] if (kind != "unknown" or pos is not None) else None
+    if g == "TP53":
+        if kind == "missense" and pos is not None:
+            return ["TP53_hotspot_DBD"] if 94 <= pos <= 312 else ["TP53_LOF/splice/frameshift"]
+        if kind in _TRUNCATING_OR_INFRAME:
+            return ["TP53_LOF/splice/frameshift"]
+        return None
+    if g == "CEBPA":
+        if pos is not None and pos >= 278:
+            return ["CEBPA_bZIP"]
+        if kind in ("frameshift", "nonsense"):
+            return ["CEBPA_Nterminal_frameshift/nonsense"]
+        return ["CEBPA_bZIP"] if pos is not None else None
+    # genes split by codon: the codon decides; no codon, no placement
+    codon_rules = {
+        "FLT3": {835: "FLT3_TKD_D835/I836", 836: "FLT3_TKD_D835/I836", 676: "FLT3_N676"},
+        "DNMT3A": {882: "DNMT3A_R882"},
+        "IDH1": {132: "IDH1_R132"},
+        "IDH2": {140: "IDH2_R140", 172: "IDH2_R172"},
+        "NRAS": {12: "NRAS_G12", 13: "NRAS_G13", 61: "NRAS_Q61"},
+        "KRAS": {12: "KRAS_G12", 13: "KRAS_G13", 61: "KRAS_Q61"},
+        "PTPN11": {76: "PTPN11_E76", 61: "PTPN11_D61", 72: "PTPN11_A72"},
+        "SF3B1": {700: "SF3B1_K700", 666: "SF3B1_K666"},
+        "U2AF1": {34: "U2AF1_S34", 156: "U2AF1_Q157/R156", 157: "U2AF1_Q157/R156"},
+        "KIT": {816: "KIT_D816", 820: "KIT_N822/D820", 822: "KIT_N822/D820"},
+        "JAK2": {617: "JAK2_V617F"},
+    }
+    if g in codon_rules:
+        if pos is None:
+            return None
+        hit = codon_rules[g].get(pos)
+        if hit:
+            return [hit]
+        # a variant of a gene whose model splits it into "this codon" and "the rest": the rest is its own category
+        return {"FLT3": ["FLT3_other_TKD_or_JM"], "DNMT3A": ["DNMT3A_nonR882"], "PTPN11": ["PTPN11_other"]}.get(g, [])
+    return []
+
+
 def _canonical_token(gene: str, hgvsp: str = "", variant_type: str = "", ref: str = "", alt: str = "") -> str:
     """Map (gene, HGVSp, ref/alt) to MOSAIC's allele-specific token (supports 1-letter and 3-letter HGVS).
 

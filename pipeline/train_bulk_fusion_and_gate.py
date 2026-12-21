@@ -24,6 +24,10 @@
        - FIMM AML (163 primary AML vs 4 sorted healthy CD34+ BM RNA-seq controls)
 
 Both models use ONLY numpy/scipy/scikit-learn (zero DL runtime, <1 MB each).
+
+Since version 3 the fusion caller is built by scripts/accuracy_audit/train_fusion_pooled.py (BeatAML, TCGA-LAML and TARGET-AML together; same
+features, runtime and cut-offs). The fusion part of this file is the version 2 recipe (BeatAML only), kept for the record and for the gate, which is
+still built here: it refuses to overwrite a version 3 caller unless --overwrite-v3 is given.
 """
 from __future__ import annotations
 
@@ -44,6 +48,9 @@ from sklearn.metrics import roc_auc_score, average_precision_score, brier_score_
 from sklearn.model_selection import GroupKFold
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in __import__("sys").path:
+    __import__("sys").path.insert(0, HERE)
+import karyotype_labels as KL                       # the ISCN reader behind the complex / -7 / del(7q) label
 ROOT = os.path.dirname(HERE)
 EXT = os.path.join(os.path.dirname(ROOT), "mosaic-external-data")
 BUNDLE = os.path.join(os.path.dirname(ROOT), "aml-bakeoff", "bundle_data.npz")
@@ -96,57 +103,12 @@ def _fit_monotone_platt(scores: np.ndarray, y: np.ndarray, c_reg: float = 2.0, m
 
 
 def _parse_iscn_complex_or_del7(kar_raw: str) -> tuple[bool, bool, bool]:
-    """Rigorous ISCN karyotype parser (fixes H3 bug where [20], 45, 47, // chimerism inflated counts).
+    """(has_kar, is_del7, is_complex) for one ISCN string; see karyotype_labels.py for the rules.
 
-    Returns (has_kar, is_del7, is_complex) where is_complex requires explicit 'COMPLEX' or >=3
-    genuine clonal abnormalities within a single ISCN stemline/sideline.
-    """
-    kar = str(kar_raw or "").upper().strip()
-    if kar in ("", "NAN", "NONE", "UNKNOWN", "NOT DONE", "FAILED", "NO METAPHASES", "INSUFFICIENT"):
-        return False, False, False
-    is_del7 = bool(re.search(r"(^|[,/;\s])-7\b|DEL\(7\)|DER\(7\)|ADD\(7Q|I\(7\)", kar))
-    if "COMPLEX" in kar:
-        return True, is_del7, True
-
-    # Split chimerism (//) and clones (/) and count structural/numerical abnormalities per clone
-    max_abn = 0
-    for clone in re.split(r"/+", kar):
-        clone = clone.strip()
-        if not clone:
-            continue
-        # Strip trailing cell count brackets like [20] or [cp15]
-        clone = re.sub(r"\[[^\]]*\]", "", clone).strip()
-        toks = [t.strip() for t in clone.split(",") if t.strip()]
-        if not toks:
-            continue
-        abn = 0
-        for idx, tok in enumerate(toks):
-            # Token 0 is typically modal chromosome number (e.g. 46, 45, 47, 44~48, 46~47)
-            if idx == 0 and re.match(r"^\d{2}(\s*[~-]\s*\d{2})?$", tok):
-                continue
-            # Token 1 is typically sex chromosome complement (XX, XY, X, Y, XXY, etc.)
-            if idx == 1 and re.match(r"^[XY]{1,3}[C?]?$", tok):
-                # Monosomy X or +Y as sole sex change is 1 abnormality if not XX/XY
-                if tok not in ("XX", "XY"):
-                    abn += 1
-                continue
-            # Skip non-abnormality markers (idem, sl, sdl, inc, cp, constitutional c, normal)
-            if re.match(r"^(IDEM|SL\d*|SDL\d*|INC|CP\d*|NORMAL|N|C|MAR\?)$", tok):
-                continue
-            # Skip bare cell count or pure number
-            if re.match(r"^\d+$", tok):
-                continue
-            # Ignore isolated constitutional/polymorphic notations like inv(9)(p11q13)c
-            if tok.endswith("C") and re.search(r"INV\(9\)|QH\+|PSTK", tok):
-                continue
-            # Count genuine abnormalities: numerical (+8, -7, +mar, +r, -Y) or structural (t(, inv(, del(, der(, add(, ins(, dup(, dic(, i(, idic(, trp(, r()
-            if re.match(r"^[+-](\d{1,2}|X|Y|MAR|R|DER|DM|MIN)\b", tok) or re.match(
-                r"^(T|INV|DEL|DER|ADD|INS|DUP|DIC|IDIC|I|TRP|QUAD|R|PSU|ROBT|HS|FR|TAS)\(", tok
-            ):
-                abn += 1
-        if abn > max_abn:
-            max_abn = abn
-    return True, is_del7, (max_abn >= 3)
+    The first version counted the sex-chromosome complement and the explicit -Y / -X twice (t(8;21) with loss of the Y came out "complex"
+    with two abnormalities), lost what a sideline written idem shares with its stemline, and read der(7) / i(7) as del(7). The label is
+    now 0 for a karyotype with a class-defining recurrent abnormality (KL.complex_or_del7)."""
+    return KL.parse_iscn_complex_or_del7(kar_raw)
 
 
 def _load_gene_cytoarms(genes_sym: list[str]) -> dict[str, list[int]]:
@@ -317,7 +279,8 @@ def _parse_beataml_fusion_labels(samples: list[str], controls: list[str], cl_by_
         is_kmt2a = int(("KMT2A" in fus) or ("MLL" in fus) or ("11Q23" in dx) or ("11Q23" in kar))
 
         has_kar, is_del7, is_comp = _parse_iscn_complex_or_del7(kar)
-        c_d7 = float(int(is_del7 or is_comp)) if has_kar else np.nan
+        c_d7 = KL.complex_or_del7(has_kar, is_del7, is_comp, bool(is_apl or is_inv16 or is_t821 or is_kmt2a or KL.class_defining(kar)))
+        c_d7 = np.nan if c_d7 is None else c_d7
         rows.append({
             "t15_17": float(is_apl),
             "inv16": float(is_inv16),
@@ -358,7 +321,9 @@ def _load_fimm_external(genes_ens: list[str], genes_sym: list[str]):
         is_t821 = int((r.get("AML1_ETO") == 1) or ("T(8;21)" in kar))
         is_kmt2a = int((r.get("MLL_AF9") == 1) or (r.get("MLL_MLLT1") == 1) or (r.get("MLL_ELL") == 1) or ("11Q23" in kar))
         is_comp = (r.get("complex_karyotype_qp") == 1) or is_comp_kar
-        c_d7 = float(int(is_comp or is_del7)) if (has_kar or pd.notna(r.get("complex_karyotype_qp"))) else np.nan
+        known = bool(has_kar or pd.notna(r.get("complex_karyotype_qp")))
+        c_d7 = KL.complex_or_del7(known, is_del7, bool(is_comp), bool(is_apl or is_inv16 or is_t821 or is_kmt2a or KL.class_defining(kar)))
+        c_d7 = np.nan if c_d7 is None else c_d7
         f_labels.append({
             "t15_17": float(is_apl),
             "inv16": float(is_inv16),
@@ -441,6 +406,12 @@ def _load_gse114868(genes_sym: list[str]):
 
 def main():
     t0 = time.time()
+    if os.path.exists(OUT_FUSION) and "--overwrite-v3" not in __import__("sys").argv:
+        with open(OUT_FUSION, "rb") as _f:
+            _have = str(pickle.load(_f).get("version", ""))
+        if _have.startswith("3"):
+            raise SystemExit(f"{OUT_FUSION} is version {_have}, built by scripts/accuracy_audit/train_fusion_pooled.py. This script builds version 2 "
+                             "(BeatAML only) and would replace it; pass --overwrite-v3 to do that on purpose.")
     print("=== TRAINING BULK FUSION-SIGNATURE + eCNV CALLER (v2) & BULK HEALTHY-MARROW GATE ===", flush=True)
     X_ba, genes_ens, genes_sym, ba_samples, ba_subjects, ba_controls, cl_by_s = _load_beataml()
     X_fimm, fimm_cols, fimm_healthy, fimm_fus_df, fimm_ov = _load_fimm_external(genes_ens, genes_sym)

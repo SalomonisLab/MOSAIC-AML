@@ -1,0 +1,14 @@
+children with an ISCN string and a curated count: 1951 (1889 with an exact curated count of 0 to 6)
+
+count equal to the curated count (curated 0 to 6):  old reader 73.6%   new reader 87.3%
+mean absolute difference from the curated count:    old reader 0.341    new reader 0.167
+count more than the curated count:                  old reader 181      new reader 108
+count fewer than the curated count:                 old reader 318      new reader 132
+three or more abnormalities, old reader vs curated: agree 1736 of 1951 (89.0%) | reader yes, curated no 107 | reader no, curated yes 108
+three or more abnormalities, new reader vs curated: agree 1877 of 1951 (96.2%) | reader yes, curated no 37 | reader no, curated yes 37
+
+the children the old reader called three or more and the curated count says fewer than three (107), by the new count:
+  new reader agrees with the curated side for 72 of them
+
+the old reader's excess over the curated count, by the child's karyotype:
+  182 children counted too high; 94 of them have a lost sex chromosome written 45,X,-Y / 45,X,-X (the new reader counts 91 of those the same as the curated count)
