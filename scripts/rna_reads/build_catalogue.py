@@ -149,13 +149,16 @@ def windows():
                 npm1 = (f[1], int(f[2]), int(f[3]))
             elif f[0].startswith("flt3x"):
                 flt3.append([int(f[2]), int(f[3]), f[4].upper()])
-    chrom = [r for r in open(os.path.join(DATA, "rna_windows_hg38.tsv")) if r.startswith("flt3x1")][0].split("\t")[1]
+    with open(os.path.join(DATA, "rna_windows_hg38.tsv")) as fh:
+        chrom = [r for r in fh if r.startswith("flt3x1")][0].split("\t")[1]
     return npm1, chrom, flt3
 
 
 def coding_sequences():
     seqs, name, buf = {}, None, []
-    for line in open(os.path.join(DATA, "cds_seq.fa")):
+    with open(os.path.join(DATA, "cds_seq.fa")) as fh:
+        lines = fh.read().split("\n")
+    for line in lines:
         line = line.rstrip("\n")
         if line.startswith(">"):
             if name:
@@ -173,7 +176,8 @@ def coding_sequences():
 
 
 def denovo_genes():
-    models = json.load(open(os.path.join(DATA, "gene_models_hg38.json")))
+    with open(os.path.join(DATA, "gene_models_hg38.json")) as fh:
+        models = json.load(fh)
     seqs = coding_sequences()
     genes = {}
     for g, cat in GENE_CATEGORY.items():

@@ -353,6 +353,20 @@ def fold_assignment(T, seed):
         r["fold"] = fold_of[r["donor"]]
 
 
+def rated_categories(T):
+    """The categories the reads are used for: at least MIN_CARRIERS carriers among the specimens measured, which are the carriers whose own evidence is covered (a carrier
+    with low coverage says nothing). Every fold of the cross-validation and the final fit (main()) use this one rule."""
+    car = collections.Counter(r["cat"] for r in T if r["y"] and r["status"] != "low_coverage")
+    return {c for c in {r["cat"] for r in T} if car[c] >= MIN_CARRIERS}
+
+
+def rated6_categories(T):
+    """The categories that also get six-state ratios: at least MIN_CARRIERS carriers that have a result of the missense scan (`state6`, so the states must be set). Every
+    fold of the cross-validation and the final fit (main()) use this one rule."""
+    car6 = collections.Counter(r["cat"] for r in T if r["y"] and r.get("state6") is not None)
+    return {c for c in car6 if car6[c] >= MIN_CARRIERS}
+
+
 def cross_fit(T, g, seed=0, scan=True, ceiling=None, reads_only=True, alone_ceiling=RR.READS_ONLY_CEILING):
     """Donor-grouped folds: each row's ratios come from rows of other donors only. Sets `rate` (the dict the app reads) on every row of a category that
     the reads are used for, None on the others. With `scan` a category that has the missense scan also gets its six-state ratios (`rate["missense"]`).
@@ -363,11 +377,8 @@ def cross_fit(T, g, seed=0, scan=True, ceiling=None, reads_only=True, alone_ceil
     for r in T:
         r["rate"] = None
     pooled = {r["cat"] for r in T if not r["abstained"]}
-    car = collections.Counter(r["cat"] for r in T if r["y"] and r["status"] != "low_coverage")
-    rated = {c for c in {r["cat"] for r in T} if car[c] >= MIN_CARRIERS}        # the categories the final fit gives ratios to (main(): `few`)
+    rated, rated6 = rated_categories(T), rated6_categories(T)                   # the categories the final fit gives ratios to, and six-state ratios to (main() uses the same two rules)
     fit_rows = [r for r in T if not r["abstained"] or (reads_only and r["cat"] in rated)]
-    car6 = collections.Counter(r["cat"] for r in T if r["y"] and r.get("state6") is not None)
-    rated6 = {c for c in car6 if car6[c] >= MIN_CARRIERS}                       # ... and six-state ratios (main(): `final6`)
     for f in range(FOLDS):
         rates = rates_from([(r["cat"], r["source"], r["y"], r["state"]) for r in fit_rows if r["fold"] != f], pooled=pooled)
         rates6 = rates6_from([(r["cat"], r["y"], r["state6"]) for r in fit_rows if r["fold"] != f], pooled=pooled) if scan else {}
@@ -696,9 +707,10 @@ def main():
     cats = sorted({r["cat"] for r in T})
     carriers = {c: sum(r["y"] for r in T if r["cat"] == c and r["status"] != "low_coverage") for c in cats}
     abstained = {c for c in cats if next(r["abstained"] for r in T if r["cat"] == c)}
-    few = {c for c in cats if c not in abstained and carriers[c] < MIN_CARRIERS}
+    rated = rated_categories(T)
+    few = {c for c in cats if c not in abstained and c not in rated}
     expr_used = [c for c in cats if c not in abstained and c not in few]                    # the reads refine the expression model's likelihood
-    alone = [c for c in cats if c in abstained and carriers[c] >= MIN_CARRIERS]             # the model does not rate them: the reads do, alone (v0.2.10)
+    alone = [c for c in cats if c in abstained and c in rated]                              # the model does not rate them: the reads do, alone (v0.2.10)
     used = sorted(expr_used + alone)
 
     # the reported figures: seed 0 and the grade chosen; and how far the donor folds, the thresholds and grading itself move them
@@ -847,6 +859,7 @@ def main():
     fit_rows = [r for r in T if r["cat"] in pooled or r["cat"] in alone]
     final = rates_from([(r["cat"], r["source"], r["y"], r["state"]) for r in fit_rows], pooled=pooled)
     final6 = rates6_from([(r["cat"], r["y"], r["state6"]) for r in fit_rows], pooled=pooled)
+    rated6 = rated6_categories(T)                                           # the states were set by the last run_cv
     rates = {}
     for c in used:
         pc, pn, n1, n0 = final[c]
@@ -857,7 +870,7 @@ def main():
                     "sensitivity_strong": round(pc["strong"], 4), "sensitivity_weak": round(pc["weak"], 4),
                     "false_positive_rate_strong": round(pn["strong"], 5), "false_positive_rate_weak": round(pn["weak"], 5),
                     "carriers": int(n1), "non_carriers": int(n0)}
-        if c in final6 and final6[c][2] >= MIN_CARRIERS:
+        if c in final6 and c in rated6:
             pc6, pn6, n16, n06 = final6[c]
             rates[c]["missense"] = dict(missense_block({s: round(v, 4) for s, v in ratios6(pc6, pn6).items()}), carriers=int(n16), non_carriers=int(n06),
                                         sensitivity={s: round(pc6[s], 4) for s in STATES6}, false_positive_rate={s: round(pn6[s], 5) for s in STATES6})
