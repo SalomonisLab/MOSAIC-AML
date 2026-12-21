@@ -137,7 +137,6 @@
    "strong_min_vaf": 0.15
   },
   "CBL": {
-   "auroc_with_reads": 0.841,
    "carriers": 7,
    "false_positive_rate_strong": 0.003,
    "false_positive_rate_weak": 0.003,
@@ -175,8 +174,17 @@
    },
    "non_carriers": 393,
    "reads_only": {
+    "auroc": 0.8409,
+    "auroc_ci95": [
+     0.4382,
+     0.99
+    ],
+    "carrier_donors": 5,
+    "carrier_specimens": 7,
     "ceiling": 0.49,
-    "prior": 0.02114
+    "donors": 566,
+    "donors_positive": 10,
+    "prior": 0.01767
    },
    "sensitivity_strong": 0.3436,
    "sensitivity_weak": 0.0418,
@@ -932,7 +940,6 @@
    "strong_min_vaf": 0.15
   },
   "SMC1A": {
-   "auroc_with_reads": 0.982,
    "carriers": 7,
    "false_positive_rate_strong": 0.003,
    "false_positive_rate_weak": 0.00745,
@@ -970,8 +977,17 @@
    },
    "non_carriers": 401,
    "reads_only": {
+    "auroc": 0.9824,
+    "auroc_ci95": [
+     0.9685,
+     0.9935
+    ],
+    "carrier_donors": 7,
+    "carrier_specimens": 7,
     "ceiling": 0.49,
-    "prior": 0.01626
+    "donors": 566,
+    "donors_positive": 10,
+    "prior": 0.01767
    },
    "sensitivity_strong": 0.2667,
    "sensitivity_weak": 0.0418,

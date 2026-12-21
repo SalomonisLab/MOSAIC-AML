@@ -2,6 +2,7 @@
 
 Each test writes a small BAM file of its own (see test_bam_reader.py for the writer), counts the evidence with a miniature catalogue, and
 checks what the reads show. A last group checks the real catalogue and rates files that ship with the app."""
+import collections
 import copy
 import csv
 import io
@@ -1164,6 +1165,7 @@ class ReadsAloneTests(unittest.TestCase):
     RATE = {"lr_positive_strong": 20.0, "lr_positive_weak": 4.0, "lr_negative": 0.5, "strong_min_alt_reads": 10, "strong_min_vaf": 0.15}
     PRIOR = 0.02
     ALONE = dict(RATE, reads_only={"prior": PRIOR, "ceiling": 0.49})
+    ALONE_AUROC = dict(ALONE, auroc_with_reads=0.9, reads_only=dict(ALONE["reads_only"], auroc=0.84, auroc_ci95=[0.44, 0.99], carrier_specimens=7, carrier_donors=5))
     STRONG = {"source": "denovo", "status": "positive", "alt_reads": 30, "depth": 100, "vaf": 0.3, "site": "chr11:119278000 C>T nonsense Q10*", "gene_depth": 200.0}
     WEAK = dict(STRONG, alt_reads=4, depth=60, vaf=0.07)
     NEG = {"source": "denovo", "status": "negative", "gene_depth": 200.0}
@@ -1233,12 +1235,70 @@ class ReadsAloneTests(unittest.TestCase):
         for entry, validated in ((self.THIN, True), (self.NEG, False)):                                 # too few reads; an absence on a profile that was not validated
             preds = [abstained_record("CBL")]
             before = copy.deepcopy(preds[0])
-            info = R.apply_to_predictions(preds, self.evidence(entry, validated), self.rates())
+            info = R.apply_to_predictions(preds, self.evidence(entry, validated), {"categories": {"CBL": self.ALONE_AUROC}})
             r = preds[0]
             self.assertIsNone(r["calibrated_probability"])
-            self.assertEqual(r.pop("read_evidence")["log_likelihood_ratio"], 0.0)
+            seen = r.pop("read_evidence")
+            self.assertEqual(seen["log_likelihood_ratio"], 0.0)
+            self.assertFalse({"reads_alone", "auroc_with_reads"} & set(seen))                           # no cross-validated AUROC beside a row that has no likelihood
             self.assertEqual(r, before)                                                                 # only the record of what the reads showed was added
-            self.assertEqual(info, {"validated_profile": validated, "categories_with_reads": 1, "probabilities_changed": 0})
+            self.assertEqual(info, {"validated_profile": validated, "categories_with_reads": 0, "probabilities_changed": 0})      # and nothing the reads refined or rated
+
+    def test_a_row_the_reads_rate_alone_carries_the_auroc_of_the_reads_alone_with_its_range_and_never_one_that_says_with_reads(self):
+        preds = [abstained_record("CBL")]
+        R.apply_to_predictions(preds, self.evidence(self.STRONG), {"categories": {"CBL": self.ALONE_AUROC}})
+        seen = preds[0]["read_evidence"]
+        self.assertEqual(seen["reads_alone"], {"auroc": 0.84, "ci95": [0.44, 0.99], "carrier_specimens": 7, "carrier_donors": 5})
+        self.assertNotIn("auroc_with_reads", seen)                                                      # that one is expression and reads together: this row has no expression model
+        rated = [{"mutation": "G", "calibrated_probability": 0.2, "confidence": "ok", "call": "absent", "source": "bulk_rna (BeatAML-trained, variant-level)"}]
+        R.apply_to_predictions(rated, {"profile": {"validated": True}, "categories": {"G": self.STRONG}}, {"categories": {"G": dict(self.RATE, auroc_with_reads=0.9)}})
+        self.assertEqual(rated[0]["read_evidence"]["auroc_with_reads"], 0.9)                           # a category the model rates keeps its expression-and-reads AUROC ...
+        self.assertNotIn("reads_alone", rated[0]["read_evidence"])                                      # ... and has no reads-alone one
+        plain = [abstained_record("CBL")]
+        R.apply_to_predictions(plain, self.evidence(self.STRONG), self.rates())                         # rates written without the AUROC: the row has neither
+        self.assertFalse({"reads_alone", "auroc_with_reads"} & set(plain[0]["read_evidence"]))
+
+    def test_a_category_the_reads_could_not_rate_is_not_counted_among_those_they_gave_a_likelihood(self):
+        rates = {"categories": {c: self.ALONE_AUROC for c in ("CBL", "SMC1A")}}
+        preds = [abstained_record("CBL"), abstained_record("SMC1A")]
+        ev = {"profile": {"validated": True}, "categories": {"CBL": self.STRONG, "SMC1A": self.THIN}}   # CBL is read well, SMC1A is covered too thinly to say
+        info = R.apply_to_predictions(preds, ev, rates)
+        self.assertEqual((info["categories_with_reads"], info["probabilities_changed"], info["reads_alone"]["rated"]), (1, 1, ["CBL"]))
+        self.assertIsNone(preds[1]["calibrated_probability"])
+        self.assertEqual(preds[1]["read_evidence"]["status"], "low_coverage")
+        self.assertFalse({"reads_alone", "auroc_with_reads"} & set(preds[1]["read_evidence"]))
+        thin = [abstained_record("CBL"), abstained_record("SMC1A")]                                     # a BAM that covers neither: nothing was refined, nothing was rated
+        info = R.apply_to_predictions(thin, {"profile": {"validated": True}, "categories": {"CBL": self.THIN, "SMC1A": self.THIN}}, rates)
+        self.assertEqual(info, {"validated_profile": True, "categories_with_reads": 0, "probabilities_changed": 0})
+        rated = [{"mutation": "G", "calibrated_probability": 0.2, "confidence": "ok", "call": "absent", "source": "bulk_rna (BeatAML-trained, variant-level)"}]
+        info = R.apply_to_predictions(rated, {"profile": {"validated": True}, "categories": {"G": self.THIN}}, {"categories": {"G": self.RATE}})
+        self.assertEqual((info["categories_with_reads"], info["probabilities_changed"]), (1, 0))       # a category the model rates is counted whatever they showed: they could have refined it
+
+    def test_the_basis_of_a_row_the_reads_rate_alone_names_the_lower_ceiling_of_a_missense_or_in_frame_change_alone(self):
+        def row(rate, entry=None, missense=None):
+            preds = [abstained_record("CBL")]
+            ev = {"profile": {"validated": True}, "categories": {"CBL": entry or self.STRONG}}
+            if missense:
+                ev["missense"] = {"scanned": True, "categories": {"CBL": missense}}
+            R.apply_to_predictions(preds, ev, {"categories": {"CBL": rate}})
+            return preds[0]
+        scan = lambda ceiling: dict(self.ALONE, missense={"lr": dict(self.LR, M=100.0), "ceiling": ceiling})
+        r = row(scan(0.39), self.NEG, self.M_POS)                                                        # a missense change alone is held to its own, lower ceiling
+        self.assertEqual(r["calibrated_probability"], 0.39)
+        self.assertIn("at most 49% (39% for a missense or in-frame change alone).", r["calibration_basis"])
+        self.assertIn("at most 49%.", row(self.ALONE)["calibration_basis"])                             # no scan: one ceiling
+        self.assertNotIn("39%", row(self.ALONE)["calibration_basis"])
+        for ceiling in (0.49, 0.60):                                                                      # a scan ceiling that is not lower adds nothing
+            self.assertNotIn("for a missense", row(scan(ceiling))["calibration_basis"])
+
+    def test_the_summary_names_the_lowest_ceiling_of_the_categories_the_reads_rated_alone(self):
+        low = dict(self.ALONE, reads_only={"prior": self.PRIOR, "ceiling": 0.30}, lr_positive_strong=5000.0)
+        high = dict(self.ALONE, lr_positive_strong=5000.0)
+        for order in (("CBL", "SMC1A"), ("SMC1A", "CBL")):                                                # whichever comes first
+            preds = [abstained_record(c) for c in order]
+            info = R.apply_to_predictions(preds, {"profile": {"validated": True}, "categories": {c: self.STRONG for c in order}}, {"categories": {"CBL": high, "SMC1A": low}})
+            self.assertEqual(info["reads_alone"], {"rated": list(order), "ceiling": 0.30})
+            self.assertEqual({r["mutation"]: r["calibrated_probability"] for r in preds}, {"CBL": 0.49, "SMC1A": 0.30})
 
     def test_only_the_weak_model_of_the_shipped_caller_is_rated_by_the_reads(self):
         def rec(**kw):
@@ -1484,7 +1544,7 @@ class FitScanTests(unittest.TestCase):
         FR.set_states(T, FR.GRADE)
         FR.cross_fit(T, FR.GRADE, 0)
         plain = [r["rate"] for r in T if r["cat"] == "PLAIN"]
-        extra = lambda carriers: [{"cat": "ABST", "sid": "A%d" % i, "donor": "D%d" % (i // 2), "p": 0.1, "y": 1 if i < carriers else 0, "source": "hotspot",
+        extra = lambda carriers: [{"cat": "ABST", "sid": "A%d" % i, "donor": "D%d" % i, "p": 0.1, "y": 1 if i < carriers else 0, "source": "hotspot",
                                    "status": "positive" if i < carriers else "negative", "abstained": True, "alt": 12, "vaf": 0.3, "ms": None} for i in range(300)]
         fit = lambda carriers, **kw: self.fitted(extra(carriers), **kw)
         T2 = fit(100)
@@ -1509,23 +1569,133 @@ class FitScanTests(unittest.TestCase):
                   "status": "positive" if i < carriers else "negative", "abstained": True, "alt": 12, "vaf": 0.3, "ms": None} for i in range(300)]
         return self.cohort() + extra
 
-    def test_the_start_of_a_held_out_fold_leaves_the_fold_s_own_specimens_out_of_the_cohort_rate(self):
-        rows = [{"fold": 0, "y": 1}, {"fold": 0, "y": 0}, {"fold": 0, "y": 0}, {"fold": 1, "y": 1}, {"fold": 1, "y": 1}, {"fold": 2, "y": 0}]
-        self.assertAlmostEqual(FR.start_for_fold(rows, 0, 13, 615), (13 - 1) / float(615 - 3))
-        self.assertAlmostEqual(FR.start_for_fold(rows, 1, 13, 615), (13 - 2) / float(615 - 2))
-        self.assertAlmostEqual(FR.start_for_fold(rows, 2, 13, 615), 13 / float(615 - 1))             # a fold with no carrier: all the cohort's carriers stay
-        self.assertAlmostEqual(FR.start_for_fold(rows, 4, 13, 615), 13 / 615.0)                      # a fold with no rows: the cohort's own rate
+    def test_the_start_of_a_held_out_fold_leaves_the_fold_s_own_donors_out_of_the_cohort_rate(self):
+        m = {"donors_pos": 10, "donors_total": 566}
+        rows = [{"fold": 0, "y": 1, "donor": "A"}, {"fold": 0, "y": 1, "donor": "A"}, {"fold": 0, "y": 0, "donor": "B"}, {"fold": 0, "y": 0, "donor": "C"},
+                {"fold": 1, "y": 1, "donor": "D"}, {"fold": 1, "y": 1, "donor": "E"}, {"fold": 2, "y": 0, "donor": "F"}]
+        self.assertAlmostEqual(FR.start_for_fold(rows, 0, m), (10 - 1) / float(566 - 3))             # donor A has two carrier specimens and is one carrier donor; A, B and C are three donors
+        self.assertAlmostEqual(FR.start_for_fold(rows, 1, m), (10 - 2) / float(566 - 2))
+        self.assertAlmostEqual(FR.start_for_fold(rows, 2, m), 10 / float(566 - 1))                   # a fold with no carrier: all the cohort's carriers stay
+        self.assertAlmostEqual(FR.start_for_fold(rows, 4, m), 10 / 566.0)                            # a fold with no rows: the cohort's own rate
+
+    def test_the_carrier_rate_a_category_starts_from_counts_donors_and_not_specimens(self):
+        m = {"n_pos": 13, "n_total": 615, "donors_pos": 10, "donors_total": 566}                     # CBL in the caller's cohort: 13 carrier specimens of 10 donors, among 615 specimens of 566
+        self.assertAlmostEqual(FR.carrier_rate(m), 10 / 566.0)
+        self.assertNotAlmostEqual(FR.carrier_rate(m), 13 / 615.0, places=3)
+        with self.assertRaises(KeyError):                                                            # a record without donor counts is not silently counted in specimens
+            FR.carrier_rate({"n_pos": 13, "n_total": 615})
+
+    def scan_extra(self, n=300, carriers=100, source="denovo"):
+        """A category the model does not rate, with scan results of its own (a missense finding in half of its specimens), whose profile differs from the others'."""
+        found = {"status": "positive", "alt_reads": 8, "depth": 50, "vaf": 0.16, "kind": "missense", "site": "chr9:1 A>C missense A2D"}
+        return [{"cat": "ABST", "sid": "A%d" % i, "donor": "D%d" % i, "p": 0.3, "y": 1 if i < carriers else 0, "source": source,
+                 "status": "positive" if (i < carriers or i % 3 == 0) else "negative", "abstained": True, "alt": 12, "vaf": 0.3,
+                 "ms": found if i % 2 == 0 else {"status": "negative"}} for i in range(n)]
+
+    def test_the_gate_counts_carrier_donors_that_were_covered_and_not_specimens_or_carriers_with_low_coverage(self):
+        row = lambda cat, sid, donor, y, status="positive", state6=None: {"cat": cat, "sid": sid, "donor": donor, "y": y, "status": status, "state6": state6}
+        T = ([row("ONEDONOR", "a%d" % i, "d1", 1) for i in range(3)] + [row("ONEDONOR", "n", "d9", 0, "negative")]                               # three specimens of one donor
+             + [row("THIN", "b1", "d1", 1), row("THIN", "b2", "d2", 1), row("THIN", "b3", "d3", 1, "low_coverage"), row("THIN", "n", "d9", 0, "negative")]      # the third carrier says nothing
+             + [row("ENOUGH", "c%d" % i, "d%d" % i, 1) for i in range(3)] + [row("ENOUGH", "n", "d9", 0, "negative")])
+        self.assertEqual(FR.rated_categories(T), {"ENOUGH"})
+        six = ([row("TWO", "a%d" % i, "d%d" % (i // 2), 1, state6="M") for i in range(4)] + [row("THREE", "b%d" % i, "d%d" % i, 1, state6="N") for i in range(3)]
+               + [row("THREE", "n", "d9", 0, state6=None), row("TWO", "m", "d9", 0, state6="N")])
+        self.assertEqual(FR.rated6_categories(six), {"THREE"})                                            # four specimens of two donors are two carriers; three donors are three
+
+    def test_the_categories_the_reads_are_used_for_are_split_into_those_they_refine_and_those_they_rate_alone(self):
+        row = lambda cat, i, y, abstained: {"cat": cat, "sid": "%s%d" % (cat, i), "donor": "%s%d" % (cat, i), "y": y, "abstained": abstained, "status": "positive"}
+        T = ([row("REFINED", i, 1 if i < 3 else 0, False) for i in range(10)] + [row("FEW", i, 1 if i < 2 else 0, False) for i in range(10)]
+             + [row("ALONE", i, 1 if i < 3 else 0, True) for i in range(10)] + [row("TOOFEW", i, 1 if i < 2 else 0, True) for i in range(10)])
+        expr_used, alone, used, few, abstained = FR.split_categories(T)
+        self.assertEqual((expr_used, alone, used), (["REFINED"], ["ALONE"], ["ALONE", "REFINED"]))
+        self.assertEqual((few, abstained), ({"FEW"}, {"ALONE", "TOOFEW"}))                              # a category the model rates but too few carriers: unused; one it cannot rate, too few: unused
+
+    def test_the_final_ratios_of_the_other_categories_do_not_move_when_categories_rated_alone_are_added_and_those_start_from_donor_counts(self):
+        def final(extra, auroc=True):
+            T = self.cohort() + extra
+            FR.set_states(T, FR.GRADE)
+            alone = sorted({r["cat"] for r in extra})
+            used = ["PLAIN", "SCAN"] + alone
+            record = {c: {"source": next(r["source"] for r in T if r["cat"] == c), "expression_only": {"auroc": 0.7}, "reads": {"auroc": 0.8}} for c in used}
+            models = {c: {"donors_pos": 50, "donors_total": 150} for c in alone}
+            ranges = {c: {"auroc": 0.9, "ci95": [0.8, 1.0], "carrier_specimens": 100, "carrier_donors": 50} for c in alone} if auroc else None
+            return FR.final_ratios(T, used, alone, record, models, ranges)
+        base = final([])
+        both = final(self.scan_extra())
+        self.assertEqual({c: both[c] for c in ("PLAIN", "SCAN")}, base)                                  # the shares they are shrunk toward do not include the category the reads rate alone
+        self.assertIn("missense", both["SCAN"])                                                          # (and the six-state shares are among those)
+        self.assertIn("missense", both["ABST"])                                                          # it has six-state ratios of its own, from its own rows
+        self.assertEqual(both["ABST"]["reads_only"], {"prior": round(50 / 150.0, 5), "donors_positive": 50, "donors": 150, "ceiling": R.READS_ONLY_CEILING, "auroc": 0.9,
+                                                       "auroc_ci95": [0.8, 1.0], "carrier_specimens": 100, "carrier_donors": 50})
+        self.assertFalse({"auroc_with_reads", "auroc_expression_only"} & set(both["ABST"]))              # a category the model does not rate has neither
+        self.assertEqual((both["SCAN"]["auroc_with_reads"], both["SCAN"]["auroc_expression_only"]), (0.8, 0.7))
+        self.assertEqual(set(final(self.scan_extra(), auroc=False)["ABST"]["reads_only"]), {"prior", "donors_positive", "donors", "ceiling"})      # no AUROC given: none shipped
+
+    def test_the_six_state_shares_the_other_categories_are_shrunk_toward_leave_out_a_category_rated_alone_that_has_scan_results(self):
+        base, both = self.fitted([]), self.fitted(self.scan_extra())
+        for cat in ("PLAIN", "SCAN"):                                                                    # compared with == so that a failure does not print and diff six hundred rates
+            same = [r["rate"] for r in both if r["cat"] == cat] == [r["rate"] for r in base if r["cat"] == cat]
+            self.assertTrue(same, "%s: the shares it is shrunk toward moved when a category rated alone was added" % cat)
+        self.assertTrue(all("missense" in r["rate"] for r in both if r["cat"] == "ABST"))
+        self.assertTrue(all("missense" in r["rate"] for r in both if r["cat"] == "SCAN"))
+
+    def test_the_final_fit_gives_six_state_ratios_only_to_a_category_with_three_carrier_donors_that_have_a_scan_result(self):
+        def model_rated(cat, with_scan, without_scan, non_carriers):
+            """A category the expression model rates: carriers of one donor each, the first `with_scan` of them with a scan result, and non-carriers that all have one."""
+            scan = {"status": "negative"}
+            rows = [{"cat": cat, "sid": "%sc%d" % (cat, i), "donor": "%s-c%d" % (cat, i), "p": 0.1, "y": 1, "source": "denovo", "status": "positive", "abstained": False,
+                     "alt": 12, "vaf": 0.3, "ms": scan if i < with_scan else None} for i in range(with_scan + without_scan)]
+            return rows + [{"cat": cat, "sid": "%sn%d" % (cat, i), "donor": "%s-n%d" % (cat, i), "p": 0.04, "y": 0, "source": "denovo", "status": "negative", "abstained": False,
+                            "alt": 0, "vaf": 0.0, "ms": scan} for i in range(non_carriers)]
+        T = self.cohort() + model_rated("TWO6", 2, 3, 40) + model_rated("THREE6", 3, 0, 40)
+        FR.set_states(T, FR.GRADE)
+        used = ["PLAIN", "SCAN", "THREE6", "TWO6"]
+        self.assertEqual(FR.rated_categories(T), set(used))                                              # all four are rated from their carriers (TWO6 has five carrier donors)
+        self.assertEqual(FR.rated6_categories(T), {"SCAN", "THREE6"})                                    # but only two of TWO6's have a scan result: too few for six states; three are enough
+        sources = {r["cat"]: r["source"] for r in T}
+        record = {c: {"source": sources[c], "expression_only": {"auroc": 0.7}, "reads": {"auroc": 0.8}} for c in used}
+        out = FR.final_ratios(T, used, [], record, {})
+        self.assertEqual(sorted(c for c in used if "missense" in out[c]), ["SCAN", "THREE6"])            # the same rule as the cross-fit's; TWO6 has six-state shares in the fit, but none shipped
+        self.assertEqual((out["THREE6"]["missense"]["carriers"], out["THREE6"]["missense"]["non_carriers"]), (3, 40))
+
+    def test_the_callers_models_count_the_patients_that_carry_a_category_in_donors_from_the_shipped_files(self):
+        import numpy as np
+        with tempfile.TemporaryDirectory() as d:
+            np.savez(os.path.join(d, "ba.npz"), samples=np.array(["s%d" % i for i in range(7)]), subjects=np.array(["d1", "d1", "d1", "d2", "d3", "d4", "d4"]))        # seven specimens of four donors
+            np.savez(os.path.join(d, "oof_shipped.npz"), **{"CBL__oof": np.linspace(0.1, 0.9, 7), "CBL__idx": np.arange(7), "CBL__y": np.array([1, 1, 1, 1, 0, 0, 0])})      # four carrier specimens: d1 three times, d2 once
+            with open(os.path.join(d, "shipped_model.json"), "w") as fh:
+                json.dump({"models": {"CBL": {"cv_auroc": 0.33, "n_pos": 4, "n_total": 7}, "NOOOF": {"cv_auroc": 0.9}}}, fh)
+            models = FR.caller_models(d)
+        self.assertEqual((models["CBL"]["donors_pos"], models["CBL"]["donors_total"]), (2, 4))          # two patients carry it among four, and not four specimens of seven
+        self.assertAlmostEqual(FR.carrier_rate(models["CBL"]), 0.5)
+        self.assertNotIn("donors_pos", models["NOOOF"])                                                  # a category with no out-of-fold score has nothing to count
+
+    def test_every_category_of_the_caller_without_ratios_says_why(self):
+        models = {c: {"cv_auroc": v} for c, v in (("RATED", 0.9), ("ALONE", 0.5), ("WEAKFEW", 0.5), ("WEAKNONE", 0.4), ("NOAUROC", None), ("FEW", 0.9),
+                                                  ("KMT2A_fusion", 0.8), ("NOSOURCE", 0.9), ("NOROWS", 0.9))}
+        out = FR.not_used_reasons(models, {"RATED": {}, "ALONE": {}}, {"RATED", "ALONE", "WEAKFEW", "FEW"}, {"ALONE", "WEAKFEW"}, {"FEW"}, {"NOSOURCE"})
+        self.assertEqual(sorted(out), ["FEW", "KMT2A_fusion", "NOAUROC", "NOROWS", "NOSOURCE", "WEAKFEW", "WEAKNONE"])      # those with ratios are not listed
+        self.assertIn("fewer than 3 carriers were measured with reads, too few for the reads to rate it alone", out["WEAKFEW"])
+        for c in ("WEAKNONE", "NOAUROC"):                                                                # the model does not rate it, and the cohort has no rows for it
+            self.assertTrue(out[c].endswith("and no read evidence is counted for it"), c)
+            self.assertIn("cross-validated AUROC below 0.65", out[c])
+        self.assertEqual(out["FEW"], "fewer than 3 carriers among the specimens measured")
+        self.assertTrue(out["KMT2A_fusion"].startswith("the reads of this row are the fusion-junction reads"))
+        self.assertEqual(out["NOSOURCE"], "no read evidence is counted for this category")
+        self.assertEqual(out["NOROWS"], "no read evidence in the measured specimens")
 
     def test_the_reads_alone_effect_is_also_measured_from_a_start_without_the_held_out_fold_and_every_start_is_put_back(self):
         import numpy as np
         T = self.alone_cohort() + [{"cat": "ABS2", "sid": "B%d" % i, "donor": "D%d" % (i // 3 + 150), "p": 0.2, "y": 1 if i < 40 else 0, "source": "hotspot",
                                     "status": "positive" if i < 40 else "negative", "abstained": True, "alt": 12, "vaf": 0.3, "ms": None} for i in range(300)]
         y = np.array([r["y"] for r in T])
-        models = {"ABST": {"n_pos": 100, "n_total": 300}, "ABS2": {"n_pos": 40, "n_total": 300}}
+        models = {"ABST": {"n_pos": 100, "n_total": 300, "donors_pos": 50, "donors_total": 150}, "ABS2": {"n_pos": 40, "n_total": 300, "donors_pos": 14, "donors_total": 100}}
         before = [r["p"] for r in T]
         out = FR.start_sensitivity(T, y, models, ["ABST", "ABS2"], (0, 1))
         self.assertEqual([r["p"] for r in T], before)                                                # every start is back where it was
         self.assertEqual((out["seeds"], out["categories"]), ([0, 1], ["ABST", "ABS2"]))
+        self.assertEqual(out["carrier_rate"]["ABST"], {"rate": round(50 / 150.0, 5), "donors_positive": 50, "donors": 150, "specimens_positive": 100, "specimens": 300})
+        self.assertEqual(out["carrier_rate"]["ABS2"]["rate"], round(14 / 100.0, 5))                    # donors, not the 40 of 300 specimens
         for name in ("training_cohort", "fold_left_out"):
             self.assertEqual(set(out[name]["per_seed"]), {"0", "1"})
             self.assertEqual(set(out[name]["difference"]), {"likely_real", "unlikely_real", "false_likely", "log_loss"})
@@ -1538,24 +1708,118 @@ class FitScanTests(unittest.TestCase):
             self.assertEqual(out["training_cohort"]["per_seed"][str(s)]["not_rated"], FR.headline(FR.words(FR.run_cv(T, FR.GRADE, s, reads_only=False), y)))
         FR.set_states(T, FR.GRADE)                                                                    # the second side of seed 0 by hand: each held-out fold's rows start from the cohort rate without that fold
         FR.cross_fit(T, FR.GRADE, 0)
-        for cat, n_pos in (("ABST", 100), ("ABS2", 40)):
+        for cat in ("ABST", "ABS2"):
             rows = [r for r in T if r["cat"] == cat]
             for f in range(FR.FOLDS):
-                start = (n_pos - sum(r["y"] for r in rows if r["fold"] == f)) / float(300 - sum(1 for r in rows if r["fold"] == f))
-                for r in rows:
-                    if r["fold"] == f:
-                        r["p"] = start
+                held = [r for r in rows if r["fold"] == f]
+                start = (models[cat]["donors_pos"] - len({r["donor"] for r in held if r["y"]})) / float(models[cat]["donors_total"] - len({r["donor"] for r in held}))
+                for r in held:
+                    r["p"] = start
         self.assertEqual(out["fold_left_out"]["per_seed"]["0"]["rated"], FR.headline(FR.words(FR.after(T), y)))
         for r, p in zip(T, before):
             r["p"] = p
         real = FR.start_for_fold                                                                      # the second side takes its start from start_for_fold, and only that side
         try:
-            FR.start_for_fold = lambda rows, fold, n_pos, n_total: 0.9
+            FR.start_for_fold = lambda rows, fold, m: 0.9
             moved = FR.start_sensitivity(T, y, models, ["ABST", "ABS2"], (0, 1))
         finally:
             FR.start_for_fold = real
         self.assertEqual(moved["training_cohort"], out["training_cohort"])
         self.assertNotEqual(moved["fold_left_out"], out["fold_left_out"])
+        # other starts: half the carrier rate, twice it, and one constant for every category; each worked out by hand for two seeds
+        self.assertEqual(set(out["other_starts"]), {"half", "double", "constant_1_percent", "constant_3_percent"})
+        by_hand = {"half": lambda c: 0.5 * models[c]["donors_pos"] / float(models[c]["donors_total"]), "double": lambda c: 2.0 * models[c]["donors_pos"] / float(models[c]["donors_total"]),
+                   "constant_1_percent": lambda c: 0.01, "constant_3_percent": lambda c: 0.03}
+        for name, start in by_hand.items():
+            o = out["other_starts"][name]
+            self.assertTrue(o["start"], name)
+            self.assertEqual(set(o["difference"]), {"likely_real", "unlikely_real", "false_likely", "log_loss"}, name)
+            for r in T:
+                if r["cat"] in models:
+                    r["p"] = start(r["cat"])
+            want = {m: [] for m in o["difference"]}
+            for s in (0, 1):
+                on, off = FR.headline(FR.words(FR.run_cv(T, FR.GRADE, s), y)), FR.headline(FR.words(FR.run_cv(T, FR.GRADE, s, reads_only=False), y))
+                for m in want:
+                    want[m].append(on[m] - off[m])
+            for r, p in zip(T, before):
+                r["p"] = p
+            for m, d in o["difference"].items():
+                self.assertEqual((d["mean"], d["min"], d["max"]), (round(sum(want[m]) / 2.0, 5), round(min(want[m]), 5), round(max(want[m]), 5)), (name, m))
+        self.assertNotEqual(out["other_starts"]["half"]["difference"], out["other_starts"]["double"]["difference"])       # the starts are not all the same
+        self.assertEqual([r["p"] for r in T], before)
+
+    def test_how_many_rows_of_the_categories_rated_alone_reach_possible_is_counted_per_seed_for_real_and_for_not_mutated_rows(self):
+        import numpy as np
+        T = self.alone_cohort() + [{"cat": "ABS2", "sid": "B%d" % i, "donor": "D%d" % (i // 3 + 150), "p": 0.2, "y": 1 if i < 40 else 0, "source": "hotspot",
+                                    "status": "positive" if i < 40 else "negative", "abstained": True, "alt": 12, "vaf": 0.3, "ms": None} for i in range(300)]
+        y = np.array([r["y"] for r in T])
+        at = {c: [i for i, r in enumerate(T) if r["cat"] == c] for c in ("ABST", "ABS2")}
+        real_of = {c: [i for i in ix if y[i]] for c, ix in at.items()}
+        none_of = {c: [i for i in ix if not y[i]] for c, ix in at.items()}
+        seen = []
+
+        def fake(T_, g, seed, **kw):                                                                 # known probabilities for each seed, so that every count can be worked out by hand
+            seen.append(seed)
+            p = np.full(len(T_), 0.9)                                                                 # the other categories: far above the line, and not counted
+            for c in at:
+                p[at[c]] = 0.01
+            p[real_of["ABST"][:seed + 2]] = 0.2                                                       # exactly on the line: possible (the line is 'from 20%')
+            p[none_of["ABST"][:seed + 1]] = 0.1999                                                    # just under it: not possible
+            p[none_of["ABST"][10:12]] = 0.45                                                          # two not mutated rows at possible, in every seed
+            p[real_of["ABS2"][:1]] = 0.49                                                             # one real row of the other category, in every seed
+            p[none_of["ABS2"][:seed]] = 0.3                                                           # and seed non-mutated ones
+            return p
+        real_run = FR.run_cv
+        FR.run_cv = fake
+        try:
+            out = FR.possible_by_seed(T, y, ["ABST", "ABS2"], seeds=4)
+        finally:
+            FR.run_cv = real_run
+        self.assertEqual(seen, [0, 1, 2, 3])                                                          # one donor-fold seed after another, from 0
+        self.assertEqual(out["seeds"], 4)
+        a, b = out["categories"]["ABST"], out["categories"]["ABS2"]
+        self.assertEqual(a["real"]["per_seed"], [2, 3, 4, 5])
+        self.assertEqual(a["not_mutated"]["per_seed"], [2, 2, 2, 2])
+        self.assertEqual((a["real"]["mean"], a["real"]["min"], a["real"]["max"]), (3.5, 2, 5))
+        self.assertEqual((a["not_mutated"]["mean"], a["not_mutated"]["min"], a["not_mutated"]["max"]), (2.0, 2, 2))
+        self.assertEqual(b["real"]["per_seed"], [1, 1, 1, 1])
+        self.assertEqual(b["not_mutated"]["per_seed"], [0, 1, 2, 3])
+        self.assertEqual((b["not_mutated"]["mean"], b["not_mutated"]["min"], b["not_mutated"]["max"]), (1.5, 0, 3))
+        self.assertEqual(out["both"]["real"]["per_seed"], [3, 4, 5, 6])                              # the two categories together, seed by seed
+        self.assertEqual(out["both"]["not_mutated"]["per_seed"], [2, 3, 4, 5])
+        self.assertEqual((out["both"]["real"]["mean"], out["both"]["real"]["min"], out["both"]["real"]["max"]), (4.5, 3, 6))
+        self.assertEqual(set(out["categories"]), {"ABST", "ABS2"})                                    # only the categories rated alone, not the ones the model rates (SCAN, PLAIN: far above the line)
+
+    def test_what_stands_behind_the_likelihoods_of_a_category_rated_alone_is_told_without_any_identifier(self):
+        import numpy as np
+        miss = lambda site, alt=8, depth=50, vaf=0.16: {"status": "positive", "alt_reads": alt, "depth": depth, "vaf": vaf, "kind": "missense", "site": site}
+        none = {"status": "negative"}
+        def row(cat, donor, y, state6, status="negative", site=None, alt=0, vaf=0.0, ms=none):
+            return {"cat": cat, "sid": "X-%s-%d" % (donor, id(object()) % 1000), "donor": donor, "y": y, "state6": state6, "status": status, "site": site, "alt": alt, "vaf": vaf, "ms": ms,
+                    "abstained": True, "source": "denovo", "p": 0.02}
+        T = [row("ALN", "D1", 1, "M", ms=miss("chr1:10 T>C missense A1B")),                                   # two specimens of one donor with the same missense finding
+             row("ALN", "D1", 1, "M", ms=miss("chr1:10 T>C missense A1B")),
+             row("ALN", "D2", 1, "Ts", status="positive", site="chr1:20 C>T nonsense Q5*", alt=12, vaf=0.4),     # a truncating finding of the category's own
+             row("ALN", "D3", 1, "N"),                                                                           # nothing found
+             row("ALN", "D4", 0, "M", ms=miss("chr1:10 T>C missense A1B", alt=5, depth=40, vaf=0.12)),            # a non-carrier that shows the same change
+             row("ALN", "D5", 0, "Tw", status="positive", site="chr1:30 deletion of 1 base (frameshift)", alt=3, vaf=0.1904),
+             row("ALN", "D6", 0, "N"),
+             row("OTHER", "D1", 1, "M", ms=miss("chr9:9 A>G missense Z9Z"))]                                      # a category that is not rated alone: left out
+        p = np.array([0.157, 0.157, 0.49, 0.003, 0.2, 0.1, 0.01, 0.9])
+        out = FR.alone_facts(T, p, ["ALN"])
+        self.assertEqual(set(out), {"ALN"})
+        a = out["ALN"]
+        self.assertEqual(a["carriers"], {"specimens": 4, "donors": 3})                                       # four carrier specimens of three donors
+        self.assertEqual(a["carrier_states"], {"M": {"specimens": 2, "donors": 1}, "N": {"specimens": 1, "donors": 1}, "Ts": {"specimens": 1, "donors": 1}})
+        self.assertEqual(a["carrier_scan_findings"], [{"change": "T>C missense A1B", "specimens": 2, "donors": 1}])      # the coordinate is left out
+        self.assertEqual(a["carriers_with_own_finding"], {"specimens": 1, "donors": 1})
+        self.assertEqual(a["non_carrier_findings"], [{"found_by": "own", "change": "deletion of 1 base (frameshift)", "alt_reads": 3, "depth": None, "vaf": 0.19},
+                                                       {"found_by": "scan", "change": "T>C missense A1B", "alt_reads": 5, "depth": 40, "vaf": 0.12}])
+        self.assertEqual(a["carrier_likelihoods_seed_0"], [0.003, 0.157, 0.157, 0.49])                       # the carriers' own, sorted: the non-carriers' 0.2, 0.1 and 0.01 are not in it
+        text = json.dumps(out)
+        for forbidden in ("D1", "D2", "D5", "chr1", "sid", "X-"):                                              # no donor, specimen or coordinate
+            self.assertNotIn(forbidden, text)
 
     def test_the_auroc_of_a_category_rated_alone_comes_with_a_donor_bootstrap_range_and_the_donors_behind_it(self):
         import numpy as np
@@ -1758,7 +2022,7 @@ class FitScanTests(unittest.TestCase):
             self.assertEqual(FR.singleton_sites(sites, os.path.join(d, "none.tsv")), {"chr12:100 C>T", "chr12:200 C>T", "chr12:300 C>T", "chr12:500 C>T"})   # no public table: none is supported
 
     def test_a_category_the_final_fit_rates_is_rated_in_every_fold_also_where_fewer_than_two_carriers_are_left_to_learn_from(self):
-        donors = {"THREE": ["D0", "D0", "D1"], "TWO": ["D2", "D3"]}                  # D0 is one donor with two carrier specimens: its fold has one carrier of THREE left
+        donors = {"THREE": ["D0", "D1", "D4"], "TWO": ["D2", "D3"]}                  # three carrier donors; with the right seed two of them are in one fold, which leaves one carrier of THREE to learn from
         rows = []
         for cat, carriers in donors.items():
             for i in range(300):
@@ -1766,13 +2030,14 @@ class FitScanTests(unittest.TestCase):
                 rows.append({"cat": cat, "sid": "%s%d" % (cat, i), "donor": carriers[i] if y else "N%d" % i, "p": 0.1 if y else 0.05, "y": y, "source": "hotspot",
                              "status": "positive" if y else "negative", "abstained": False, "alt": 12, "vaf": 0.3, "ms": None, "site": None})
         FR.set_states(rows, FR.GRADE)
-        FR.cross_fit(rows, FR.GRADE, seed=0)
+        carriers_of_three = [r for r in rows if r["cat"] == "THREE" and r["y"]]
+        seed = next(s for s in range(200) if (FR.fold_assignment(rows, s), len({r["fold"] for r in carriers_of_three}))[1] < 3)
+        FR.cross_fit(rows, FR.GRADE, seed=seed)
         three, two = [r for r in rows if r["cat"] == "THREE"], [r for r in rows if r["cat"] == "TWO"]
         self.assertTrue(all(r["rate"] is not None for r in three))                  # three carriers: rated, as the final fit rates it
         self.assertTrue(all(r["rate"] is None for r in two))                        # two carriers: not rated, in the final fit either
-        held = [r for r in three if r["donor"] == "D0"]
-        self.assertEqual(len(held), 2)
-        self.assertEqual(len({r["fold"] for r in held}), 1)                         # both carriers of D0 are in one fold: its training rows hold one carrier of THREE at most
+        in_one_fold = collections.Counter(r["fold"] for r in carriers_of_three)
+        self.assertGreaterEqual(max(in_one_fold.values()), 2)                       # two carriers are held out together: the training rows of that fold hold one carrier of THREE at most
         for r in three:
             self.assertGreaterEqual(r["rate"]["lr_positive_strong"], 1.0)
             self.assertLessEqual(r["rate"]["lr_negative"], 1.0)
@@ -1894,12 +2159,18 @@ class ShippedFilesTests(unittest.TestCase):
         alone = {c: r["reads_only"] for c, r in self.rates["categories"].items() if "reads_only" in r}
         self.assertEqual(sorted(alone), ["CBL", "SMC1A"])                       # the two weak models of the shipped caller that enough carriers were measured for
         for c, ro in alone.items():
-            self.assertEqual(set(ro), {"prior", "ceiling"}, c)
+            self.assertEqual(set(ro), {"prior", "donors_positive", "donors", "ceiling", "auroc", "auroc_ci95", "carrier_specimens", "carrier_donors"}, c)
             self.assertTrue(0.0 < ro["prior"] < 0.1, c)
+            self.assertEqual(ro["prior"], round(ro["donors_positive"] / float(ro["donors"]), 5), c)     # the share of the caller's training patients (donors) who carry it
             self.assertEqual(ro["ceiling"], R.READS_ONLY_CEILING, c)
             self.assertEqual(ro["ceiling"], self.rates["settings"]["reads_alone_ceiling"], c)
             self.assertLess(ro["ceiling"], R.LIKELY_AT, c)                      # what the reads alone show is at most "possible"
-            self.assertNotIn("auroc_expression_only", self.rates["categories"][c], c)      # the expression model has no AUROC worth quoting for a category it does not rate
+            lo, hi = ro["auroc_ci95"]
+            self.assertTrue(0.5 < ro["auroc"] <= 1.0 and 0.0 <= lo <= ro["auroc"] <= hi <= 1.0, c)      # the AUROC of the reads alone lies inside its own range
+            self.assertGreaterEqual(ro["carrier_donors"], 3, c)                 # rated alone only when at least three carrier donors were measured with reads
+            self.assertGreaterEqual(ro["carrier_specimens"], ro["carrier_donors"], c)
+            for key in ("auroc_expression_only", "auroc_with_reads"):           # the model does not rate it: no AUROC of the model, and none of model and reads together
+                self.assertNotIn(key, self.rates["categories"][c], c)
             self.assertNotIn(c, self.rates["not_used"])
         self.assertIn("FLT3_other_TKD_or_JM", self.rates["not_used"])           # a weak model too, but no read evidence is counted for it
 
@@ -1913,7 +2184,15 @@ class ShippedFilesTests(unittest.TestCase):
         for c, rate in self.rates["categories"].items():
             self.assertEqual("reads_only" in rate, c in weak, c)                # a model that rates a category is refined by the reads, one that cannot is replaced by them: never both
             if "reads_only" in rate:
-                self.assertAlmostEqual(rate["reads_only"]["prior"], models[c]["n_pos"] / float(models[c]["n_total"]), places=5, msg=c)
+                ro = rate["reads_only"]                                          # counted in patients (donors), and a patient can have several specimens in the caller's cohort
+                self.assertLessEqual(ro["donors_positive"], models[c]["n_pos"], c)
+                self.assertLessEqual(ro["donors"], models[c]["n_total"], c)
+                path = os.path.join(HERE, "..", "deliverables", "rna_reads_evidence.json")
+                if os.path.exists(path):                                         # the measurement counted the same cohort both ways
+                    with open(path, encoding="utf-8") as fh:
+                        counted = json.load(fh)["reads_alone_start"]["carrier_rate"][c]
+                    self.assertEqual((counted["specimens_positive"], counted["specimens"]), (models[c]["n_pos"], models[c]["n_total"]), c)
+                    self.assertEqual((counted["donors_positive"], counted["donors"], counted["rate"]), (ro["donors_positive"], ro["donors"], ro["prior"]), c)
 
     def test_every_category_with_a_rate_can_be_produced_by_the_catalogue(self):
         known = {s["category"] for s in self.cat["hotspots"]} | {self.cat["npm1"]["category"], self.cat["flt3"]["category"]} | set(self.cat["denovo"]["categories"].values())

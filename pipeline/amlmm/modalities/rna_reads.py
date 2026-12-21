@@ -846,6 +846,16 @@ def _limit(rate, limit):
     return min(limit, ro["ceiling"]) if ro else limit
 
 
+def _alone_cap_words(rate):
+    """The most a likelihood the reads alone give can be shown as, in words: the category's ceiling, and the lower one a missense or in-frame change alone is held to."""
+    ro = rate["reads_only"]
+    words = "%.0f%%" % (100 * ro["ceiling"])
+    ms = rate.get("missense")
+    if ms and ms["ceiling"] < ro["ceiling"]:
+        words += " (%.0f%% for a missense or in-frame change alone)" % (100 * ms["ceiling"])
+    return words
+
+
 def combine_probability(p_expression, entry, rate, validated, missense=None):
     """(probability, log likelihood ratio used) after the reads are taken into account; the ratio is 0 when the likelihood did not move.
 
@@ -948,10 +958,11 @@ def apply_to_predictions(preds, evidence, rates=None):
             p0, alone = rate["reads_only"]["prior"], True                    # the expression model cannot rate it: the reads do, from the share of patients who carry it
         if entry is None or rate is None or p0 is None:
             continue
-        counted += 1
         missense = ((evidence.get("missense") or {}).get("categories") or {}).get(cat) if rate.get("missense") else None
         state = missense_state(entry, rate, missense)
         p, llr = combine_probability(p0, entry, rate, validated, missense)
+        if llr != 0.0 or not alone:
+            counted += 1                                                   # a category the reads rate alone counts when they gave it a likelihood: a thin BAM leaves it unrated
         info = {"status": entry["status"], "source": entry["source"], "alt_reads": entry.get("alt_reads"), "depth": entry.get("depth"),
                 "vaf": entry.get("vaf"), "site": entry.get("site"), "log_likelihood_ratio": round(llr, 3), "sentence": describe(entry, missense)}
         if entry["status"] == "positive":
@@ -964,15 +975,18 @@ def apply_to_predictions(preds, evidence, rates=None):
                 if state == "M":                                   # a missense or in-frame change alone: this is the finding the row shows
                     info.update(status="positive", alt_reads=missense.get("alt_reads"), depth=missense.get("depth"), vaf=missense.get("vaf"), site=missense.get("site"),
                                 support="missense")
-        if rate.get("auroc_with_reads") is not None:
-            info["auroc_with_reads"] = rate["auroc_with_reads"]       # cross-validated on BeatAML, for the category as a whole
+        if not alone and rate.get("auroc_with_reads") is not None:
+            info["auroc_with_reads"] = rate["auroc_with_reads"]       # cross-validated on BeatAML, expression and reads together, for the category as a whole
+        if alone and llr != 0.0 and rate["reads_only"].get("auroc") is not None:
+            ro = rate["reads_only"]                                   # cross-validated on BeatAML: the reads alone, the carriers behind it and the range so few carriers leave
+            info["reads_alone"] = {"auroc": ro["auroc"], "ci95": ro.get("auroc_ci95"), "carrier_specimens": ro.get("carrier_specimens"), "carrier_donors": ro.get("carrier_donors")}
         r["read_evidence"] = info
         if llr != 0.0 and alone:
             r["calibrated_probability"] = round(p, 4)
             r["calibration_scope"] = "reads_only"
             r["calibration_basis"] = ("chance this is mutated, from the patient's RNA reads alone: %s. The expression model cannot rate this gene; "
-                                      "%.1f%% of the BeatAML patients carry it, and from the reads alone the likelihood is shown as at most %.0f%%."
-                                      % (info["sentence"], 100 * p0, 100 * rate["reads_only"]["ceiling"]))
+                                      "%.1f%% of the BeatAML patients carry it, and from the reads alone the likelihood is shown as at most %s."
+                                      % (info["sentence"], 100 * p0, _alone_cap_words(rate)))
             r["expression_call"] = r.get("call")
             r["call"] = "present" if p >= LIKELY_AT else "absent"
             rated_alone.append(cat)

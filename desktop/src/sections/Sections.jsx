@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { CheckCircle2, CircleAlert, FlaskConical, Info, AlertTriangle } from "lucide-react";
-import { mutationRows, summaryLines, remission, drugsOf, drugCautions, survivalCurve, compositionOf, compositionUnavailableOf, referenceMismatchOf, consensusOf, sequencingOf, isUnusedVariant, UNUSED_LABEL, NOT_ASSESSED_LABEL, bulkFusionsOf, aplReadsOf, fusionVerdictOf, cappedAtPossible, LIKELY_AT, POSSIBLE_AT, urgentConfirmOf, inputQcOf, gateExternalOf, describeFailure, baseName, stripPaths, pct, num, splitCategory } from "../lib/report.js";
+import { mutationRows, summaryLines, remission, drugsOf, drugCautions, survivalCurve, compositionOf, compositionUnavailableOf, referenceMismatchOf, consensusOf, sequencingOf, isUnusedVariant, UNUSED_LABEL, NOT_ASSESSED_LABEL, bulkFusionsOf, aplReadsOf, fusionVerdictOf, cappedAtPossible, LIKELY_AT, POSSIBLE_AT, urgentConfirmOf, inputQcOf, gateExternalOf, describeFailure, baseName, stripPaths, pct, pctReads, andList, readsUsedSentence, num, splitCategory } from "../lib/report.js";
 import { VALIDATION } from "../lib/validation.js";
 import { READS_EVIDENCE } from "../lib/readsEvidence.js";
 import { LikelihoodBar, SurvivalChart, FractionBars } from "../components/Charts.jsx";
@@ -203,7 +203,7 @@ function Verdict({ r }) {
   if (v.level === "none" && r.calibrated === null) return <span className="call no">absent</span>;
   const sentence = stripPaths(String(r.basis || "The expression model cannot rate this gene; the likelihood comes from the patient's RNA reads alone."));
   const title = r.readsAlone
-    ? `Likelihood ${pct(r.calibrated)}. ${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`
+    ? `Likelihood ${pctReads(r.calibrated, true)}. ${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`
     : `Likelihood ${pct(r.calibrated)}: of reference patients whose score was this high, about ${pct(r.calibrated)} truly carried it.${cut}`;
   return <VerdictBadge v={v} title={title} />;
 }
@@ -216,6 +216,16 @@ function ReadsChip({ r }) {
   const alone = r.expressionProbability !== null ? ` Expression alone gave ${pct(r.expressionProbability)}.` : "";
   const unchanged = e.log_likelihood_ratio === 0 ? " This did not change the likelihood." : "";
   return <span className={`chip ${e.status === "positive" ? "ok" : (e.status === "low_coverage" ? "warn" : "")}`} data-reads-chip title={`${stripPaths(String(e.sentence || ""))}.${alone}${unchanged}`}>{text}</span>;
+}
+
+// The cross-validated AUROC of the reads alone, for a gene the expression model cannot rate: with the range the few carriers leave and what stands behind it.
+// No expression model is involved, so it says "reads alone", and a range that reaches 0.5 is said to be chance.
+function ReadsAloneChip({ a }) {
+  const range = a.ci95 ? ` (${a.ci95[0].toFixed(2)} to ${a.ci95[1].toFixed(2)})` : "";
+  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const behind = a.carrierSpecimens !== null ? ` on ${plural(a.carrierSpecimens, "carrier specimen")}${a.carrierDonors !== null ? ` from ${plural(a.carrierDonors, "donor")}` : ""}` : "";
+  const thin = a.ci95 && a.ci95[0] <= 0.5 ? " The range reaches 0.5, which is chance: the evidence for this gene is thin." : "";
+  return <span className="chip" data-reads-alone-chip title={`Cross-validated on BeatAML specimens with RNA reads: how well the reads alone tell the carriers of this mutation from the others${behind}; the expression model is not used for this gene.${a.ci95 ? " The range is the 95% range over donor-bootstrap resamples." : ""}${thin}`}>reads alone CV {a.auroc.toFixed(2)}{range}</span>;
 }
 
 // A fusion row's RNA-read evidence: reads that join the two genes of the fusion. Only a finding is shown (reads that show no junction say little about a fusion).
@@ -237,9 +247,9 @@ export function ReadsNote({ report }) {
   const changed = num(rr.probabilities_changed) ?? 0, n = num(rr.categories_with_reads) ?? 0;
   const scan = rr.missense && rr.missense.scanned && num(rr.missense.ceiling) !== null ? rr.missense : null;
   const alone = rr.reads_alone && Array.isArray(rr.reads_alone.rated) && rr.reads_alone.rated.length && num(rr.reads_alone.ceiling) !== null ? rr.reads_alone : null;
-  const genes = alone ? [...new Set(alone.rated.map((c) => splitCategory(c).gene))] : [];
-  const aloneNames = genes.length > 1 ? `${genes.slice(0, -1).join(", ")} and ${genes[genes.length - 1]}` : (genes[0] || "");
+  const aloneNames = alone ? andList([...new Set(alone.rated.map((c) => splitCategory(c).gene))]) : "";
   const many = alone ? alone.rated.length > 1 : false;
+  const lower = alone && scan && scan.ceiling < alone.ceiling ? ` (${Math.round(100 * scan.ceiling)}% for a missense or in-frame change alone)` : "";
   return (
     <p className="muted small" data-reads-note>
       <b>RNA reads checked</b>{rr.source ? ` (${stripPaths(String(rr.source))})` : ""}: they changed {changed} of the {n} likelihoods they can speak to.
@@ -252,7 +262,7 @@ export function ReadsNote({ report }) {
       {" "}The reads are taken to come from the same specimen as the expression file; the app cannot check that.
       The Model accuracy column is for expression alone; the table at the end of this section shows what the reads add.
       {" "}The treatment, drug-response and survival sections use these likelihoods too, so they can differ from a run without reads; their accuracy records were measured without reads.
-      {alone && ` ${aloneNames} cannot be rated from expression (${many ? "their expression models are" : "its expression model is"} too weak), so the reads alone rate ${many ? "them" : "it"}, starting from the share of BeatAML patients who carry the mutation; the likelihood is shown as at most ${Math.round(100 * alone.ceiling)}%, short of likely, and those sections leave ${many ? "them" : "it"} out.`}
+      {alone && ` ${aloneNames} cannot be rated from expression (${many ? "their expression models are" : "its expression model is"} too weak), so the reads alone rate ${many ? "them" : "it"}, starting from the share of BeatAML patients who carry the mutation; the likelihood is shown as at most ${Math.round(100 * alone.ceiling)}%${lower}, short of likely, and those sections leave ${many ? "them" : "it"} out.`}
     </p>
   );
 }
@@ -400,7 +410,7 @@ export function ReadsAccuracy() {
       <p className="muted small" data-reads-baseline>
         Rows rated likely that were not mutated: {cohorts.map((c) => `${c.name} ${falseLikely(c.expression)} with expression alone, ${falseLikely(c.reads)} with reads`).join("; ")}.
         A model that always answered no would be right for {cohorts.map((c) => `${never(c.expression)} of the ${c.name} rows`).join(" and ")} and find none of the real mutations.
-        The reads refine the likelihood of {E.beataml.categories_with_reads} of the {E.beataml.categories} categories checked (the others have too few carriers, or the expression model does not rate them and the reads do not create a rating); no category was left out for looking worse.
+        {readsUsedSentence(E.beataml)}
         A finding with at least {E.grade.alt_reads} reads that are at least {Math.round(100 * E.grade.share)}% of the reads at the site (strong) was right for {strongText}; any other finding (weak) for {weakText}, and it moves a likelihood less.
         {E.beataml.missense && ` A missense or in-frame change on its own, with no truncating finding in the category, was right for ${ratio(E.beataml.missense.only)} of the BeatAML findings (${E.beataml.missense.only.real} real, ${E.beataml.missense.only.not_mutated} not mutated) and is shown as at most ${Math.round(100 * E.beataml.missense.ceiling)}%.`}
         Which donors are held out moves the BeatAML counts a little: real mutations rated likely {E.beataml.donor_folds.likely_real[0]}-{E.beataml.donor_folds.likely_real[1]}, unlikely {E.beataml.donor_folds.unlikely_real[0]}-{E.beataml.donor_folds.unlikely_real[1]}, rated likely that were not mutated {E.beataml.donor_folds.false_likely[0]}-{E.beataml.donor_folds.false_likely[1]}.
@@ -495,7 +505,7 @@ export function Mutations({ report, showAll = false }) {
                 <td><b>{r.gene}</b>{r.supplied && <span className="chip seq" title="You entered this mutation as sequenced">sequenced</span>}<ReadsChip r={r} /></td>
                 <td className="muted">{r.variant}</td>
                 <td><Verdict r={r} /></td>
-                <td><LikelihoodBar value={r.calibrated} label={r.basis || ""} /> {r.calibrated == null && r.present && <span className="muted small" title={r.basis || ""}>(score {pct(r.score)})</span>}</td>
+                <td><LikelihoodBar value={r.calibrated} label={r.basis || ""} alone={r.readsAlone} /> {r.calibrated == null && r.present && <span className="muted small" title={r.basis || ""}>(score {pct(r.score)})</span>}</td>
                 <td className="muted">
                   {r.readsAlone
                     ? <span title="The expression model cannot rate this gene (its cross-validated AUROC is below 0.65), so the likelihood comes from the patient's RNA reads alone">reads only</span>
@@ -507,6 +517,7 @@ export function Mutations({ report, showAll = false }) {
                         ? <>CV {(r.cvAuroc ?? r.auroc).toFixed(2)} <span className="chip" title="No external cohort validation yet">internal only</span></>
                         : "–"}
                   {r.reads && r.reads.status !== "low_coverage" && r.readsAuroc !== null && <span className="chip" title="Cross-validated on BeatAML specimens with RNA reads (the same category, reads and expression together)">with reads CV {r.readsAuroc.toFixed(2)}</span>}
+                  {r.readsAloneAuroc && <ReadsAloneChip a={r.readsAloneAuroc} />}
                   {r.weak && <span className="chip warn" title={r.confidence || ""}>abstain</span>}
                 </td>
               </tr>))}

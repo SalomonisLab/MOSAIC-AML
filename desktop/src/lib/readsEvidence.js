@@ -6,7 +6,7 @@ export const READS_EVIDENCE = {
   "generated": "2026-12-21",
   "files": {
     "pipeline/rna_reads_catalogue.json": "84165bad223efdc0f6e788bfbeac49333f9a1d7bd8d3c0403817ec4df39a156f",
-    "pipeline/rna_reads_rates.json": "082a269e2354797cf33d63e4b7a160163896545250cc45799a32509125dd2a9e"
+    "pipeline/rna_reads_rates.json": "098ba12e984df7267bbf8749a52fc41dadaf23bcf86a2120857360a0322eba7e"
   },
   "grade": {
     "alt_reads": 10,
@@ -18,6 +18,10 @@ export const READS_EVIDENCE = {
     "donors": 410,
     "categories": 44,
     "categories_with_reads": 43,
+    "reads_alone": [
+      "CBL",
+      "SMC1A"
+    ],
     "expression": {
       "rows": 17994,
       "carriers": 962,
@@ -43,11 +47,11 @@ export const READS_EVIDENCE = {
       },
       "possible": {
         "mutated": 69,
-        "rows": 223
+        "rows": 222
       },
       "unlikely": {
         "mutated": 126,
-        "rows": 16911
+        "rows": 16912
       }
     },
     "hotspot": {
@@ -113,11 +117,11 @@ export const READS_EVIDENCE = {
         },
         "possible": {
           "mutated": 81,
-          "rows": 258
+          "rows": 257
         },
         "unlikely": {
           "mutated": 178,
-          "rows": 19315
+          "rows": 19316
         }
       }
     },

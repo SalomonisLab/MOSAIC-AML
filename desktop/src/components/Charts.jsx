@@ -1,15 +1,15 @@
 import React, { useState } from "react";
-import { pct } from "../lib/report.js";
+import { pct, pctReads } from "../lib/report.js";
 
-// Horizontal likelihood bar with a 50% and 90% tick; the number is always printed beside it.
-export function LikelihoodBar({ value, label }) {
+// Horizontal likelihood bar with a 50% and 90% tick; the number is always printed beside it. `alone`: the likelihood comes from the reads alone, and one under 1% reads "under 1%".
+export function LikelihoodBar({ value, label, alone = false }) {
   if (value == null || !Number.isFinite(value)) return <span className="muted small">not calibrated</span>;
   const clamped = Math.min(100, Math.max(2, value * 100));
   return (
     <span className="lbar" title={label}>
       <span className="lbar-track"><span className="lbar-fill" style={{ width: `${clamped}%` }} />
         <span className="lbar-tick" style={{ left: "50%" }} /><span className="lbar-tick" style={{ left: "90%" }} /></span>
-      <span className="lbar-num">{pct(value)}</span>
+      <span className="lbar-num">{pctReads(value, alone)}</span>
     </span>
   );
 }
