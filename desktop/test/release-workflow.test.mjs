@@ -178,9 +178,34 @@ test("a manual run with a version from any other ref only builds: it never relea
     const r = decide({ event: "workflow_dispatch", ref, input: "9.9.9", latest: "0.2.0" });
     assert.equal(r.status, 0, `${ref}: ${r.log}`);
     assert.equal(r.outputs.release, "false", `${ref}: ${r.log}`);
-    assert.equal(r.outputs.version, "0.2.0", "builds the package.json version");
+    assert.equal(r.outputs.version, "0.2.1", "builds the version a release made now would carry");
     assert.match(r.log, /::warning::.*no release/);
   }
+});
+
+// The upgrade test's updated app is started by the installer, does not get the test's MOSAIC_NO_AUTOUPDATE, and checks for an update five
+// seconds after it starts: a build older than the latest release would download that release and install it over itself mid-test.
+test("a build that is not released carries a version newer than the latest release (so the updated app has nothing to update to)", opts, () => {
+  const builds = [{ event: "pull_request", ref: "refs/pull/18/merge", sha: c.desktop, before: "" },
+                  { event: "push", ref: "refs/heads/feat/x", before: c["other-workflow"], sha: c.desktop },
+                  { event: "workflow_dispatch", ref: "refs/heads/feat/x" },
+                  { event: "push", ref: "refs/heads/main", before: c.root, sha: c.docs }];               // main, but nothing that ships changed
+  for (const b of builds) {
+    const r = decide({ ...b, latest: "0.2.3" });
+    assert.equal(r.status, 0, r.log);
+    assert.equal(r.outputs.release, "false", JSON.stringify(b));
+    assert.equal(r.outputs.version, "0.2.4", `${JSON.stringify(b)}: the next patch over the latest release (package.json says 0.2.0)`);
+  }
+  assert.equal(decide({ event: "pull_request", ref: "refs/pull/2/merge", sha: c.desktop, before: "", latest: "0.1.9" }).outputs.version, "0.2.0", "package.json when it is newer");
+  assert.equal(decide({ event: "pull_request", ref: "refs/pull/2/merge", sha: c.desktop, before: "", latest: "" }).outputs.version, "0.2.0", "package.json when there is no release");
+  // and it is the very version a release of the same commit would carry
+  assert.equal(decide({ before: c["other-workflow"], sha: c.desktop, latest: "0.2.3" }).outputs.version, "0.2.4");
+});
+
+test("the upgrade test refuses a build older than the latest release, and says why", () => {
+  const ps = fs.readFileSync(path.join(HERE, "..", "scripts", "smoke-upgrade.ps1"), "utf8").replace(/\r\n/g, "\n");
+  assert.match(ps, /\$olderThanLatest = \(\[version\]\$Version\) -lt \(\[version\]/);
+  assert.match(ps, /if \(\$olderThanLatest\) \{ throw "this build is version \$Version, older than the latest release/);
 });
 
 test("a manual run without a version, a pull request, and a push to another branch never release", opts, () => {
