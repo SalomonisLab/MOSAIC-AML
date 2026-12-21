@@ -9,15 +9,17 @@
 3. How often the stated likelihood was right, by band, not on average. A Platt curve reproduces the training prevalence by construction, so the mean stated
    likelihood next to the real share says little; the band does.
 
-Run after train_fusion_pooled.py (it needs data/fusion_v3_scores.npz)."""
+This is version 3's record: it reads data/fusion_v3_scores.npz, written by train_fusion_pooled.py as it is at tag v0.2.11."""
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np
-from lib_acc import D, wilson_lower, wilson_upper, fusion_heldout
+from lib_acc import D, wilson_lower, wilson_upper
 
-H = fusion_heldout()
-if not H:
-    raise SystemExit("the shipped caller is not version 3: nothing to compare")
+PATH = os.path.join(D, "fusion_v3_scores.npz")
+if not os.path.exists(PATH):
+    raise SystemExit("needs %s, written by train_fusion_pooled.py as it is at tag v0.2.11" % PATH)
+_z = np.load(PATH, allow_pickle=True)
+H = {"names": [str(n) for n in _z["names"]], "cut": np.array(_z["cut"], float), **{k: {f: _z[k + "_" + f] for f in ("P", "ids", "fus", "rows")} for k in ("tcga", "target")}}
 NAMES = H["names"]; CUT = H["cut"]
 LABEL = {"t15_17": "APL", "inv16": "inv(16)", "t8_21": "t(8;21)", "kmt2a": "KMT2A", "complex_or_del7": "Complex / -7"}
 rng = np.random.default_rng(20261221)

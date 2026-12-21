@@ -11,6 +11,7 @@ Reproduces every number in [`deliverables/ACCURACY_PLAN.md`](../../deliverables/
 | BeatAML 2.0 | `data/external/beataml/` as for the rest of the repo (or set `MOSAIC_BEATAML_DIR`) |
 | TARGET-AML | nothing to prepare: `./run_all.sh` downloads about 1,900 open-access files (8 GB) from the GDC and keeps only a 57 KB vector per file (cache in `target_aml/` next to the repo, or `MOSAIC_TARGET_DIR`); the fusion caller is trained on it |
 | FIMM, GSE114868 | a folder `mosaic-external-data/` next to the repo (or set `MOSAIC_EXTERNAL_DIR`) with `fimm_aml/` (the FIMM AML tumour-board files, Malani et al. 2022) and `healthy_bulk/` (GSE114868 series matrix and the GPL17586 table), as `pipeline/train_bulk_fusion_and_gate.py` expects; `build_ext.py` also downloads the UCSC Xena copy of TARGET-AML's counts (320 MB) |
+| Leucegene | nothing to prepare: `build_leucegene.py` downloads the per-specimen counts of GEO GSE232130 and two publications' label supplements (about 0.4 GB) into `leucegene_gse232130/` next to the repo, or `MOSAIC_LEUCEGENE_DIR` |
 | AMLCG | nothing to prepare: `build_amlcg.py` downloads the two public GEO files (`GSE146173_GEO_raw_gene_counts.txt.gz` and the series matrix; Herold et al. 2020, PMID 32358566) into `amlcg_gse146173/` next to the repo, or `MOSAIC_AMLCG_DIR` |
 | healthy bone marrow | nothing to prepare: `build_healthy.py` downloads the count files of GSE249547, GSE264117 and GSE327386 (about 63 MB) into `healthy_marrow_geo/` next to the repo, or `MOSAIC_HEALTHY_DIR` |
 | TCGA-LAML | a folder `tcga_laml/` next to the repo (or set `MOSAIC_TCGA_DIR`), public downloads: `star/*.tsv` and `manifest_star.json` (GDC open-access *RNA-Seq STAR - Counts*, 151 primary-tumour files), and `clinical/` with the cBioPortal `laml_tcga_pub` patient, sample and mutation JSON plus `nationwidechildrens.org_clinical_patient_laml.txt` |
@@ -18,7 +19,7 @@ Reproduces every number in [`deliverables/ACCURACY_PLAN.md`](../../deliverables/
 ## Run
 
 ```
-./run_all.sh            # about 45 minutes on 16 cores, most of it TARGET-AML: rebuilds the fusion caller (version 3), deliverables/accuracy_evidence.json, desktop/src/lib/validation.js and the figures
+./run_all.sh            # about an hour on 16 cores, most of it TARGET-AML: rebuilds the fusion caller (version 4), deliverables/accuracy_evidence.json, desktop/src/lib/validation.js and the figures
 ./run_experiments.sh    # the experiments behind the plan; printed outputs go to results/
 ./run_round2.sh         # round 2 (needs ./run_all.sh first): more cohorts, bigger panels, a retrained healthy check, what limits the signatures; about 20 minutes
 ```
@@ -36,7 +37,7 @@ next to the shipped ones (mean 0.8230 on both, largest difference 0.0005). Look 
 | `build_tcga.py` | TCGA-LAML counts, mutation labels (cBioPortal, FLT3-ITD from long juxtamembrane insertions) and fusion labels (cytogenetics text) |
 | `score_tcga_shipped.py`, `score_tcga_fusion_gate.py` | TCGA scored by the shipped mutation model, fusion signatures and healthy-vs-AML check |
 | `build_target.py`, `score_target.py`, `exp18_target.py` | TARGET-AML (children, 1,546 primary marrows with clinical labels, 355 normal marrows): download, score with the shipped models, evaluate |
-| `train_fusion_pooled.py` | the shipped fusion caller, version 3: trained on BeatAML (specimens that hold leukaemia), TCGA-LAML and TARGET-AML, tested on FIMM with no refit; also scores TCGA-LAML and TARGET-AML with copies built without them (`data/fusion_v3_scores.npz`), which is what the evidence uses; checks the runtime reproduces its scores |
+| `train_fusion_pooled.py` | the shipped fusion caller, version 4: trained on BeatAML (specimens that hold leukaemia), TCGA-LAML, TARGET-AML and, for t(8;21), KMT2A and complex, Leucegene; tested on FIMM with no refit; also scores TCGA-LAML, TARGET-AML and Leucegene with copies built without them (`data/fusion_v4_scores.npz`), which is what the evidence uses; checks the runtime reproduces its scores |
 | `make_evidence.py` | counts how often each word was right, using the app's own calibration step (fusion signatures: the held-out scores above); writes the evidence record and the module the report reads |
 | `make_figure.py` | the two figures in the plan |
 | `build_ext.py`, `round2_lib.py`, `panel_v2_genes.txt` | round 2: every cohort as counts on the 17,912 shared genes (BeatAML counts file, TCGA-LAML and TARGET-AML STAR counts, FIMM CPM); the cohort loaders and the fusion caller's features for any gene panel; the version 2 caller's 4,013-gene panel, kept in a file so the round 2 experiments keep their meaning now that the shipped caller is version 3 |
@@ -50,11 +51,14 @@ next to the shipped ones (mean 0.8230 on both, largest difference 0.0005). Look 
 | `exp28_karyotype_counter.py` | the ISCN reader behind the complex-karyotype label (`pipeline/karyotype_labels.py`, 20 tests in `pipeline/test_karyotype_labels.py`) against TARGET-AML's own curated abnormality counts for 1,951 children, old reader and new |
 | `exp29_complex_config.py` | four settings of the complex head (C, class weights) in pooled out-of-fold scores and in the held-out copies |
 | `exp30_fusion_record_checks.py` | balanced accuracy with patient-bootstrap intervals and the recall and precision lower bounds the plan's rule uses; version 2 against version 3 on the corrected labels (reads the cached version 2 scores, below); the stated likelihood by band |
-| `exp31_fusion_oof_beataml.py` | the shipped fusion recipe (version 3) refitted in donor-grouped folds, so every one of the 671 BeatAML specimens gets a score from a model that never saw its donor -> `data/fusion_v3_beataml_oof.npz`; the baseline the RNA-read junction evidence is measured on top of (`scripts/rna_reads/fit_fusion_rates.py`) |
+| `exp31_fusion_oof_beataml.py` | the shipped fusion recipe (version 4) refitted in donor-grouped folds, so every one of the 671 BeatAML specimens gets a score from a model that never saw its donor -> `data/fusion_v4_beataml_oof.npz`; the baseline the RNA-read junction evidence is measured on top of (`scripts/rna_reads/fit_fusion_rates.py`) |
 | `build_amlcg.py`, `score_amlcg.py`, `exp32_amlcg.py`, `exp33_amlcg_survival.py` | AMLCG (246 adults, section 14 of the plan): counts and labels from GEO; the shipped mutation caller, fusion caller and healthy-vs-AML check scored as they are (`exp32` counts the probability the report shows, after `desktop/engine/calibration.json`); the shipped survival model scored one patient at a time against the BeatAML reference (`exp33`, with the hashes of the two models it used). Run `exp32` and `exp33` twice and the numbers are identical |
 | `build_healthy.py`, `score_healthy.py` | 83 healthy and 686 CMML or MDS bone marrows from three public RNA-seq cohorts, and the 83 AML marrows and 8 CD34+ normal cell samples (not whole marrow, so not counted as healthy) of one of them, scored by the shipped healthy-vs-AML check (section 15 of the plan); writes `results/score_healthy.json`, which `make_evidence.py` copies into `deliverables/validation_amlcg.json` |
 | `exp37_gate_features.py`, `exp38_gate_units.py` | diagnostics of the shipped healthy-vs-AML check on those marrows, nothing fitted: whether it is a scoring slip (gene coverage, feature medians), which features it leans on, and what dividing counts by gene length (the check's training unit) changes; section 15 of the plan; `exp38` needs `MOSAIC_TCGA_DIR` for the gene lengths |
 | `lib_gate.py`, `exp34_gate_healthy.py`, `exp35_gate_nested.py`, `exp36_gate_genome.py` | the attempts to retrain the healthy-vs-AML check with those marrows (the recipe unchanged, a cut-off set on the training side, whole-transcriptome versions), each healthy cohort held out in turn; nothing from them is shipped (section 15) |
+| `build_leucegene.py`, `build_leucegene_ext.py`, `score_leucegene.py` | Leucegene (691 AML specimens of 656 patients, GEO GSE232130): counts and labels, the matrix on the shared genes, and the shipped models scored as they are |
+| `exp39_leucegene.py`, `exp40` to `exp44` | the shipped models on Leucegene (rules written first), and whether a mutation's yes/no cut-off or a batch reference carries over to a new cohort (section 16 of the plan) |
+| `build_target_pb.py`, `exp45_fusion_v4.py`, `exp46_blood_children.py`, `exp47_v4_changes.py`, `exp45_fusion_v4_lib.py` | version 4 of the fusion caller: the pre-registered test with Leucegene added, the pre-registered test on 282 children with blood-only TARGET RNA-seq, and the side-by-side with version 3 on every cohort (section 16) |
 | `exp1`..`exp12` | the experiments in the plan (`run_experiments.sh` lists them in order); `models_acc.py` holds the model families, `lib_acc.py` the shared helpers |
 | `results/` | what each experiment printed, kept so the plan's numbers can be checked without rerunning |
 
@@ -66,6 +70,7 @@ der(7) as del(7); `pipeline/karyotype_labels.py` replaces it, section 8 of the p
 version 2 caller: their files in `results/` are version 2 outputs, and run against version 3 they would print in-sample numbers under that title. `exp18` to `exp30`, the evidence record and the figures were rebuilt for version 3 and the corrected
 labels. Scoring TCGA-LAML or TARGET-AML with the shipped caller itself is in-sample for version 3: use `data/fusion_v3_scores.npz` (`lib_acc.fusion_heldout()`). Version 2's scores (`data/target_scores.npz`, `data/tcga_fusion_gate_scores.npz`) were written by
 `score_target.py` and `score_tcga_fusion_gate.py` when `pipeline/` was at tag v0.2.4; `exp30` needs them (to make them again, run those two scripts against the pipeline folder as it is at that tag).
+Version 4 (section 16) adds Leucegene to three signatures: its held-out scores are `data/fusion_v4_scores.npz`; `exp29` and `exp30` print version 3 numbers (`exp30` reads `data/fusion_v3_scores.npz`, made by the version 3 trainer at tag v0.2.11).
 
 ## When a model changes
 

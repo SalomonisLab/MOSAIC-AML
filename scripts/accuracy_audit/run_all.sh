@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Rebuild every number in deliverables/accuracy_evidence.json from the raw data, and the shipped fusion caller (version 3) with it.
-# About 45 minutes on 16 cores, most of it downloading and parsing TARGET-AML. The fusion caller is trained on BeatAML, TCGA-LAML and
-# TARGET-AML together and tested on FIMM, so the children's cohort and the FIMM files are needed (the evidence for the two cohorts it
-# was trained on comes from copies built without them).
+# Rebuild every number in deliverables/accuracy_evidence.json from the raw data, and the shipped fusion caller (version 4) with it.
+# About an hour on 16 cores, most of it downloading and parsing TARGET-AML. The fusion caller is trained on BeatAML, TCGA-LAML, TARGET-AML
+# and (t(8;21), KMT2A, complex) Leucegene, and tested on FIMM, so those cohorts and the FIMM files are needed (the evidence for the cohorts
+# it was trained on comes from copies built without them).
 #   MOSAIC_BEATAML_DIR   folder with the BeatAML 2.0 files (default: <repo>/data/external/beataml)
 #   MOSAIC_TCGA_DIR      folder with the TCGA-LAML download described in README.md (default: <repo>/../tcga_laml)
 #   MOSAIC_TARGET_DIR    where the cache of parsed TARGET-AML files is kept (default: <repo>/../target_aml)
+#   MOSAIC_LEUCEGENE_DIR where build_leucegene.py puts Leucegene's GEO files and label supplements (default: <repo>/../leucegene_gse232130; about 0.4 GB, downloaded)
 #   MOSAIC_EXTERNAL_DIR  folder with the FIMM files (fimm_aml/) and the GSE114868 healthy-marrow files (healthy_bulk/)
 #                        (default: <repo>/../mosaic-external-data)
 #   MOSAIC_AMLCG_DIR     where build_amlcg.py puts the two GEO files of AMLCG (default: <repo>/../amlcg_gse146173; about 16 MB, downloaded)
@@ -24,11 +25,14 @@ PY="${PYTHON:-python}"
 # the children's cohort: about 1,900 files (8 GB) from the GDC, parsed on arrival, about 25 minutes
 "$PY" -I build_target.py        # TARGET-AML primary marrow + normal marrow, with the clinical labels -> data/target.npz
 "$PY" -I build_ext.py           # all four cohorts as counts on the 17,912 genes they share (TARGET counts from the Xena copy of the GDC files) -> data/ext_*.npz
-"$PY" -I train_fusion_pooled.py # the shipped fusion caller, version 3 -> pipeline/bulk_fusion_caller.pkl, deliverables/bulk_fusion_and_gate_validation.json,
-                                #   and the scores of TCGA-LAML and TARGET-AML from copies built without them -> data/fusion_v3_scores.npz
+"$PY" -I build_leucegene.py     # Leucegene (691 AML specimens, GEO GSE232130): counts, cytogenetic groups and mutation labels -> data/leucegene.npz, data/leucegene_clin.csv
+"$PY" -I build_leucegene_ext.py # its counts on the 17,912 genes the other cohorts share -> data/ext_leucegene.npz
+"$PY" -I train_fusion_pooled.py > results/train_fusion_pooled.txt 2>&1
+                                # the shipped fusion caller, version 4 -> pipeline/bulk_fusion_caller.pkl, deliverables/bulk_fusion_and_gate_validation.json,
+                                #   and the scores of TCGA-LAML, TARGET-AML and Leucegene from copies built without them -> data/fusion_v4_scores.npz
 "$PY" -I score_target.py        # TARGET-AML scored by the shipped mutation models and healthy-vs-AML check -> data/target_scores.npz
 "$PY" -I exp18_target.py        # -> data/target_eval.json (also printed): fusion signatures from the held-out scores
-"$PY" -I exp31_fusion_oof_beataml.py  # out-of-fold fusion scores of every BeatAML specimen -> data/fusion_v3_beataml_oof.npz (the baseline of the RNA-read junction evidence)
+"$PY" -I exp31_fusion_oof_beataml.py  # out-of-fold fusion scores of every BeatAML specimen -> data/fusion_v4_beataml_oof.npz (the baseline of the RNA-read junction evidence)
 "$PY" -I build_amlcg.py         # AMLCG (246 adults, GEO GSE146173): counts and labels -> data/amlcg.npz
 "$PY" -I score_amlcg.py         # AMLCG scored by the shipped mutation caller, fusion caller and healthy-vs-AML check -> data/amlcg_shipped_scores.npz, data/amlcg_fusion_gate_scores.npz
 "$PY" -I exp32_amlcg.py > results/exp32_amlcg.txt 2>&1   # the fourth cohort: the words, the fusion signatures, the healthy-vs-AML check (-> results/exp32_amlcg.json)
