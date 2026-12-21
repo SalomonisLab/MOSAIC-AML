@@ -73,10 +73,20 @@ function sniffText(filePath, { fsImpl = fs, zlibImpl = zlib } = {}) {
   });
 }
 
+// A line of binary data or noise is not a line of a table: control characters other than tab and line breaks, and U+FFFD (what bytes that are not
+// UTF-8 decode to), are over 2% of random bytes' characters and none of a real table's. Only the header and the first row are judged: a table may be
+// followed by anything (the tests cut a gzip after a short table and some incompressible bytes). Without this, 5,000 random bytes were read as a
+// table about 1 time in 100 (a short first line, then a second "column" that happened to be a lone digit), which failed the noise test at random.
+function looksBinary(line) {
+  const odd = (line.match(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffd]/g) || []).length;
+  return line.length > 0 && odd / line.length > 0.02;
+}
+
 // The numeric sample columns in the text at the start of a table.
 function columnsFromText(raw) {
   const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
   if (lines.length < 2) return [];
+  if (looksBinary(lines[0]) || looksBinary(lines[1])) return [];
   const sep = lines[0].includes("\t") ? "\t" : (lines[0].includes(",") ? "," : /\s+/);
   const splitRow = (line) => {
     if (sep !== ",") return line.split(sep).map((s) => s.replace(/^"|"$/g, "").trim());

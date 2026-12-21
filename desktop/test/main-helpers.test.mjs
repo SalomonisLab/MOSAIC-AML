@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import { build } from "esbuild";
 const require = createRequire(import.meta.url);
 const { TEST_HOOK_VARS, wantsSingleInstance, waitForPrintReady, createQuitGuard, renderReportPdf, PRINT_READY_PROBE, PDF_OPTIONS,
-        readBulkColumns, SNIFF_BYTES } = require("../electron/main-helpers.js");
+        readBulkColumns, columnsFromText, SNIFF_BYTES } = require("../electron/main-helpers.js");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -453,6 +453,13 @@ test("M5e: a missing file, a folder, noise, an empty file or a cut-off header gi
   assert.deepEqual(await readBulkColumns(path.join(dir, "nope.tsv")), []);
   assert.deepEqual(await readBulkColumns(dir), []);
   assert.deepEqual(await readBulkColumns(put("noise.tsv", crypto.randomBytes(5000))), []);
+  // the same through the text reader on 300 fixed noise buffers (a seeded generator, so this cannot fail at random): random bytes were once read as a
+  // table about 1 time in 100 (a short first line, then a lone digit as a second "column")
+  let seed = 123456789;
+  const next = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) & 255; };
+  for (let i = 0; i < 300; i++) assert.deepEqual(columnsFromText(Buffer.from(Array.from({ length: 5000 }, next)).toString("utf8")), [], `noise #${i}`);
+  assert.deepEqual(columnsFromText("gene\ts1\ts2\nA\t1\t2\nB\t3\t4\n"), ["s1", "s2"], "a real table is still read");
+  assert.deepEqual(columnsFromText("gene\ts1\ts2\nA\t1\t2\u0000\nB\t3\t4\n"), [], "a NUL byte is not text");
   assert.deepEqual(await readBulkColumns(put("empty.gz", "")), []);
   assert.deepEqual(await readBulkColumns(put("cut.gz", zlib.gzipSync(TABLE).subarray(0, 6))), []);
   assert.deepEqual(await readBulkColumns(put("fake.gz", "this is not gzip")), []);
