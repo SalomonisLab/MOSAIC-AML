@@ -431,6 +431,7 @@ def test_improvements_bulk_gate_fusions_nonint_abstain_and_sc_mil():
     assert g_res["available"] and g_res["call"] == "control", f"Expected healthy control call, got {g_res}"
     # C3 schema consistency: cv_auc & interpretation must be present alongside cv_auroc & note
     assert g_res.get("cv_auc") is not None and g_res.get("interpretation"), f"C3 schema keys missing: {g_res}"
+    assert (g_res.get("external_rnaseq") or {}).get("n_healthy") == 91 and g_res["external_rnaseq"]["healthy_control"] == 0, f"the RNA-seq marrow check is not carried: {g_res}"
     assert g_res.get("progenitor_enriched_warning") is None or isinstance(g_res["progenitor_enriched_warning"], str)
 
     # 2. Non-intensive CR must cleanly abstain when multi-cohort LOCO < 0.60
@@ -1304,6 +1305,53 @@ def test_r17_a_fusion_call_the_rna_reads_support_says_so_and_still_asks_for_the_
     for bad in ({"status": "none", "sentence": "no RNA read crosses a junction"}, "yes", None):
         assert IP._apl_basis({"predictions": [dict(plain, read_evidence=bad)]}) == "RNA signature"
     assert IP._apl_basis(None) == "RNA signature" and IP._apl_basis({"available": False}) == "RNA signature"
+
+
+def test_v0211_amlcg_and_rnaseq_marrow_figures_come_from_the_record_and_are_absent_without_it(tmp_path):
+    sys.path.insert(0, str(M.PIPELINE))
+    import survival_layer as SL
+    import bulk_fusion_gate_layer as BFG
+    rec = json.loads(Path(SL._AMLCG).read_text(encoding="utf-8"))
+    s = rec["survival"]
+    # survival: every arm AMLCG measured is quoted as stored, beside the age + ELN arm of the same cohort
+    for arm in ("deployed_no_tx", "molecular", "full", "clin"):
+        a = SL._amlcg_validation(arm)
+        assert a["cohort"] == "AMLCG" and a["n"] == s["n"] and a["deaths"] == s["deaths"], a
+        assert a["c_index"] == s["arms"][arm]["c_index"] and a["c_index_ci95"] == s["arms"][arm]["ci95"], a
+        assert a["age_eln_c_index"] == s["arms"]["age_eln"]["c_index"], a
+        assert a["gain_over_age_eln"] == s["gain_over_age_eln"][arm]["delta_c"], a
+    # an arm AMLCG did not measure has no figure, never a made-up one
+    assert SL._amlcg_validation("deployed") is None and SL._amlcg_validation("no_such_arm") is None
+    # it travels with the TCGA-LAML record the report already carries
+    ext = SL._external_validation("deployed_no_tx")
+    assert ext["amlcg"]["c_index"] == s["arms"]["deployed_no_tx"]["c_index"] and ext["c_index"] is not None, ext
+    # a missing or damaged file gives none, and the TCGA-LAML record is unchanged
+    keep = SL._AMLCG
+    try:
+        SL._AMLCG = str(tmp_path / "absent.json")
+        assert SL._amlcg_validation("deployed_no_tx") is None
+        gone = SL._external_validation("deployed_no_tx")
+        assert gone["amlcg"] is None and gone["c_index"] == ext["c_index"]
+        (tmp_path / "bad.json").write_text("{not json", encoding="utf-8")
+        SL._AMLCG = str(tmp_path / "bad.json")
+        assert SL._amlcg_validation("deployed_no_tx") is None
+    finally:
+        SL._AMLCG = keep
+    # healthy-vs-AML check: the counts of the three healthy cohorts and of the AML marrows, as stored
+    r = rec["healthy_vs_aml_check"]["rnaseq_marrow"]
+    x = BFG._external_rnaseq()
+    assert x["n_healthy"] == r["healthy_marrow"]["n"] == 91 and x["healthy_control"] == r["healthy_marrow"]["control"] == 0, x
+    assert x["healthy_indeterminate"] + x["healthy_not_excluded"] == x["n_healthy"], x
+    assert x["n_aml"] == r["aml_marrow"]["n"] and x["aml_not_excluded"] == r["aml_marrow"]["not_excluded"], x
+    assert x["healthy_cohorts"] == ["GSE249547", "GSE264117", "GSE327386"], x
+    assert x["n_cmml_mds"] == r["non_aml_disease_marrow"]["n"] and x["cmml_mds_control"] == r["non_aml_disease_marrow"]["control"], x
+    keep_here = BFG.HERE
+    try:
+        BFG.HERE = str(tmp_path / "pipeline")                      # no deliverables folder beside it
+        assert BFG._external_rnaseq() is None
+    finally:
+        BFG.HERE = keep_here
+    assert BFG._external_rnaseq() == x
 
 
 if __name__ == "__main__":       # no pytest on this machine: a minimal runner with the same test functions

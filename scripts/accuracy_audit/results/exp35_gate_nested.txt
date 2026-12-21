@@ -1,0 +1,150 @@
+=== the control cut-off clears at most 3% of training AML marrows (leave one cohort out) ===
+
+V1  BeatAML as the only AML, 19 BeatAML healthy marrows + the other healthy cohort
+V1, held out GSE249547_healthy   train: BA_aml, BA_healthy_MNC, GSE264117_healthy   (671 AML, 38 not AML)
+   control cut-off from the leave-one-cohort-out scores of the training AML marrows (3% cleared): p < 0.628   (those scores: AML cleared 3.1%, not-AML marrows cleared 100.0%)
+   GSE249547_healthy          n=  64: control  96.9%   (median p 0.23)
+   AMLCG_aml                  n= 246: AML wrongly cleared  10.2%   (not excluded  89.8%)
+   GSE327386_AML_diagnosis    n=  38: AML wrongly cleared   5.3%   (not excluded  94.7%)
+   GSE327386_AML_relapse      n=  45: AML wrongly cleared  11.1%   (not excluded  88.9%)
+   GSE249547_CMML             n= 226: control  62.4%   (median p 0.49)
+   GSE264117_MDS              n= 460: control  73.3%   (median p 0.22)
+   TARGET_normal              n= 355: control  59.7%   (median p 0.53)
+   GSE327386_healthy          n=   8: control  12.5%   (median p 0.94)
+   AUROC of GSE249547_healthy against: AMLCG 0.977; GSE327386_AML_diagnosis 0.997; GSE327386_AML_relapse 0.941
+
+V1, held out GSE264117_healthy   train: BA_aml, BA_healthy_MNC, GSE249547_healthy   (671 AML, 83 not AML)
+   control cut-off from the leave-one-cohort-out scores of the training AML marrows (3% cleared): p < 0.351   (those scores: AML cleared 3.1%, not-AML marrows cleared 47.0%)
+   GSE264117_healthy          n=  19: control 100.0%   (median p 0.03)
+   AMLCG_aml                  n= 246: AML wrongly cleared  19.5%   (not excluded  80.5%)
+   GSE327386_AML_diagnosis    n=  38: AML wrongly cleared   7.9%   (not excluded  92.1%)
+   GSE327386_AML_relapse      n=  45: AML wrongly cleared  15.6%   (not excluded  84.4%)
+   GSE249547_CMML             n= 226: control  77.4%   (median p 0.14)
+   GSE264117_MDS              n= 460: control  68.7%   (median p 0.11)
+   TARGET_normal              n= 355: control  73.0%   (median p 0.13)
+   GSE327386_healthy          n=   8: control  12.5%   (median p 0.87)
+   AUROC of GSE264117_healthy against: AMLCG 0.994; GSE327386_AML_diagnosis 1.000; GSE327386_AML_relapse 0.956
+
+V2  four AML cohorts (BeatAML, TCGA-LAML, TARGET-AML, FIMM), 19 BeatAML healthy marrows + the other healthy cohort
+V2, held out GSE249547_healthy   train: BA_aml, TCGA_aml, TARGET_aml, FIMM_aml, BA_healthy_MNC, GSE264117_healthy   (2530 AML, 38 not AML)
+   control cut-off from the leave-one-cohort-out scores of the training AML marrows (3% cleared): p < 0.423   (those scores: AML cleared 3.0%, not-AML marrows cleared 76.3%)
+   GSE249547_healthy          n=  64: control  56.2%   (median p 0.38)
+   AMLCG_aml                  n= 246: AML wrongly cleared   4.5%   (not excluded  95.5%)
+   GSE327386_AML_diagnosis    n=  38: AML wrongly cleared   2.6%   (not excluded  97.4%)
+   GSE327386_AML_relapse      n=  45: AML wrongly cleared   4.4%   (not excluded  95.6%)
+   GSE249547_CMML             n= 226: control  32.3%   (median p 0.66)
+   GSE264117_MDS              n= 460: control  59.3%   (median p 0.26)
+   TARGET_normal              n= 355: control  24.5%   (median p 0.81)
+   GSE327386_healthy          n=   8: control   0.0%   (median p 1.00)
+   AUROC of GSE249547_healthy against: AMLCG 0.936; GSE327386_AML_diagnosis 0.980; GSE327386_AML_relapse 0.951
+
+V2, held out GSE264117_healthy   train: BA_aml, TCGA_aml, TARGET_aml, FIMM_aml, BA_healthy_MNC, GSE249547_healthy   (2530 AML, 83 not AML)
+   control cut-off from the leave-one-cohort-out scores of the training AML marrows (3% cleared): p < 0.141   (those scores: AML cleared 3.0%, not-AML marrows cleared 22.9%)
+   GSE264117_healthy          n=  19: control 100.0%   (median p 0.01)
+   AMLCG_aml                  n= 246: AML wrongly cleared  14.2%   (not excluded  85.8%)
+   GSE327386_AML_diagnosis    n=  38: AML wrongly cleared   0.0%   (not excluded 100.0%)
+   GSE327386_AML_relapse      n=  45: AML wrongly cleared   6.7%   (not excluded  93.3%)
+   GSE249547_CMML             n= 226: control  57.1%   (median p 0.08)
+   GSE264117_MDS              n= 460: control  53.7%   (median p 0.10)
+   TARGET_normal              n= 355: control  42.0%   (median p 0.19)
+   GSE327386_healthy          n=   8: control   0.0%   (median p 0.97)
+   AUROC of GSE264117_healthy against: AMLCG 0.974; GSE327386_AML_diagnosis 1.000; GSE327386_AML_relapse 0.957
+
+V3  as V2 and the remission marrows of TARGET-AML (355) counted as not AML
+V3, held out GSE249547_healthy   train: BA_aml, TCGA_aml, TARGET_aml, FIMM_aml, BA_healthy_MNC, GSE264117_healthy, TARGET_normal   (2530 AML, 393 not AML)
+   control cut-off from the leave-one-cohort-out scores of the training AML marrows (3% cleared): p < 0.028   (those scores: AML cleared 3.0%, not-AML marrows cleared 0.3%)
+   GSE249547_healthy          n=  64: control  14.1%   (median p 0.09)
+   AMLCG_aml                  n= 246: AML wrongly cleared   0.0%   (not excluded 100.0%)
+   GSE327386_AML_diagnosis    n=  38: AML wrongly cleared   2.6%   (not excluded  97.4%)
+   GSE327386_AML_relapse      n=  45: AML wrongly cleared   2.2%   (not excluded  97.8%)
+   GSE249547_CMML             n= 226: control  13.3%   (median p 0.11)
+   GSE264117_MDS              n= 460: control  38.9%   (median p 0.06)
+   GSE327386_healthy          n=   8: control   0.0%   (median p 1.00)
+   AUROC of GSE249547_healthy against: AMLCG 0.970; GSE327386_AML_diagnosis 0.961; GSE327386_AML_relapse 0.946
+
+V3, held out GSE264117_healthy   train: BA_aml, TCGA_aml, TARGET_aml, FIMM_aml, BA_healthy_MNC, GSE249547_healthy, TARGET_normal   (2530 AML, 438 not AML)
+   control cut-off from the leave-one-cohort-out scores of the training AML marrows (3% cleared): p < 0.027   (those scores: AML cleared 3.0%, not-AML marrows cleared 12.8%)
+   GSE264117_healthy          n=  19: control  15.8%   (median p 0.06)
+   AMLCG_aml                  n= 246: AML wrongly cleared   0.0%   (not excluded 100.0%)
+   GSE327386_AML_diagnosis    n=  38: AML wrongly cleared   2.6%   (not excluded  97.4%)
+   GSE327386_AML_relapse      n=  45: AML wrongly cleared   2.2%   (not excluded  97.8%)
+   GSE249547_CMML             n= 226: control  17.3%   (median p 0.09)
+   GSE264117_MDS              n= 460: control  39.6%   (median p 0.05)
+   GSE327386_healthy          n=   8: control   0.0%   (median p 0.99)
+   AUROC of GSE264117_healthy against: AMLCG 0.981; GSE327386_AML_diagnosis 0.971; GSE327386_AML_relapse 0.960
+
+=== the control cut-off clears at most 5% of training AML marrows (leave one cohort out) ===
+
+V1  BeatAML as the only AML, 19 BeatAML healthy marrows + the other healthy cohort
+V1, held out GSE249547_healthy   train: BA_aml, BA_healthy_MNC, GSE264117_healthy   (671 AML, 38 not AML)
+   control cut-off from the leave-one-cohort-out scores of the training AML marrows (5% cleared): p < 0.806   (those scores: AML cleared 5.1%, not-AML marrows cleared 100.0%)
+   GSE249547_healthy          n=  64: control  98.4%   (median p 0.23)
+   AMLCG_aml                  n= 246: AML wrongly cleared  24.8%   (not excluded  75.2%)
+   GSE327386_AML_diagnosis    n=  38: AML wrongly cleared   7.9%   (not excluded  92.1%)
+   GSE327386_AML_relapse      n=  45: AML wrongly cleared  13.3%   (not excluded  86.7%)
+   GSE249547_CMML             n= 226: control  83.2%   (median p 0.49)
+   GSE264117_MDS              n= 460: control  80.0%   (median p 0.22)
+   TARGET_normal              n= 355: control  73.8%   (median p 0.53)
+   GSE327386_healthy          n=   8: control  25.0%   (median p 0.94)
+   AUROC of GSE249547_healthy against: AMLCG 0.977; GSE327386_AML_diagnosis 0.997; GSE327386_AML_relapse 0.941
+
+V1, held out GSE264117_healthy   train: BA_aml, BA_healthy_MNC, GSE249547_healthy   (671 AML, 83 not AML)
+   control cut-off from the leave-one-cohort-out scores of the training AML marrows (5% cleared): p < 0.567   (those scores: AML cleared 5.1%, not-AML marrows cleared 72.3%)
+   GSE264117_healthy          n=  19: control 100.0%   (median p 0.03)
+   AMLCG_aml                  n= 246: AML wrongly cleared  32.1%   (not excluded  67.9%)
+   GSE327386_AML_diagnosis    n=  38: AML wrongly cleared   7.9%   (not excluded  92.1%)
+   GSE327386_AML_relapse      n=  45: AML wrongly cleared  17.8%   (not excluded  82.2%)
+   GSE249547_CMML             n= 226: control  90.3%   (median p 0.14)
+   GSE264117_MDS              n= 460: control  75.9%   (median p 0.11)
+   TARGET_normal              n= 355: control  79.4%   (median p 0.13)
+   GSE327386_healthy          n=   8: control  25.0%   (median p 0.87)
+   AUROC of GSE264117_healthy against: AMLCG 0.994; GSE327386_AML_diagnosis 1.000; GSE327386_AML_relapse 0.956
+
+V2  four AML cohorts (BeatAML, TCGA-LAML, TARGET-AML, FIMM), 19 BeatAML healthy marrows + the other healthy cohort
+V2, held out GSE249547_healthy   train: BA_aml, TCGA_aml, TARGET_aml, FIMM_aml, BA_healthy_MNC, GSE264117_healthy   (2530 AML, 38 not AML)
+   control cut-off from the leave-one-cohort-out scores of the training AML marrows (5% cleared): p < 0.718   (those scores: AML cleared 5.0%, not-AML marrows cleared 97.4%)
+   GSE249547_healthy          n=  64: control  89.1%   (median p 0.38)
+   AMLCG_aml                  n= 246: AML wrongly cleared  13.8%   (not excluded  86.2%)
+   GSE327386_AML_diagnosis    n=  38: AML wrongly cleared   2.6%   (not excluded  97.4%)
+   GSE327386_AML_relapse      n=  45: AML wrongly cleared   4.4%   (not excluded  95.6%)
+   GSE249547_CMML             n= 226: control  57.1%   (median p 0.66)
+   GSE264117_MDS              n= 460: control  70.7%   (median p 0.26)
+   TARGET_normal              n= 355: control  44.2%   (median p 0.81)
+   GSE327386_healthy          n=   8: control  12.5%   (median p 1.00)
+   AUROC of GSE249547_healthy against: AMLCG 0.936; GSE327386_AML_diagnosis 0.980; GSE327386_AML_relapse 0.951
+
+V2, held out GSE264117_healthy   train: BA_aml, TCGA_aml, TARGET_aml, FIMM_aml, BA_healthy_MNC, GSE249547_healthy   (2530 AML, 83 not AML)
+   control cut-off from the leave-one-cohort-out scores of the training AML marrows (5% cleared): p < 0.303   (those scores: AML cleared 5.0%, not-AML marrows cleared 31.3%)
+   GSE264117_healthy          n=  19: control 100.0%   (median p 0.01)
+   AMLCG_aml                  n= 246: AML wrongly cleared  22.4%   (not excluded  77.6%)
+   GSE327386_AML_diagnosis    n=  38: AML wrongly cleared   2.6%   (not excluded  97.4%)
+   GSE327386_AML_relapse      n=  45: AML wrongly cleared   6.7%   (not excluded  93.3%)
+   GSE249547_CMML             n= 226: control  76.5%   (median p 0.08)
+   GSE264117_MDS              n= 460: control  61.5%   (median p 0.10)
+   TARGET_normal              n= 355: control  60.6%   (median p 0.19)
+   GSE327386_healthy          n=   8: control   0.0%   (median p 0.97)
+   AUROC of GSE264117_healthy against: AMLCG 0.974; GSE327386_AML_diagnosis 1.000; GSE327386_AML_relapse 0.957
+
+V3  as V2 and the remission marrows of TARGET-AML (355) counted as not AML
+V3, held out GSE249547_healthy   train: BA_aml, TCGA_aml, TARGET_aml, FIMM_aml, BA_healthy_MNC, GSE264117_healthy, TARGET_normal   (2530 AML, 393 not AML)
+   control cut-off from the leave-one-cohort-out scores of the training AML marrows (5% cleared): p < 0.053   (those scores: AML cleared 5.0%, not-AML marrows cleared 3.8%)
+   GSE249547_healthy          n=  64: control  29.7%   (median p 0.09)
+   AMLCG_aml                  n= 246: AML wrongly cleared   0.0%   (not excluded 100.0%)
+   GSE327386_AML_diagnosis    n=  38: AML wrongly cleared   2.6%   (not excluded  97.4%)
+   GSE327386_AML_relapse      n=  45: AML wrongly cleared   4.4%   (not excluded  95.6%)
+   GSE249547_CMML             n= 226: control  27.4%   (median p 0.11)
+   GSE264117_MDS              n= 460: control  49.6%   (median p 0.06)
+   GSE327386_healthy          n=   8: control   0.0%   (median p 1.00)
+   AUROC of GSE249547_healthy against: AMLCG 0.970; GSE327386_AML_diagnosis 0.961; GSE327386_AML_relapse 0.946
+
+V3, held out GSE264117_healthy   train: BA_aml, TCGA_aml, TARGET_aml, FIMM_aml, BA_healthy_MNC, GSE249547_healthy, TARGET_normal   (2530 AML, 438 not AML)
+   control cut-off from the leave-one-cohort-out scores of the training AML marrows (5% cleared): p < 0.051   (those scores: AML cleared 5.0%, not-AML marrows cleared 21.7%)
+   GSE264117_healthy          n=  19: control  47.4%   (median p 0.06)
+   AMLCG_aml                  n= 246: AML wrongly cleared   0.4%   (not excluded  99.6%)
+   GSE327386_AML_diagnosis    n=  38: AML wrongly cleared   2.6%   (not excluded  97.4%)
+   GSE327386_AML_relapse      n=  45: AML wrongly cleared   4.4%   (not excluded  95.6%)
+   GSE249547_CMML             n= 226: control  34.1%   (median p 0.09)
+   GSE264117_MDS              n= 460: control  49.3%   (median p 0.05)
+   GSE327386_healthy          n=   8: control   0.0%   (median p 0.99)
+   AUROC of GSE264117_healthy against: AMLCG 0.981; GSE327386_AML_diagnosis 0.971; GSE327386_AML_relapse 0.960
+

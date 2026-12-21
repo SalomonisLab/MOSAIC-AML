@@ -1,0 +1,30 @@
+AMLCG survival: the shipped model (BeatAML-trained, frozen BeatAML reference, n = 1 regime) on 246 adults, 149 deaths, median age 58
+
+arm              C-index  95% interval      
+molecular        0.635    0.590 to 0.679
+full             0.661    0.613 to 0.706
+deployed_no_tx   0.662    0.614 to 0.707
+age_eln          0.660    0.615 to 0.705
+clin             0.646    0.601 to 0.692
+age_alone        0.624    0.573 to 0.671
+eln_alone        0.613    0.570 to 0.659
+
+gain over the age + ELN 2017 arm (paired resamples of patients):
+  molecular        -0.024   (-0.063 to 0.016)
+  full             +0.001   (-0.021 to 0.024)
+  deployed_no_tx   +0.003   (-0.019 to 0.025)
+  clin             -0.014   (-0.034 to 0.006)
+
+AUROC of dying by 1, 2 and 5 years (patients censored before then left out):
+  molecular        1y 0.682 (88 dead of 241)   2y 0.706 (123 dead of 238)   5y 0.728 (149 dead of 169)
+  deployed_no_tx   1y 0.728 (88 dead of 241)   2y 0.730 (123 dead of 238)   5y 0.747 (149 dead of 169)
+  age_eln          1y 0.737 (88 dead of 241)   2y 0.715 (123 dead of 238)   5y 0.764 (149 dead of 169)
+
+stated vs observed survival by the app's predicted risk group (with age and ELN supplied; arm deployed_no_tx):
+  low            66 patients,  21 deaths: 1y stated 77% observed 85%; 2y stated 64% observed 77%; 5y stated 54% observed 65%
+  intermediate  113 patients,  71 deaths: 1y stated 60% observed 67%; 2y stated 42% observed 48%; 5y stated 30% observed 31%
+  high           67 patients,  57 deaths: 1y stated 37% observed 38%; 2y stated 19% observed 24%; 5y stated 10% observed 13%
+stated vs observed survival by the app's predicted risk group (without age and ELN supplied; arm molecular):
+  low            66 patients,  28 deaths: 1y stated 70% observed 80%; 2y stated 57% observed 71%; 5y stated 46% observed 54%
+  intermediate  111 patients,  65 deaths: 1y stated 60% observed 67%; 2y stated 45% observed 49%; 5y stated 34% observed 36%
+  high           69 patients,  56 deaths: 1y stated 43% observed 43%; 2y stated 27% observed 28%; 5y stated 17% observed 17%

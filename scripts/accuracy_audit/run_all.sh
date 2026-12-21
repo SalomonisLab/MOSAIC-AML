@@ -8,6 +8,8 @@
 #   MOSAIC_TARGET_DIR    where the cache of parsed TARGET-AML files is kept (default: <repo>/../target_aml)
 #   MOSAIC_EXTERNAL_DIR  folder with the FIMM files (fimm_aml/) and the GSE114868 healthy-marrow files (healthy_bulk/)
 #                        (default: <repo>/../mosaic-external-data)
+#   MOSAIC_AMLCG_DIR     where build_amlcg.py puts the two GEO files of AMLCG (default: <repo>/../amlcg_gse146173; about 16 MB, downloaded)
+#   MOSAIC_HEALTHY_DIR   where build_healthy.py puts the count files of three healthy-marrow cohorts (default: <repo>/../healthy_marrow_geo; about 63 MB, downloaded)
 # Needs the Python that matches the shipped models (scikit-learn 1.9.1) with numpy, pandas, scipy, joblib, openpyxl.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -27,5 +29,11 @@ PY="${PYTHON:-python}"
 "$PY" -I score_target.py        # TARGET-AML scored by the shipped mutation models and healthy-vs-AML check -> data/target_scores.npz
 "$PY" -I exp18_target.py        # -> data/target_eval.json (also printed): fusion signatures from the held-out scores
 "$PY" -I exp31_fusion_oof_beataml.py  # out-of-fold fusion scores of every BeatAML specimen -> data/fusion_v3_beataml_oof.npz (the baseline of the RNA-read junction evidence)
-"$PY" -I make_evidence.py       # -> deliverables/accuracy_evidence.json and desktop/src/lib/validation.js
+"$PY" -I build_amlcg.py         # AMLCG (246 adults, GEO GSE146173): counts and labels -> data/amlcg.npz
+"$PY" -I score_amlcg.py         # AMLCG scored by the shipped mutation caller, fusion caller and healthy-vs-AML check -> data/amlcg_shipped_scores.npz, data/amlcg_fusion_gate_scores.npz
+"$PY" -I exp32_amlcg.py > results/exp32_amlcg.txt 2>&1   # the fourth cohort: the words, the fusion signatures, the healthy-vs-AML check (-> results/exp32_amlcg.json)
+"$PY" -I exp33_amlcg_survival.py > /dev/null            # the shipped survival model on AMLCG, about 3 minutes (-> results/exp33_amlcg_survival.json and .txt)
+"$PY" -I build_healthy.py       # healthy, CMML, MDS and AML bone marrows of three GEO cohorts -> data/healthy_marrow.npz
+"$PY" -I score_healthy.py > /dev/null                   # the shipped healthy-vs-AML check on them, about 5 minutes (-> results/score_healthy.json and .txt)
+"$PY" -I make_evidence.py       # -> deliverables/accuracy_evidence.json, deliverables/validation_amlcg.json and desktop/src/lib/validation.js
 "$PY" -I make_figure.py         # -> deliverables/figures/Acc1_fusion_signatures.* and Acc2_mutation_words.*

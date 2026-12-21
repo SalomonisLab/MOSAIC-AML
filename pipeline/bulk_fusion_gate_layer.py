@@ -11,6 +11,7 @@ Loads:
 """
 from __future__ import annotations
 
+import json
 import os
 import pickle
 import numpy as np
@@ -200,6 +201,21 @@ def predict_bulk_fusions(ser: pd.Series, model_path: str = FUSION_PKL) -> dict:
     }
 
 
+def _external_rnaseq():
+    """What the check did on healthy and AML bone marrow it was never fitted on, from public RNA-seq cohorts (scripts/accuracy_audit/score_healthy.py, recorded in
+    deliverables/validation_amlcg.json): the healthy marrows of three cohorts and the AML marrows of two. An absent file gives None."""
+    try:
+        with open(os.path.join(os.path.dirname(HERE), "deliverables", "validation_amlcg.json"), encoding="utf-8") as f:
+            r = json.load(f)["healthy_vs_aml_check"]["rnaseq_marrow"]
+        h, a, d = r["healthy_marrow"], r["aml_marrow"], r["non_aml_disease_marrow"]
+        return {"n_healthy": h["n"], "healthy_control": h["control"], "healthy_indeterminate": h["indeterminate"], "healthy_not_excluded": h["not_excluded"],
+                "n_aml": a["n"], "aml_not_excluded": a["not_excluded"], "aml_indeterminate": a["indeterminate"], "aml_control": a["control"],
+                "n_cmml_mds": d["n"], "cmml_mds_control": d["control"],
+                "healthy_cohorts": sorted(c for c, v in r["cohorts"].items() if "healthy" in v)}
+    except Exception:
+        return None
+
+
 def score_bulk_control_gate(ser: pd.Series, model_path: str = GATE_PKL) -> dict:
     """3-zone biological healthy-vs-AML control gate for bulk RNA uploads."""
     if not os.path.exists(model_path):
@@ -374,6 +390,7 @@ def score_bulk_control_gate(ser: pd.Series, model_path: str = GATE_PKL) -> dict:
         "external_gse114868_healthy_specificity": (pkg.get("external_gse114868") or {}).get("healthy_spec_at_0.35"),
         "external_gse114868_false_aml_rate": (pkg.get("external_gse114868") or {}).get("healthy_false_aml_ge_0.65"),
         "external_fimm_auroc": (pkg.get("external_fimm") or {}).get("auroc"),
+        "external_rnaseq": _external_rnaseq(),
         "progenitor_enriched_warning": prog_warn,
         "signatures": {k: round(v, 3) for k, v in means.items()},
         "interpretation": note,

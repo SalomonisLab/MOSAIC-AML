@@ -219,6 +219,25 @@ def _blocks_for(bundle, z_row, mutations=None, clinical=None,
 
 _TCGA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                      "deliverables", "validation_tcga_laml.json")
+_AMLCG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                      "deliverables", "validation_amlcg.json")
+
+
+def _amlcg_validation(arm):
+    """The same arm on AMLCG (246 adults, GEO GSE146173), a second cohort the model was never fitted on, scored one patient at a time against the frozen BeatAML
+    reference (scripts/accuracy_audit/exp33_amlcg_survival.py). An absent file, or an arm that was not measured there, gives None, never a made-up number."""
+    try:
+        with open(_AMLCG, encoding="utf-8") as f:
+            v = json.load(f)
+        s = v["survival"]; a = (s.get("arms") or {}).get(arm); base = (s.get("arms") or {}).get("age_eln")
+        if not a or a.get("c_index") is None:
+            return None
+        g = (s.get("gain_over_age_eln") or {}).get(arm) or {}
+        return {"cohort": v["cohort"]["name"], "n": s["n"], "deaths": s["deaths"], "c_index": a["c_index"], "c_index_ci95": a.get("ci95"),
+                "age_eln_c_index": base.get("c_index") if base else None,
+                "gain_over_age_eln": g.get("delta_c"), "gain_over_age_eln_ci95": g.get("ci95")}
+    except Exception:
+        return None
 
 
 def _external_validation(arm):
@@ -241,7 +260,7 @@ def _external_validation(arm):
         n1_g = (v.get("true_n1_zero_refit_gain_over_age_eln") or {}).get(arm) or {}
         n1_p1 = n1_g.get("p_one_sided")
         n1_p2 = round(min(1.0, 2.0 * float(n1_p1)), 4) if isinstance(n1_p1, (int, float)) else None
-        return {"cohort": v.get("cohort"), "n": v.get("n"), "deaths": v.get("deaths"),
+        res = {"cohort": v.get("cohort"), "n": v.get("n"), "deaths": v.get("deaths"),
                 "c_index": a.get("c_index"), "c_index_ci95": a.get("c_index_ci95"),
                 "auc_2y": a.get("auc_2y"),
                 "auc_5y": a.get("auc_5y"),
@@ -258,6 +277,8 @@ def _external_validation(arm):
                          "transductive cohort-z gain over Age+Cyto is non-significant; true n=1 frozen "
                          "BeatAML ref ΔC 95% CI crosses zero (two-sided p > 0.05) and Age+Cyto 5y AUC "
                          "(0.890) exceeds the molecular+clinical model (0.870).")}
+        res["amlcg"] = _amlcg_validation(arm)
+        return res
     except Exception:
         return None
 

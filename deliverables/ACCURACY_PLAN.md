@@ -1,16 +1,17 @@
 # MOSAIC-AML accuracy: where 95% holds, where it cannot, and how to get further
 
-Measured 2026-12-20 and 21 (section 9, the patient's RNA reads, section 10, reads across fusion junctions, section 11, missense and in-frame changes in the reads, and section 12, public hotspot alleles and the FLT3 I836 deletion, 2026-12-21). The mutation model (`pipeline/bulk_mutation_predictor.pkl`) has not changed since v0.2.1; the fusion caller (`pipeline/bulk_fusion_caller.pkl`) is version 3 since v0.2.5, trained on adults and children together.
+Measured 2026-12-20 and 21 (section 9, the patient's RNA reads, section 10, reads across fusion junctions, section 11, missense and in-frame changes in the reads, section 12, public hotspot alleles and the FLT3 I836 deletion, section 13, CBL and SMC1A rated by the reads alone, section 14, a fourth cohort (AMLCG), and section 15, healthy bone marrow in RNA-seq, 2026-12-21). The mutation model (`pipeline/bulk_mutation_predictor.pkl`) has not changed since v0.2.1; the fusion caller (`pipeline/bulk_fusion_caller.pkl`) is version 3 since v0.2.5, trained on adults and children together.
 Every number here can be rebuilt from raw data (`scripts/accuracy_audit/README.md`); the full record is `deliverables/accuracy_evidence.json`.
 An independent review of this plan on 2026-12-21 found a mistake in how the complex-karyotype label was built and several statements stronger than the evidence; this version corrects them (section 8).
 Every figure is printed beside the share of real cases it finds and beside what a model that gave the same answer every time would score, because most patients do not have any one abnormality and a high percentage can mean nothing more.
-Three tests. For the mutation models none of them is on patients a shipped model was built on. The fusion caller was trained on all three cohorts (version 3), so its numbers for TCGA-LAML and TARGET-AML come from copies of it built without that cohort, and FIMM, which no version of it was trained on, is tested without refitting (section 3, section 7):
+Four tests. For the mutation models none of them is on patients a shipped model was built on. The fusion caller was trained on the first three cohorts (version 3), so its numbers for TCGA-LAML and TARGET-AML come from copies of it built without that cohort; FIMM, which no version of it was trained on, and AMLCG (section 14), which no model of the app was fitted, calibrated or given a cut-off on, are tested without refitting (section 3, section 7, section 14):
 
 | Test | Who | Size |
 |---|---|---|
 | **BeatAML 2.0 cross-validation** | adults; each specimen scored by a model that never saw its donor | 671 specimens from 613 donors |
 | **TCGA-LAML** | adults, public | 151 patients (the 2-parameter calibration of 8 mutations used it; kept apart below) |
 | **TARGET-AML** | children and young adults (median age 10; 107 of the 1,527 with a recorded age are 18 to 30), public, bone marrow | 1,546 patients with labels, plus 355 remission marrows (70 of them have no clinical record) |
+| **AMLCG** (section 14) | adults, public (GEO GSE146173), diagnostic RNA-seq of an intensively treated trial population; scored by the shipped models as they are | 246 patients, 149 deaths; 17 mutation flags (489 real mutations); 7 inv(16), 7 t(8;21), 13 KMT2A, 37 complex karyotype, no APL |
 
 ## In short
 
@@ -26,8 +27,10 @@ Three tests. For the mutation models none of them is on patients a shipped model
    and NPM1 (45 of 48) but caught only 19% and 33% of their carriers. Only 9 of the 47 rated mutations have an AUROC of 0.95 or more; the median is 0.84.
    The reads of the patient's own RNA are the one input that moves this a long way (v0.2.6, optional BAM, section 9; missense changes added in v0.2.8, section 11; public alleles and an FLT3 deletion in v0.2.9, section 12; CBL and SMC1A rated by the reads alone in v0.2.10, section 13): in BeatAML specimens that have a BAM, cross-validated, *likely* was right 89% of the time (77% from expression alone)
    and held 80% of the real mutations (38%); the share of real mutations rated *unlikely* fell from 46% to 13%. On TCGA-LAML's hotspot categories (another aligner, shorter reads, no missense scan) *likely* was right 76% of the time and held 78% (14%). Still short of 95%.
+   In a fourth cohort of 246 adults (AMLCG, section 14: 17 gene flags, 489 real mutations, shipped models scored as they are) *likely* was right 49 of 54 times (91%, 80 to 96%) and held 10% of the real mutations, *possible* 52% (210 of 406) and *unlikely* 6% (230 of 3,722), which holds 47% of them; for none of 12 genes is there a score range whose precision has a lower bound of 95%.
 4. **The healthy-vs-AML check cannot tell remission marrow from AML:** it cleared none of 355 remission marrows in children (AUROC 0.85) and 11
    of 20 healthy marrows in the earlier test. It says "AML not ruled out", never "AML".
+   On 91 healthy bone marrows of three public RNA-seq cohorts it cleared none (section 15), and 62 of 460 MDS marrows; 325 of 329 AML samples were *AML not excluded*. Retraining it with those marrows cleared healthy marrow only by also clearing 3% to 20% of AML, so it is unchanged and the report says so.
 5. **Plain accuracy hides all of this.** Only 4% of (patient, mutation) rows in TCGA-LAML are mutated, so "no mutation" every time scores
    96.0%; the *likely* cut-off scores 96.4% and finds a quarter of the real mutations. The same holds for the fusion signatures: in children, saying "no" for everyone is right for 92.0% (complex), 78.9% (KMT2A), 85.9% (t(8;21)) and 88.7% (inv(16)).
    No model change reached 95% either: 22 model variants from 10 families (best +0.015 AUROC), stacking (worse), 121 extra labelled patients in training (+0.008), matching the cohorts' gene scales, other cut-offs.
@@ -53,6 +56,9 @@ Three tests. For the mutation models none of them is on patients a shipped model
 
 10. **CBL and SMC1A, which the expression model cannot rate, are rated by the reads alone (v0.2.10, section 13): 8 of their 14 real mutations move from *unlikely* to *possible*, and none can reach *likely*.** BeatAML: real mutations rated *unlikely* 134 to 126 (13.9% to 13.1%; -8, 95% range -14 to -3; -9.3 over 30 seeds, lower in all 30), real mutations and non-mutated rows rated *likely* unchanged (767 and 93), log-loss 0.0579 to 0.0560 (-0.0019, lower in all 30 seeds).
    The likelihood is capped at 49% and no other section uses it. 7 carrier specimens each (CBL's from 5 donors, and its findings from 2 patients with a missense change and 1 with a truncating one; its AUROC of 0.84 ranges from 0.44 to 0.99 over donor-bootstrap resamples), one cohort: not 95%.
+
+11. **A fourth cohort (AMLCG, 246 adults, section 14) and 91 healthy bone marrows (section 15) measured the shipped models once more and changed none of them (v0.2.11).** Fusion signatures, which never saw AMLCG: inv(16) found 7 of 7 with 1 false alarm, t(8;21) 7 of 7 with none, KMT2A 12 of 13 with 1 false alarm (AUROC 0.998, 1.000 and 0.999; lower bounds of recall 65%, 65% and 67%), complex karyotype 0 of 37 at its cut-off (AUROC 0.903), no APL in the cohort.
+    Survival: C-index 0.662 (0.614 to 0.707) against 0.660 for age and ELN alone, a gain of +0.003 (-0.019 to +0.025). Healthy-vs-AML check: 243 of 246 AMLCG patients and 325 of 329 AML samples in all not excluded, 0 of 91 healthy marrows cleared. No cohort has the 100 real cases the rule of section 6 asks for, and none is 95%.
 
 ## 1. What "accurate" has to mean
 
@@ -80,20 +86,20 @@ At the *likely* cut-off plain accuracy is 1.5 and 0.4 points above "no mutation,
 
 | Output | Measured | Where | 95%? | What limits it |
 |---|---|---|---|---|
-| inv(16) signature | recall 92% (86-95%), precision 97% (94-99%), balanced accuracy 95.7% (93.5-97.7); adults 10 of 10, no false alarm | TARGET-AML (1,492 labelled), TCGA-LAML; scored by copies built without the cohort | **no**: the closest; recall's lower bound is 86.5%, the rule asks 90% | 14 of 168 real cases missed |
-| t(8;21) signature | recall 93% (89-96%), precision 96% (92-98%), balanced accuracy 96.1% (94.3-97.8); adults 7 of 7 | same | **no**: recall's lower bound is 88.6% | recall |
-| APL signature | adults: found 14 of 15, 0 false alarms in 136 (11 to 14 of 15, depending on a choice made after seeing the cohort) | TCGA-LAML only | unproven | no APL cases in TARGET-AML or FIMM |
-| KMT2A rearrangement | recall 79% (74-83%), precision 87% (83-91%); adults 7 of 9 | same | no | about a fifth of cases look normal in expression |
-| Complex karyotype / -7 | children: recall 29% (21-37%), precision 49% (36 false alarms in 1,375), plain accuracy 91.9% against 92.0% for always "no"; adults: found 17 of 19, 14 false alarms in 132 | same | no | complexity is only partly visible in expression; never rated above *possible* since v0.2.4 |
-| Healthy-vs-AML check | AML side: 1,543 of 1,546 children and 151 of 151 adults not excluded. Healthy side: 0 of 355 remission marrows cleared (AUROC 0.85); 11 of 20 healthy marrows cleared | TARGET-AML; GSE114868 (`bulk_fusion_and_gate_validation.json`) | AML side yes, healthy side no | 20 healthy marrows to learn from; remission marrow is not healthy marrow (70 of the 355 have no clinical record) |
-| Mutation rated *unlikely* | really not mutated 97.6% (CV), 98.1% (TCGA-LAML); "no mutation" every time is 96.0% and 96.9%, and 58% and 56% of the real mutations are rated *unlikely* | both | **no**: it mostly repeats how rare mutations are | rare positives |
-| Mutation rated *likely* | really there 70% (CV), 49% (TCGA-LAML); holds 25% and 18% of the real mutations | both | **no** | section 4 |
+| inv(16) signature | recall 92% (86-95%), precision 97% (94-99%), balanced accuracy 95.7% (93.5-97.7); adults 10 of 10, no false alarm; AMLCG 7 of 7, 1 false alarm | TARGET-AML (1,492 labelled), TCGA-LAML; scored by copies built without the cohort; AMLCG (246 adults) by the shipped signature | **no**: the closest; recall's lower bound is 86.5%, the rule asks 90% | 14 of 168 real cases missed |
+| t(8;21) signature | recall 93% (89-96%), precision 96% (92-98%), balanced accuracy 96.1% (94.3-97.8); adults 7 of 7; AMLCG 7 of 7, no false alarm | same, and AMLCG | **no**: recall's lower bound is 88.6% | recall |
+| APL signature | adults: found 14 of 15, 0 false alarms in 136 (11 to 14 of 15, depending on a choice made after seeing the cohort) | TCGA-LAML only | unproven | no APL cases in TARGET-AML, FIMM or AMLCG |
+| KMT2A rearrangement | recall 79% (74-83%), precision 87% (83-91%); adults 7 of 9; AMLCG 12 of 13, 1 false alarm | same, and AMLCG | no | about a fifth of cases look normal in expression |
+| Complex karyotype / -7 | children: recall 29% (21-37%), precision 49% (36 false alarms in 1,375), plain accuracy 91.9% against 92.0% for always "no"; adults: found 17 of 19, 14 false alarms in 132; AMLCG: found 0 of 37 at its cut-off, none flagged, AUROC 0.90 | same, and AMLCG | no | complexity is only partly visible in expression; never rated above *possible* since v0.2.4 |
+| Healthy-vs-AML check | AML side: 1,543 of 1,546 children and 151 of 151 adults not excluded. Healthy side: 0 of 355 remission marrows cleared (AUROC 0.85); 11 of 20 healthy marrows cleared; in RNA-seq (section 15) 0 of 91 healthy marrows cleared and 325 of 329 AML samples not excluded | TARGET-AML; GSE114868 (`bulk_fusion_and_gate_validation.json`); three RNA-seq marrow cohorts and AMLCG | AML side yes, healthy side no | 20 healthy marrows to learn from on the array and none cleared in RNA-seq; remission marrow is not healthy marrow (70 of the 355 have no clinical record); 100 healthy marrows per sequencing protocol are needed |
+| Mutation rated *unlikely* | really not mutated 97.6% (CV), 98.1% (TCGA-LAML); "no mutation" every time is 96.0% and 96.9%, and 58% and 56% of the real mutations are rated *unlikely*; AMLCG 93.8% (3,492 of 3,722) against 88.3%, 47% of the real mutations | all three | **no**: it mostly repeats how rare mutations are | rare positives |
+| Mutation rated *likely* | really there 70% (CV), 49% (TCGA-LAML), 91% (AMLCG, 49 of 54, 80-96%); holds 25%, 18% and 10% of the real mutations | all three | **no** | sections 4 and 14 |
 | Mutation rated *likely*, with the patient's RNA reads (optional BAM, v0.2.6; missense changes v0.2.8) | really there 89% (BeatAML cross-validation, 450 specimens that have a BAM), 76% (TCGA-LAML hotspot categories, positive findings only, no missense scan); holds 78% and 78% of the real mutations, against 38% and 14% from expression alone on the same rows; 93 non-mutated rows rated *likely* in BeatAML against 108 | both | **no** | sections 9 and 11: subclones, low-expression genes, rare germline variants |
 | Mutation rated *unlikely*, with the patient's RNA reads | 15% (BeatAML) and 7% (TCGA-LAML) of the real mutations rated *unlikely*, against 46% and 47% from expression alone; "no mutation" every time scores 94.7% and 96.5% on those rows | both | **no** | sections 9 and 11 |
 | Fusion signature, with the patient's RNA reads across the junctions (optional BAM, v0.2.7) | reads alone find 15 of 17 PML::RARA, 25 of 27 CBFB::MYH11, 9 of 13 RUNX1::RUNX1T1 and 25 of 26 KMT2A carriers, with 1 finding in the 1,721 specimen-and-fusion pairs without the fusion; with the signature: found 15, 25, 9 and 25 (signature alone 15, 25, 9, 24), false alarms 1, 0, 0, 0 | BeatAML, 451 specimens with a BAM | **no**: recall's lower bounds are 66%, 77%, 42% and 81% | one cohort and one aligner; 9 carriers missed, 6 of them in specimens with no leukaemia (remission or under 20% blasts) |
 | Cell makeup, 9 lineages | dominant lineage right 86% (n = 192) | `coarse_deconv_validation.json`, not re-measured here | no | megakaryocytic r = 0.40 |
 | Remission (intensive) | AUROC 0.71 across 3 cohorts (base rate 67%) | `clinical_response_validation.json`, not re-measured here | not meaningful | biology and treatment variation |
-| Survival | C-index 0.73 (95% interval 0.68 to 0.78), 2-year AUC 0.80; age plus ELN risk alone 0.70 | TCGA-LAML, `VALIDATION_TCGA_LAML.md`, not re-measured here | not meaningful | same |
+| Survival | C-index 0.73 (95% interval 0.68 to 0.78), 2-year AUC 0.80; age plus ELN risk alone 0.70 | TCGA-LAML, `VALIDATION_TCGA_LAML.md`, not re-measured here; AMLCG (section 14): C-index 0.66 (0.61 to 0.71), age plus ELN alone 0.66, gain +0.003 (-0.019 to +0.025) | not meaningful | same |
 | Drug sensitivity | per-drug AUROC 0.81 on the sealed BeatAML hold-out | `NN_BAKEOFF_REPORT.md`, `PERFORMANCE_CIPHER_AND_COMPASS.md`, not re-measured here | not meaningful | assay reproducibility (measured ceiling about 0.73 in the first model generation) |
 
 "Not meaningful" means a per-patient percentage of right answers is not the right measure. A survival C-index of 0.95 would mean ordering nearly
@@ -230,10 +236,10 @@ bound 95%) none has one: it needs about 73 perfect calls. In TCGA-LAML the cut-o
 | 1 | Say how sure, and how often right: words on the same bands everywhere, the table in section 4, each fusion signature's record in adults and children | no overclaiming | live-checked on the 8 demo patients (106 checks) | nothing | done |
 | 2 | Take measured genotypes as input and let them override the expression guess (typed list, VCF, MAF, fusion table) | mutation and fusion accuracy equal to the assay's | exists; shown as "sequenced". The 151 TCGA-LAML patients' MAFs through the reader (`exp26`): of 252 "sequenced" tags 251 agree with the label rule (99.6%); the tags were 219 of 246 (89.0%) until v0.2.5 stopped tagging every category of a gene for any variant of it. The reader tags 251 of the 326 labelled carriers: the rest are variants of uncertain significance and non-hotspot variants it keeps out on purpose, KMT2A fusions (a karyotype, not a MAF), and genes it does not read (NF1, SETBP1, SUZ12, BCORL1). This checks the reader against the label rule, both built on the same cBioPortal calls, not against the assay | users supply them | exists |
 | 3 | Read the variant from the RNA reads: NPM1 insertion, FLT3-ITD, IDH1/2, DNMT3A R882, SRSF2 P95, U2AF1 S34, SF3B1 K700, N/KRAS, TP53 hotspots | the only route to 95% for specific mutations from RNA data | measured, section 9: reads of 510 BeatAML and 179 TCGA-LAML RNA BAMs through the app's own extractor; BeatAML cross-validation and TCGA-LAML | BAM input (an indexed, coordinate-sorted BAM) | **done**: hotspots, NPM1, FLT3-ITD and truncating changes (v0.2.6), missense and in-frame changes in the 25 loss-of-function genes (v0.2.8, section 11) |
-| 4 | More cohorts: an APL cohort (none of the three has enough), adult cohorts with 50 or more cases of each signature, variant-level mutation labels; leave-cohort-out as the gate | a 95% claim for t(8;21) and APL; about +0.01 AUROC per 120 patients for mutations | section 5 | data access | TARGET-AML done; the rest proposed |
+| 4 | More cohorts: an APL cohort (none of the three has enough), adult cohorts with 50 or more cases of each signature, variant-level mutation labels; leave-cohort-out as the gate | a 95% claim for t(8;21) and APL; about +0.01 AUROC per 120 patients for mutations | section 5 | data access | TARGET-AML and AMLCG (section 14) done; the rest proposed |
 | 5 | Optional cohort mode for uploads of 30 or more patients: put the batch on its own gene scale, drop genes that differ most | balanced accuracy +6 points (0.755 to 0.82) in the oracle test | section 5 | batch size | proposed |
 | 6 | Ridge recipe at the next retrain, after checking what consumes mutation calls (the survival layer's mutation block) | small, real: mean cross-validation AUROC 0.8230 to 0.8384 (alpha 3000, better for 41 of 50), TCGA-LAML 0.866 to 0.876 over 21 categories | section 5; `exp27` with the app's own trainer | retrain, refit the external calibration, downstream regression | next release |
-| 7 | Healthy-marrow reference set for the healthy-vs-AML check, then a report line when it cannot tell | healthy side above today's 55% (20 healthy marrows) and 0% (355 remission marrows) | round 2 (`exp22`): trained with TARGET-AML's remission marrow, held-out children 89% called control; adult microarray AML not excluded falls to 63-66% | unsorted adult healthy marrow RNA-seq to test it on | tested, not shipped |
+| 7 | Healthy-marrow reference set for the healthy-vs-AML check, then a report line when it cannot tell | healthy side above today's 55% (20 healthy marrows) and 0% (355 remission marrows) | round 2 (`exp22`): trained with TARGET-AML's remission marrow, held-out children 89% called control; adult microarray AML not excluded falls to 63-66% | unsorted adult healthy marrow RNA-seq to test it on | tested again on 91 healthy marrows of three RNA-seq cohorts (section 15); not shipped: every version that clears healthy marrow also clears 3% to 20% of AML |
 | 8 | KMT2A and complex-karyotype signatures: more positives for training and chromosome-arm copy features, checked on a cohort that trained nothing | KMT2A recall above 69%; complex better than "no" for everyone | round 2 (`exp20`, `exp24`): bigger panels and arm events gave no better discrimination; version 3 (pooled training) gives KMT2A recall 79% at 87% precision in held-out children (adults 7 of 9), and complex 29% recall at 49% precision with a likelihood that is no longer inflated | RNA reads (step 3) | tested; KMT2A gained, complex did not |
 | 9 | Survival, remission, drug: report intervals and decision value, not accuracy; improvements need treatment-aware data | see `OPTIMIZATION_ROADMAP.md` | existing | treatment-annotated cohorts | existing |
 | 10 | A word ceiling from measured precision: a signature whose *likely* rows are right too rarely never reads *likely* | no overclaiming | complex karyotype rated *likely*: right 15 of 23 in adults, 2 of 7 in children (section 7) | nothing | done for complex (v0.2.4); no mutation has enough held-out rows for a rule yet |
@@ -613,3 +619,85 @@ The rows rated *likely* and the false alarms among them do not change in any see
 
 **What it does not reach, and is not established.** 95% for a mutation needs recall and precision with a lower bound of 90% in a cohort that did not train it (section 6): 80% of the real mutations rated *likely* at 89% precision does not meet it, and 13% are still rated *unlikely* (the largest shares remain ASXL1 13 of 34, FLT3-ITD 13 of 105, WT1 12 of 35 and CBL 6 of 7).
 (1) 7 carrier specimens in each category (CBL's from 5 patients, SMC1A's from 7), in one cohort, one aligner and one read length: the AUROCs of 0.84 and 0.98 rest on 7 cases each, CBL's range includes chance, and the carrier rate the likelihood starts from is BeatAML's. (2) CBL's likelihoods rest on very few patients: its missense and in-frame findings among carriers are 4 specimens of 2 patients (3 specimens of one at Y371H, 1 of the other at R420Q), its truncating finding is 1 carrier (and 2 non-carriers), and "no finding" is 2 carriers. SMC1A's strong-truncating ratio (76) comes entirely from the pooled shares of the other categories, because none of its carriers is in that state, yet a truncating finding in SMC1A may print up to 49%. (3) The ceiling of 49% is a choice; what the row shows is *possible*, a lead for sequencing and not a finding, and nothing in the treatment, drug or survival sections uses it. (4) The start counts patients and the size of the gain depends on it (table above: -6.0 to -12.0 in the real mutations rated *unlikely*); the direction, a lower log-loss in every seed under every start, does not. (5) The labels are the exome calls: of CBL's non-carriers that show a finding in their own reads, one has a stop-gain at R206 in 33 reads (97%) and one a 3-base in-frame deletion in 42 of 64 reads (66%) (changes the exome table may have missed), four have missense changes on about half of their reads (49% to 58%), which may be germline, and one has the same Y371H change as a carrier patient, in 6 of 45 reads (13%); each counts as a false alarm here, so the false alarms of these two categories may be overstated. (6) The rating does not tell a hotspot from a private change: SMC1A's 7 carriers share 4 changes (R96H in 3 specimens, R790Q in 2 specimens, R1123W, Y973C) and its 7 false missense or in-frame findings are at 7 positions seen once each; every missense or in-frame change gets the same ratio, and 4 of those 7 findings fill 78% to 100% of the reads at their position, which is what a germline variant on the X chromosome looks like: the rating does not tell a germline change from a tumour mutation. (7) A finding raises the likelihood on any read profile; the lowering from "nothing found" is applied only on the profile it was measured on (hg38, STAR, 100-base paired reads), so the false-finding rate of another aligner or read length is untested for these rows. (8) TCGA-LAML (TopHat, hg19) is not scanned for missense changes, so there is no second cohort to repeat this on.
+
+
+## 14. A fourth cohort: AMLCG, 246 adults (v0.2.11)
+
+**Why.** Every number above comes from BeatAML, TCGA-LAML or TARGET-AML (and the models that learned from them). A cohort that no model of the app was trained, calibrated or given a cut-off on is the test of whether they carry over.
+AMLCG (Herold et al. 2020, PMID 32358566, GEO GSE146173, public) is the RNA-seq of the diagnostic sample (bone marrow or blood mononuclear cells; its submitter does not say which) of 246 adults treated with intensive induction in the AMLCG-2008 trial (205) and, for 41 of them, chosen because the disease was resistant (AMLCG-1999): so it is not a sample of all AML.
+Median age 58, 149 deaths, 17 mutation flags (genes, not variants), a cytogenetics class, ELN 2010 and 2017, overall survival. A different laboratory, library kit (stranded, 100-base pairs, 20 million pairs) and pipeline from the other three cohorts. The shipped mutation caller, fusion caller (version 3), healthy-vs-AML check and survival model score every patient as they are, one at a time: nothing is refitted, recalibrated or re-referenced,
+and the probability counted is the one the report shows (the caller's calibrated probability after `desktop/engine/calibration.json`). Not used: the remission model and the secondary 3-cohort survival check, whose training sets include GSE106291, the earlier RNA-seq release of the same trials (210 plus 40 patients, nearly the same patients).
+`scripts/accuracy_audit/build_amlcg.py`, `score_amlcg.py`, `exp32_amlcg.py` and `exp33_amlcg_survival.py`; the quoted numbers are tied to the files by `desktop/test/validation.test.mjs`, and the two scripts that score the models were run twice and gave identical numbers.
+
+**Mutations** (17 gene flags, 4,182 patient-by-gene rows, 489 real mutations; "no mutation" every time is right for 88.3%; a flag is scored by the highest likelihood among its model categories):
+
+| Word | really mutated | holds |
+|---|---|---|
+| *likely* | 91% (49 of 54; 95% interval 80 to 96%) | 10% of the real mutations |
+| *possible* | 52% (210 of 406; 47 to 57%) | 43% |
+| *unlikely* | 6% (230 of 3,722; 5 to 7%) | 47% |
+
+Pooled AUROC 0.869; per gene NPM1 0.993, SRSF2 0.989, ASXL1 0.916, RUNX1 0.916, TET2 0.879, FLT3-ITD 0.871, TP53 0.853, IDH1 0.852, IDH2 0.837, DNMT3A 0.801, U2AF1 0.787, FLT3 TKD 0.759. The ranking carries over; the words order the rows as they did elsewhere. Probability shown against share really mutated: 1.2% against 2.6%, 10.6% against 14.0%, 31.1% against 51.7%, 59.8% against 88.6%, 89.0% against 100% (10 rows).
+The report is under-confident here and was over-confident in TCGA-LAML, so one global correction would be wrong in one of the two (section 5). For none of the 12 genes with 11 or more carriers is there a score range whose precision has a lower bound of 95%. 6 of the 17 flags have a curve fitted with TCGA-LAML (NPM1, FLT3-ITD, IDH1, SRSF2, TET2, ASXL1); AMLCG took no part in any curve.
+
+**Fusion signatures** (shipped version 3, which never saw AMLCG; the labels are the cohort's cytogenetics classes; 238 patients with a karyotype, no APL because the trials excluded it):
+
+| Signature | found | false alarms | AUROC |
+|---|---|---|---|
+| inv(16) | 7 of 7 | 1 in 231 (7 of 8 flagged were right) | 0.998 |
+| t(8;21) | 7 of 7 | 0 in 231 | 1.000 |
+| KMT2A | 12 of 13 | 1 in 225 | 0.999 |
+| Complex karyotype / -7 (233 patients) | 0 of 37 at its own cut-off, 23 of the 37 rated *unlikely* | 0 | 0.903 |
+
+The three signatures that carry a mutation-like marker behave as in the other cohorts, on 7, 7 and 13 cases (the lower bound of 7 of 7 is 65%). The complex-karyotype signature ranks them well (AUROC 0.903) and flags none at its cut-off: in this cohort it is silent, not wrong, and the report never rates it above *possible* either way.
+**Healthy-vs-AML check, AML side:** 243 of 246 not excluded, 2 indeterminate, 1 called healthy (99%, 96.5 to 99.6%).
+
+**Survival** (the shipped BeatAML-trained model; C-index with 95% intervals from 1,000 resamples of patients; 246 patients, 149 deaths):
+
+| Arm | C-index |
+|---|---|
+| expression and mutations only (*molecular*) | 0.635 (0.590 to 0.679) |
+| the arm the app uses when age and ELN are given | 0.662 (0.614 to 0.707) |
+| age and ELN 2017 alone | 0.660 (0.615 to 0.705) |
+| age alone | 0.624 (0.573 to 0.671) |
+| ELN 2017 alone | 0.613 (0.570 to 0.659) |
+
+The model adds +0.003 (-0.019 to +0.025) to age and ELN alone, and the molecular arm alone is 0.024 below it (-0.063 to +0.016): no measurable gain. In TCGA-LAML, scored the same way (one patient at a time against the BeatAML reference), it added +0.030 (-0.001 to +0.060) and its C-index was 0.73; neither interval excludes zero, and the C-index is lower in AMLCG (0.66 against 0.73). AUROC of dying by 2 years 0.730 against 0.715 for age and ELN. The stated survival is on the cautious side in this intensively treated cohort: the group the app calls low risk is stated at 64% alive at 2 years and was 77% (66 patients), the middle group 42% and 48% (113), the high group 19% and 24% (67).
+Survival, remission and drug response have no right answer per patient to be 95% of (section 2); this says the ordering is modest and the stated probabilities are not sharper than a table of age and ELN.
+
+**What it changed.** No model. The report quotes AMLCG as a third column of the table of words, a third line under each fusion signature, beside TCGA-LAML in the survival line, and in the healthy-vs-AML card (`deliverables/validation_amlcg.json`, read by the engine).
+**What it does not reach.** The rule of section 6 asks for 100 real cases and 100 without: no gene or signature has 100 real cases in AMLCG (NPM1, the most frequent, has 82). One cohort of one trial group, treated alike, with 17% resistant disease, flags for genes and not variants, cytogenetic classes for fusions (a cohort-level label, not an assay of the fusion). The comparison of what each word was worth is the strongest new piece of evidence: *likely* is right 91% of the time here (80% at the lower bound) and holds 10% of the real mutations. Not 95%.
+
+## 15. Healthy bone marrow in RNA-seq: the check still cannot clear it (v0.2.11)
+
+**Why.** The healthy side of the healthy-vs-AML check rested on 20 healthy marrows on a microarray (GSE114868, whose settings were chosen while looking at them) and 355 remission marrows of children (section 5). Three public RNA-seq cohorts add 91 healthy bone marrows, scored as they are by the shipped check (control below p 0.35, called AML from 0.65; protein-coding genes by Ensembl ID, `build_healthy.py` and `score_healthy.py`):
+GSE249547 (64 healthy marrow aspirates, 226 CMML), GSE264117 (19 healthy donors, 460 MDS) and GSE327386 (8 normal bone marrows, 38 AML at diagnosis, 45 at relapse; its blood samples are left out). AMLCG's 246 AML samples (bone marrow or blood) are the fourth.
+
+| Cohort and label | n | called healthy | indeterminate | AML not excluded |
+|---|---|---|---|---|
+| GSE249547 healthy | 64 | 0 | 2 | 62 |
+| GSE264117 healthy | 19 | 0 | 3 | 16 |
+| GSE327386 healthy | 8 | 0 | 0 | 8 |
+| **all healthy marrow** | **91** | **0** | **5** | **86** |
+| AMLCG AML | 246 | 1 | 2 | 243 |
+| GSE327386 AML, diagnosis | 38 | 0 | 0 | 38 |
+| GSE327386 AML, relapse | 45 | 1 | 0 | 44 |
+| **all AML samples** | **329** | **2** | **2** | **325** (98.8%) |
+| GSE249547 CMML | 226 | 0 | 1 | 225 |
+| GSE264117 MDS | 460 | 62 | 49 | 349 |
+
+On RNA-seq marrow the check never said "healthy" for a healthy marrow (0 of 91; the median stated probability of AML was 0.88, 0.77 and 1.00), so "AML not excluded" there means only that no healthy pattern was found, not that the marrow is leukaemic: the 55% of 20 healthy marrows of the microarray test does not carry over. The AML side holds (325 of 329).
+The report's healthy-vs-AML card now says so, with these counts (`data-gate-rnaseq`).
+
+**Could it be repaired with the new data? Not in a way that is safe to ship** (`exp34`, `exp35`, `exp36` in `scripts/accuracy_audit/results/`; every healthy cohort was held out in turn, and the cut-off was set on the training side only):
+
+| Version | healthy marrow cleared in the held-out cohort | AML marrow wrongly cleared |
+|---|---|---|
+| the shipped recipe plus the healthy marrows of the other two cohorts, cut-offs 0.35 and 0.65 | 84% (64), 100% (19), 12.5% (8) | AMLCG 8 to 19%, TARGET-AML 5 to 9%, GSE327386 relapse 11 to 18% |
+| BeatAML only for the AML side, cut-off clearing 3% of training AML | 97% (64) and 100% (19) | AMLCG 10% and 20%, GSE327386 relapse 11% and 16% |
+| four AML cohorts, cut-off clearing 3% of training AML | 56% (64), 100% (19), 0% (8) | AMLCG 4.5% and 14.2%, GSE327386 relapse 4.4% and 6.7%, diagnosis 2.6% and 0% |
+| the same with TARGET-AML's 355 remission marrows counted as not AML | 14% (64), 16% (19) | 0 to 2.6% |
+| whole transcriptome, 300 to 14,237 genes, two strengths of penalty | 0% in every cell | 0 to 9% |
+
+Training on one more healthy cohort teaches the model which laboratory a marrow came from more than whether it is leukaemic (CMML marrows were cleared 96% of the time when the other healthy cohort had trained; the AUROC against AMLCG was 0.001 in one whole-transcriptome cell). The cut-off that clears healthy marrow in one cohort is not the one that does in another, and the only versions that clear any healthy marrow also clear 3% to 20% of AML samples, which would hide the AML result from real patients.
+GSE327386's 8 normal marrows look like AML to every version. Nothing is shipped; the report keeps *AML not excluded* and states the figures above. **What would settle it:** 100 or more healthy marrows per sequencing protocol, to fit and to test on separate cohorts.

@@ -129,6 +129,10 @@ def _gate(*path):
     return lambda: _dig(_json("bulk_fusion_and_gate_validation.json"), "bulk_control_gate", *path)
 
 
+def _rnaseq(*path):
+    return lambda: _dig(_json("validation_amlcg.json"), "healthy_vs_aml_check", "rnaseq_marrow", *path)
+
+
 def _fus(cat, *path):
     return lambda: _dig(_json("bulk_fusion_and_gate_validation.json"), "bulk_fusion_caller", "categories", cat, *path)
 
@@ -138,6 +142,15 @@ _LEE_D = ("external_cohort_validation", "discovery_microarray_n29")
 _LEE_V = ("external_cohort_validation", "validation_rnaseq_n12")
 
 CLAIMS: list[tuple] = [
+    # The healthy-vs-AML check on RNA-seq bone marrow it never saw (deliverables/validation_amlcg.json)
+    ("Gate RNA-seq healthy marrows called control", [r"(\d+) of (\d+) healthy marrows called control"],
+     lambda: [_rnaseq("healthy_marrow", "control")(), _rnaseq("healthy_marrow", "n")()], 1),
+    ("Gate RNA-seq AML samples not excluded", [r"(\d+) of (\d+) AML samples not_excluded"],
+     lambda: [_rnaseq("aml_marrow", "not_excluded")(), _rnaseq("aml_marrow", "n")()], 1),
+    ("Gate RNA-seq MDS marrows called control", [r"(\d+) of (\d+) MDS marrows called control"],
+     lambda: [_rnaseq("cohorts", "GSE264117", "MDS", "control")(), _rnaseq("cohorts", "GSE264117", "MDS", "n")()], 1),
+    ("Gate RNA-seq CMML marrows called control", [r"(\d+) of (\d+) CMML marrows called control"],
+     lambda: [_rnaseq("cohorts", "GSE249547", "CMML", "control")(), _rnaseq("cohorts", "GSE249547", "CMML", "n")()], 1),
     # COMPASS-AML 2.5, BeatAML2 sealed hold-out
     ("COMPASS BeatAML hold-out Spearman", [_BA + r".{0,200}?Spearman\s+" + _NUM],
      _card("summary", "holdout_mean_spearman", 0), 1),

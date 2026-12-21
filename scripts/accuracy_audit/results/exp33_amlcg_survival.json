@@ -1,0 +1,258 @@
+{
+ "n": 246,
+ "deaths": 149,
+ "median_age": 58.0,
+ "arms": {
+  "molecular": {
+   "c_index": 0.6354,
+   "ci95": [
+    0.5896,
+    0.6787
+   ]
+  },
+  "full": {
+   "c_index": 0.6609,
+   "ci95": [
+    0.6126,
+    0.7055
+   ]
+  },
+  "deployed_no_tx": {
+   "c_index": 0.6624,
+   "ci95": [
+    0.6141,
+    0.7065
+   ]
+  },
+  "age_eln": {
+   "c_index": 0.6598,
+   "ci95": [
+    0.6153,
+    0.7046
+   ]
+  },
+  "clin": {
+   "c_index": 0.6459,
+   "ci95": [
+    0.601,
+    0.6915
+   ]
+  },
+  "age_alone": {
+   "c_index": 0.6241,
+   "ci95": [
+    0.5731,
+    0.671
+   ]
+  },
+  "eln_alone": {
+   "c_index": 0.6132,
+   "ci95": [
+    0.5701,
+    0.6587
+   ]
+  }
+ },
+ "gain_over_age_eln": {
+  "molecular": {
+   "delta_c": -0.0244,
+   "ci95": [
+    -0.063,
+    0.0158
+   ]
+  },
+  "full": {
+   "delta_c": 0.0011,
+   "ci95": [
+    -0.0215,
+    0.0238
+   ]
+  },
+  "deployed_no_tx": {
+   "delta_c": 0.0026,
+   "ci95": [
+    -0.0188,
+    0.0255
+   ]
+  },
+  "clin": {
+   "delta_c": -0.0139,
+   "ci95": [
+    -0.0341,
+    0.0065
+   ]
+  }
+ },
+ "genes_matched_min": 14237,
+ "horizons_years": [
+  1.0,
+  2.0,
+  5.0
+ ],
+ "model": {
+  "pipeline/survival_model.pkl": "737c2c1cf4eeafe70ebf83cc5d87f5cbb93f644712a8a70515269b5128b8975c",
+  "pipeline/bulk_mutation_predictor.pkl": "78576fb637e6d872069be88859d284c355623eb605c26ec7d4b85f844f1bfe45"
+ },
+ "auc": {
+  "molecular": {
+   "1y": {
+    "auroc": 0.6825,
+    "deaths_by_then": 88,
+    "patients": 241
+   },
+   "2y": {
+    "auroc": 0.7058,
+    "deaths_by_then": 123,
+    "patients": 238
+   },
+   "5y": {
+    "auroc": 0.7282,
+    "deaths_by_then": 149,
+    "patients": 169
+   }
+  },
+  "deployed_no_tx": {
+   "1y": {
+    "auroc": 0.7281,
+    "deaths_by_then": 88,
+    "patients": 241
+   },
+   "2y": {
+    "auroc": 0.7302,
+    "deaths_by_then": 123,
+    "patients": 238
+   },
+   "5y": {
+    "auroc": 0.747,
+    "deaths_by_then": 149,
+    "patients": 169
+   }
+  },
+  "age_eln": {
+   "1y": {
+    "auroc": 0.7366,
+    "deaths_by_then": 88,
+    "patients": 241
+   },
+   "2y": {
+    "auroc": 0.7146,
+    "deaths_by_then": 123,
+    "patients": 238
+   },
+   "5y": {
+    "auroc": 0.7644,
+    "deaths_by_then": 149,
+    "patients": 169
+   }
+  }
+ },
+ "groups": {
+  "with": {
+   "arm": [
+    "deployed_no_tx"
+   ],
+   "low": {
+    "patients": 66,
+    "deaths": 21,
+    "1y": {
+     "stated": 0.768,
+     "observed_km": 0.846
+    },
+    "2y": {
+     "stated": 0.645,
+     "observed_km": 0.768
+    },
+    "5y": {
+     "stated": 0.539,
+     "observed_km": 0.653
+    }
+   },
+   "intermediate": {
+    "patients": 113,
+    "deaths": 71,
+    "1y": {
+     "stated": 0.595,
+     "observed_km": 0.67
+    },
+    "2y": {
+     "stated": 0.425,
+     "observed_km": 0.478
+    },
+    "5y": {
+     "stated": 0.3,
+     "observed_km": 0.314
+    }
+   },
+   "high": {
+    "patients": 67,
+    "deaths": 57,
+    "1y": {
+     "stated": 0.366,
+     "observed_km": 0.379
+    },
+    "2y": {
+     "stated": 0.192,
+     "observed_km": 0.243
+    },
+    "5y": {
+     "stated": 0.099,
+     "observed_km": 0.131
+    }
+   }
+  },
+  "without": {
+   "arm": [
+    "molecular"
+   ],
+   "low": {
+    "patients": 66,
+    "deaths": 28,
+    "1y": {
+     "stated": 0.695,
+     "observed_km": 0.801
+    },
+    "2y": {
+     "stated": 0.569,
+     "observed_km": 0.709
+    },
+    "5y": {
+     "stated": 0.465,
+     "observed_km": 0.539
+    }
+   },
+   "intermediate": {
+    "patients": 111,
+    "deaths": 65,
+    "1y": {
+     "stated": 0.598,
+     "observed_km": 0.672
+    },
+    "2y": {
+     "stated": 0.451,
+     "observed_km": 0.492
+    },
+    "5y": {
+     "stated": 0.34,
+     "observed_km": 0.36
+    }
+   },
+   "high": {
+    "patients": 69,
+    "deaths": 56,
+    "1y": {
+     "stated": 0.428,
+     "observed_km": 0.427
+    },
+    "2y": {
+     "stated": 0.271,
+     "observed_km": 0.28
+    },
+    "5y": {
+     "stated": 0.173,
+     "observed_km": 0.171
+    }
+   }
+  }
+ },
+ "agreement_of_risk_group_with_eln": null
+}

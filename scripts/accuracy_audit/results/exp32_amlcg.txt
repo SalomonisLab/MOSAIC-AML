@@ -1,0 +1,64 @@
+probabilities shown by the report differ from the predictor's own calibrated ones in 1928 of 12300 rows (the 8 categories calibrated with TCGA-LAML)
+AMLCG: 246 adults (median age 58)
+
+MUTATIONS: gene-level flags of the cohort against the shipped model's categories of that gene (calibrated probability, highest of the categories)
+flag         categories                        n  carr |  AUROC | likely: real/rows          | possible: real/rows        | unlikely: real/rows        | app calls present: found/false
+NPM1         NPM1_exon12_fr                  246    82 |  0.993 |  6 / 6   (100%)            | 65 / 69  (94% )            |  11 / 171  (6%  )          | 11 / 0  *
+FLT3_ITD     FLT3_ITD                        246    49 |  0.871 |  3 / 4   (75% )            | 18 / 19  (95% )            |  28 / 223  (13% )          | 4 / 1  *
+FLT3_TKD     FLT3_TKD_D835/                  246    22 |  0.759 |  1 / 2   (50% )            | 18 / 106 (17% )            |   3 / 138  (2%  )          | 20 / 178
+IDH1         IDH1_R132                       246    19 |  0.852 |  2 / 2   (100%)            |  6 / 18  (33% )            |  11 / 226  (5%  )          | 8 / 14  *
+IDH2         IDH2_R140,IDH2_R172             246    31 |  0.837 |  0 / 0   (-   )            |  7 / 9   (78% )            |  24 / 237  (10% )          | 7 / 3
+DNMT3A       DNMT3A_R882,DNMT3A_nonR882      246    78 |  0.801 |  2 / 2   (100%)            | 13 / 16  (81% )            |  63 / 228  (28% )          | 52 / 51
+RUNX1        RUNX1_LOF                       246    48 |  0.916 |  8 / 9   (89% )            |  8 / 11  (73% )            |  32 / 226  (14% )          | 11 / 2
+TET2         TET2                            246    41 |  0.879 |  7 / 7   (100%)            | 21 / 36  (58% )            |  13 / 203  (6%  )          | 16 / 0  *
+ASXL1        ASXL1                           246    34 |  0.916 |  3 / 4   (75% )            | 20 / 32  (62% )            |  11 / 210  (5%  )          | 22 / 9  *
+EZH2         EZH2                            246     4 |      - |  0 / 0   (-   )            |  0 / 1   (0%  )            |   4 / 245  (2%  )          | 1 / 4
+TP53         TP53_hotspot_D,TP53_LOF/splic   246    19 |  0.853 | 10 / 11  (91% )            |  5 / 49  (10% )            |   4 / 186  (2%  )          | 13 / 29
+SRSF2        SRSF2                           246    26 |  0.989 |  5 / 5   (100%)            | 20 / 30  (67% )            |   1 / 211  (0%  )          | 16 / 0  *
+CEBPA        CEBPA_bZIP,CEBPA_Ntermina,CEBP  246     9 |      - |  0 / 0   (-   )            |  7 / 8   (88% )            |   2 / 238  (1%  )          | 7 / 1
+U2AF1        U2AF1_S34,U2AF1_Q157/R15        246    11 |  0.787 |  1 / 1   (100%)            |  1 / 1   (100%)            |   9 / 244  (4%  )          | 2 / 0
+U2AF1_S34F   U2AF1_S34                       246     6 |      - |  1 / 1   (100%)            |  0 / 0   (-   )            |   5 / 245  (2%  )          | 1 / 0
+SF3B1        SF3B1_K700,SF3B1_K666           246     7 |      - |  0 / 0   (-   )            |  1 / 1   (100%)            |   6 / 245  (2%  )          | 0 / 0
+SF3B1_K700E  SF3B1_K700                      246     3 |      - |  0 / 0   (-   )            |  0 / 0   (-   )            |   3 / 246  (1%  )          | 0 / 0
+   (* = its probability curve was also fitted with TCGA-LAML; AMLCG took no part in any of them)
+
+WHAT EACH WORD WAS WORTH, pooled over the 17 flags above (4182 rows, 489 real mutations; always 'no mutation' is right for 88.3% of the rows)
+  likely    really mutated 91% (49 of 54; 80-96%); holds 10% of the real mutations
+  possible  really mutated 52% (210 of 406; 47-57%); holds 43% of the real mutations
+  unlikely  really mutated 6% (230 of 3722; 5-7%); holds 47% of the real mutations
+  pooled AUROC 0.869
+  reliability (probability shown -> share really mutated):
+     0.00 to 0.05:  2546 rows, mean shown  1.2%, really mutated  2.6% (65)
+     0.05 to 0.20:  1176 rows, mean shown 10.6%, really mutated 14.0% (165)
+     0.20 to 0.50:   406 rows, mean shown 31.1%, really mutated 51.7% (210)
+     0.50 to 0.80:    44 rows, mean shown 59.8%, really mutated 88.6% (39)
+     0.80 to 1.00:    10 rows, mean shown 89.0%, really mutated 100.0% (10)
+
+A 95% ZONE (lower bound of precision >= 95% among the patients at or above a cut-off; score = calibrated probability):
+  NPM1         carriers  82: none
+  FLT3_ITD     carriers  49: none
+  FLT3_TKD     carriers  22: none
+  IDH1         carriers  19: none
+  IDH2         carriers  31: none
+  DNMT3A       carriers  78: none
+  RUNX1        carriers  48: none
+  TET2         carriers  41: none
+  ASXL1        carriers  34: none
+  TP53         carriers  19: none
+  SRSF2        carriers  26: none
+  U2AF1        carriers  11: none
+
+FUSION SIGNATURES at their own cut-offs (labels: the cohort's cytogenetics class; shipped caller, which never saw this cohort)
+signature            n   pos | found false | recall (95% CI)   precision (95% CI) bal.acc | likely real/rows | possible | unlikely | AUROC
+inv16              238     7 |     7     1 | 100% (65-100%)    88% (53-98%)       0.998 | 7/8 | 0/0 | 0/230 | 0.998
+t8_21              238     7 |     7     0 | 100% (65-100%)    100% (65-100%)     1.000 | 7/7 | 0/1 | 0/230 | 1.000
+kmt2a              238    13 |    12     1 | 92% (67-99%)      92% (67-99%)       0.959 | 12/13 | 1/8 | 0/217 | 0.999
+complex_or_del7    233    37 |     0     0 | 0% (0-9%)         -                  0.500 | 6/6 | 8/10 | 23/217 | 0.903
+   inv16            accuracy 0.996 vs 0.971 if it always said no; real cases rated unlikely: 0 of 7
+   t8_21            accuracy 1.000 vs 0.971 if it always said no; real cases rated unlikely: 0 of 7
+   kmt2a            accuracy 0.992 vs 0.945 if it always said no; real cases rated unlikely: 0 of 13
+   complex_or_del7  accuracy 0.841 vs 0.841 if it always said no; real cases rated unlikely: 23 of 37
+
+HEALTHY-VS-AML CHECK (all 246 are AML): {np.str_('control'): 1, np.str_('indeterminate'): 2, np.str_('not_excluded'): 243} -> AML not excluded 99% (96-100%)
+
+wrote results/exp32_amlcg.json

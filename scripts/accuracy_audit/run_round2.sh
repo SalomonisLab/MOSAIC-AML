@@ -15,3 +15,6 @@ run exp22_gate_retrain         # healthy-vs-AML check trained with TARGET-AML's 
 run exp23_label_hygiene        # mutation models trained and scored on specimens that hold leukaemia
 run exp24_cnv_events           # chromosome-arm copy events read from expression, against TARGET-AML's cytogenetic columns
 run exp25_input_units          # the same patients as counts, TPM, FPKM and counts per gene length
+run exp34_gate_healthy         # healthy-vs-AML check retrained with healthy marrows of three RNA-seq cohorts, each held out in turn (needs build_healthy.py and score_amlcg.py)
+run exp35_gate_nested          # the same with the cut-off set on the training side (leave one cohort out), four AML cohorts, remission marrow as not AML
+run exp36_gate_genome          # whole-transcriptome versions: 300 to 14,237 genes, two penalties

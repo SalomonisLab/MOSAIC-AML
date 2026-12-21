@@ -135,6 +135,14 @@ export function gateExternalOf(gate) {
     internalAuroc: first(g.cv_auc, g.cv_auroc),
   };
   out.hasExternal = out.auroc !== null || out.healthySpecificity !== null || out.falseAmlRate !== null;
+  // healthy and AML bone marrow from public RNA-seq cohorts the check was never fitted on (deliverables/validation_amlcg.json); the microarray figures above are the only others
+  const r = obj(g.external_rnaseq);
+  out.rnaseq = num(r.n_healthy) !== null && num(r.healthy_control) !== null
+    ? { nHealthy: r.n_healthy, healthyControl: r.healthy_control, healthyIndeterminate: num(r.healthy_indeterminate) !== null ? r.healthy_indeterminate : null,
+        healthyNotExcluded: num(r.healthy_not_excluded) !== null ? r.healthy_not_excluded : null,
+        nAml: num(r.n_aml) !== null ? r.n_aml : null, amlNotExcluded: num(r.aml_not_excluded) !== null ? r.aml_not_excluded : null,
+        nCohorts: Array.isArray(r.healthy_cohorts) ? r.healthy_cohorts.length : null }
+    : null;
   return out;
 }
 
