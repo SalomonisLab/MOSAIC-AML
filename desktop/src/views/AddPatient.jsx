@@ -6,7 +6,7 @@ const api = window.mosaic;
 export default function AddPatient({ onClose, onStarted }) {
   const [f, setF] = useState({
     name: "", kind: "sc", input: "", bulkColumn: "", mutations: "", age: "", eln: "",
-    sex: "", wbc: "", blasts_bm: "", blasts_pb: "", induction: "", diseaseStage: "", vcf: "", maf: "", fusions: "", forceAml: false,
+    sex: "", wbc: "", blasts_bm: "", blasts_pb: "", induction: "", diseaseStage: "", vcf: "", maf: "", fusions: "", bam: "", bamSame: false, forceAml: false,
   });
   const [bulkCols, setBulkCols] = useState([]);
   const [moreClin, setMoreClin] = useState(false);
@@ -91,7 +91,7 @@ export default function AddPatient({ onClose, onStarted }) {
         </div>
 
         <button type="button" className="btn ghost small" onClick={() => setMoreClin((v) => !v)}>
-          {moreClin ? "Hide extra clinical & sequencing details" : "More clinical & sequencing details (WBC, blasts, sex, VCF/fusions, --force-aml)…"}
+          {moreClin ? "Hide extra clinical & sequencing details" : "More clinical & sequencing details (WBC, blasts, sex, VCF/fusions, RNA reads, --force-aml)…"}
         </button>
 
         {moreClin && (
@@ -140,6 +140,20 @@ export default function AddPatient({ onClose, onStarted }) {
                 {f.fusions && <code className="path" title={f.fusions}>{f.fusions.split(/[\\/]/).pop()}</code>}
               </div>
             </div>
+            <div className="field" data-bam-field><span>This patient's RNA-seq reads <em>(optional, .bam with its .bai index)</em></span>
+              <div className="pick">
+                <button type="button" className="btn small" onClick={async () => { const p = await api.pickInput("bam"); if (p) setF((x) => ({ ...x, bam: p, bamSame: false })); }}><FileUp size={13} /> Choose BAM</button>
+                {f.bam && <button type="button" className="btn ghost small" onClick={() => setF((x) => ({ ...x, bam: "", bamSame: false }))}>Clear</button>}
+              </div>
+              {f.bam && <code className="path" title={f.bam}>{f.bam.split(/[\\/]/).pop()}</code>}
+              <span className="muted small">The reads themselves are checked for hotspot mutations, the NPM1 insertion, FLT3-ITD and truncating variants, and added to the expression result. Takes about a minute; nothing leaves this computer.</span>
+              {f.bam && (
+                <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 4 }} data-bam-same>
+                  <input type="checkbox" checked={Boolean(f.bamSame)} onChange={(e) => setF((x) => ({ ...x, bamSame: e.target.checked }))} />
+                  <span>These reads are from the same specimen as the expression file. The app cannot check this, and reads from another patient would give wrong likelihoods.</span>
+                </label>
+              )}
+            </div>
             <label className="field" style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 }}>
               <input type="checkbox" checked={Boolean(f.forceAml)} onChange={(e) => setF((x) => ({ ...x, forceAml: e.target.checked }))} />
               <span>Confirmed AML — bypass healthy-marrow control gate (<code>--force-aml</code>)</span>
@@ -151,7 +165,7 @@ export default function AddPatient({ onClose, onStarted }) {
         <div className="modal-foot">
           <span className="muted small">Runs on this computer. Takes about 1 to 5 minutes.</span>
           <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-          <button className="btn primary" disabled={busy || !f.input || !f.name.trim()}>{busy ? "Starting…" : "Start analysis"}</button>
+          <button className="btn primary" disabled={busy || !f.input || !f.name.trim() || (Boolean(f.bam) && !f.bamSame)}>{busy ? "Starting…" : "Start analysis"}</button>
         </div>
       </form>
     </div>

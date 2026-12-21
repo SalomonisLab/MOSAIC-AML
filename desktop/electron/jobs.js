@@ -53,6 +53,7 @@ function runIngest({ python, engine, pipeline, outRoot, runId = "run", job, watc
   if (job.vcf) args.push(`--vcf=${String(job.vcf)}`);
   if (job.maf) args.push(`--maf=${String(job.maf)}`);
   if (job.fusions) args.push(`--fusions=${String(job.fusions)}`);
+  if (job.bam) args.push(`--bam=${String(job.bam)}`);
   if (job.age !== undefined && job.age !== null && job.age !== "") args.push(`--age=${String(job.age)}`);
   if (job.eln) args.push(`--eln=${job.eln}`);
   if (job.sex) args.push(`--sex=${String(job.sex)}`);

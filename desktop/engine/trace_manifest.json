@@ -26,6 +26,8 @@
     "pipeline/drug_response_model.pkl",
     "pipeline/holdout_samples.txt",
     "pipeline/ingest_patient.py",
+    "pipeline/rna_reads_catalogue.json",
+    "pipeline/rna_reads_rates.json",
     "pipeline/sc_multiplatform_mil_weights.npz",
     "pipeline/survival_model.pkl"
   ],

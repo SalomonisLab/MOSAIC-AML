@@ -362,6 +362,10 @@ export function mutationRows(report) {
       nTrain: r.n_pos_train ?? null,
       basis: r.calibration_basis || null, source: r.source || "", routed,
       supplied, likelihood: likelihoodLabel(r),
+      // what the patient's own RNA reads showed for this category (null when no BAM was given or none of its sites was read)
+      reads: r.read_evidence && typeof r.read_evidence === "object" ? r.read_evidence : null,
+      readsAuroc: num(r.read_evidence && r.read_evidence.auroc_with_reads),
+      expressionProbability: num(r.expression_probability),
     };
   });
   // Listed rows first (rated ones, then the weak models' flags), then the rest with the unrated weak models last; each group by likelihood.
@@ -565,6 +569,7 @@ export function summaryLines(report) {
   if (!qcFail) {
     // The same bands the Mutations table uses: likely = 50% or more, possible = 20% to 50%, below that the row is "unlikely".
     const allRows = mutationRows(report);
+    const readsUsed = Boolean(report.rna_reads && report.rna_reads.available);          // the patient's RNA reads were counted and folded in
     const rated = allRows.filter((r) => !r.weak && r.calibrated !== null);
     const likely = rated.filter((r) => r.calibrated >= LIKELY_AT);
     const possible = rated.filter((r) => r.calibrated >= POSSIBLE_AT && r.calibrated < LIKELY_AT);
@@ -580,9 +585,9 @@ export function summaryLines(report) {
     } else if (weak.length) {
       add(`Only ${weak.length} weak (low-accuracy) mutation signal${weak.length > 1 ? "s" : ""} flagged; no confident expression-based call.`);
     } else if (rated.length) {
-      add(`No mutation reached ${pct(POSSIBLE_AT)} likelihood from expression.`);
+      add(`No mutation reached ${pct(POSSIBLE_AT)} likelihood from ${readsUsed ? "expression and RNA reads" : "expression"}.`);
     } else {
-      add("No mutation was called from expression.");
+      add(`No mutation was called from ${readsUsed ? "expression and RNA reads" : "expression"}.`);
     }
   }
   const mm = referenceMismatchOf(report);

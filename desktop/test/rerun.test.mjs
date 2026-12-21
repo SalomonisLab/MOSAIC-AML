@@ -77,6 +77,14 @@ test("planRerun lists, with the reason, a patient whose input file has moved, an
   for (const p of ["C:/data/x.maf", "C:/data/x.vcf"]) assert.ok(seen.includes(p), `${p} was checked`);
 });
 
+test("planRerun checks the patient's RNA-read file too: a re-run without it would drop what the reads added", () => {
+  const exists = (p) => !/gone/.test(p);
+  const plan = planRerun([done("has-bam", "0.1.0", { bam: "C:/reads/p1.bam" }), done("lost-bam", "0.1.0", { bam: "C:/reads/gone-p2.bam" })], "0.2.0", exists);
+  assert.deepEqual(plan.eligible.map((p) => p.id), ["has-bam"]);
+  assert.deepEqual(plan.skipped.map((p) => p.id), ["lost-bam"]);
+  assert.match(plan.skipped[0].reason, /gone-p2\.bam/);
+});
+
 // --- the queue ------------------------------------------------------------------------------------------------------------
 
 function fakeQueue() {

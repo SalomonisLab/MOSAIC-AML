@@ -198,6 +198,10 @@ def ingest_cmd(a, python):
         cmd += _opt("--maf", a.maf)
     if getattr(a, "fusions", None):
         cmd += _opt("--fusions", a.fusions)
+    if getattr(a, "bam", None):
+        cmd += _opt("--bam", a.bam)
+    if getattr(a, "read_evidence", None):
+        cmd += _opt("--read-evidence", a.read_evidence)
     if a.eln:
         cmd += _opt("--eln", a.eln)
     if a.age is not None:
@@ -303,6 +307,7 @@ def main(argv=None):
     g.add_argument("--bulk-column", default=None)
     g.add_argument("--mutations", default=""); g.add_argument("--age", type=float, default=None); g.add_argument("--eln", default=None)
     g.add_argument("--vcf", default=None); g.add_argument("--maf", default=None); g.add_argument("--fusions", default=None)
+    g.add_argument("--bam", default=None); g.add_argument("--read-evidence", default=None)
     g.add_argument("--sex", default=None); g.add_argument("--wbc", type=float, default=None)
     g.add_argument("--blasts-bm", type=float, default=None); g.add_argument("--blasts-pb", type=float, default=None)
     g.add_argument("--induction", default=None)
