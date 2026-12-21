@@ -1687,5 +1687,151 @@ class TestRound10ReaderFixes(unittest.TestCase):
         self.assertEqual(IP.normalize_mutations(["t(15;17) (neg)", "NPM1"]), (["NPM1"], ["t(15;17) (neg)"]))
 
 
+class TestSequencedCategoryFlags(unittest.TestCase):
+    """The Mutations table's "sequenced" flag marks the category a variant falls in, not every category of its gene.
+
+    On 151 TCGA-LAML patients' MAFs the old rule (a bare gene token marks every category of the gene) marked DNMT3A R882 for the 14
+    patients whose DNMT3A variant was a truncation or another codon, TP53 loss of function for 6 whose only TP53 variant was a
+    missense, and KRAS G12 / G13 for 2 whose KRAS variant was A146T or I36M: 246 flags, 219 right (89.0%)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import ingest_patient as IP
+        from amlmm.bulk_predictor import BulkMutationPredictor
+        cls.IP = IP
+        cls.cats = list(BulkMutationPredictor.load(IP.BULK_PKL).categories)
+
+    def _flags_from_maf(self, rows, typed=()):
+        """The categories the app marks as supplied for a MAF (and typed tokens): the real reader and the real rule."""
+        import argparse
+        IP = self.IP
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "p.maf")
+            _write_maf(p, rows)
+            toks, _eln, _wit, summ = IP._load_sequencing_files(argparse.Namespace(vcf=None, maf=p, fusions=None))
+        typed = list(typed)
+        present = IP.normalize_mutations(typed + list(toks))[0]
+        sequenced = IP._preserve_sequenced_variants(IP._accepted_typed_tokens(typed) + list(toks), present)
+        flags = IP._supplied_flags(self.cats, sequenced, IP._supplied_evidence(typed, summ))
+        return {c for c, v in flags.items() if v}
+
+    def _flags_from_typed(self, typed):
+        IP = self.IP
+        typed = list(typed)
+        present = IP.normalize_mutations(typed)[0]
+        sequenced = IP._preserve_sequenced_variants(IP._accepted_typed_tokens(typed), present)
+        flags = IP._supplied_flags(self.cats, sequenced, IP._supplied_evidence(typed, None))
+        return {c for c, v in flags.items() if v}
+
+    def test_the_model_carries_the_categories_the_rule_names(self):
+        for c in ("DNMT3A_R882", "DNMT3A_nonR882", "TP53_hotspot_DBD", "TP53_LOF/splice/frameshift", "KRAS_G12", "KRAS_G13",
+                  "PTPN11_other", "NPM1_exon12_frameshift", "FLT3_ITD", "FLT3_TKD_D835/I836", "FLT3_other_TKD_or_JM", "TET2", "RUNX1_LOF"):
+            self.assertIn(c, self.cats)
+
+    def test_dnmt3a_r882_is_marked_only_for_r882(self):
+        r882 = self._flags_from_maf([_maf_row("DNMT3A", "Missense_Mutation", "p.R882H", 0.45)])
+        self.assertIn("DNMT3A_R882", r882)
+        self.assertNotIn("DNMT3A_nonR882", r882)
+        for vc, hgvsp in (("Frame_Shift_Del", "p.M315*"), ("Nonsense_Mutation", "p.Q615*"), ("Missense_Mutation", "p.R736H")):
+            other = self._flags_from_maf([_maf_row("DNMT3A", vc, hgvsp, 0.45)])
+            self.assertIn("DNMT3A_nonR882", other, hgvsp)
+            self.assertNotIn("DNMT3A_R882", other, hgvsp)       # the old rule marked it: a bare DNMT3A token marked both
+        both = self._flags_from_maf([_maf_row("DNMT3A", "Missense_Mutation", "p.R882H", 0.45),
+                                     _maf_row("DNMT3A", "Nonsense_Mutation", "p.Q615*", 0.30)])
+        self.assertTrue({"DNMT3A_R882", "DNMT3A_nonR882"} <= both)
+
+    def test_tp53_is_marked_for_the_kind_of_variant_it_is(self):
+        missense = self._flags_from_maf([_maf_row("TP53", "Missense_Mutation", "p.R248Q", 0.5)])
+        self.assertEqual({c for c in missense if c.startswith("TP53")}, {"TP53_hotspot_DBD"})
+        for vc, hgvsp in (("Frame_Shift_Ins", "p.P223Rfs*4"), ("Nonsense_Mutation", "p.R342*"), ("Splice_Site", "p.X10_splice")):
+            lof = self._flags_from_maf([_maf_row("TP53", vc, hgvsp, 0.5)])
+            self.assertEqual({c for c in lof if c.startswith("TP53")}, {"TP53_LOF/splice/frameshift"}, hgvsp)
+        # the tetramerization hotspot is outside the DNA-binding domain: the label rule files it under the loss-of-function category
+        tet = self._flags_from_maf([_maf_row("TP53", "Missense_Mutation", "p.R337C", 0.5)])
+        self.assertEqual({c for c in tet if c.startswith("TP53")}, {"TP53_LOF/splice/frameshift"})
+
+    def test_ras_variants_mark_their_own_codon_and_nothing_for_other_codons(self):
+        g12 = self._flags_from_maf([_maf_row("KRAS", "Missense_Mutation", "p.G12D", 0.3)])
+        self.assertEqual({c for c in g12 if c.startswith("KRAS")}, {"KRAS_G12"})
+        g13 = self._flags_from_maf([_maf_row("KRAS", "Missense_Mutation", "p.G13D", 0.3)])
+        self.assertEqual({c for c in g13 if c.startswith("KRAS")}, {"KRAS_G13"})
+        for hgvsp in ("p.A146T", "p.I36M"):                      # the model has no category for these codons
+            other = self._flags_from_maf([_maf_row("KRAS", "Missense_Mutation", hgvsp, 0.3)])
+            self.assertEqual({c for c in other if c.startswith("KRAS")}, set(), hgvsp)
+        nras = self._flags_from_maf([_maf_row("NRAS", "Missense_Mutation", "p.Q61K", 0.3)])
+        self.assertEqual({c for c in nras if c.startswith("NRAS")}, {"NRAS_Q61"})
+
+    def test_hotspot_tokens_and_gene_level_categories_are_still_marked(self):
+        flags = self._flags_from_maf([
+            _maf_row("NPM1", "Frame_Shift_Ins", "p.W288Cfs*12", 0.4, vt="INS"),
+            _maf_row("FLT3", "In_Frame_Ins", "p.E598_F612dup", 0.3, vt="INS"),
+            _maf_row("IDH2", "Missense_Mutation", "p.R140Q", 0.4),
+            _maf_row("TET2", "Nonsense_Mutation", "p.Q1034*", 0.4),
+            _maf_row("SRSF2", "Missense_Mutation", "p.P95H", 0.4),
+            _maf_row("RUNX1", "Frame_Shift_Del", "p.S141Gfs*30", 0.4, vt="DEL")])
+        for c in ("NPM1_exon12_frameshift", "FLT3_ITD", "IDH2_R140", "TET2", "SRSF2", "RUNX1_LOF"):
+            self.assertIn(c, flags)
+        self.assertNotIn("IDH2_R172", flags)
+        self.assertNotIn("FLT3_TKD_D835/I836", flags)
+        # a codon-835 variant is the activation-loop category, any other FLT3 variant is "other TKD or JM"
+        d835 = self._flags_from_maf([_maf_row("FLT3", "Missense_Mutation", "p.D835Y", 0.3)])
+        self.assertEqual({c for c in d835 if c.startswith("FLT3")}, {"FLT3_TKD_D835/I836"})
+        v592 = self._flags_from_maf([_maf_row("FLT3", "Missense_Mutation", "p.V592A", 0.3)])
+        self.assertEqual({c for c in v592 if c.startswith("FLT3")}, {"FLT3_other_TKD_or_JM"})
+
+    def test_a_variant_of_uncertain_significance_marks_nothing(self):
+        flags = self._flags_from_maf([_maf_row("IDH1", "Missense_Mutation", "p.G97D", 0.3), _maf_row("NPM1", "Missense_Mutation", "p.D70N", 0.3)])
+        self.assertEqual(flags, set())
+
+    def test_typed_variants_follow_the_same_rule_and_a_typed_gene_keeps_the_gene_level_reading(self):
+        typed = self._flags_from_typed(["TP53 R248Q"])
+        self.assertEqual({c for c in typed if c.startswith("TP53")}, {"TP53_hotspot_DBD"})
+        typed = self._flags_from_typed(["DNMT3A R736H"])
+        self.assertEqual({c for c in typed if c.startswith("DNMT3A")}, {"DNMT3A_nonR882"})
+        self.assertEqual({c for c in self._flags_from_typed(["DNMT3A R882H"]) if c.startswith("DNMT3A")}, {"DNMT3A_R882"})
+        # the user typed the gene alone: nothing says which category, so the gene-level reading stays (as before)
+        gene_only = self._flags_from_typed(["TP53"])
+        self.assertEqual({c for c in gene_only if c.startswith("TP53")}, {"TP53_hotspot_DBD", "TP53_LOF/splice/frameshift"})
+        # a typed gene next to a file variant of the same gene keeps the gene-level reading too
+        mixed = self._flags_from_maf([_maf_row("TP53", "Missense_Mutation", "p.R248Q", 0.5)], typed=["TP53"])
+        self.assertEqual({c for c in mixed if c.startswith("TP53")}, {"TP53_hotspot_DBD", "TP53_LOF/splice/frameshift"})
+        # a legacy spelling still marks its category
+        self.assertIn("FLT3_ITD", self._flags_from_typed(["FLT3-ITD"]))
+        self.assertIn("NPM1_exon12_frameshift", self._flags_from_typed(["NPM1 W288Cfs*12"]))
+
+    def test_a_variant_that_does_not_say_where_it_is_keeps_the_gene_level_reading(self):
+        flags = self._flags_from_maf([{"Hugo_Symbol": "DNMT3A", "FILTER": "PASS", "Mutation_Status": "Somatic", "t_depth": 200, "t_alt_count": 90}])
+        self.assertTrue({"DNMT3A_R882", "DNMT3A_nonR882"} <= flags)
+
+    def test_a_fusion_flag_still_marks_the_fusion_category(self):
+        IP = self.IP
+        sequenced = IP._preserve_sequenced_variants(["kmt2a"], IP.normalize_mutations(["kmt2a"])[0])
+        flags = IP._supplied_flags(self.cats, sequenced, IP._supplied_evidence([], {"variants": []}))
+        self.assertTrue(flags["KMT2A_fusion"])
+
+    def test_the_category_rule_agrees_with_the_rule_that_labelled_the_training_data(self):
+        """model_categories_for_variant follows bulk_external._fine on every probe where both give a model category."""
+        import bulk_external as BE
+        from amlmm.modalities.vcf_fusion_ingest import model_categories_for_variant
+        probes = [
+            ("FLT3", "p.D835Y", "missense_variant"), ("FLT3", "p.I836del", "inframe_deletion"), ("FLT3", "p.N676K", "missense_variant"),
+            ("FLT3", "p.V592A", "missense_variant"), ("NPM1", "p.W288Cfs*12", "frameshift_variant"), ("NPM1", "p.D70N", "missense_variant"),
+            ("DNMT3A", "p.R882H", "missense_variant"), ("DNMT3A", "p.M315*", "stop_gained"), ("DNMT3A", "p.K829R", "missense_variant"),
+            ("IDH1", "p.R132H", "missense_variant"), ("IDH1", "p.G97D", "missense_variant"), ("IDH2", "p.R140Q", "missense_variant"),
+            ("IDH2", "p.R172K", "missense_variant"), ("NRAS", "p.G12D", "missense_variant"), ("NRAS", "p.G13R", "missense_variant"),
+            ("NRAS", "p.Q61K", "missense_variant"), ("KRAS", "p.G12D", "missense_variant"), ("KRAS", "p.G13D", "missense_variant"),
+            ("KRAS", "p.A146T", "missense_variant"), ("PTPN11", "p.E76K", "missense_variant"), ("PTPN11", "p.G503A", "missense_variant"),
+            ("TP53", "p.R248Q", "missense_variant"), ("TP53", "p.R337C", "missense_variant"), ("TP53", "p.R342*", "stop_gained"),
+            ("TP53", "p.P223Rfs*4", "frameshift_variant"), ("RUNX1", "p.R201Q", "missense_variant"), ("WT1", "p.S381Qfs*5", "frameshift_variant"),
+            ("SF3B1", "p.K700E", "missense_variant"), ("SF3B1", "p.K666N", "missense_variant"), ("SF3B1", "p.R625C", "missense_variant"),
+            ("U2AF1", "p.S34F", "missense_variant"), ("U2AF1", "p.Q157R", "missense_variant"), ("KIT", "p.D816V", "missense_variant"),
+            ("KIT", "p.N822K", "missense_variant"), ("JAK2", "p.V617F", "missense_variant"), ("CEBPA", "p.K313dup", "inframe_insertion"),
+            ("CEBPA", "p.P23Hfs*3", "frameshift_variant"), ("CEBPA", "p.Q311*", "stop_gained")]
+        for gene, hgvsp, vc in probes:
+            want = BE._fine(gene, hgvsp, vc)
+            got = model_categories_for_variant(gene, hgvsp, vc)
+            self.assertEqual(sorted(got), sorted(want), (gene, hgvsp))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

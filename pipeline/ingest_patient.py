@@ -866,17 +866,81 @@ def normalize_bulk(ser, ref, scale):
     return ser / total * size, "%s, rescaled to %g per sample" % (scale, size)
 
 
-def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None, age=None):
+def _supplied_evidence(typed_tokens, seq_summary):
+    """What the report's per-category "sequenced" flag is built from, beyond the token list itself.
+
+    A bare gene token ("DNMT3A", "TP53") says the gene carries a variant. Read as "every variant-level category of the gene is
+    sequenced" it marked categories the file does not show: on 151 TCGA-LAML patients' MAFs, DNMT3A R882 for the 14 whose DNMT3A
+    variant was a truncation or another codon, TP53 loss of function for the 6 whose only TP53 variant was a missense
+    (scripts/accuracy_audit/exp26_reader_agreement.py). So a variant that says where it is (a sequencing file, or a typed 'GENE
+    change') marks the category it falls in (`categories`, by the rule that labelled the model's data), and its bare gene token
+    stops marking the gene's other categories (`drop_bare`). A bare gene the user typed, and a variant that does not say where
+    it is, keep the gene-level reading.
+    Returns {"categories": [...], "drop_bare": [...]} for bulk_mutation_result."""
+    from amlmm.modalities.vcf_fusion_ingest import model_categories_for_variant, _is_anchoring_variant
+    categories, placed, unplaced = set(), set(), set()
+
+    def take(gene, hgvsp, consequence, token):
+        cats = model_categories_for_variant(gene, hgvsp, consequence, token)
+        g = str(gene or "").upper()
+        if cats is None:
+            unplaced.add(g)
+            return False
+        categories.update(cats)
+        placed.add(g)
+        return True
+
+    for v in (seq_summary or {}).get("variants") or []:
+        if _is_anchoring_variant(v):
+            take(v.get("gene"), v.get("hgvsp"), v.get("consequence"), v.get("token"))
+    for raw in typed_tokens or []:
+        t = str(raw).strip()
+        if not t:
+            continue
+        r = _resolve_typed_token(t)
+        if r["status"] != "accepted":
+            continue
+        if r["kind"] == "variant" and r["gene"] and r["change"] and take(r["gene"], r["change"], "", r["canonical"]):
+            continue
+        for f in normalize_mutations([t])[0]:            # anything else typed keeps its gene-level reading
+            unplaced.add(str(f).upper())
+    return {"categories": sorted(categories), "drop_bare": sorted(placed - unplaced)}
+
+
+def _supplied_flags(categories, present_truth, supplied=None):
+    """{category: bool}: does the typed / sequenced evidence mark this mutation category as supplied?
+
+    A category is marked when the evidence names its gene, the category itself, or (a whole-gene category such as SRSF2) any
+    variant of its gene, e.g. SRSF2_P95 (Round 5 C5 fix); and, with `supplied` (see _supplied_evidence), when a variant that
+    says where it is falls in the category. `supplied` also takes a bare gene token out of the gene-level reading when the
+    variants of that gene have all been placed, so a DNMT3A truncation no longer marks DNMT3A R882."""
+    truth = {str(t).upper() for t in present_truth}
+    exact = set()
+    if supplied is not None:
+        truth -= {str(g).upper() for g in supplied.get("drop_bare") or ()}
+        exact = {str(c).upper() for c in supplied.get("categories") or ()}
+    truth_genes = {t.split("_")[0].upper() for t in truth}
+    out = {}
+    for cat in categories:
+        gene = cat.split("_")[0].upper()                    # coarse gene for a cross-check vs supplied truth
+        out[cat] = bool(gene in truth or cat.upper() in truth or cat.upper() in exact
+                        or ("_" not in cat and gene in truth_genes))
+    return out
+
+
+def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None, age=None, supplied=None):
     """PRIMARY mutation caller: predict ~50 variant-level categories from a LINEAR gene-expression Series
     (a single-cell bulk-equivalent with ref='sc', or an uploaded bulk sample with ref='beataml').
-    Returns (predictions_list, caller_meta, AgentResult) or (None, None, None) if the model isn't available."""
+    Returns (predictions_list, caller_meta, AgentResult) or (None, None, None) if the model isn't available.
+
+    `supplied` is `_supplied_evidence(...)`: with it, a variant that says where it is marks only the category it falls in;
+    without it (a caller that has only a token list) a bare gene token marks every category of the gene."""
     if not os.path.exists(BULK_PKL):
         return None, None, None
     BP = BulkMutationPredictor.load(BULK_PKL)
     adapter_summary = BP.use_cohort_adapter(adapter) if adapter else None   # opt-in, cohort-specific
     calls = BP.predict(expr_linear, ref=ref)                 # {category: {probability, calibrated_probability, call, ...}}
-    truth = {str(t).upper() for t in present_truth}
-    truth_genes = {t.split("_")[0].upper() for t in truth}
+    flagged = _supplied_flags(calls.keys(), present_truth, supplied)
     preds = []
     for cat, v in calls.items():
         pr = dict(v); pr["mutation"] = cat
@@ -884,9 +948,7 @@ def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None, age
         pr["cv_auroc"] = v.get("cv_auroc")
         pr["heldout_auc"] = None
         pr.setdefault("source", "bulk_rna (BeatAML-trained, variant-level)")
-        gene = cat.split("_")[0].upper()                    # coarse gene for a cross-check vs supplied truth
-        # Match whole-gene categories (e.g. SRSF2) against variant tokens (e.g. SRSF2_P95) too (Round 5 C5 fix)
-        pr["supplied_truth"] = ("present" if (gene in truth or cat.upper() in truth or ("_" not in cat and gene in truth_genes)) else None)
+        pr["supplied_truth"] = "present" if flagged.get(cat) else None
         preds.append(pr)
     # Apply granularity-safe calibration INSIDE the pipeline BEFORE therapy/drug_layer/survival_layer
     # consume mutation probabilities so there is ZERO post-hoc split-brain (Round 4 C2 fix).
@@ -1255,7 +1317,8 @@ def main_bulk(args, cfg, run_dir, sample_key):
         else:
             _status(run_dir, "running", "mutation_calling", "predicting drivers + fusion signatures from bulk RNA (primary)")
             mut_preds, mut_caller, _ = bulk_mutation_result(ser, sequenced_all, ref=args.bulk_ref,
-                                                            adapter=args.cohort_adapter, age=args.age)
+                                                            adapter=args.cohort_adapter, age=args.age,
+                                                            supplied=_supplied_evidence(manual_raw_tokens, seq_summary))
             if mut_preds is None:
                 raise RuntimeError("bulk mutation predictor not found (pipeline/bulk_mutation_predictor.pkl)")
             top_present = [p["mutation"] for p in mut_preds
@@ -1643,7 +1706,8 @@ def main():
         else:
             try:
                 mut_preds, mut_caller, mut_res = bulk_mutation_result(pb_equiv, sequenced_all, ref="sc",
-                                                                      adapter=args.cohort_adapter, age=args.age)
+                                                                      adapter=args.cohort_adapter, age=args.age,
+                                                                      supplied=_supplied_evidence(manual_raw_tokens, seq_summary))
             except Exception as _e:
                 print("WARN bulk mutation caller skipped: %s" % _e, file=sys.stderr)
             # Always build sequenced therapy/test panels even if expression mutation caller fails (Round 7 M8)
