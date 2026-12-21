@@ -1497,3 +1497,239 @@ test("v0.2.7: a suspected-APL call with no junction read behind it reads exactly
     assert.match(text(banner), /SUSPECTED APL \(RNA signature\):.*Predicted from expression, NOT sequenced — order SAME-DAY PML::RARA FISH \/ RT-PCR\./);
   }
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// v0.2.10: a category the expression model cannot rate (CBL and SMC1A) is rated by the patient's RNA reads alone, never above 49%.
+// The rows below are what the engine writes for such a category (pipeline/test_rna_reads.py, ReadsAloneTests, makes the same rows with the real steps), so these
+// tests read the fields the engine really sets: the abstain confidence stays on the row, the scope is "reads_only", the call is "absent", and there is no
+// expression likelihood to keep.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const ENGINE_ROW = { cohort_percentile: 0.31, cv_auroc: 0.334, heldout_auc: null, n_pos_train: 13, probability: 0.31, threshold: 0.8, supplied_truth: null,
+  source: "bulk_rna (BeatAML-trained, variant-level)", confidence: "abstain: weak (CV AUROC 0.33)", call: "absent" };
+const CBL_STRONG = "30 of 100 RNA reads show the change (chr11:119278000 C>T nonsense Q10*, 30.0%)";
+const CBL_WEAK = "4 of 60 RNA reads show the change (chr11:119278000 C>T nonsense Q10*, 7.0%)";
+const SMC1A_NONE = "RNA reads cover the gene (200 reads per base on average) and show no nonsense, frameshift or splice-site change; missense changes were not examined";
+const aloneBasis = (found, share) => `chance this is mutated, from the patient's RNA reads alone: ${found}. The expression model cannot rate this gene; ${share}% of the BeatAML patients carry it, and from the reads alone the likelihood is shown as at most 49% (39% for a missense or in-frame change alone).`;
+const READS_ALONE_CBL = { auroc: 0.8409, ci95: [0.4382, 0.99], carrier_specimens: 7, carrier_donors: 5 };
+const READS_ALONE_SMC1A = { auroc: 0.9824, ci95: [0.9685, 0.9935], carrier_specimens: 7, carrier_donors: 7 };
+const ALONE_CBL = { ...ENGINE_ROW, mutation: "CBL", calibrated_probability: 0.49, calibration_scope: "reads_only", expression_call: "absent", calibration_basis: aloneBasis(CBL_STRONG, "1.8"),
+  read_evidence: { status: "positive", support: "strong", source: "denovo", alt_reads: 30, depth: 100, vaf: 0.3, site: "chr11:119278000 C>T nonsense Q10*", log_likelihood_ratio: 4.741, sentence: CBL_STRONG, reads_alone: READS_ALONE_CBL } };
+const ALONE_CBL_WEAK = { ...ALONE_CBL, calibrated_probability: 0.2006, calibration_basis: aloneBasis(CBL_WEAK, "1.8"),
+  read_evidence: { ...ALONE_CBL.read_evidence, support: "weak", alt_reads: 4, depth: 60, vaf: 0.07, log_likelihood_ratio: 2.635, sentence: CBL_WEAK } };
+const ALONE_SMC1A = { ...ENGINE_ROW, mutation: "SMC1A", calibrated_probability: 0.0124, calibration_scope: "reads_only", expression_call: "absent", calibration_basis: aloneBasis(SMC1A_NONE, "1.8"),
+  read_evidence: { status: "negative", source: "denovo", alt_reads: null, depth: null, vaf: null, site: null, log_likelihood_ratio: -0.358, sentence: SMC1A_NONE, reads_alone: READS_ALONE_SMC1A } };
+// a clean specimen on the validated profile with the missense scan: the state N, whose ratio is far below the plain absence's, so the likelihood ends well under 1%
+const SMC1A_CLEAN = "RNA reads cover the gene (200 reads per base on average) and show no nonsense, frameshift, splice-site, missense or in-frame change";
+const ALONE_SMC1A_CLEAN = { ...ALONE_SMC1A, calibrated_probability: 0.0013, calibration_basis: aloneBasis(SMC1A_CLEAN, "1.8"),
+  read_evidence: { ...ALONE_SMC1A.read_evidence, state: "N", log_likelihood_ratio: -2.606, sentence: SMC1A_CLEAN } };
+// the same category when the reads say nothing: the engine leaves it as the weak model left it, with the reads' sentence attached
+const UNRATED_SMC1A = { ...ENGINE_ROW, mutation: "SMC1A", calibrated_probability: null, calibration_scope: "abstained", calibration_basis: "abstained: model CV accuracy below reliability floor",
+  read_evidence: { status: "low_coverage", source: "denovo", alt_reads: null, depth: null, vaf: null, site: null, log_likelihood_ratio: 0.0, sentence: "too few RNA reads cover the site to say" } };
+const aloneReport = (rows, rr = {}) => labelReport(rows, { rna_reads: { available: true, source: "patient.bam", profile: { validated: true }, categories_with_reads: 2, probabilities_changed: 2, notes: [], ...rr } });
+const ALONE_BOTH = { reads_alone: { rated: ["CBL", "SMC1A"], ceiling: 0.49 } };
+
+test("v0.2.10: a row the reads rate alone is a rated row, not a weak model's: 49% reads as possible and never likely, and a row the reads could not rate stays not rated", () => {
+  assert.equal(R.ratedByReads(ALONE_CBL), true);
+  assert.equal(R.isWeakCall(ALONE_CBL), false);
+  assert.deepEqual(R.verdictOf(ALONE_CBL), { level: "low", text: "possible" });
+  assert.deepEqual(R.verdictOf(ALONE_CBL_WEAK), { level: "low", text: "possible" });
+  assert.deepEqual(R.verdictOf(ALONE_SMC1A), { level: "none", text: "unlikely" });
+  assert.equal(R.ratedByReads(UNRATED_SMC1A), false);
+  assert.equal(R.isWeakCall(UNRATED_SMC1A), true);
+  assert.deepEqual(R.verdictOf(UNRATED_SMC1A), { level: "unrated", text: "not rated" });
+  // only the engine's own marker together with a number lifts the abstention
+  for (const odd of [{ calibration_scope: "abstained" }, { calibration_scope: "expression+reads" }, { calibration_scope: undefined }, { calibrated_probability: null }, { calibrated_probability: "0.49" }, { calibrated_probability: NaN }]) {
+    const r = { ...ALONE_CBL, ...odd };
+    assert.equal(R.ratedByReads(r), false, JSON.stringify(odd));
+    assert.equal(R.isWeakCall(r), true, JSON.stringify(odd));
+    assert.equal(R.verdictOf(r).text, "not rated", JSON.stringify(odd));
+  }
+  assert.equal(R.ratedByReads(null), false);
+  assert.equal(R.ratedByReads(undefined), false);
+  // a row the expression model rates is not touched by this
+  const plain = lrow("KRAS_G12", "present", 0.04, { calibration_scope: "expression+reads" });
+  assert.equal(R.ratedByReads(plain), false);
+  assert.equal(R.isWeakCall(plain), false);
+});
+
+test("v0.2.10: mutationRows marks the rows the reads rate alone, lists one from 20% up, sorts it among the rated rows and leaves the unrated weak model last", () => {
+  const rows = R.mutationRows(aloneReport([weakRow("SETBP1"), ALONE_SMC1A, lrow("KRAS_G12", "present", 0.04), ALONE_CBL, lrow("FLT3_ITD", "present", 0.91)], ALONE_BOTH));
+  assert.deepEqual(rows.map((r) => r.category), ["FLT3_ITD", "CBL", "KRAS_G12", "SMC1A", "SETBP1"]);
+  assert.deepEqual(rows.map((r) => r.readsAlone), [false, true, false, true, false]);
+  assert.deepEqual(rows.map((r) => r.weak), [false, false, false, false, true]);
+  assert.deepEqual(rows.map((r) => r.verdict.text), ["likely", "possible", "unlikely", "unlikely", "not rated"]);
+  assert.deepEqual(rows.map((r) => r.notable), [true, true, false, false, false]);
+  const cbl = rows[1];
+  assert.equal(cbl.calibrated, 0.49);
+  assert.equal(cbl.call, "absent");
+  assert.equal(cbl.confidentPresent, false);                      // the reads alone never make a finding
+  assert.equal(cbl.expressionProbability, null);                  // the expression model gave no likelihood
+  assert.equal(cbl.calibrationScope, "reads_only");
+  assert.equal(cbl.reads.status, "positive");
+  assert.match(cbl.basis, /^chance this is mutated, from the patient's RNA reads alone: 30 of 100 RNA reads/);
+  // a report from before this release (no reads-only rows) has no row marked
+  assert.ok(R.mutationRows(readsReport()).every((r) => r.readsAlone === false));
+});
+
+test("v0.2.10: the Mutations table shows a row the reads rate alone like a rated row: its words and bar, 'reads only' for its accuracy, the engine's sentence on hover, no cut-off call, no abstain chip", async () => {
+  const markup = await render("Mutations", { report: aloneReport([lrow("FLT3_ITD", "present", 0.91), ALONE_CBL, ALONE_SMC1A, weakRow("SETBP1")], ALONE_BOTH), showAll: true });
+  const rowOf = (gene) => text("<tr" + (markup.split("<tr").find((s) => s.includes(`<b>${gene}</b>`)) || ""));
+  assert.match(rowOf("CBL"), /reads show it .*possible .*49%.*reads only/);
+  assert.match(rowOf("SMC1A"), /reads do not .*unlikely .*1%.*reads only/);
+  assert.doesNotMatch(rowOf("CBL") + rowOf("SMC1A"), /abstain|not rated|internal only|CV 0\.33|Ext /);
+  assert.match(rowOf("SETBP1"), /not rated .*abstain/);                                  // the weak model with no reads behind it keeps its chip
+  assert.doesNotMatch(rowOf("FLT3"), /reads only/);
+  assert.equal((markup.match(/>reads only</g) || []).length, 2);
+  // the hover is the engine's own sentence, with the likelihood first; the model's cut-off call is not given for a row the model did not rate
+  assert.match(markup, /Likelihood 49%\. Chance this is mutated, from the patient&#x27;s RNA reads alone: 30 of 100 RNA reads show the change \(chr11:119278000 C&gt;T nonsense Q10\*, 30\.0%\)\. The expression model cannot rate this gene; 1\.8% of the BeatAML patients carry it, and from the reads alone the likelihood is shown as at most 49% \(39% for a missense or in-frame change alone\)\./);
+  assert.equal((markup.match(/Model cut-off call/g) || []).length, 1);                  // the FLT3 ITD row only
+  assert.equal((markup.match(/>abstain</g) || []).length, 1);                           // the unrated weak model only
+  // the chip says what the reads found; there is no expression-alone likelihood to add to it
+  assert.match(markup, /title="30 of 100 RNA reads show the change \(chr11:119278000 C&gt;T nonsense Q10\*, 30\.0%\)\."/);
+  assert.doesNotMatch(markup, /Expression alone gave/);
+  // without Show all, the table lists it from 20% up, and a row under 20% waits
+  const short = await render("Mutations", { report: aloneReport([lrow("FLT3_ITD", "present", 0.91), ALONE_CBL, ALONE_SMC1A, weakRow("SETBP1")], ALONE_BOTH) });
+  assert.match(short, /<b>CBL<\/b>/);
+  assert.doesNotMatch(short, /<b>SMC1A<\/b>/);
+  assert.match(text(short), /Show all 4 categories/);
+});
+
+test("v0.2.10: a row the reads rate alone shows the AUROC of the reads alone with its range and the carriers behind it; a row the model rates keeps 'with reads'; no row shows the wrong one", async () => {
+  const modelRow = lrow("KRAS_G12", "present", 0.5, { read_evidence: { status: "positive", support: "strong", source: "hotspot", log_likelihood_ratio: 2, sentence: "20 of 80 RNA reads show the change", auroc_with_reads: 0.9 } });
+  const stray = { ...ALONE_SMC1A, mutation: "STRAY", read_evidence: { ...ALONE_SMC1A.read_evidence, reads_alone: undefined, auroc_with_reads: 0.77 } };      // an expression-and-reads AUROC on a row the model does not rate
+  const stale = { ...UNRATED_SMC1A, mutation: "STALE", read_evidence: { ...UNRATED_SMC1A.read_evidence, reads_alone: READS_ALONE_SMC1A } };      // a row the reads could not rate that still carries the figures of the reads alone
+  const markup = await render("Mutations", { report: aloneReport([modelRow, ALONE_CBL, ALONE_SMC1A, stray, stale], ALONE_BOTH), showAll: true });
+  const raw = (gene) => "<tr" + (markup.split("<tr").find((s) => s.includes(`<b>${gene}</b>`)) || "");
+  const hover = (gene) => (raw(gene).match(/data-reads-alone-chip="[^"]*" title="([^"]*)"/) || [])[1];
+  assert.match(text(raw("CBL")), /reads only.*reads alone CV 0\.84 \(0\.44 to 0\.99\)/);
+  assert.match(text(raw("SMC1A")), /reads only.*reads alone CV 0\.98 \(0\.97 to 0\.99\)/);
+  assert.match(text(raw("KRAS")), /with reads CV 0\.90/);                                              // a row the model rates keeps the chip of expression and reads together
+  assert.doesNotMatch(text(raw("KRAS")), /reads alone/);
+  assert.doesNotMatch(text(raw("CBL") + raw("SMC1A") + raw("STRAY")), /with reads CV/);               // no row rated by the reads alone says "with reads", stray AUROC or not
+  assert.doesNotMatch(text(raw("STRAY")), /reads alone CV/);                                          // and without the engine's reads-alone figures there is no chip
+  assert.match(markup, /<b>STALE<\/b>/);                                                               // a row with no likelihood is listed, and shows no chip however the figures got there
+  assert.doesNotMatch(text(raw("STALE")), /reads alone CV/);
+  assert.doesNotMatch(raw("STALE"), /data-reads-alone-chip/);
+  assert.match(hover("CBL"), /^Cross-validated on BeatAML specimens with RNA reads: how well the reads alone tell the carriers of this mutation from the others on 7 carrier specimens from 5 donors; the expression model is not used for this gene\. The range is the 95% range over donor-bootstrap resamples\. The range reaches 0\.5, which is chance: the evidence for this gene is thin\.$/);
+  assert.match(hover("SMC1A"), /on 7 carrier specimens from 7 donors; the expression model is not used for this gene\. The range is the 95% range over donor-bootstrap resamples\.$/);
+  assert.doesNotMatch(hover("SMC1A"), /chance/);                                                       // a range that stays well above 0.5 says nothing of the kind
+  // a row the reads could not rate has no likelihood to back with an AUROC, and a report with the old shape has no chip to show
+  const unrated = await render("Mutations", { report: aloneReport([UNRATED_SMC1A, { ...ALONE_CBL, read_evidence: { ...ALONE_CBL.read_evidence, reads_alone: undefined, auroc_with_reads: 0.841 } }], ALONE_BOTH), showAll: true });
+  assert.doesNotMatch(unrated, /reads alone CV|with reads CV|data-reads-alone-chip/);
+  const rows = R.mutationRows(aloneReport([modelRow, ALONE_CBL, stray, UNRATED_SMC1A, stale], ALONE_BOTH));
+  const by = Object.fromEntries(rows.map((r) => [r.category, r]));
+  assert.deepEqual(by.CBL.readsAloneAuroc, { auroc: 0.8409, ci95: [0.4382, 0.99], carrierSpecimens: 7, carrierDonors: 5 });
+  assert.equal(by.CBL.readsAuroc, null);
+  assert.equal(by.STRAY.readsAuroc, null);
+  assert.equal(by.STRAY.readsAloneAuroc, null);
+  assert.equal(by.KRAS_G12.readsAuroc, 0.9);
+  assert.equal(by.KRAS_G12.readsAloneAuroc, null);
+  assert.equal(by.SMC1A.readsAuroc, null);                                                             // the unrated row: neither
+  assert.equal(by.SMC1A.readsAloneAuroc, null);
+  assert.equal(by.STALE.readsAloneAuroc, null);                                                        // a row the reads did not rate gets no AUROC of the reads alone, whatever figures it carries
+  assert.equal(by.STALE.readsAuroc, null);
+});
+
+test("v0.2.10: the chip says chance when the range reaches 0.5 and not before, counts one specimen or one donor in the singular, and shows no range when there is none", async () => {
+  const withBlock = (ci95, carrier_specimens = 7, carrier_donors = 5) => ({ ...ALONE_CBL, read_evidence: { ...ALONE_CBL.read_evidence, reads_alone: { auroc: 0.7, ci95, carrier_specimens, carrier_donors } } });
+  const chipOf = async (row) => {
+    const markup = await render("Mutations", { report: aloneReport([row], ALONE_BOTH), showAll: true });
+    return { words: text(markup), hover: (markup.match(/data-reads-alone-chip="[^"]*" title="([^"]*)"/) || [])[1] };
+  };
+  for (const [ci95, chance] of [[[0.3, 0.9], true], [[0.5, 0.9], true], [[0.51, 0.9], false], [[0.7, 0.9], false]]) {
+    const { words, hover } = await chipOf(withBlock(ci95));
+    assert.ok(typeof hover === "string", `range ${JSON.stringify(ci95)}: the chip is shown`);
+    assert.equal(/The range reaches 0\.5, which is chance: the evidence for this gene is thin\./.test(hover), chance, `range ${JSON.stringify(ci95)}`);
+    assert.match(words, new RegExp(`reads alone CV 0\\.70 \\(${ci95[0].toFixed(2).replace(".", "\\.")} to 0\\.90\\)`));
+  }
+  assert.match((await chipOf(withBlock([0.6, 0.9], 1, 1))).hover, /others on 1 carrier specimen from 1 donor; the expression model is not used/);
+  assert.match((await chipOf(withBlock([0.6, 0.9], 2, 1))).hover, /others on 2 carrier specimens from 1 donor; /);
+  assert.match((await chipOf(withBlock([0.6, 0.9], 1, 2))).hover, /others on 1 carrier specimen from 2 donors; /);
+  assert.match((await chipOf(withBlock([0.6, 0.9], 3, null))).hover, /others on 3 carrier specimens; the expression model/);          // the donors are not said when the engine does not say them
+  assert.match((await chipOf(withBlock([0.6, 0.9], null, null))).hover, /from the others; the expression model is not used/);        // nor is anything behind it
+  const none = await chipOf(withBlock(null));
+  assert.match(none.words, /reads alone CV 0\.70(?! \()/);                                              // no range, no brackets
+  assert.doesNotMatch(none.hover, /95% range|reaches 0\.5/);
+});
+
+test("v0.2.10: readsAloneOf reads the AUROC of the reads alone and refuses what is malformed", () => {
+  assert.deepEqual(R.readsAloneOf({ reads_alone: READS_ALONE_CBL }), { auroc: 0.8409, ci95: [0.4382, 0.99], carrierSpecimens: 7, carrierDonors: 5 });
+  assert.deepEqual(R.readsAloneOf({ reads_alone: { auroc: 0.9 } }), { auroc: 0.9, ci95: null, carrierSpecimens: null, carrierDonors: null });
+  for (const odd of [undefined, null, "x", {}, { reads_alone: null }, { reads_alone: "x" }, { reads_alone: { auroc: "0.9" } }, { reads_alone: { auroc: NaN } }, { reads_alone: { ci95: [0.1, 0.9] } }]) {
+    assert.equal(R.readsAloneOf(odd), null, JSON.stringify(odd));
+  }
+  for (const ci95 of [[0.5], [0.5, 0.9, 1], ["a", 1], [null, 1], [0.5, null], [0.5, "b"], [0.5, NaN], "0.5 to 1"]) assert.equal(R.readsAloneOf({ reads_alone: { auroc: 0.9, ci95 } }).ci95, null, JSON.stringify(ci95));
+});
+
+test("v0.2.10: a likelihood from the reads alone under 1% reads 'under 1%' and every other likelihood is printed as it was", async () => {
+  assert.equal(R.pctReads(0.0013, true), "under 1%");
+  assert.equal(R.pctReads(0.0099, true), "under 1%");
+  assert.equal(R.pctReads(0, true), "under 1%");
+  assert.equal(R.pctReads(0.01, true), "1%");
+  assert.equal(R.pctReads(0.0124, true), "1%");
+  assert.equal(R.pctReads(0.0013), "0%");                                                              // a likelihood from expression keeps its figure
+  assert.equal(R.pctReads(0.0013, false), "0%");
+  assert.equal(R.pctReads(null, true), "–");
+  const markup = await render("Mutations", { report: aloneReport([ALONE_SMC1A_CLEAN, lrow("KRAS_G12", "present", 0.004), ALONE_CBL], ALONE_BOTH), showAll: true });
+  const raw = (gene) => "<tr" + (markup.split("<tr").find((s) => s.includes(`<b>${gene}</b>`)) || "");
+  assert.match(text(raw("SMC1A")), /unlikely .*under 1%.*reads only/);
+  assert.match(raw("SMC1A"), /title="Likelihood under 1%\. Chance this is mutated, from the patient&#x27;s RNA reads alone: RNA reads cover the gene/);
+  assert.match(text(raw("KRAS")), /unlikely .*0%/);
+  assert.doesNotMatch(text(raw("KRAS")), /under 1%/);
+  assert.match(text(raw("CBL")), /possible .*49%/);
+  const plain = await render("Mutations", { report: aloneReport([ALONE_SMC1A], ALONE_BOTH), showAll: true });                  // 1.2% stays 1%
+  assert.match(text(plain), /unlikely .*1%.*reads only/);
+  assert.doesNotMatch(text(plain), /under 1%/);
+  const drug = text(await render("Treatment", { report: v2({ drug_response: { available: true, top_by_tier: { approved_AML: [{ inhibitor: "Venetoclax", utility: 0.2, prob_sensitive: 0.004 }] } } }) }));
+  assert.match(drug, /Venetoclax.*0%/);                                                                // a bar that is not told it shows reads alone prints its figure as it always did
+  assert.doesNotMatch(drug, /under 1%/);
+});
+
+test("v0.2.10: the sentence under the measured table says where the reads are used, from the counts, in every case", () => {
+  const b = (o) => ({ categories: 44, categories_with_reads: 43, reads_alone: ["CBL", "SMC1A"], ...o });
+  const from = "from the reads alone, which the expression model cannot rate";
+  assert.equal(R.readsUsedSentence(b()), `The reads refine the likelihood of 41 of the 44 categories checked and rate CBL and SMC1A ${from}; the other category has too few carriers; no category was left out for looking worse.`);
+  assert.equal(R.readsUsedSentence(b({ categories_with_reads: 41 })), `The reads refine the likelihood of 39 of the 44 categories checked and rate CBL and SMC1A ${from}; the other 3 categories have too few carriers; no category was left out for looking worse.`);
+  assert.equal(R.readsUsedSentence(b({ categories_with_reads: 44 })), `The reads refine the likelihood of 42 of the 44 categories checked and rate CBL and SMC1A ${from}; no category was left out for looking worse.`);     // none left over: nothing said of it
+  assert.equal(R.readsUsedSentence(b({ reads_alone: ["CBL"] })), `The reads refine the likelihood of 42 of the 44 categories checked and rate CBL ${from}; the other category has too few carriers; no category was left out for looking worse.`);
+  for (const none of [[], undefined, null, "CBL"]) {                                                     // no category rated alone, or a record that does not say
+    assert.equal(R.readsUsedSentence(b({ reads_alone: none })), "The reads refine the likelihood of 43 of the 44 categories checked; the other category has too few carriers; no category was left out for looking worse.", JSON.stringify(none));
+  }
+  assert.match(R.readsUsedSentence(b({ reads_alone: ["FLT3_ITD", "FLT3_other_TKD_or_JM"] })), /rate FLT3 from the reads alone/);                  // a gene with two categories is named once
+  assert.equal(R.andList(["A", "B", "C"]), "A, B and C");
+  assert.equal(R.andList(["A", "B"]), "A and B");
+  assert.equal(R.andList(["A"]), "A");
+  assert.equal(R.andList([]), "");
+});
+
+test("v0.2.10: the note says what a missense or in-frame change alone is held to, when that is lower than the cap of the reads alone", async () => {
+  const note = async (scan) => text(await render("Mutations", { report: aloneReport([lrow("FLT3_ITD", "present", 0.91)], { reads_alone: { rated: ["CBL", "SMC1A"], ceiling: 0.49 }, ...(scan ? { missense: scan } : {}) }) }));
+  assert.match(await note({ scanned: true, found: [], ceiling: 0.39 }), /the likelihood is shown as at most 49% \(39% for a missense or in-frame change alone\), short of likely, and those sections leave them out\./);
+  assert.doesNotMatch(await note({ scanned: true, found: [], ceiling: 0.49 }), /for a missense or in-frame change alone\), short of likely/);
+  assert.doesNotMatch(await note({ scanned: true, found: [], ceiling: 0.6 }), /for a missense or in-frame change alone\), short of likely/);
+  assert.match(await note({ scanned: true, found: [], ceiling: 0.6 }), /at most 49%, short of likely/);
+  assert.match(await note(undefined), /at most 49%, short of likely/);                                  // no scan: one cap
+  assert.doesNotMatch(await note({ scanned: false, found: [], ceiling: 0.39 }), /for a missense or in-frame change alone\), short of likely/);
+});
+
+test("v0.2.10: the note names the genes the reads rate alone and what that means for the other sections; it says nothing when none was rated alone or the figures are malformed", async () => {
+  const note = async (alone) => text(await render("Mutations", { report: aloneReport([lrow("FLT3_ITD", "present", 0.91)], alone === undefined ? {} : { reads_alone: alone }) }));
+  assert.match(await note({ rated: ["CBL", "SMC1A"], ceiling: 0.49 }), /The treatment, drug-response and survival sections use these likelihoods too, so they can differ from a run without reads; their accuracy records were measured without reads\. CBL and SMC1A cannot be rated from expression \(their expression models are too weak\), so the reads alone rate them, starting from the share of BeatAML patients who carry the mutation; the likelihood is shown as at most 49%, short of likely, and those sections leave them out\./);
+  assert.match(await note({ rated: ["SMC1A"], ceiling: 0.49 }), /SMC1A cannot be rated from expression \(its expression model is too weak\), so the reads alone rate it, starting from the share of BeatAML patients who carry the mutation; the likelihood is shown as at most 49%, short of likely, and those sections leave it out\./);
+  assert.match(await note({ rated: ["CBL", "SMC1A", "FLT3_other_TKD_or_JM"], ceiling: 0.4 }), /CBL, SMC1A and FLT3 cannot be rated from expression \(their expression models are too weak\).*at most 40%/);
+  const twice = await note({ rated: ["FLT3_ITD", "FLT3_other_TKD_or_JM"], ceiling: 0.49 });             // two categories of one gene: the gene is named once
+  assert.match(twice, /FLT3 cannot be rated from expression \(their expression models are too weak\), so the reads alone rate them/);
+  assert.doesNotMatch(twice, /FLT3 and FLT3/);
+  for (const odd of [undefined, null, { rated: [], ceiling: 0.49 }, { rated: ["CBL"], ceiling: "x" }, { rated: ["CBL"] }, { rated: "CBL", ceiling: 0.49 }]) {
+    assert.doesNotMatch(await note(odd), /cannot be rated from expression|reads alone rate/, JSON.stringify(odd));
+  }
+});
+
+test("v0.2.10: the Summary counts a row the reads rate alone at its own likelihood: 49% is one possible mutation and never a likely one", () => {
+  const line = (rows) => summaryFindings(modelReport({ mutation_predictions: rows, rna_reads: { available: true, profile: { validated: true }, categories_with_reads: 2, probabilities_changed: 2 } })).find((s) => /mutation/i.test(s) && !/Midostaurin|remission|Survival/i.test(s));
+  assert.equal(line([ALONE_CBL]), "1 possible mutation (20% to 50% likelihood), none above 50%; treat as leads for sequencing.");
+  assert.equal(line([ALONE_CBL, lrow("FLT3_ITD", "present", 0.91)]), "Likely mutation: FLT3 ITD (91%). Confirm by sequencing before acting.");
+  assert.equal(line([ALONE_SMC1A]), "No mutation reached 20% likelihood from expression and RNA reads.");
+  assert.equal(line([UNRATED_SMC1A]), "No mutation was called from expression and RNA reads.");
+});

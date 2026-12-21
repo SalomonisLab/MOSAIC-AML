@@ -165,3 +165,17 @@ test("store refuses path traversal on remove, meta, report, update, and runRoot 
     assert.throws(() => s.runRoot(bad));
   }
 });
+
+test("v0.2.10: the sidebar follows the Mutations table for a row the reads rate alone: a rated row, listed only from 50% up; a row the reads could not rate is never listed", () => {
+  const base = { mutation: "CBL", call: "absent", probability: 0.31, threshold: 0.8, confidence: "abstain: weak (CV AUROC 0.33)", calibration_scope: "reads_only" };
+  const listed = (row) => summaryFromReport({ mutation_predictions: [{ ...base, ...row }] }).mutations;
+  // what the engine writes today stays under 50%, so it is not listed
+  assert.deepEqual(listed({ calibrated_probability: 0.49 }), []);
+  assert.deepEqual(listed({ calibrated_probability: 0.0114 }), []);
+  // the rule is the table's, so the two cannot disagree if the ceiling is ever raised: a reads-only row with a likelihood is rated like any other row
+  assert.deepEqual(listed({ calibrated_probability: 0.55, call: "present" }), ["CBL"]);
+  // a weak model's row is never listed, whatever its call, and the scope alone, without a likelihood, does not lift the abstention
+  for (const odd of [{ calibration_scope: "abstained", calibrated_probability: null, call: "present" }, { calibrated_probability: null, call: "present" }, { calibrated_probability: "0.9", call: "present" }, { calibration_scope: "expression+reads", calibrated_probability: 0.9, call: "present" }]) {
+    assert.deepEqual(listed(odd), [], JSON.stringify(odd));
+  }
+});

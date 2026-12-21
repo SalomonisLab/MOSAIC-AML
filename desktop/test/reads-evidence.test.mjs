@@ -31,6 +31,7 @@ test("reads evidence: the quoted numbers are the ones in the full record", () =>
   assert.equal(READS_EVIDENCE.beataml.donors, b.donors);
   assert.equal(READS_EVIDENCE.beataml.categories, b.categories_evaluated);
   assert.equal(READS_EVIDENCE.beataml.categories_with_reads, b.categories_with_reads);
+  assert.deepEqual(READS_EVIDENCE.beataml.reads_alone, b.reads_alone_categories);
   assert.deepEqual(READS_EVIDENCE.beataml.expression, slim(b.expression_only));
   assert.deepEqual(READS_EVIDENCE.beataml.reads, slim(b.reads));
   assert.equal(READS_EVIDENCE.beataml.hotspot.categories, b.hotspot_categories.categories.length);
@@ -62,9 +63,172 @@ test("reads evidence: the record was measured with the rates and the catalogue t
   const used = Object.entries(record.categories).filter(([, c]) => c.reads_used).map(([k]) => k).sort();
   assert.deepEqual(Object.keys(rates.categories).sort(), used, "the categories with a ratio are the ones the record says use the reads");
   assert.equal(record.beataml.categories_with_reads, used.length);
-  // no category is chosen by how it scored: the reads are used wherever the model rates the category and there are enough carriers
+  // no category is chosen by how it scored: the reads are used wherever there are enough carriers, and where the expression model abstains the reads rate the category alone
   for (const [cat, c] of Object.entries(record.categories)) {
-    assert.equal(c.reads_used, !c.abstained && c.carriers_covered >= record.settings.min_carriers, cat);
+    assert.equal(c.reads_used, c.carriers_covered >= record.settings.min_carriers, cat);
+    if (c.reads_used) assert.equal(Boolean(rates.categories[cat].reads_only), Boolean(c.abstained), `${cat}: the reads rate it alone exactly when the expression model abstains`);
+  }
+  // a category rated by the reads alone starts from its carrier rate and is held below "likely"
+  const alone = Object.entries(rates.categories).filter(([, r]) => r.reads_only);
+  assert.deepEqual(alone.map(([k]) => k).sort(), ["CBL", "SMC1A"]);
+  for (const [cat, r] of alone) {
+    assert.equal(r.reads_only.ceiling, record.settings.reads_alone_ceiling, cat);
+    assert.ok(r.reads_only.ceiling < 0.5, `${cat}: the reads alone never reach "likely"`);
+    assert.ok(r.reads_only.prior > 0 && r.reads_only.prior < 0.1, `${cat}: the carrier rate`);
+    // the rates carry what the record measured: the AUROC of the reads alone with its range, and the start counted in donors
+    const a = record.reads_alone_auroc[cat], s = record.reads_alone_start.carrier_rate[cat];
+    assert.deepEqual([r.reads_only.auroc, r.reads_only.auroc_ci95, r.reads_only.carrier_specimens, r.reads_only.carrier_donors], [a.auroc, a.ci95, a.carrier_specimens, a.carrier_donors], `${cat}: the AUROC and its range`);
+    assert.deepEqual([r.reads_only.prior, r.reads_only.donors_positive, r.reads_only.donors], [s.rate, s.donors_positive, s.donors], `${cat}: the start is the carrier rate counted in donors`);
+    assert.ok(s.donors < s.specimens && s.donors_positive <= s.specimens_positive, `${cat}: a patient can have several specimens`);
+    assert.equal(r.auroc_with_reads, undefined, `${cat}: the model does not rate it, so no AUROC of model and reads together`);
+    assert.equal(r.auroc_expression_only, undefined, `${cat}: nor one of the model`);
+  }
+});
+
+test("reads evidence: how far the reads-alone result depends on the carrier rate it starts from, and the donors and ranges behind the two categories", () => {
+  const s = record.reads_alone_start;
+  assert.deepEqual(s.categories, ["CBL", "SMC1A"]);
+  assert.ok(s.seeds.length >= 5, "five donor-fold seeds at least");
+  for (const name of ["training_cohort", "fold_left_out"]) {
+    const d = s[name].difference;
+    assert.deepEqual(Object.keys(s[name].per_seed), s.seeds.map(String), name);
+    // the ceiling keeps the two categories out of "likely", however the carrier rate is set
+    for (const k of ["likely_real", "false_likely"]) assert.deepEqual([d[k].min, d[k].max], [0, 0], `${name}: ${k}`);
+    // and in every seed the reads move real mutations out of "unlikely" and the log-loss down
+    assert.equal(d.unlikely_real.seeds_below_zero, s.seeds.length, name);
+    assert.equal(d.log_loss.seeds_below_zero, s.seeds.length, name);
+  }
+  // the shipped side is the record's own headline (seed 0), rated and not rated
+  assert.equal(s.training_cohort.per_seed["0"].rated.unlikely_real, record.beataml.reads.unlikely.mutated);
+  assert.equal(s.training_cohort.per_seed["0"].not_rated.unlikely_real, record.beataml.reads_without_reads_alone.unlikely.mutated);
+  assert.equal(s.training_cohort.per_seed["0"].rated.log_loss, record.beataml.reads.log_loss);
+  // the donors behind the carriers, and the AUROC ranges
+  for (const [cat, donors] of [["CBL", 5], ["SMC1A", 7]]) {
+    assert.equal(record.categories[cat].carrier_donors, donors, cat);
+    assert.equal(record.categories[cat].carriers, 7, cat);
+    const a = record.reads_alone_auroc[cat];
+    assert.equal(a.carrier_donors, donors, cat);
+    assert.equal(a.carrier_specimens, record.categories[cat].carriers, cat);
+    assert.equal(a.auroc, Math.round(record.categories[cat].reads.auroc * 1e4) / 1e4, `${cat}: the AUROC is the record's`);
+    assert.ok(a.ci95[0] <= a.auroc && a.auroc <= a.ci95[1], `${cat}: the range holds the AUROC`);
+  }
+  assert.ok(record.reads_alone_auroc.CBL.ci95[0] < 0.5, "CBL's range includes chance, and the prose says so");
+  // the two documents quote these numbers
+  const one = (x) => x.toFixed(1);
+  const effect = (name) => { const d = s[name].difference.unlikely_real; return `${one(d.mean)} (${d.min} to ${d.max})`; };
+  const logLoss = (name) => s[name].difference.log_loss.mean.toFixed(5);
+  const auroc = (cat) => { const a = record.reads_alone_auroc[cat]; return `${a.auroc.toFixed(2)} (${a.ci95[0].toFixed(2)} to ${a.ci95[1].toFixed(2)}`; };
+  // the other starts (half, twice, 1%, 3%): the effect and the log-loss, as one table row's two cells
+  const otherRow = (name) => { const d = s.other_starts[name].difference; return `| ${one(d.unlikely_real.mean)} (${d.unlikely_real.min} to ${d.unlikely_real.max}) | ${d.log_loss.mean.toFixed(5)} |`; };
+  assert.deepEqual(Object.keys(s.other_starts).sort(), ["constant_1_percent", "constant_3_percent", "double", "half"]);
+  for (const name of Object.keys(s.other_starts)) {
+    const d = s.other_starts[name].difference;
+    for (const k of ["likely_real", "false_likely"]) assert.deepEqual([d[k].min, d[k].max], [0, 0], `${name}: ${k}`);
+    assert.equal(d.unlikely_real.seeds_below_zero, s.seeds.length, name);
+    assert.equal(d.log_loss.seeds_below_zero, s.seeds.length, name);
+  }
+  // the start is a rate over patients: 10 of 566 for both categories, as the rates file ships it
+  const rate = s.carrier_rate;
+  assert.deepEqual([rate.CBL.donors_positive, rate.CBL.donors, rate.SMC1A.donors_positive, rate.SMC1A.donors], [10, 566, 10, 566]);
+  for (const cat of ["CBL", "SMC1A"]) assert.equal(rates.categories[cat].reads_only.prior, rate[cat].rate, `${cat}: the shipped prior is the record's carrier rate`);
+  const thirty = record.reads_alone_effect.seeds;
+  const thirtyCell = `${one(thirty.difference.unlikely_real.mean)} (${thirty.difference.unlikely_real.min} to ${thirty.difference.unlikely_real.max}), lower in all ${thirty.count}`;
+  for (const file of ["scripts/rna_reads/README.md", "deliverables/ACCURACY_PLAN.md"]) {
+    const doc = fs.readFileSync(path.join(repo, file), "utf8").replace(/\r\n/g, "\n");
+    for (const needle of [effect("training_cohort"), effect("fold_left_out"), logLoss("training_cohort"), logLoss("fold_left_out"), auroc("CBL"), auroc("SMC1A"),
+      "7 specimens from 5 donors", "7 specimens from 7 donors", ...Object.keys(s.other_starts).map(otherRow), thirtyCell,
+      `${rate.CBL.donors_positive} of ${rate.CBL.donors}`, `${(100 * rate.CBL.rate).toFixed(1)}%`]) {
+      assert.ok(doc.includes(needle), `${file} quotes ${needle}`);
+    }
+    // the place where each document first says what the start is: patients, with the rate (the README names the two categories, the plan says both)
+    const startFor = file.startsWith("scripts") ? "for CBL and for SMC1A;" : "for both;";
+    assert.ok(doc.includes(`(${rate.CBL.donors_positive} of ${rate.CBL.donors}, ${(100 * rate.CBL.rate).toFixed(1)}%, ${startFor}`), `${file} gives the start in patients where the category is first rated alone`);
+    if (file.startsWith("scripts")) assert.ok(doc.includes(`reads alone CV ${auroc("CBL")})`), `${file} shows the chip of CBL as the record has it`);
+    for (const [cat, has] of [["CBL", "has an AUROC of "], ["SMC1A", "has "]]) {      // the paragraph that says what each AUROC rests on
+      const c = record.categories[cat];
+      assert.ok(doc.includes(`${cat} (${c.carriers} real mutations in ${c.carriers + c.non_carriers} rows, from ${c.carrier_donors} patients) ${has}${auroc(cat)}`), `${file} says ${cat}'s AUROC with its range where it says how many carriers it rests on`);
+    }
+    // what an earlier version said about the start, and the sentence that CBL's other six were not examined, are gone
+    for (const stale of ["CBL 13 of 615", "13 of 615", "2.1%; SMC1A", "-10.5 (-12 to -8)", "was not examined", "-11.2 (-12 to -8)"]) {
+      assert.ok(!doc.includes(stale), `${file} no longer says "${stale}"`);
+    }
+  }
+});
+
+test("reads evidence: how many rows of CBL and SMC1A reach possible in each seed, what stands behind their likelihoods, and that the two documents say exactly that", () => {
+  const p = record.reads_alone_possible, f = record.reads_alone_facts;
+  const seeds = record.reads_alone_effect.seeds;
+  const one = (x) => x.toFixed(1), pc = (x) => `${Math.round(100 * x)}%`;
+  assert.equal(p.seeds, seeds.count);
+  assert.deepEqual(Object.keys(p.categories).sort(), ["CBL", "SMC1A"]);
+  assert.deepEqual(Object.keys(f).sort(), ["CBL", "SMC1A"]);
+  const stats = (v) => ({ mean: Math.round(100 * v.reduce((a, b) => a + b, 0) / v.length) / 100, min: Math.min(...v), max: Math.max(...v) });
+  for (const [cat, d] of Object.entries(p.categories)) {
+    for (const k of ["real", "not_mutated"]) {
+      assert.equal(d[k].per_seed.length, p.seeds, `${cat} ${k}`);
+      assert.deepEqual({ mean: d[k].mean, min: d[k].min, max: d[k].max }, stats(d[k].per_seed), `${cat} ${k}: the summary is the per-seed counts'`);
+    }
+    // seed 0 is the headline's own count of rows rated possible
+    const poss = record.categories[cat].reads.possible;
+    assert.equal(d.real.per_seed[0], poss.mutated, `${cat}: real rows rated possible in seed 0`);
+    assert.equal(d.not_mutated.per_seed[0], poss.rows - poss.mutated, `${cat}: not mutated rows rated possible in seed 0`);
+    // and the facts' carriers are the carriers of the record, in the states the record counts
+    assert.equal(f[cat].carriers.specimens, record.categories[cat].carriers, cat);
+    assert.equal(f[cat].carriers.donors, record.categories[cat].carrier_donors, cat);
+    for (const [state, n] of Object.entries(record.categories[cat].states6_carriers)) assert.equal(f[cat].carrier_states[state].specimens, n, `${cat} ${state}`);
+    assert.equal(f[cat].carrier_likelihoods_seed_0.length, f[cat].carriers.specimens, cat);
+    assert.equal(f[cat].carrier_likelihoods_seed_0.filter((x) => x >= 0.2).length, d.real.per_seed[0], `${cat}: the carriers rated possible at seed 0 are the real rows at possible`);
+    assert.ok(Math.max(...f[cat].carrier_likelihoods_seed_0) <= record.settings.reads_alone_ceiling, `${cat}: no carrier is above the ceiling`);
+  }
+  // the two together are the sums, and the real ones are exactly what the 30-seed effect says the reads move out of "unlikely" (nothing else differs between the two fits)
+  const sum = (k) => p.categories.CBL[k].per_seed.map((n, i) => n + p.categories.SMC1A[k].per_seed[i]);
+  assert.deepEqual(p.both.real.per_seed, sum("real"));
+  assert.deepEqual(p.both.not_mutated.per_seed, sum("not_mutated"));
+  const u = seeds.difference.unlikely_real;
+  assert.deepEqual([-p.both.real.max, -p.both.real.min], [u.min, u.max]);
+  assert.ok(Math.abs(-p.both.real.mean - u.mean) < 0.005, "the mean change in real rows rated unlikely is the mean count of real rows rated possible");
+  // no finding in a non-carrier has an identifier, and every coordinate is left out
+  assert.ok(!/chr[0-9XY]+:|sid|donor":"/.test(JSON.stringify(f).replace(/"donors":\d+/g, "")), "no coordinate or identifier in the facts");
+  // what the two documents say
+  const cbl = f.CBL, smc = f.SMC1A, pc7 = p.categories.CBL, ps = p.categories.SMC1A;
+  const poss = (cat) => record.categories[cat].reads.possible;
+  const short = (x) => x.change.split(" ").pop();
+  const nonScan = (c) => c.non_carrier_findings.filter((x) => x.found_by === "scan");
+  const stop = cbl.non_carrier_findings.find((x) => x.change.includes("nonsense")), del = cbl.non_carrier_findings.find((x) => x.change.includes("inframe del"));
+  const half = nonScan(cbl).filter((x) => x.vaf >= 0.45 && x.vaf <= 0.6), y371 = cbl.non_carrier_findings.find((x) => x.change.includes("Y371H"));
+  assert.equal(short(stop), "R206*");
+  assert.equal(half.length, 4);
+  assert.ok(cbl.carrier_scan_findings.some((x) => x.change.includes("Y371H")), "Y371H is also a carrier's change");
+  const smcSites = smc.carrier_scan_findings.map((x) => (x.specimens > 1 ? `${short(x)} in ${x.specimens} specimens` : short(x))).join(", ");
+  const seen = {}; for (const x of nonScan(smc)) seen[x.change] = (seen[x.change] || 0) + 1;
+  const smcOnce = Object.values(seen).filter((n) => n === 1).length;
+  const germline = nonScan(smc).filter((x) => x.vaf >= 0.75);
+  const lows = cbl.carrier_likelihoods_seed_0.filter((x) => x < 0.01);
+  const needles = [
+    `At seed 0, ${poss("CBL").rows} rows are rated *possible* and ${poss("CBL").mutated} of them is real`,
+    `the other ${cbl.carriers.specimens - poss("CBL").mutated} real mutations stay *unlikely*`,
+    `${cbl.carrier_states.M.specimens} of them have a missense or in-frame finding and are rated ${pc(cbl.carrier_likelihoods_seed_0.filter((x) => x >= 0.1 && x < 0.2)[0])}`,
+    `(those ${cbl.carrier_states.M.specimens} specimens are from ${cbl.carrier_states.M.donors} patients: ${cbl.carrier_scan_findings[0].specimens} specimens of one at Y371H, ${cbl.carrier_scan_findings[1].specimens} of the other at R420Q)`,
+    `and ${cbl.carrier_states.N.specimens} show no finding in the reads that cover the gene (${(100 * lows[0]).toFixed(1)}% and ${(100 * lows[1]).toFixed(1)}%)`,
+    `over the 30 seeds ${one(pc7.real.mean)} of the 7 (${pc7.real.min} to ${pc7.real.max}) are *possible*, beside ${one(pc7.not_mutated.mean)} (${pc7.not_mutated.min} to ${pc7.not_mutated.max}) rows that are not mutated`,
+    `${poss("SMC1A").rows} rows are *possible* in every seed and all ${poss("SMC1A").mutated} real mutations are among them`,
+    `beside ${poss("SMC1A").rows - poss("SMC1A").mutated} rows that are not mutated`,
+    `the two categories put ${poss("CBL").rows + poss("SMC1A").rows} rows at *possible* and ${poss("CBL").mutated + poss("SMC1A").mutated} of them are real mutations (${Math.round(100 * (poss("CBL").mutated + poss("SMC1A").mutated) / (poss("CBL").rows + poss("SMC1A").rows))}%)`,
+    `${one(p.both.real.mean)} on average (${p.both.real.min} to ${p.both.real.max}) over the 30 seeds, with ${poss("CBL").rows - poss("CBL").mutated + poss("SMC1A").rows - poss("SMC1A").mutated} rows that are not mutated rated *possible* beside them (${one(p.both.not_mutated.mean)} on average over the 30 seeds)`,
+    `The gain is ${p.both.real.min} to ${p.both.real.max} of ${record.beataml.expression_only.carriers} real mutations`,
+    `its truncating finding is ${cbl.carriers_with_own_finding.specimens} carrier (and ${cbl.non_carrier_findings.filter((x) => x.found_by === "own").length} non-carriers), and "no finding" is ${cbl.carrier_states.N.specimens} carriers`,
+    `a stop-gain at R206 in ${stop.alt_reads} reads (${pc(stop.vaf)})`,
+    `a 3-base in-frame deletion in ${del.alt_reads} of ${del.depth} reads (${pc(del.vaf)})`,
+    `four have missense changes on about half of their reads (${pc(Math.min(...half.map((x) => x.vaf)))} to ${pc(Math.max(...half.map((x) => x.vaf)))})`,
+    `the same Y371H change as a carrier patient, in ${y371.alt_reads} of ${y371.depth} reads (${pc(y371.vaf)})`,
+    `SMC1A's ${smc.carriers.specimens} carriers share ${smc.carrier_scan_findings.length} changes (${smcSites})`,
+    `its ${nonScan(smc).length} false missense or in-frame findings are at ${Object.keys(seen).length} positions seen once each`,
+    `${germline.length} of those ${nonScan(smc).length} findings fill ${pc(Math.min(...germline.map((x) => x.vaf)))} to ${pc(Math.max(...germline.map((x) => x.vaf)))} of the reads`,
+  ];
+  assert.equal(smcOnce, Object.keys(seen).length, "every one of SMC1A's false findings is at a position seen once");
+  for (const file of ["scripts/rna_reads/README.md", "deliverables/ACCURACY_PLAN.md"]) {
+    const doc = fs.readFileSync(path.join(repo, file), "utf8").replace(/\r\n/g, "\n");
+    for (const needle of needles) assert.ok(doc.includes(needle), `${file} says "${needle}"`);
   }
 });
 
@@ -215,6 +379,10 @@ test("reads evidence: the Mutations section shows the measured table only when t
   assert.match(on, /not a promise for new data/);
   assert.match(on, /independent; hotspot categories only; positive findings only/);
   assert.match(on, /no category was left out for looking worse/);
+  const bb = READS_EVIDENCE.beataml, left = bb.categories - bb.categories_with_reads;
+  assert.deepEqual(bb.reads_alone, ["CBL", "SMC1A"]);
+  assert.ok(on.includes(`The reads refine the likelihood of ${bb.categories_with_reads - bb.reads_alone.length} of the ${bb.categories} categories checked and rate CBL and SMC1A from the reads alone, which the expression model cannot rate; ${left === 1 ? "the other category has" : `the other ${left} categories have`} too few carriers; no category was left out for looking worse.`));
+  assert.doesNotMatch(on, /the expression model does not rate them and the reads do not create a rating/);          // the sentence of v0.2.9: no longer true
   const strong = (f) => `${Math.round((100 * f.real) / (f.real + f.not_mutated))}%`;
   assert.ok(on.includes(`(strong) was right for ${strong(READS_EVIDENCE.beataml.findings.strong)} of the BeatAML findings and ${strong(READS_EVIDENCE.tcga.findings.strong)} of the TCGA-LAML ones; any other finding (weak) for ${strong(READS_EVIDENCE.beataml.findings.weak)} and ${strong(READS_EVIDENCE.tcga.findings.weak)}`));
   const m = READS_EVIDENCE.beataml.missense;

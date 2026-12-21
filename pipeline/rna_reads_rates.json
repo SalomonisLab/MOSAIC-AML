@@ -136,6 +136,62 @@
    "strong_min_alt_reads": 10,
    "strong_min_vaf": 0.15
   },
+  "CBL": {
+   "carriers": 7,
+   "false_positive_rate_strong": 0.003,
+   "false_positive_rate_weak": 0.003,
+   "lr_negative": 0.6183,
+   "lr_positive_strong": 114.535,
+   "lr_positive_weak": 13.948,
+   "missense": {
+    "carriers": 7,
+    "ceiling": 0.39,
+    "false_positive_rate": {
+     "M": 0.0179,
+     "N": 0.9701,
+     "Ts": 0.003,
+     "TsM": 0.003,
+     "Tw": 0.003,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 22.0756,
+     "N": 0.2321,
+     "Ts": 101.5977,
+     "TsM": 101.5977,
+     "Tw": 10.6301,
+     "TwM": 22.0756
+    },
+    "non_carriers": 393,
+    "sensitivity": {
+     "M": 0.3952,
+     "N": 0.2252,
+     "Ts": 0.3048,
+     "TsM": 0.0354,
+     "Tw": 0.0319,
+     "TwM": 0.0075
+    }
+   },
+   "non_carriers": 393,
+   "reads_only": {
+    "auroc": 0.8409,
+    "auroc_ci95": [
+     0.4382,
+     0.99
+    ],
+    "carrier_donors": 5,
+    "carrier_specimens": 7,
+    "ceiling": 0.49,
+    "donors": 566,
+    "donors_positive": 10,
+    "prior": 0.01767
+   },
+   "sensitivity_strong": 0.3436,
+   "sensitivity_weak": 0.0418,
+   "source": "denovo",
+   "strong_min_alt_reads": 10,
+   "strong_min_vaf": 0.15
+  },
   "CREBBP": {
    "auroc_expression_only": 0.732,
    "auroc_with_reads": 0.812,
@@ -883,6 +939,62 @@
    "strong_min_alt_reads": 10,
    "strong_min_vaf": 0.15
   },
+  "SMC1A": {
+   "carriers": 7,
+   "false_positive_rate_strong": 0.003,
+   "false_positive_rate_weak": 0.00745,
+   "lr_negative": 0.6988,
+   "lr_positive_strong": 88.894,
+   "lr_positive_weak": 5.617,
+   "missense": {
+    "carriers": 7,
+    "ceiling": 0.39,
+    "false_positive_rate": {
+     "M": 0.01755,
+     "N": 0.96601,
+     "Ts": 0.003,
+     "TsM": 0.003,
+     "Tw": 0.00743,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 35.6658,
+     "N": 0.0738,
+     "Ts": 75.9567,
+     "TsM": 75.9567,
+     "Tw": 4.2902,
+     "TwM": 35.6658
+    },
+    "non_carriers": 401,
+    "sensitivity": {
+     "M": 0.626,
+     "N": 0.0713,
+     "Ts": 0.2279,
+     "TsM": 0.0354,
+     "Tw": 0.0319,
+     "TwM": 0.0075
+    }
+   },
+   "non_carriers": 401,
+   "reads_only": {
+    "auroc": 0.9824,
+    "auroc_ci95": [
+     0.9685,
+     0.9935
+    ],
+    "carrier_donors": 7,
+    "carrier_specimens": 7,
+    "ceiling": 0.49,
+    "donors": 566,
+    "donors_positive": 10,
+    "prior": 0.01767
+   },
+   "sensitivity_strong": 0.2667,
+   "sensitivity_weak": 0.0418,
+   "source": "denovo",
+   "strong_min_alt_reads": 10,
+   "strong_min_vaf": 0.15
+  },
   "SMC3": {
    "auroc_expression_only": 0.797,
    "auroc_with_reads": 0.93,
@@ -1365,17 +1477,15 @@
    }
   }
  },
- "how": "Each ratio is (share of carriers with the finding) / (share of non-carriers with it), from the BeatAML specimens with an RNA BAM, shrunk toward the pooled rate of the same kind of evidence (scripts/rna_reads/fit_rates.py). A positive finding multiplies the odds by lr_positive_strong when at least strong_min_alt_reads reads show it and they are at least strong_min_vaf of the reads at the site, by lr_positive_weak otherwise; a covered position with no finding multiplies them by lr_negative, on the validated profile only. A category with a `missense` block (a scan of the whole coding sequence for missense and in-frame changes) uses instead one ratio per joint state of its truncating or hotspot finding and its missense finding (lr: N, Tw, Ts, M, TwM, TsM; N is no finding and applies on the validated profile only); a likelihood raised by a missense or in-frame finding alone is shown as at most `ceiling`. No category was chosen or dropped by its cross-validated score.",
+ "how": "Each ratio is (share of carriers with the finding) / (share of non-carriers with it), from the BeatAML specimens with an RNA BAM, shrunk toward the pooled rate of the same kind of evidence (scripts/rna_reads/fit_rates.py). A positive finding multiplies the odds by lr_positive_strong when at least strong_min_alt_reads reads show it and they are at least strong_min_vaf of the reads at the site, by lr_positive_weak otherwise; a covered position with no finding multiplies them by lr_negative, on the validated profile only. A category with a `missense` block (a scan of the whole coding sequence for missense and in-frame changes) uses instead one ratio per joint state of its truncating or hotspot finding and its missense finding (lr: N, Tw, Ts, M, TwM, TsM; N is no finding and applies on the validated profile only); a likelihood raised by a missense or in-frame finding alone is shown as at most `ceiling`. A category with a `reads_only` block is one the expression model cannot rate (its cross-validated AUROC is below 0.65): the reads rate it alone, from `prior` (the share of BeatAML patients who carry it) with the same ratios, and the likelihood is shown as at most `ceiling` (a choice, not a fit: its ratios rest on a handful of carriers). No category was chosen or dropped by its cross-validated score.",
  "not_used": {
-  "CBL": "the expression model does not rate this category (cross-validated AUROC below 0.65), and the reads refine a rating but do not create one",
   "CEBPA_Nterminal_frameshift/nonsense": "no read evidence is counted for this category",
   "CEBPA_bZIP": "no read evidence is counted for this category",
   "CEBPA_biallelic_or_double": "no read evidence is counted for this category",
-  "FLT3_other_TKD_or_JM": "the expression model does not rate this category (cross-validated AUROC below 0.65), and the reads refine a rating but do not create one",
+  "FLT3_other_TKD_or_JM": "the expression model does not rate this category (cross-validated AUROC below 0.65), and no read evidence is counted for it",
   "KMT2A_fusion": "the reads of this row are the fusion-junction reads, fitted and measured under `fusions` (scripts/rna_reads/fit_fusion_rates.py), not here",
   "PTPN11_other": "no read evidence is counted for this category",
-  "SETBP1": "fewer than 3 carriers among the specimens measured",
-  "SMC1A": "the expression model does not rate this category (cross-validated AUROC below 0.65), and the reads refine a rating but do not create one"
+  "SETBP1": "fewer than 3 carriers among the specimens measured"
  },
  "schema": 2,
  "settings": {
@@ -1390,6 +1500,7 @@
   "min_carriers": 3,
   "missense_only_ceiling": 0.39,
   "prior_strength": 6.0,
+  "reads_alone_ceiling": 0.49,
   "sensitivity_cap": 0.97
  }
 }

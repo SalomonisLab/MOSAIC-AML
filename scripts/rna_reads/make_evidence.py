@@ -53,7 +53,7 @@ def main():
         "files": e["files"],
         "grade": {"alt_reads": grade["strong_min_alt_reads"], "share": grade["strong_min_share"]},
         "beataml": {"name": "BeatAML cross-validation", "specimens": b["specimens"], "donors": b["donors"], "categories": b["categories_evaluated"],
-                    "categories_with_reads": b["categories_with_reads"], "expression": slim(b["expression_only"]), "reads": slim(b["reads"]),
+                    "categories_with_reads": b["categories_with_reads"], "reads_alone": list(b["reads_alone_categories"]), "expression": slim(b["expression_only"]), "reads": slim(b["reads"]),
                     "hotspot": {"categories": len(b["hotspot_categories"]["categories"]), "expression": slim(b["hotspot_categories"]["expression_only"]),
                                 "reads": slim(b["hotspot_categories"]["reads"])},
                     "panel": {"categories": b["whole_panel"]["categories"], "without_reads": len(b["whole_panel"]["without_read_source"]),

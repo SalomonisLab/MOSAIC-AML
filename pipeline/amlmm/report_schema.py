@@ -139,10 +139,24 @@ def validate_patient_report(report: dict[str, Any]) -> list[str]:
     for i, r in enumerate(report.get("mutation_predictions") or []):
         conf = str(r.get("confidence") or "")
         if conf.startswith("abstain"):
-            if r.get("call") != "absent":
-                errs.append(f"mutation_predictions[{i}] ({r.get('mutation')}) abstained but call={r.get('call')!r}")
-            if r.get("calibrated_probability") is not None:
-                errs.append(f"mutation_predictions[{i}] ({r.get('mutation')}) abstained but calibrated_probability is set")
+            if r.get("calibration_scope") == "reads_only":
+                # the expression model cannot rate this category and the patient's RNA reads rate it alone (rna_reads.apply_to_predictions): the likelihood comes from the
+                # reads, which carry their evidence, and stays under 50 percent (what the reads alone show is at most "possible", never "likely" or a "present" call); the
+                # abstain confidence stays so that the treatment, drug and survival layers go on ignoring the row
+                p = r.get("calibrated_probability")
+                if not isinstance(p, (int, float)) or isinstance(p, bool) or not 0.0 <= p <= 1.0:
+                    errs.append(f"mutation_predictions[{i}] ({r.get('mutation')}) rated by the reads alone but calibrated_probability is {p!r}")
+                elif p >= 0.5:
+                    errs.append(f"mutation_predictions[{i}] ({r.get('mutation')}) rated by the reads alone but calibrated_probability={p} is not under 50%: the reads alone show at most 'possible'")
+                if r.get("call") != "absent":
+                    errs.append(f"mutation_predictions[{i}] ({r.get('mutation')}) rated by the reads alone but call={r.get('call')!r}")
+                if not isinstance(r.get("read_evidence"), dict):
+                    errs.append(f"mutation_predictions[{i}] ({r.get('mutation')}) rated by the reads alone but has no read_evidence")
+            else:
+                if r.get("call") != "absent":
+                    errs.append(f"mutation_predictions[{i}] ({r.get('mutation')}) abstained but call={r.get('call')!r}")
+                if r.get("calibrated_probability") is not None:
+                    errs.append(f"mutation_predictions[{i}] ({r.get('mutation')}) abstained but calibrated_probability is set")
             if r.get("external_auroc") is not None or r.get("external_gene_auroc") is not None:
                 errs.append(f"mutation_predictions[{i}] ({r.get('mutation')}) abstained but carries external AUROC")
 

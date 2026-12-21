@@ -42,7 +42,8 @@ function remissionOf(report) {
 }
 
 function isWeakCall(r) {
-  return Boolean(r && typeof r.confidence === "string" && r.confidence.startsWith("abstain"));
+  // an "abstain" row that the patient's RNA reads rate alone (scope "reads_only") is a rated row: the same rule as src/lib/report.js
+  return Boolean(r && typeof r.confidence === "string" && r.confidence.startsWith("abstain") && !(r.calibration_scope === "reads_only" && num(r.calibrated_probability) !== null));
 }
 
 // A call is listed as a finding when it is "likely" (50% or more), the same band the Summary names; a report made before

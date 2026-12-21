@@ -172,8 +172,42 @@ export function likelihoodLabel(r) {
 }
 
 export function isWeakCall(r) {
-  return Boolean(r && typeof r.confidence === "string" && r.confidence.startsWith("abstain"));
+  return Boolean(r && typeof r.confidence === "string" && r.confidence.startsWith("abstain") && !ratedByReads(r));
 }
+
+// A category the expression model cannot rate that the patient's RNA reads rate alone: the engine gives it a likelihood and the scope "reads_only", and leaves the
+// "abstain" confidence on it so that the treatment, drug-response and survival sections go on ignoring it. Here it is a rated row like any other.
+export function ratedByReads(r) {
+  return Boolean(r && r.calibration_scope === "reads_only" && num(r.calibrated_probability) !== null);
+}
+
+// What the engine says about the cross-validated AUROC of the reads alone for a category they rate alone (`read_evidence.reads_alone`): the AUROC, its 95% range over
+// donor-bootstrap resamples and the carrier specimens and donors behind it. Null when it is missing or malformed.
+export function readsAloneOf(e) {
+  const a = e && typeof e === "object" ? e.reads_alone : null;
+  if (!a || typeof a !== "object" || num(a.auroc) === null) return null;
+  const ci = Array.isArray(a.ci95) && a.ci95.length === 2 && num(a.ci95[0]) !== null && num(a.ci95[1]) !== null ? [a.ci95[0], a.ci95[1]] : null;
+  return { auroc: a.auroc, ci95: ci, carrierSpecimens: num(a.carrier_specimens), carrierDonors: num(a.carrier_donors) };
+}
+
+// "A, B and C"
+export const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : (xs[0] || ""));
+
+// Where the reads are used, in words, from the measured counts (`READS_EVIDENCE.beataml`): they refine the likelihood of the categories the expression model rates, rate the ones
+// it cannot from the reads alone, and the rest have too few carriers.
+export function readsUsedSentence(b) {
+  const alone = Array.isArray(b.reads_alone) ? b.reads_alone : [];
+  const genes = [...new Set(alone.map((c) => splitCategory(c).gene))];
+  const left = b.categories - b.categories_with_reads;
+  return [
+    `The reads refine the likelihood of ${b.categories_with_reads - alone.length} of the ${b.categories} categories checked${alone.length ? ` and rate ${andList(genes)} from the reads alone, which the expression model cannot rate` : ""}`,
+    ...(left > 0 ? [`${left === 1 ? "the other category has" : `the other ${left} categories have`} too few carriers`] : []),
+    "no category was left out for looking worse",
+  ].join("; ") + ".";
+}
+
+// A likelihood the reads alone give starts from a carrier rate under 2%, and a clean specimen ends far below 1%: "under 1%", not "0%", which reads as certainty.
+export const pctReads = (v, alone = false) => (alone && num(v) !== null && v < 0.01 ? "under 1%" : pct(v));
 
 // What the Mutations table says in its first column: the likelihood in words, never the model's raw present/absent cut-off call
 // (that call is made at a score cut-off tuned to catch carriers, so for a rare mutation it fires when only 1 patient in 5, or fewer,
@@ -356,7 +390,7 @@ export function mutationRows(report) {
     const supplied = r.supplied_truth === "present";
     return {
       category: r.mutation, gene, variant, call: r.call, present: r.call === "present",
-      weak, confidentPresent: r.call === "present" && !weak,
+      weak, confidentPresent: r.call === "present" && !weak, readsAlone: ratedByReads(r),
       // what the table says, and whether the row is listed without "Show all": sequenced, or rated possible or better
       // (an unrated row of an old report is listed when the model flagged it)
       verdict,
@@ -373,7 +407,9 @@ export function mutationRows(report) {
       supplied, likelihood: likelihoodLabel(r),
       // what the patient's own RNA reads showed for this category (null when no BAM was given or none of its sites was read)
       reads: r.read_evidence && typeof r.read_evidence === "object" ? r.read_evidence : null,
-      readsAuroc: num(r.read_evidence && r.read_evidence.auroc_with_reads),
+      // the cross-validated AUROC beside the row: expression and reads together for a category the model rates, the reads alone (with its range) for one it cannot
+      readsAuroc: ratedByReads(r) ? null : num(r.read_evidence && r.read_evidence.auroc_with_reads),
+      readsAloneAuroc: ratedByReads(r) ? readsAloneOf(r.read_evidence) : null,
       expressionProbability: num(r.expression_probability),
     };
   });

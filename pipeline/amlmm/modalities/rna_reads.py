@@ -20,7 +20,9 @@ tell a driver from a harmless change.
 A fusion finding (at least `found_min_fragments` fragments across one junction that is not background in the cohort) raises the fusion screen's
 likelihood and never lowers it. A mutation finding is graded by its read support: a finding with many reads that are a large share of the reads at the site is
 "strong", any other is "weak", and each grade has its own likelihood ratio, because they are right at very different rates. The reads
-refine a likelihood the expression model gives; they do not create one for a category the model abstains on.
+refine a likelihood the expression model gives. For a category the expression model cannot rate (its cross-validated AUROC is below 0.65: CBL and SMC1A) the reads
+give a likelihood alone, from the share of BeatAML patients who carry the mutation and the same ratios, never above `READS_ONLY_CEILING`: the ratios of such a
+category rest on a handful of carriers, so what the reads alone show is at most "possible". The other layers (treatment, drugs, survival) do not use such a rating.
 
 Absence of reads counts as evidence against a mutation only for the profile it was measured on (hg38, STAR, 100 bp, paired); on
 any other profile only a positive finding changes a probability, because another aligner or read length can fail to show a
@@ -46,6 +48,12 @@ LIKELY_AT = 0.5
 # A likelihood the reads raise is shown as at most this. Against the exome labels the findings raised to this ceiling were right about 94% of
 # the time in BeatAML cross-validation (the exome misses some real mutations, so the true share is higher) and 93% in TCGA-LAML.
 MAX_PROBABILITY = 0.95
+# What the reads alone can make of a category the expression model cannot rate: at most this, under the 50 percent of the word "likely" (a choice, not a fit: the ratios of
+# CBL and SMC1A rest on 7 carriers each, and a rating that rests on so few should not claim more than "possible").
+READS_ONLY_CEILING = 0.49
+# The record of a category the expression model cannot rate starts like this (amlmm/bulk_predictor.py) and has no likelihood of its own.
+WEAK_MODEL = "abstain: weak"
+BEATAML_SOURCE = "bulk_rna (BeatAML-trained"
 # Fewer soft-clipped reads than this in the fusion genes of a BAM: the alignment probably does not report soft clips (end-to-end or TopHat), so a fusion junction could not
 # be seen. (In 510 BeatAML BAMs the lowest count is 96 and the median 8,872.) It only adds a note to the report; it changes no likelihood.
 MIN_CLIPPED_READS = 50
@@ -832,12 +840,29 @@ def _moved(p, p_expression, llr):
     return p, llr
 
 
+def _limit(rate, limit):
+    """`limit`, the most a positive finding raises a likelihood to, lowered to the category's own ceiling when the reads alone rate it (`rate["reads_only"]`)."""
+    ro = rate.get("reads_only")
+    return min(limit, ro["ceiling"]) if ro else limit
+
+
+def _alone_cap_words(rate):
+    """The most a likelihood the reads alone give can be shown as, in words: the category's ceiling, and the lower one a missense or in-frame change alone is held to."""
+    ro = rate["reads_only"]
+    words = "%.0f%%" % (100 * ro["ceiling"])
+    ms = rate.get("missense")
+    if ms and ms["ceiling"] < ro["ceiling"]:
+        words += " (%.0f%% for a missense or in-frame change alone)" % (100 * ms["ceiling"])
+    return words
+
+
 def combine_probability(p_expression, entry, rate, validated, missense=None):
     """(probability, log likelihood ratio used) after the reads are taken into account; the ratio is 0 when the likelihood did not move.
 
     A positive finding multiplies the odds by the category's positive likelihood ratio of its grade (`positive_ratio`). Absence of reads
     multiplies them by the negative ratio, but only on the validated profile and only when the position was covered; a low-coverage category
-    changes nothing. The reads refine a likelihood: a category the expression model cannot rate (`p_expression` None) stays unrated. A positive
+    changes nothing. The reads refine a likelihood: a category the expression model cannot rate (`p_expression` None) stays unrated, unless the rates say the reads
+    rate it alone (`rate["reads_only"]`, whose `prior` the caller gives as `p_expression` and whose `ceiling` is the most it can be raised to). A positive
     finding raises a likelihood to at most MAX_PROBABILITY (or leaves it where it was, when expression alone already gave more).
 
     A category with a missense scan (`rate["missense"]`) uses one ratio for each of the six states (`missense_state`) instead. A missense or in-frame change
@@ -851,7 +876,7 @@ def combine_probability(p_expression, entry, rate, validated, missense=None):
         llr = math.log(rate["missense"]["lr"][state])
         p = _sigmoid(_logit(p_expression) + llr)
         if llr > 0:
-            p = min(p, max(rate["missense"]["ceiling"] if state == "M" else MAX_PROBABILITY, p_expression))
+            p = min(p, max(_limit(rate, rate["missense"]["ceiling"] if state == "M" else MAX_PROBABILITY), p_expression))
         return _moved(p, p_expression, llr)
     status = entry.get("status")
     if status == "positive":
@@ -862,7 +887,7 @@ def combine_probability(p_expression, entry, rate, validated, missense=None):
         return p_expression, 0.0
     p = _sigmoid(_logit(p_expression) + llr)
     if llr > 0:
-        p = min(p, max(MAX_PROBABILITY, p_expression))         # evidence for a mutation never lowers a likelihood, and never raises it past the ceiling
+        p = min(p, max(_limit(rate, MAX_PROBABILITY), p_expression))         # evidence for a mutation never lowers a likelihood, and never raises it past the ceiling
     return _moved(p, p_expression, llr)
 
 
@@ -910,13 +935,14 @@ def apply_to_predictions(preds, evidence, rates=None):
     """Fold the read evidence into the mutation prediction records in place; returns a summary dict for the report.
 
     `preds` are the records of `bulk_mutation_result` (key "mutation"). The reads refine a likelihood the expression model gives; a category the model
-    abstains on (no `calibrated_probability`) is left alone. A record that gets read evidence keeps the expression-only likelihood in
-    `expression_probability` and carries the evidence in `read_evidence`."""
+    abstains on (no `calibrated_probability`) is left alone, except one whose rates say the reads rate it alone (`rate["reads_only"]`): it gets a likelihood from the
+    carrier rate (the `prior`) and the reads, `calibration_scope` "reads_only", and keeps its abstain `confidence` so that no other layer uses it. A record that gets
+    read evidence keeps the expression-only likelihood in `expression_probability` and carries the evidence in `read_evidence`."""
     rates = rates or load_rates()
     cats = rates["categories"]
     validated = bool(evidence.get("profile", {}).get("validated"))
     changed, counted = 0, 0
-    scan_found = []
+    scan_found, rated_alone = [], []
     for r in preds or []:
         cat = r.get("mutation")
         if cat in MUTATION_FUSION_ROWS:
@@ -926,12 +952,17 @@ def apply_to_predictions(preds, evidence, rates=None):
         entry = (evidence.get("categories") or {}).get(cat)
         rate = cats.get(cat)
         p0 = r.get("calibrated_probability")
+        alone = False
+        if (p0 is None and rate is not None and rate.get("reads_only") and str(r.get("confidence") or "").startswith(WEAK_MODEL)
+                and str(r.get("source") or "").startswith(BEATAML_SOURCE) and "re-referenced" not in str(r.get("source"))):
+            p0, alone = rate["reads_only"]["prior"], True                    # the expression model cannot rate it: the reads do, from the share of patients who carry it
         if entry is None or rate is None or p0 is None:
             continue
-        counted += 1
         missense = ((evidence.get("missense") or {}).get("categories") or {}).get(cat) if rate.get("missense") else None
         state = missense_state(entry, rate, missense)
         p, llr = combine_probability(p0, entry, rate, validated, missense)
+        if llr != 0.0 or not alone:
+            counted += 1                                                   # a category the reads rate alone counts when they gave it a likelihood: a thin BAM leaves it unrated
         info = {"status": entry["status"], "source": entry["source"], "alt_reads": entry.get("alt_reads"), "depth": entry.get("depth"),
                 "vaf": entry.get("vaf"), "site": entry.get("site"), "log_likelihood_ratio": round(llr, 3), "sentence": describe(entry, missense)}
         if entry["status"] == "positive":
@@ -944,10 +975,23 @@ def apply_to_predictions(preds, evidence, rates=None):
                 if state == "M":                                   # a missense or in-frame change alone: this is the finding the row shows
                     info.update(status="positive", alt_reads=missense.get("alt_reads"), depth=missense.get("depth"), vaf=missense.get("vaf"), site=missense.get("site"),
                                 support="missense")
-        if rate.get("auroc_with_reads") is not None:
-            info["auroc_with_reads"] = rate["auroc_with_reads"]       # cross-validated on BeatAML, for the category as a whole
+        if not alone and rate.get("auroc_with_reads") is not None:
+            info["auroc_with_reads"] = rate["auroc_with_reads"]       # cross-validated on BeatAML, expression and reads together, for the category as a whole
+        if alone and llr != 0.0 and rate["reads_only"].get("auroc") is not None:
+            ro = rate["reads_only"]                                   # cross-validated on BeatAML: the reads alone, the carriers behind it and the range so few carriers leave
+            info["reads_alone"] = {"auroc": ro["auroc"], "ci95": ro.get("auroc_ci95"), "carrier_specimens": ro.get("carrier_specimens"), "carrier_donors": ro.get("carrier_donors")}
         r["read_evidence"] = info
-        if llr != 0.0:
+        if llr != 0.0 and alone:
+            r["calibrated_probability"] = round(p, 4)
+            r["calibration_scope"] = "reads_only"
+            r["calibration_basis"] = ("chance this is mutated, from the patient's RNA reads alone: %s. The expression model cannot rate this gene; "
+                                      "%.1f%% of the BeatAML patients carry it, and from the reads alone the likelihood is shown as at most %s."
+                                      % (info["sentence"], 100 * p0, _alone_cap_words(rate)))
+            r["expression_call"] = r.get("call")
+            r["call"] = "present" if p >= LIKELY_AT else "absent"
+            rated_alone.append(cat)
+            changed += 1
+        elif llr != 0.0 and not alone:
             r["expression_probability"] = p0
             r["calibrated_probability"] = round(p, 4)
             r["calibration_scope"] = "expression+reads"
@@ -957,6 +1001,8 @@ def apply_to_predictions(preds, evidence, rates=None):
             r["call"] = "present" if p >= LIKELY_AT else "absent"          # the same 50 percent the report's word "likely" starts at
             changed += 1
     summary = {"validated_profile": validated, "categories_with_reads": counted, "probabilities_changed": changed}
+    if rated_alone:                                                        # categories the expression model cannot rate, rated by the reads, and the lowest ceiling they were held to
+        summary["reads_alone"] = {"rated": rated_alone, "ceiling": min(cats[c]["reads_only"]["ceiling"] for c in rated_alone)}
     ceilings = [c["missense"]["ceiling"] for c in cats.values() if c.get("missense")]
     if (evidence.get("missense") or {}).get("scanned") and ceilings:
         summary["missense"] = {"scanned": True, "found": scan_found, "ceiling": min(ceilings)}      # the report says what a missense change alone can do
