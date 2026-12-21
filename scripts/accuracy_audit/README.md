@@ -44,6 +44,7 @@ next to the shipped ones (mean 0.8230 on both, largest difference 0.0005). Look 
 | `exp23_label_hygiene.py` | mutation models trained and scored on BeatAML specimens that hold leukaemia only |
 | `exp24_cnv_events.py` | chromosome-arm copy events from expression against TARGET-AML's cytogenetic columns |
 | `exp25_input_units.py` | the same patients as counts, TPM, FPKM and counts per gene length, scored by the shipped models |
+| `exp26_reader_agreement.py` | the 151 TCGA-LAML patients' MAFs through the app's sequencing reader and its "sequenced" tag, against the label rule; run with the tag rule before and after v0.2.5 |
 | `exp1`..`exp12` | the experiments in the plan (`run_experiments.sh` lists them in order); `models_acc.py` holds the model families, `lib_acc.py` the shared helpers |
 | `results/` | what each experiment printed, kept so the plan's numbers can be checked without rerunning |
 
