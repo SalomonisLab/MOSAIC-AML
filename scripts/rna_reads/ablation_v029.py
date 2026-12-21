@@ -2,10 +2,10 @@
 
   A  v0.2.8 as shipped: its evidence, every site only one donor carries hidden from that donor, a category needs two training carriers in a fold   (the code of v0.2.8)
   D  = A with the carrier gate of v0.2.9 (a category the final fit rates is rated in every fold)                                                    -> measurement only
-  B  = D with the single-donor sites that two or more public patients share left visible                                                            -> measurement only
+  B  = D with the single-donor sites that two or more public patients share left visible                                       -> the measurement, and a little the app's ratios
   C  = B with the new evidence (12 public alleles and the FLT3 I836 deletion in the catalogue)                                                      -> what the app gains
 
-Only A -> C is a difference in the app; D and B make the cross-validation closer to what the app does. The numbers are in README.md (section "Public alleles, the FLT3 I836 deletion
+Only A -> C is a difference in what the app finds; D and B make the cross-validation closer to what the app does (B also moves the ratios of the hotspot categories a little: the last block of the output splits it). The numbers are in README.md (section "Public alleles, the FLT3 I836 deletion
 and the carrier gate") and in the accuracy plan (section 12).
 
 usage: python ablation_v029.py --old-repo <checkout of v0.2.8> --old-evidence <beataml evidence of v0.2.8> --new-evidence <beataml evidence of this catalogue>
@@ -132,8 +132,33 @@ def main():
             moved.append((c, before, after))
             print("  %-26s %s -> %s" % (c, before, after))
 
+    # Public support (D -> B) in two parts: the ratios fitted with the sites visible, rows scored as before (what the app's own fit changes), and the rows counted with
+    # the sites visible, ratios fitted as before (the measurement). The two parts do not add up exactly.
+    grade = new.GRADE
+    td, tb = tables["D"], tables["B"]
+    part = {"fit_visible": [], "test_visible": []}
+    for s in range(a.seeds):
+        new.set_states(td, grade)
+        new.set_states(tb, grade)
+        new.cross_fit(td, grade, s)
+        new.cross_fit(tb, grade, s)
+        rate_d, rate_b = [r["rate"] for r in td], [r["rate"] for r in tb]
+        for r, rb in zip(td, rate_b):
+            r["rate"] = rb
+        part["fit_visible"].append(new.headline(new.words(new.after(td), y)))
+        for r, rd in zip(td, rate_d):
+            r["rate"] = rd
+        for r, rd in zip(tb, rate_d):
+            r["rate"] = rd
+        part["test_visible"].append(new.headline(new.words(new.after(tb), y)))
+    split = {}
+    print("\npublic support in two parts, difference to D (mean over %d seeds):" % a.seeds)
+    for name, label in (("fit_visible", "ratios fitted with the sites visible (the app's fit)"), ("test_visible", "rows counted with the sites visible (the measurement)")):
+        split[name] = {k: float(np.mean([r[k] for r in part[name]]) - np.mean([r[k] for r in res["D"]])) for k in ("likely_real", "unlikely_real", "false_likely", "log_loss")}
+        print("  %-58s likely %+.1f  unlikely %+.1f  false likely %+.1f  log-loss %+.4f" % (label, split[name]["likely_real"], split[name]["unlikely_real"], split[name]["false_likely"], split[name]["log_loss"]))
+
     with open(a.out, "w", encoding="utf-8") as fh:
-        json.dump({"summary": summary, "differences": diffs, "bootstrap": boot, "moved": moved, "seeds": a.seeds}, fh, indent=1)
+        json.dump({"summary": summary, "differences": diffs, "bootstrap": boot, "moved": moved, "public_support_parts": split, "seeds": a.seeds}, fh, indent=1)
     print("written", a.out)
 
 
