@@ -6,7 +6,7 @@ Inputs (all in scripts/rna_reads/data/, derived from public resources; see READM
   cds_seq.fa              GRCh38 sequence of every coding exon with 3 bases of flank on each side
   gnomad_cds_af.tsv.gz    gnomAD v4.0 genome allele frequencies inside those coding exons
   rna_windows_hg38.tsv    NPM1 exon 12 window and the FLT3 exons used to recognise a tandem duplication
-  recurrent_candidates.tsv  (optional) changes seen in many BeatAML specimens, built by build_cohort_filter.py
+  recurrent_candidates.tsv  (optional) changes seen in many BeatAML specimens (truncating, missense and in-frame), built by build_cohort_filter.py
   fusion_exons_hg38.tsv   exons and exon sequences of the genes of the fusion screen's four categories, built by make_fusion_exons.py
   fusion_excluded_pairs.tsv  (optional) junction pairs that are background in BeatAML, built by build_fusion_background.py
 
@@ -39,6 +39,21 @@ GENE_CATEGORY = {
     "CSF3R": "CSF3R", "SUZ12": "SUZ12", "SETBP1": "SETBP1", "ETV6": "ETV6", "CREBBP": "CREBBP", "RUNX1": "RUNX1_LOF", "WT1": "WT1_LOF",
     "KMT2D": "MLL2_KMT2D_mutation", "DNMT3A": "DNMT3A_nonR882", "TP53": "TP53_LOF/splice/frameshift",
 }
+# What counts as a missense or in-frame finding (the scan of the whole coding sequence of the loss-of-function genes), per category: every category above, and the DNA-binding
+# domain of TP53, which is the category the hotspot sites of TP53 belong to. A missense change of TP53 counts there, so its truncating category takes only the in-frame and
+# stop-lost ones; DNMT3A R882 is a hotspot category of its own and is left out of DNMT3A_nonR882.
+MISSENSE_KINDS = ["missense", "inframe_ins", "inframe_del", "stop_lost"]
+TP53_DBD = [94, 312]
+
+
+def missense_categories():
+    spec = {cat: {"gene": gene, "kinds": list(MISSENSE_KINDS)} for gene, cat in GENE_CATEGORY.items()}
+    spec["DNMT3A_nonR882"]["exclude_codons"] = [882]
+    spec["TP53_LOF/splice/frameshift"]["kinds"] = ["inframe_ins", "inframe_del", "stop_lost"]
+    spec["TP53_hotspot_DBD"] = {"gene": "TP53", "kinds": list(MISSENSE_KINDS), "codons": list(TP53_DBD)}
+    return spec
+
+
 # U2AF1 sits next to its paralog U2AF1L5: reads of the real gene often map with quality 0
 MAPQ0_CATEGORIES = {"U2AF1_S34", "U2AF1_Q157/R156"}
 
@@ -176,7 +191,7 @@ def build():
     sites = hotspots()
     hot = sorted({"%s:%d" % (s["hg38"][0], s["hg38"][1]) for s in sites})
     return {
-        "version": 2,
+        "version": 3,
         "description": "Sites, gene models and filters for counting mutation and fusion-junction evidence in RNA reads (BeatAML exome table, GENCODE "
                        "canonical transcripts, GRCh38, gnomAD v4.0 genomes). Built by scripts/rna_reads/build_catalogue.py.",
         "rule": RULE,
@@ -185,7 +200,7 @@ def build():
                  "insertion_length": 4},
         "flt3": {"category": "FLT3_ITD", "chrom": fchrom, "exons": flt3, "jm": [28033900, 28034330], "window": [28033800, 28036100]},
         "denovo": {"genes": denovo_genes(), "categories": GENE_CATEGORY, "exclude": population_exclusions(RULE["denovo"]["population_af"]),
-                   "blacklist": cohort_blacklist(), "hot_positions": hot},
+                   "blacklist": cohort_blacklist(), "hot_positions": hot, "missense": {"categories": missense_categories()}},
         "fusions": fusions(),
     }
 

@@ -209,7 +209,7 @@ function Verdict({ r }) {
 function ReadsChip({ r }) {
   const e = r.reads;
   if (!e) return null;
-  const text = e.status === "positive" ? (e.support === "weak" ? "reads weakly show it" : "reads show it") : e.status === "negative" ? "reads do not" : "reads too thin";
+  const text = e.status === "positive" ? (e.support === "missense" ? "reads show a missense change" : e.support === "weak" ? "reads weakly show it" : "reads show it") : e.status === "negative" ? "reads do not" : "reads too thin";
   const alone = r.expressionProbability !== null ? ` Expression alone gave ${pct(r.expressionProbability)}.` : "";
   const unchanged = e.log_likelihood_ratio === 0 ? " This did not change the likelihood." : "";
   return <span className={`chip ${e.status === "positive" ? "ok" : (e.status === "low_coverage" ? "warn" : "")}`} data-reads-chip title={`${stripPaths(String(e.sentence || ""))}.${alone}${unchanged}`}>{text}</span>;
@@ -232,6 +232,7 @@ export function ReadsNote({ report }) {
   }
   const p = rr.profile || {};
   const changed = num(rr.probabilities_changed) ?? 0, n = num(rr.categories_with_reads) ?? 0;
+  const scan = rr.missense && rr.missense.scanned && num(rr.missense.ceiling) !== null ? rr.missense : null;
   return (
     <p className="muted small" data-reads-note>
       <b>RNA reads checked</b>{rr.source ? ` (${stripPaths(String(rr.source))})` : ""}: they changed {changed} of the {n} likelihoods they can speak to.
@@ -239,7 +240,9 @@ export function ReadsNote({ report }) {
         ? " These reads match the profile the method was measured on, so reads that do not show a mutation also lower its likelihood."
         : ` These reads are not on the profile the method was measured on (${p.validated_profile || "hg38, STAR, 100-base paired reads"}), so only reads that show a mutation raise a likelihood; reads that do not show one change nothing.`}
       {(Array.isArray(rr.notes) ? rr.notes : []).map((t, i) => <span key={i}> {stripPaths(String(t))}</span>)}
-      {" "}A likelihood the reads raise is shown as at most 95%. The reads are taken to come from the same specimen as the expression file; the app cannot check that.
+      {" "}A likelihood the reads raise is shown as at most 95%.
+      {scan && ` The coding sequence of the loss-of-function genes was also searched for missense and in-frame changes; one of these on its own raises a likelihood to at most ${Math.round(100 * scan.ceiling)}%, which is short of likely, because the reads show the change but not whether it does harm.`}
+      {" "}The reads are taken to come from the same specimen as the expression file; the app cannot check that.
       The Model accuracy column is for expression alone; the table at the end of this section shows what the reads add.
     </p>
   );
@@ -390,6 +393,7 @@ export function ReadsAccuracy() {
         A model that always answered no would be right for {cohorts.map((c) => `${never(c.expression)} of the ${c.name} rows`).join(" and ")} and find none of the real mutations.
         The reads refine the likelihood of {E.beataml.categories_with_reads} of the {E.beataml.categories} categories checked (the others have too few carriers, or the expression model does not rate them and the reads do not create a rating); no category was left out for looking worse.
         A finding with at least {E.grade.alt_reads} reads that are at least {Math.round(100 * E.grade.share)}% of the reads at the site (strong) was right for {strongText}; any other finding (weak) for {weakText}, and it moves a likelihood less.
+        {E.beataml.missense && ` A missense or in-frame change on its own, with no truncating finding in the category, was right for ${ratio(E.beataml.missense.only)} of the BeatAML findings (${E.beataml.missense.only.real} real, ${E.beataml.missense.only.not_mutated} not mutated) and is shown as at most ${Math.round(100 * E.beataml.missense.ceiling)}%.`}
         Which donors are held out moves the BeatAML counts a little: real mutations rated likely {E.beataml.donor_folds.likely_real[0]}-{E.beataml.donor_folds.likely_real[1]}, unlikely {E.beataml.donor_folds.unlikely_real[0]}-{E.beataml.donor_folds.unlikely_real[1]}, rated likely that were not mutated {E.beataml.donor_folds.false_likely[0]}-{E.beataml.donor_folds.false_likely[1]}.
         Measured on past data, not a promise for new data; a mutation that the patient's reads do not show can still be there.
       </p>

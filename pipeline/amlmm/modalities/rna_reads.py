@@ -12,6 +12,10 @@ This module counts that evidence (`extract_evidence`) and folds it into the expr
 `samtools mpileup`). The catalogue of sites and gene models (`rna_reads_catalogue.json`) and the likelihood ratios
 (`rna_reads_rates.json`) are built from the BeatAML cohort by `scripts/rna_reads/`; nothing is fitted at run time.
 
+A missense or in-frame change in the coding sequence of a loss-of-function gene is read the same way (`_missense_calls`): it is a second, separate finding of the
+category, and the pair (truncating finding, missense finding) is one of six states, each with its own likelihood ratio. A missense change alone can make a
+mutation possible and never likely, because a read cannot tell a driver from a harmless change.
+
 A fusion finding (at least `found_min_fragments` fragments across one junction that is not background in the cohort) raises the fusion screen's
 likelihood and never lowers it. A mutation finding is graded by its read support: a finding with many reads that are a large share of the reads at the site is
 "strong", any other is "weak", and each grade has its own likelihood ratio, because they are right at very different rates. The reads
@@ -44,6 +48,9 @@ MAX_PROBABILITY = 0.95
 # be seen. (In 510 BeatAML BAMs the lowest count is 96 and the median 8,872.) It only adds a note to the report; it changes no likelihood.
 MIN_CLIPPED_READS = 50
 TRUNCATING = ("nonsense", "frameshift", "splice_site", "start_lost")
+MISSENSE_KINDS = ("missense", "inframe_ins", "inframe_del", "stop_lost")
+MISSENSE_STATES = ("N", "Tw", "Ts", "M", "TwM", "TsM")        # no finding; truncating (weak, strong); missense only; both
+_KIND_WORDS = {"missense": "missense change", "inframe_ins": "in-frame insertion", "inframe_del": "in-frame deletion", "stop_lost": "stop-lost change"}
 _COMP = str.maketrans("ACGTN", "TGCAN")
 _CODON = {}
 for _i, _a in enumerate("TCAG"):
@@ -351,9 +358,9 @@ def _bases(n):
 
 
 def _denovo_candidates(bam, catalogue, only=None):
-    """{gene: ([candidates], mean depth over the coding bases)} - every truncating change with enough reads that the population database does not
-    list. A candidate is (reads, fraction, depth, key, description). The cohort filter (`_denovo_calls`) is applied afterwards, so the candidates
-    of a whole cohort can be used to find the changes that recur."""
+    """{gene: ([candidates], mean depth over the coding bases)} - every truncating, missense or in-frame change with enough reads that the population
+    database does not list. A candidate is (reads, fraction, depth, key, description, kind, amino-acid change). The cohort filter (`_denovo_calls`,
+    `_missense_calls`) is applied afterwards, so the candidates of a whole cohort can be used to find the changes that recur."""
     dn = catalogue["denovo"]
     rule = catalogue["rule"]["denovo"]
     q = catalogue["rule"]
@@ -392,26 +399,27 @@ def _denovo_candidates(bam, catalogue, only=None):
                         if vaf < rule["min_vaf"] or (rule["both_strands"] and (f < 1 or r < 1)):
                             continue
                         kind, aa = gene.snv(pos, ref, b)
-                        if kind not in TRUNCATING:
+                        if kind not in TRUNCATING and kind not in MISSENSE_KINDS:
                             continue
                         if kind == "splice_site" and (n < rule["splice_min_alt"] or vaf < rule["splice_min_vaf"]):
                             continue
                         key = "snv:%s:%d:%s>%s" % (chrom, pos, ref, b)
                         if key in exclude:
                             continue
-                        cands.append((n, round(vaf, 4), depth, key, "%s:%d %s>%s %s%s" % (chrom, pos, ref, b, kind.replace("_", " "), (" " + aa) if aa else "")))
+                        cands.append((n, round(vaf, 4), depth, key, "%s:%d %s>%s %s%s" % (chrom, pos, ref, b, kind.replace("_", " "), (" " + aa) if aa else ""),
+                                      kind, aa))
                 for seq, n in sc.ins.items():
                     if n >= rule["min_alt"] and n / float(depth) >= rule["min_vaf"]:
                         kind = gene.indel(pos, len(seq), True)
-                        if kind in TRUNCATING:
+                        if kind in TRUNCATING or kind in MISSENSE_KINDS:
                             cands.append((n, round(n / float(depth), 4), depth, "ins:%s:%d:%s" % (chrom, pos, seq),
-                                          "%s:%d insertion of %s (%s)" % (chrom, pos, _bases(len(seq)), kind.replace("_", " "))))
+                                          "%s:%d insertion of %s (%s)" % (chrom, pos, _bases(len(seq)), kind.replace("_", " ")), kind, ""))
                 for ln, n in sc.dels_after.items():
                     if n >= rule["min_alt"] and n / float(depth) >= rule["min_vaf"]:
                         kind = gene.indel(pos, ln, False)
-                        if kind in TRUNCATING:
+                        if kind in TRUNCATING or kind in MISSENSE_KINDS:
                             cands.append((n, round(n / float(depth), 4), depth, "del:%s:%d:%d" % (chrom, pos, ln),
-                                          "%s:%d deletion of %s (%s)" % (chrom, pos, _bases(ln), kind.replace("_", " "))))
+                                          "%s:%d deletion of %s (%s)" % (chrom, pos, _bases(ln), kind.replace("_", " ")), kind, ""))
         out[gname] = (cands, total_depth / float(cds_len) if cds_len else 0.0)
     return out
 
@@ -426,6 +434,8 @@ def _denovo_calls(found, catalogue):
         chrom = dn["genes"][gname]["chrom"]
         keep = []
         for c in cands:
+            if len(c) > 5 and c[5] not in TRUNCATING:             # a missense or in-frame candidate (`_missense_calls`); a candidate of an older file has no kind
+                continue
             parts = c[3].split(":")
             at = "%s:%s" % (parts[1], parts[2])
             if c[3] in dn["blacklist_set"] and at not in dn["hot_set"]:
@@ -433,11 +443,56 @@ def _denovo_calls(found, catalogue):
             keep.append(c)
         cat = dn["categories"][gname]
         if keep:
-            n, vaf, depth, _key, label = max(keep)
+            n, vaf, depth, _key, label = max(keep)[:5]
             out[cat] = {"source": "denovo", "status": "positive", "alt_reads": n, "depth": depth, "vaf": vaf, "site": label, "gene_depth": round(mean_depth, 1)}
         else:
             out[cat] = {"source": "denovo", "status": "negative" if mean_depth >= rule["min_gene_depth"] else "low_coverage", "alt_reads": 0,
                         "depth": None, "vaf": 0.0, "site": None, "gene_depth": round(mean_depth, 1)}
+    return out
+
+
+def _aa_position(aa):
+    """The number in an amino-acid change such as 'R882H' (None when there is none)."""
+    digits = ""
+    for ch in (aa or "")[1:]:
+        if not ch.isdigit():
+            break
+        digits += ch
+    return int(digits) if digits else None
+
+
+def _missense_calls(found, catalogue):
+    """Evidence per category from the scan of missense and in-frame changes in the coding sequence: {category: {"status": "positive"|"negative"|
+    "low_coverage", "alt_reads", "depth", "vaf", "site", "kind", "gene_depth"}}. The categories and what counts for each (the kinds of change, a codon
+    the category leaves out, the codons it is limited to) are `catalogue["denovo"]["missense"]`. A change listed in the population database is not a
+    candidate (`_denovo_candidates`) and a change the cohort filter lists (seen in at least 1 percent of the BeatAML specimens) does not count, with no
+    exception for hotspots: a hotspot is a category of its own."""
+    dn = catalogue["denovo"]
+    ms = dn.get("missense")
+    if not ms:
+        return {}
+    rule = catalogue["rule"]["denovo"]
+    out = {}
+    for cat, spec in ms["categories"].items():
+        if spec["gene"] not in found:
+            continue
+        cands, mean_depth = found[spec["gene"]]
+        keep = []
+        for c in cands:
+            if len(c) < 7 or c[5] not in spec["kinds"] or c[3] in dn["blacklist_set"]:
+                continue
+            pos = _aa_position(c[6])
+            if pos is not None and pos in spec.get("exclude_codons", ()):
+                continue
+            if "codons" in spec and (pos is None or not (spec["codons"][0] <= pos <= spec["codons"][1])):
+                continue
+            keep.append(c)
+        if keep:
+            n, vaf, depth, _key, label, kind, _aa = max(keep)
+            out[cat] = {"status": "positive", "alt_reads": n, "depth": depth, "vaf": vaf, "site": label, "kind": kind, "gene_depth": round(mean_depth, 1)}
+        else:
+            out[cat] = {"status": "negative" if mean_depth >= rule["min_gene_depth"] else "low_coverage", "alt_reads": 0, "depth": None, "vaf": 0.0, "site": None,
+                        "kind": None, "gene_depth": round(mean_depth, 1)}
     return out
 
 
@@ -606,14 +661,16 @@ def extract_evidence(bam_path, catalogue=None, index_path=None, sources=("hotspo
     """Count the RNA-read evidence for every category of the catalogue in one BAM; returns a JSON-ready dict.
 
     {"schema", "catalogue_version", "profile": {...}, "categories": {category: {"source", "status": "positive"|"negative"|"low_coverage",
-    "alt_reads", "depth", "vaf", "site", ...}}, "fusions": {"scanned", "clipped_reads", "categories": {category: {"status": "positive"|"none",
-    "pair", "fragments", ...}}}, "notes": [...], "seconds"}. With `keep_candidates` the truncating candidates of every gene (before the cohort
-    filter) and the fragments of every junction pair are returned too, which is how the cohort filters are built from a cohort."""
+    "alt_reads", "depth", "vaf", "site", ...}}, "missense": {"scanned", "categories": {category: {"status": "positive"|"negative"|"low_coverage", "alt_reads",
+    "depth", "vaf", "site", "kind"}}}, "fusions": {"scanned", "clipped_reads", "categories": {category: {"status": "positive"|"none", "pair", "fragments",
+    ...}}}, "notes": [...], "seconds"}. With `keep_candidates` the candidates of every gene (before the cohort filter) and the fragments of every junction
+    pair are returned too, which is how the cohort filters are built from a cohort."""
     t0 = time.time()
     cat = _prepare(catalogue or load_catalogue())
     notes = []
     candidates = {}
     fusion_out = {}
+    missense_out = {}
     say = progress or (lambda *_a: None)
     try:
         bam = B.BamFile(bam_path, index_path=index_path)
@@ -641,14 +698,13 @@ def extract_evidence(bam_path, catalogue=None, index_path=None, sources=("hotspo
             if "itd" in scans:
                 steps.append(("FLT3 tandem duplication", lambda: _itd_evidence(bam, cat)))
             if "denovo" in scans:
-                if keep_candidates:
-                    def _dn():
-                        found = _denovo_candidates(bam, cat)
+                def _dn():
+                    found = _denovo_candidates(bam, cat)
+                    if keep_candidates:
                         candidates.update({g: {"mean_depth": round(v[1], 1), "candidates": [list(c) for c in v[0]]} for g, v in found.items()})
-                        return _denovo_calls(found, cat)
-                    steps.append(("truncating variants in loss-of-function genes", _dn))
-                else:
-                    steps.append(("truncating variants in loss-of-function genes", lambda: _denovo_evidence(bam, cat)))
+                    missense_out.update(_missense_calls(found, cat))
+                    return _denovo_calls(found, cat)
+                steps.append(("variants in loss-of-function genes", _dn))
         if "fusion" in sources:
             if build != "hg38":
                 notes.append("The fusion-junction scan was not run: the exon positions it uses are GRCh38 and this BAM is %s." % build)
@@ -671,6 +727,8 @@ def extract_evidence(bam_path, catalogue=None, index_path=None, sources=("hotspo
            "seconds": round(time.time() - t0, 1)}
     if fusion_out:
         out["fusions"] = fusion_out
+    if missense_out:
+        out["missense"] = {"scanned": True, "categories": missense_out}
     if keep_candidates:
         out["denovo_candidates"] = candidates
     return out
@@ -696,15 +754,42 @@ def positive_ratio(entry, rate):
     return (rate["lr_positive_strong"], "strong") if strong else (rate["lr_positive_weak"], "weak")
 
 
-def combine_probability(p_expression, entry, rate, validated):
+def missense_state(entry, rate, missense):
+    """The state of a category that has a missense scan: N (no finding), Tw / Ts (a weak / strong truncating or hotspot finding), M (a missense or in-frame
+    change only) or TwM / TsM (both); None when the category has no scan ratios, the scan did not run, or the gene was not covered well enough to say."""
+    if not (rate.get("missense") and missense):
+        return None
+    if entry.get("status") == "low_coverage" or missense.get("status") == "low_coverage":
+        return None
+    t = ""
+    if entry.get("status") == "positive":
+        t = "Ts" if positive_ratio(entry, rate)[1] == "strong" else "Tw"
+    if missense.get("status") == "positive":
+        return t + "M" if t else "M"
+    return t or "N"
+
+
+def combine_probability(p_expression, entry, rate, validated, missense=None):
     """(probability, log likelihood ratio used) after the reads are taken into account.
 
     A positive finding multiplies the odds by the category's positive likelihood ratio of its grade (`positive_ratio`). Absence of reads
     multiplies them by the negative ratio, but only on the validated profile and only when the position was covered; a low-coverage category
     changes nothing. The reads refine a likelihood: a category the expression model cannot rate (`p_expression` None) stays unrated. A positive
-    finding raises a likelihood to at most MAX_PROBABILITY (or leaves it where it was, when expression alone already gave more)."""
+    finding raises a likelihood to at most MAX_PROBABILITY (or leaves it where it was, when expression alone already gave more).
+
+    A category with a missense scan (`rate["missense"]`) uses one ratio for each of the six states (`missense_state`) instead. A missense or in-frame change
+    alone raises a likelihood to at most `rate["missense"]["ceiling"]`, which is below the line the word "likely" starts at."""
     if entry is None or rate is None or p_expression is None:
         return p_expression, 0.0
+    state = missense_state(entry, rate, missense)
+    if state is not None:
+        if state == "N" and not validated:
+            return p_expression, 0.0
+        llr = math.log(rate["missense"]["lr"][state])
+        p = _sigmoid(_logit(p_expression) + llr)
+        if llr > 0:
+            p = min(p, max(rate["missense"]["ceiling"] if state == "M" else MAX_PROBABILITY, p_expression))
+        return p, llr
     status = entry.get("status")
     if status == "positive":
         llr = math.log(positive_ratio(entry, rate)[0])
@@ -718,25 +803,39 @@ def combine_probability(p_expression, entry, rate, validated):
     return p, llr
 
 
-def describe(entry):
-    """One plain sentence about what the reads show, for the report."""
+def describe_missense(m):
+    """One plain sentence about a missense or in-frame finding."""
+    depth = m.get("depth")
+    return "%d of %s RNA reads show a %s (%s, %.1f%%)" % (m["alt_reads"], depth if depth is not None else "?", _KIND_WORDS.get(m.get("kind"), "missense change"),
+                                                       m.get("site") or "the site", 100.0 * (m.get("vaf") or 0.0))
+
+
+def describe(entry, missense=None):
+    """One plain sentence about what the reads show, for the report. `missense` is the category's missense-scan entry when the scan was run."""
     s = entry.get("status")
     site = entry.get("site") or "the site"
     src = entry.get("source")
     depth = entry.get("depth")
+    scanned = bool(missense) and missense.get("status") != "low_coverage"
+    found = describe_missense(missense) if (missense and missense.get("status") == "positive") else None
     if s == "positive":
-        return "%d of %s RNA reads show the change (%s, %.1f%%)" % (entry["alt_reads"], depth if depth is not None else "?", site, 100.0 * (entry.get("vaf") or 0.0))
+        text = "%d of %s RNA reads show the change (%s, %.1f%%)" % (entry["alt_reads"], depth if depth is not None else "?", site, 100.0 * (entry.get("vaf") or 0.0))
+        return text + "; " + found if found else text
+    if found and s != "low_coverage":
+        return found
     if s == "negative":
         if src == "denovo":
             g = entry.get("gene_depth")
-            return ("RNA reads cover the gene (%s reads per base on average) and show no nonsense, frameshift or splice-site change; missense changes were not examined"
-                    % (("%.0f" % g) if g is not None else "enough"))
+            cover = ("%.0f" % g) if g is not None else "enough"
+            if scanned:
+                return "RNA reads cover the gene (%s reads per base on average) and show no nonsense, frameshift, splice-site, missense or in-frame change" % cover
+            return "RNA reads cover the gene (%s reads per base on average) and show no nonsense, frameshift or splice-site change; missense changes were not examined" % cover
         if src == "npm1":
             return "RNA reads cover the NPM1 exon 12 site (%s reads) and show no 4-base insertion" % (depth if depth is not None else "enough")
         if src == "itd":
             return "RNA reads cover the FLT3 juxtamembrane region (%s reads) and show no tandem duplication" % (depth if depth is not None else "enough")
-        return ("RNA reads cover the hotspot sites of this category (up to %s reads at the deepest) and none of them shows the change"
-                % (depth if depth is not None else "enough"))
+        return ("RNA reads cover the hotspot sites of this category (up to %s reads at the deepest) and none of them shows the change%s"
+                % (depth if depth is not None else "enough", "; the rest of the coding sequence shows no missense or in-frame change either" if scanned else ""))
     return "too few RNA reads cover the site to say"
 
 
@@ -750,6 +849,7 @@ def apply_to_predictions(preds, evidence, rates=None):
     cats = rates["categories"]
     validated = bool(evidence.get("profile", {}).get("validated"))
     changed, counted = 0, 0
+    scan_found = []
     for r in preds or []:
         cat = r.get("mutation")
         if cat in MUTATION_FUSION_ROWS:
@@ -762,11 +862,21 @@ def apply_to_predictions(preds, evidence, rates=None):
         if entry is None or rate is None or p0 is None:
             continue
         counted += 1
-        p, llr = combine_probability(p0, entry, rate, validated)
+        missense = ((evidence.get("missense") or {}).get("categories") or {}).get(cat) if rate.get("missense") else None
+        state = missense_state(entry, rate, missense)
+        p, llr = combine_probability(p0, entry, rate, validated, missense)
         info = {"status": entry["status"], "source": entry["source"], "alt_reads": entry.get("alt_reads"), "depth": entry.get("depth"),
-                "vaf": entry.get("vaf"), "site": entry.get("site"), "log_likelihood_ratio": round(llr, 3), "sentence": describe(entry)}
+                "vaf": entry.get("vaf"), "site": entry.get("site"), "log_likelihood_ratio": round(llr, 3), "sentence": describe(entry, missense)}
         if entry["status"] == "positive":
             info["support"] = positive_ratio(entry, rate)[1]
+        if state is not None:
+            info["state"] = state
+            if missense.get("status") == "positive":
+                info["missense"] = {k: missense.get(k) for k in ("alt_reads", "depth", "vaf", "site", "kind")}
+                scan_found.append(cat)
+                if entry["status"] != "positive":                  # a missense or in-frame change alone: this is the finding the row shows
+                    info.update(status="positive", alt_reads=missense.get("alt_reads"), depth=missense.get("depth"), vaf=missense.get("vaf"), site=missense.get("site"),
+                                support="missense")
         if rate.get("auroc_with_reads") is not None:
             info["auroc_with_reads"] = rate["auroc_with_reads"]       # cross-validated on BeatAML, for the category as a whole
         r["read_evidence"] = info
@@ -779,7 +889,11 @@ def apply_to_predictions(preds, evidence, rates=None):
             r["expression_call"] = r.get("call")
             r["call"] = "present" if p >= LIKELY_AT else "absent"          # the same 50 percent the report's word "likely" starts at
             changed += 1
-    return {"validated_profile": validated, "categories_with_reads": counted, "probabilities_changed": changed}
+    summary = {"validated_profile": validated, "categories_with_reads": counted, "probabilities_changed": changed}
+    ceilings = [c["missense"]["ceiling"] for c in cats.values() if c.get("missense")]
+    if (evidence.get("missense") or {}).get("scanned") and ceilings:
+        summary["missense"] = {"scanned": True, "found": scan_found, "ceiling": min(ceilings)}      # the report says what a missense change alone can do
+    return summary
 
 
 # ---- fusion junctions: combining them with the signature probability -----------------------------------------------------------

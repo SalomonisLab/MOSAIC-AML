@@ -15,7 +15,11 @@ What it does:
      (`rna_reads.combine_probability`), and scored: carriers and non-carriers per word (likely / possible / unlikely), AUROC, log-loss, how
      many real mutations each word holds and the answer-always-no baseline. Reads are used in every category that has a measured ratio; no
      category is chosen or dropped by looking at its cross-validated score, so the figures carry no selection optimism.
-  3. How much the choice of grade thresholds, of the donor folds, and of grading at all moves those figures.
+     A category that has the missense scan (a missense or in-frame change in the coding sequence of the gene, `ms_*` columns of the evidence table) has six
+     joint states instead of three: no finding (N), a weak or strong truncating / hotspot finding (Tw, Ts), a missense finding only (M), or both (TwM, TsM),
+     each with its own cross-fitted ratio, shrunk toward the pooled ratio of the same state over all categories that have the scan. A likelihood the scan
+     alone raises (state M) is shown as at most MISSENSE_CEILING, which is below the line the word "likely" starts at.
+  3. How much the choice of grade thresholds, of the donor folds, of grading and of the missense scan moves those figures.
   4. An outside test: the BeatAML ratios applied, positive findings only, to the TCGA-LAML hotspot read evidence.
   5. The final ratios, fitted on every row, written to `pipeline/rna_reads_rates.json`.
 
@@ -50,6 +54,8 @@ ABSTAIN_BELOW = 0.65   # the model's own rule: a category with a cross-validated
 MIN_CARRIERS = 3       # a category with fewer carriers among the specimens measured gets no ratios
 LIKELY, POSSIBLE = 0.5, 0.2
 STATES = ("strong", "weak", "negative")
+STATES6 = RR.MISSENSE_STATES
+MISSENSE_CEILING = 0.49  # a missense or in-frame change alone: at most "possible" (the line "likely" starts at is 0.5); a priori, not fitted
 
 # The grade of a positive finding. Compared on BeatAML (`grade_sensitivity` in the record): 5 reads and 10%, 10 and 15%, 10 and 25%, 15 and 20%,
 # 20 and 20% move the count of real mutations rated likely by about 2% at most and the log-loss by under 0.001; 10 reads and 15% has the lowest log-loss.
@@ -57,6 +63,7 @@ GRADE_ALT = 10         # a finding is strong when at least this many reads show 
 GRADE_VAF = 0.15       # ... and they are at least this share of the reads at the site
 ITD_GRADE_VAF = 0.02   # FLT3 tandem duplication: the share is of all reads over the juxtamembrane region, and about 6% in a carrier
 GRADE_PAIRS = ((GRADE_ALT, GRADE_VAF), (5, 0.10), (10, 0.25), (15, 0.20), (20, 0.20))
+CEILINGS = (0.30, 0.45, MISSENSE_CEILING, 0.65, RR.MAX_PROBABILITY)    # what the ceiling for a missense change alone does to the counts (a choice, not a fit)
 
 
 def sigmoid(x):
@@ -69,8 +76,18 @@ def logit(p):
 
 
 # ---- the evidence table ---------------------------------------------------------------------------------------------------------
+def scan_entry(p, ix):
+    """The missense-scan entry of a row of the evidence table ({"status", "alt_reads", "depth", "vaf", "kind", "site"}), None for a category that has no scan."""
+    if "ms_status" not in ix or ix["ms_status"] >= len(p) or not p[ix["ms_status"]]:
+        return None
+    cell = lambda k: p[ix[k]] if k in ix and ix[k] < len(p) else ""
+    return {"status": p[ix["ms_status"]], "alt_reads": int(float(cell("ms_alt_reads") or 0)), "depth": int(float(cell("ms_depth"))) if cell("ms_depth") else None,
+            "vaf": float(cell("ms_vaf") or 0.0), "kind": cell("ms_kind") or None, "site": cell("ms_site") or None}
+
+
 def read_evidence(path):
-    """{(specimen, category): (source, status, site, alt_reads, vaf)} from a collect_evidence.py table (a category appears once per specimen)."""
+    """{(specimen, category): (source, status, site, alt_reads, vaf, missense scan entry or None)} from a collect_evidence.py table (a category appears once per
+    specimen)."""
     out = {}
     with gzip.open(path, "rt") as fh:
         head = fh.readline().rstrip("\n").split("\t")
@@ -79,7 +96,7 @@ def read_evidence(path):
             p = line.rstrip("\n").split("\t")
             key = (p[ix["specimen"]], p[ix["category"]])
             new = (p[ix["source"]], p[ix["status"]], p[ix["site"]] if "site" in ix and ix["site"] < len(p) else "",
-                   int(float(p[ix["alt_reads"]] or 0)), float(p[ix["vaf"]] or 0.0))
+                   int(float(p[ix["alt_reads"]] or 0)), float(p[ix["vaf"]] or 0.0), scan_entry(p, ix))
             if key not in out or (new[1] == "positive" and out[key][1] != "positive"):
                 out[key] = new
     return out
@@ -118,7 +135,7 @@ def nested_platt(score, y, groups, fallback, seed=0):
 
 def expression_table(data_dir, evidence):
     """One row per (category, specimen) of the BeatAML specimens that have a BAM and an out-of-fold expression score. Returns (rows, missing, skipped, models):
-    rows - the categories that have read evidence: category, specimen, donor, p_expression, label, source, status, abstained, alt_reads, vaf;
+    rows - the categories that have read evidence: category, specimen, donor, p_expression, label, source, status, abstained, alt_reads, vaf, missense scan entry;
     missing - the categories the model rates that have no read source (same layout, status 'none'), only to say what the whole panel looks like;
     skipped - categories with read evidence but no expression model."""
     ba = np.load(os.path.join(data_dir, "ba.npz"), allow_pickle=True)
@@ -153,14 +170,14 @@ def expression_table(data_dir, evidence):
             sid = samples[ii]
             if c not in with_reads:
                 if sid in bam_specimens:
-                    missing.append((c, sid, subj_of[sid], float(pi), int(yi), "none", "none", abstained, 0, 0.0))
+                    missing.append((c, sid, subj_of[sid], float(pi), int(yi), "none", "none", abstained, 0, 0.0, None))
                 continue
             ev = evidence.get((sid, c))
             if ev is not None:
                 status = ev[1]
                 if ev[0] == "hotspot" and status == "positive" and yi and ev[2] in unique_sites:
                     status = "negative"                       # the catalogue holds this site only because this donor carries it
-                rows.append((c, sid, subj_of[sid], float(pi), int(yi), ev[0], status, abstained, ev[3], ev[4]))
+                rows.append((c, sid, subj_of[sid], float(pi), int(yi), ev[0], status, abstained, ev[3], ev[4], ev[5]))
     return rows, missing, skipped, models
 
 
@@ -180,9 +197,23 @@ def state_of(source, status, alt, vaf, g):
     return "negative" if status == "negative" else "low"
 
 
+def state6_of(r, g):
+    """The joint state of a category that has the missense scan (N, Tw, Ts, M, TwM, TsM), None for another category or a row the scan could not judge."""
+    ms = r.get("ms")
+    if ms is None or ms["status"] == "low_coverage" or r["status"] == "low_coverage":
+        return None
+    t = ""
+    if r["status"] == "positive":
+        t = "Ts" if state_of(r["source"], r["status"], r["alt"], r["vaf"], g) == "strong" else "Tw"
+    if ms["status"] == "positive":
+        return t + "M" if t else "M"
+    return t or "N"
+
+
 def set_states(T, g):
     for r in T:
         r["state"] = state_of(r["source"], r["status"], r["alt"], r["vaf"], g)
+        r["state6"] = state6_of(r, g)
 
 
 def rates_from(rows, prior=PRIOR):
@@ -224,6 +255,50 @@ def ratios(pc, pn):
     return {"strong": max(pc["strong"] / pn["strong"], 1.0), "weak": max(pc["weak"] / pn["weak"], 1.0), "negative": min(pc["negative"] / pn["negative"], 1.0)}
 
 
+def rates6_from(rows, prior=PRIOR):
+    """As rates_from, for the six states of the categories that have the missense scan: {category: ({state: share of carriers}, {state: share of non-carriers},
+    carriers, non_carriers)}, every share shrunk toward the pooled share of the same state over all those categories. `rows` are (category, label, state)."""
+    per = collections.defaultdict(lambda: [collections.Counter(), collections.Counter()])
+    pool = [collections.Counter(), collections.Counter()]
+    for c, y, st in rows:
+        if st is None:
+            continue
+        per[c][0 if y else 1][st] += 1
+        pool[0 if y else 1][st] += 1
+    out = {}
+    for c, (car, non) in per.items():
+        pc, pn = {}, {}
+        for dist, cnts, k in ((pc, car, 0), (pn, non, 1)):
+            n, npool = sum(cnts.values()), sum(pool[k].values())
+            for st in STATES6:
+                pp = (pool[k][st] + 0.5) / (npool + 0.5 * len(STATES6))
+                dist[st] = (cnts[st] + prior * pp) / (n + prior)
+        found = 1.0 - pc["N"]
+        if found > SENS_CAP:                                 # never trust a category to find more than 97 in 100 carriers
+            for st in STATES6[1:]:
+                pc[st] *= SENS_CAP / found
+            pc["N"] = 1.0 - sum(pc[st] for st in STATES6[1:])
+        for st in STATES6[1:]:                               # ... nor to have fewer than 3 false findings in 1,000 non-carriers in a state
+            pn[st] = max(pn[st], FPR_FLOOR)
+        pn["N"] = max(1.0 - sum(pn[st] for st in STATES6[1:]), 1e-6)
+        out[c] = (pc, pn, sum(car.values()), sum(non.values()))
+    return out
+
+
+def ratios6(pc, pn):
+    """The six likelihood ratios of a category: a finding never lowers a likelihood, no finding never raises it, and two findings are worth at least as much as
+    either one alone (a truncating and a missense finding together at least the stronger of the two). The last rule is needed because the floor on the share of
+    non-carriers in a state (FPR_FLOOR) is the same for the rare pair states as for the common single ones, which would put a pair below its parts."""
+    lr = {st: (min(pc[st] / pn[st], 1.0) if st == "N" else max(pc[st] / pn[st], 1.0)) for st in STATES6}
+    lr["TwM"] = max(lr["TwM"], lr["Tw"], lr["M"])
+    lr["TsM"] = max(lr["TsM"], lr["Ts"], lr["M"])
+    return lr
+
+
+def missense_block(lr6, ceiling=None):
+    return {"lr": lr6, "ceiling": MISSENSE_CEILING if ceiling is None else ceiling}
+
+
 def rate_dict(lr, source, g):
     a, v = thresholds(source, g)
     return {"lr_positive_strong": lr["strong"], "lr_positive_weak": lr["weak"], "lr_negative": lr["negative"], "strong_min_alt_reads": a, "strong_min_vaf": v}
@@ -237,19 +312,22 @@ def fold_assignment(T, seed):
         r["fold"] = fold_of[r["donor"]]
 
 
-def cross_fit(T, g, seed=0):
+def cross_fit(T, g, seed=0, scan=True, ceiling=None):
     """Donor-grouped folds: each row's ratios come from rows of other donors only. Sets `rate` (the dict the app reads) on every row of a category that
-    the reads are used for, None on the others."""
+    the reads are used for, None on the others. With `scan` a category that has the missense scan also gets its six-state ratios (`rate["missense"]`)."""
     fold_assignment(T, seed)
     for r in T:
         r["rate"] = None
     fit_rows = [r for r in T if not r["abstained"]]
     for f in range(FOLDS):
         rates = rates_from([(r["cat"], r["source"], r["y"], r["state"]) for r in fit_rows if r["fold"] != f])
+        rates6 = rates6_from([(r["cat"], r["y"], r["state6"]) for r in fit_rows if r["fold"] != f]) if scan else {}
         for r in T:
             if r["fold"] == f and not r["abstained"] and r["cat"] in rates and rates[r["cat"]][2] >= MIN_CARRIERS - 1:
                 pc, pn, _n1, _n0 = rates[r["cat"]]
                 r["rate"] = rate_dict(ratios(pc, pn), r["source"], g)
+                if r["cat"] in rates6 and rates6[r["cat"]][2] >= MIN_CARRIERS - 1:
+                    r["rate"]["missense"] = missense_block(ratios6(*rates6[r["cat"]][:2]), ceiling)
 
 
 def after(rows, validated=True):
@@ -260,7 +338,7 @@ def after(rows, validated=True):
         if rate is None or r["abstained"]:
             out.append(r["p"])
             continue
-        p, _llr = RR.combine_probability(r["p"], {"status": r["status"], "alt_reads": r["alt"], "vaf": r["vaf"]}, rate, validated)
+        p, _llr = RR.combine_probability(r["p"], {"status": r["status"], "alt_reads": r["alt"], "vaf": r["vaf"]}, rate, validated, r.get("ms"))
         out.append(p)
     return np.array(out)
 
@@ -402,9 +480,9 @@ def line(name, w):
         w["unlikely"]["rows"], w["unlikely"]["mutated"], 100 * w["miss_unlikely"], w["false_likely"], 100 * w["accuracy_at_50"], 100 * w["always_no_accuracy"], w["log_loss"])
 
 
-def run_cv(T, g, seed=0):
+def run_cv(T, g, seed=0, scan=True, ceiling=None):
     set_states(T, g)
-    cross_fit(T, g, seed)
+    cross_fit(T, g, seed, scan, ceiling)
     return after(T)
 
 
@@ -421,7 +499,7 @@ def main():
 
     evidence = read_evidence(args.evidence)
     rows, missing, skipped, models = expression_table(args.data, evidence)
-    keys = ("cat", "sid", "donor", "p", "y", "source", "status", "abstained", "alt", "vaf")
+    keys = ("cat", "sid", "donor", "p", "y", "source", "status", "abstained", "alt", "vaf", "ms")
     T = [dict(zip(keys, r)) for r in rows]
     M = [dict(zip(keys, r)) for r in missing]
     print("evaluable rows %d, carriers %d, categories %d (no expression model for: %s)" % (len(T), sum(r["y"] for r in T), len({r["cat"] for r in T}), ", ".join(skipped) or "none"))
@@ -435,20 +513,27 @@ def main():
 
     # the reported figures: seed 0 and the grade chosen; and how far the donor folds, the thresholds and grading itself move them
     per_seed = {s: headline(words(run_cv(T, GRADE, s), y)) for s in SEEDS}
+    per_seed_no_scan = {s: headline(words(run_cv(T, GRADE, s, scan=False), y)) for s in SEEDS}
     sensitivity = []
     for alt, vaf in GRADE_PAIRS:
         sensitivity.append(dict(alt_reads=alt, share=vaf, **headline(words(run_cv(T, grade_rule(alt, vaf), 0), y))))
+    ceiling_sensitivity = [dict(ceiling=cap, **headline(words(run_cv(T, GRADE, 0, ceiling=cap), y))) for cap in CEILINGS]
     p_ungraded = run_cv(T, grade_rule(0, 0.0), 0)
     sensitivity.append(dict(alt_reads=0, share=0.0, note="not graded: every positive finding has one ratio", **headline(words(p_ungraded, y))))
+    p_no_scan = run_cv(T, GRADE, 0, scan=False)
     p_reads = run_cv(T, GRADE, 0)            # leaves the graded states and the seed-0 ratios on the rows
-    w_before, w_after, w_ungraded = words(p_before, y), words(p_reads, y), words(p_ungraded, y)
+    w_before, w_after, w_ungraded, w_no_scan = words(p_before, y), words(p_reads, y), words(p_ungraded, y), words(p_no_scan, y)
     print("\nreads used in %d of %d categories with read evidence (not used: %d abstained by the model, %d with fewer than %d carriers)" % (len(used), len(cats), len(abstained), len(few), MIN_CARRIERS))
-    for name, w in (("expression only", w_before), ("reads, not graded", w_ungraded), ("reads, graded", w_after)):
+    for name, w in (("expression only", w_before), ("reads, not graded", w_ungraded), ("reads, graded, no missense scan", w_no_scan), ("reads, graded, with the scan", w_after)):
         print(line(name, w))
     print("donor-fold seeds:", {s: v for s, v in per_seed.items()})
+    print("donor-fold seeds, no missense scan:", {s: v for s, v in per_seed_no_scan.items()})
     for rec in sensitivity:
         print("  grade %2d reads / %.2f: likely %d real of %d, unlikely %d, false likely %d, log-loss %.4f  %s" % (rec["alt_reads"], rec["share"], rec["likely_real"], rec["likely_rows"],
               rec["unlikely_real"], rec["false_likely"], rec["log_loss"], rec.get("note", "")))
+    for rec in ceiling_sensitivity:
+        print("  ceiling for a missense change alone %.2f: likely %d real of %d, unlikely %d, false likely %d, log-loss %.4f" % (rec["ceiling"], rec["likely_real"], rec["likely_rows"],
+              rec["unlikely_real"], rec["false_likely"], rec["log_loss"]))
 
     # per category, per source, per grade
     record = {}
@@ -460,7 +545,12 @@ def main():
         record[c] = {"source": rows_c[0]["source"], "abstained": c in abstained, "carriers": int(yc.sum()), "carriers_covered": int(carriers[c]), "non_carriers": int(len(yc) - yc.sum()),
                      "states_carriers": states[1], "states_non_carriers": states[0],
                      "expression_only": dict(words(p_before[m], yc), auroc=auroc(p_before[m], yc)),
+                     "reads_without_scan": dict(words(p_no_scan[m], yc), auroc=auroc(p_no_scan[m], yc)),
                      "reads": dict(words(p_reads[m], yc), auroc=auroc(p_reads[m], yc)), "reads_used": c in used}
+        if any(r["state6"] is not None for r in rows_c):
+            record[c]["missense_scan"] = True
+            for k, name in ((1, "states6_carriers"), (0, "states6_non_carriers")):
+                record[c][name] = dict(collections.Counter(r["state6"] for r in rows_c if r["y"] == k and r["state6"] is not None))
     au_b = [record[c]["expression_only"]["auroc"] for c in used if record[c]["expression_only"]["auroc"] is not None]
     au_a = [record[c]["reads"]["auroc"] for c in used if record[c]["reads"]["auroc"] is not None]
     print("per-category AUROC (categories with reads): mean %.3f -> %.3f, median %.3f -> %.3f" % (np.mean(au_b), np.mean(au_a), np.median(au_b), np.median(au_a)))
@@ -476,6 +566,16 @@ def main():
                          "false_weak": sum(1 for r in cov if not r["y"] and r["state"] == "weak"), "low_coverage_rows": len(rs) - len(cov)}
         print("  %-8s carriers %4d found strong %4d weak %3d | non-carriers %5d false strong %3d weak %3d" % (src, findings[src]["carriers"], findings[src]["found_strong"], findings[src]["found_weak"],
               findings[src]["non_carriers"], findings[src]["false_strong"], findings[src]["false_weak"]))
+    scan_rows = [r for r in T if r["state6"] is not None and not r["abstained"] and r["cat"] in used]
+    only_m = [r for r in scan_rows if r["state6"] == "M"]
+    any_m = [r for r in scan_rows if r["state6"] in ("M", "TwM", "TsM")]
+    scan_findings = {"categories": len({r["cat"] for r in scan_rows}), "carriers": sum(r["y"] for r in scan_rows), "non_carriers": sum(1 for r in scan_rows if not r["y"]),
+                     "carriers_with_missense_finding": sum(r["y"] for r in any_m), "non_carriers_with_missense_finding": sum(1 for r in any_m if not r["y"]),
+                     "carriers_found_only_by_the_scan": sum(r["y"] for r in only_m), "non_carriers_found_only_by_the_scan": sum(1 for r in only_m if not r["y"]),
+                     "low_coverage_rows": sum(1 for r in T if r["ms"] is not None and not r["abstained"] and r["cat"] in used and r["state6"] is None)}
+    print("  missense scan (%d categories): carriers %d, with a missense or in-frame finding %d (only that finding: %d) | non-carriers %d, with one %d (only that: %d)" % (
+        scan_findings["categories"], scan_findings["carriers"], scan_findings["carriers_with_missense_finding"], scan_findings["carriers_found_only_by_the_scan"],
+        scan_findings["non_carriers"], scan_findings["non_carriers_with_missense_finding"], scan_findings["non_carriers_found_only_by_the_scan"]))
     by_source = {}
     for src in sorted({r["source"] for r in T}):
         m = np.array([r["source"] == src for r in T])
@@ -496,18 +596,21 @@ def main():
 
     out = {"schema": 2, "catalogue_version": RR.load_catalogue(args.catalogue).get("version"),
            "settings": {"prior_strength": PRIOR, "false_positive_rate_floor": FPR_FLOOR, "sensitivity_cap": SENS_CAP, "folds": FOLDS, "min_carriers": MIN_CARRIERS,
-                        "grade": {"strong_min_alt_reads": GRADE_ALT, "strong_min_share": GRADE_VAF, "flt3_itd_strong_min_share": ITD_GRADE_VAF}, "max_probability": RR.MAX_PROBABILITY},
+                        "grade": {"strong_min_alt_reads": GRADE_ALT, "strong_min_share": GRADE_VAF, "flt3_itd_strong_min_share": ITD_GRADE_VAF}, "max_probability": RR.MAX_PROBABILITY,
+                        "missense_only_ceiling": MISSENSE_CEILING},
            "beataml": {"specimens": len({r["sid"] for r in T}), "donors": len({r["donor"] for r in T}), "categories_evaluated": len(cats), "categories_with_reads": len(used),
-                       "expression_only": w_before, "reads": w_after, "reads_not_graded": w_ungraded, "whole_panel": w_all, "hotspot_categories": w_hot,
+                       "expression_only": w_before, "reads": w_after, "reads_not_graded": w_ungraded, "reads_without_missense_scan": w_no_scan, "whole_panel": w_all, "hotspot_categories": w_hot,
                        "auroc_mean": {"before": round(float(np.mean(au_b)), 4), "after": round(float(np.mean(au_a)), 4)},
                        "auroc_median": {"before": round(float(np.median(au_b)), 4), "after": round(float(np.median(au_a)), 4)},
                        "reliability_before": reliability(p_before, y), "reliability_after": reliability(p_reads, y)},
-           "donor_fold_seeds": {str(s): v for s, v in per_seed.items()}, "grade_sensitivity": sensitivity,
-           "by_source": by_source, "findings_by_source": findings, "categories": record}
+           "donor_fold_seeds": {str(s): v for s, v in per_seed.items()}, "donor_fold_seeds_without_missense_scan": {str(s): v for s, v in per_seed_no_scan.items()},
+           "grade_sensitivity": sensitivity, "ceiling_sensitivity": ceiling_sensitivity,
+           "by_source": by_source, "findings_by_source": findings, "missense_scan": scan_findings, "categories": record}
 
     # the final ratios: every row of the categories the reads are used for
     fit_rows = [r for r in T if not r["abstained"]]
     final = rates_from([(r["cat"], r["source"], r["y"], r["state"]) for r in fit_rows])
+    final6 = rates6_from([(r["cat"], r["y"], r["state6"]) for r in fit_rows])
     rates = {}
     for c in used:
         pc, pn, n1, n0 = final[c]
@@ -518,6 +621,10 @@ def main():
                     "sensitivity_strong": round(pc["strong"], 4), "sensitivity_weak": round(pc["weak"], 4),
                     "false_positive_rate_strong": round(pn["strong"], 5), "false_positive_rate_weak": round(pn["weak"], 5),
                     "carriers": int(n1), "non_carriers": int(n0)}
+        if c in final6 and final6[c][2] >= MIN_CARRIERS:
+            pc6, pn6, n16, n06 = final6[c]
+            rates[c]["missense"] = dict(missense_block({s: round(v, 4) for s, v in ratios6(pc6, pn6).items()}), carriers=int(n16), non_carriers=int(n06),
+                                        sensitivity={s: round(pc6[s], 4) for s in STATES6}, false_positive_rate={s: round(pn6[s], 5) for s in STATES6})
         for key, src in (("auroc_expression_only", record[c]["expression_only"]["auroc"]), ("auroc_with_reads", record[c]["reads"]["auroc"])):
             if src is not None:
                 rates[c][key] = round(src, 3)
@@ -551,7 +658,10 @@ def main():
                "how": "Each ratio is (share of carriers with the finding) / (share of non-carriers with it), from the BeatAML specimens with an RNA BAM, shrunk toward the pooled "
                       "rate of the same kind of evidence (scripts/rna_reads/fit_rates.py). A positive finding multiplies the odds by lr_positive_strong when at least "
                       "strong_min_alt_reads reads show it and they are at least strong_min_vaf of the reads at the site, by lr_positive_weak otherwise; a covered position with "
-                      "no finding multiplies them by lr_negative, on the validated profile only. No category was chosen or dropped by its cross-validated score.",
+                      "no finding multiplies them by lr_negative, on the validated profile only. A category with a `missense` block (a scan of the whole coding sequence for "
+               "missense and in-frame changes) uses instead one ratio per joint state of its truncating or hotspot finding and its missense finding (lr: N, Tw, Ts, M, TwM, TsM; "
+               "N is no finding and applies on the validated profile only); a likelihood raised by a missense or in-frame finding alone is shown as at most `ceiling`. "
+               "No category was chosen or dropped by its cross-validated score.",
                "categories": rates, "not_used": not_used}
         with open(args.out_rates, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(doc, fh, indent=1, sort_keys=True)

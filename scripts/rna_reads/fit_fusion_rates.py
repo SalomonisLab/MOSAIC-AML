@@ -191,7 +191,7 @@ def main():
     # ---- the mutation table's KMT2A fusion row (same label, the mutation caller's own expression score)
     mrow = None
     try:
-        probe = {(s, "KMT2A_fusion"): ("fusion", "none", None, 0, 0.0) for s in specimens}
+        probe = {(s, "KMT2A_fusion"): ("fusion", "none", None, 0, 0.0, None) for s in specimens}
         rows, _missing, _skipped, _models = F.expression_table(args.data, probe)
         mrows = [r for r in rows if r[0] == "KMT2A_fusion"]
         mfound = {r[1]: ev[r[1]]["categories"]["kmt2a"]["fragments"] >= found_min for r in mrows}

@@ -8,6 +8,8 @@ What the patient's own RNA reads add to the mutation likelihoods. The app (`pipe
 - an FLT3 internal tandem duplication (soft-clipped reads that repeat the transcript);
 - truncating changes (nonsense, frameshift, splice site) in 25 loss-of-function genes that no population database lists (gnomAD v4 allele
   frequency 0.001 or more is excluded, and so is any change seen in 1% or more of the BeatAML specimens, which is an alignment artefact);
+- missense and in-frame changes (v0.2.8): every missense substitution, in-frame insertion or deletion and stop-lost change in the coding sequence of the same 25 genes, with the same
+  filters, and a missense change in the DNA-binding domain of TP53 (26 categories; see "Missense and in-frame changes" below);
 - reads across the exon junctions of the fusions the screen rates (v0.2.7): soft-clipped reads at the exons of 20 genes (CBFB, MYH11, RUNX1, RUNX1T1, PML, RARA and
   KMT2A with 13 partners) that continue into an exon of the partner gene (GRCh38 only; see "Fusion junctions" below).
 
@@ -18,7 +20,7 @@ an FLT3 duplication, which is a share of all reads over the region), *weak* othe
 ratios were measured on only (hg38, STAR, reads of 75 bases or more, paired). On any other profile only a finding changes a likelihood (TopHat does
 not align the NPM1 insertion at all). A likelihood the reads raise is shown as at most 95% (the findings raised to the ceiling were right 94% of the
 time against the exome labels in BeatAML and 93% in TCGA-LAML). The reads refine a likelihood the expression model gives: a category it abstains on
-(CBL, SMC1A, FLT3 other TKD/JM) stays not rated. Nothing is fitted at run time. The BAM must be from the same specimen as the expression file; the
+(CBL, SMC1A, FLT3 other TKD/JM) stays not rated. A category with the missense scan uses one ratio for each of six states instead of these three (see "Missense and in-frame changes"). Nothing is fitted at run time. The BAM must be from the same specimen as the expression file; the
 app asks the person to confirm that and cannot check it.
 
 Fusion junctions are used differently, because the fusion screen already has a likelihood from expression and a read that crosses a junction can only
@@ -36,16 +38,17 @@ has counts as not found.
 
 | 17,994 rows, 962 real mutations | expression alone | with RNA reads |
 |---|---|---|
-| real mutations rated likely | 368 (38%) | 747 (78%) |
+| real mutations rated likely | 368 (38%) | 755 (78%) |
 | rated likely that are real | 77% | 89% |
-| real mutations rated unlikely | 440 (46%) | 182 (19%) |
+| real mutations rated unlikely | 440 (46%) | 147 (15%) |
 | rated likely that are not mutated | 108 | 92 |
 | accuracy at 50% (always answering no: 94.7%) | 96.1% | 98.3% |
-| log-loss | 0.1305 | 0.0667 |
-| per-category AUROC, mean (median), 41 categories | 0.820 (0.829) | 0.933 (0.952) |
+| log-loss | 0.1305 | 0.0608 |
+| per-category AUROC, mean (median), 41 categories | 0.820 (0.829) | 0.954 (0.976) |
 
-Over all 50 categories of the panel on the same specimens (6 have no read source): likely holds 74% of the real mutations (38% from expression alone),
-22% are rated unlikely (46%), 88% of the likely ratings are real (77%). On the 18 hotspot categories alone: 89% (29%), 9% (52%), 93% (72%).
+Over all 50 categories of the panel on the same specimens (6 have no read source): likely holds 75% of the real mutations (38% from expression alone),
+19% are rated unlikely (46%), 88% of the likely ratings are real (77%). On the 18 hotspot categories alone: 91% (29%), 8% (52%), 93% (72%).
+The two categories the expression model abstains on that have the scan (CBL and SMC1A, 7 real mutations each) are counted as rated unlikely in these figures; the app shows them as not rated.
 
 TCGA-LAML (137 patients, TopHat, hg19, 50-base reads; the 18 hotspot categories; positive findings only; truth from cBioPortal and the GDC MAFs):
 real mutations rated likely 14% to 78%, rated unlikely 47% to 7%, rated likely that are real 60% to 76%, rated likely that are not mutated 8 to 22.
@@ -59,7 +62,8 @@ What each kind of evidence finds, against the exome labels (BeatAML, rows with e
 | hotspot sites (18 categories rated by the expression model) | 337 of 370 (91%; 312, 25) | 34 in 6,926 (0.5%; 6, 28) |
 | NPM1 four-base insertion | 86 of 86 (85, 1) | 9 in 322 (2.8%; 7, 2) |
 | FLT3 tandem duplication | 93 of 105 (89%; 86, 7) | 18 in 338 (5.3%; 10, 8) |
-| truncating changes in 25 genes | 246 of 367 (67%; 213, 33; a missense change is not looked for) | 72 in 7,705 (0.9%; 32, 40) |
+| truncating changes in 25 genes | 246 of 367 (67%; 213, 33; missense changes are scanned for separately, next row) | 72 in 7,705 (0.9%; 32, 40) |
+| missense or in-frame changes in 22 categories (v0.2.8) | 135 of 394 (34%); 71 of them (18%) in a category where nothing else was found | 196 in 8,072 (2.4%); 189 with nothing else found |
 
 A strong finding was a real mutation 93% of the time (696 of 751), a weak one 46% (66 of 144); in TCGA-LAML 89% (59 of 66) and 60% (15 of 25).
 Some false findings are real mutations the exome missed: all 9 NPM1 and all 18 FLT3 false findings are insertions or duplications when the reads are
@@ -118,16 +122,58 @@ the fusion that are found is below the floor of 0.3%, so each ratio is the share
 (4) Intra-exonic breakpoints, KMT2A partial tandem duplications and reads with an indel across the junction are not seen by design. (5) A BAM with almost no soft-clipped reads (fewer than 50 in these genes) shows nothing and the report says so. (6) The labels are the clinical table's: two of the carriers the reads miss are one donor whose karyotype and FISH are not a classic t(8;21),
 and one has a complex karyotype with no 11q23 change, so the recall of the reads may be understated.
 
+## Missense and in-frame changes (v0.2.8)
+
+Most mutations of DNMT3A outside R882, EZH2, GATA2, WT1, SMC3 and TET2, and of the DNA-binding domain of TP53, are single amino-acid changes, which the truncating scan does not see.
+The same pass over the coding sequence of the 25 genes now also keeps every missense substitution, in-frame insertion or deletion and stop-lost change, with the filters of the
+truncating candidates: at least 3 reads and 10% of the reads, depth 10 or more, both strands (substitutions), not listed in gnomAD v4 at 0.001 or more, and not seen in 1% or more of
+the BeatAML specimens at 10% of the reads or more. The last filter has no exception for a known hotspot (the hotspot categories read their own sites): six keys join the 33 of the
+truncating filter, DNMT3A R882H and R882C, an in-frame deletion in CBL and three changes in ZRSR2. `denovo.missense` in the catalogue says, for each of 26 categories, which gene,
+which kinds and which codons count: DNMT3A outside R882 leaves out codon 882, the TP53 hotspot category counts a missense change in codons 94 to 312, and the TP53 loss-of-function category
+takes only in-frame and stop-lost changes. 22 of the 26 have ratios; CBL and SMC1A (the expression model abstains, so they stay not rated), KMT2D (no expression model) and SETBP1 (fewer than 3 carriers) do not.
+
+A category with the scan is in one of six states: no finding (N), a weak or strong truncating or hotspot finding (Tw, Ts), a missense or in-frame change only (M), or both (TwM, TsM).
+Each state has its own ratio, fitted like the others (donor-grouped, shrunk toward the pooled ratio of the same state with a prior of 6, a floor of 0.003 on the share of rows without
+the mutation in a state and a cap of 0.97 on the share of carriers found). A finding never lowers a likelihood, no finding never raises one (and lowers it on the validated profile only, as before),
+and two findings are worth at least as much as either alone: without that last rule the floor, which is the same for a rare pair as for a common single finding, put 38 of the 44 pair ratios
+below one of their parts. A missense or in-frame change alone was right for 71 of 260 findings (27%, about 6 times the 4.7% of rows that are real mutations), so a likelihood it raises is shown
+as at most 49%, under the 50% where the word *likely* starts; where expression alone already gave more it is not lowered. The ceiling is a choice, not a fit: at 0.30, 0.45 or 0.49 the BeatAML
+counts are the same, and at 0.65 or more 19 more real mutations and 26 more non-mutated rows are rated likely (`ceiling_sensitivity` in the record).
+
+BeatAML, the same 450 specimens, 17,994 rows and 962 real mutations, donor-grouped cross-fit (a row's ratios never saw its donor):
+
+| | expression alone | reads without the scan (v0.2.7) | reads with the scan (v0.2.8) |
+|---|---|---|---|
+| real mutations rated likely | 368 (38%) | 747 (78%) | 755 (78%) |
+| rated likely that are real | 77% | 89.0% | 89.1% |
+| real mutations rated unlikely | 440 (46%) | 182 (19%) | 147 (15%) |
+| real mutations rated possible or likely | 54% | 81% | 85% |
+| rated likely that are not mutated | 108 | 92 | 92 |
+| accuracy at 50% (always answering no: 94.7%) | 96.1% | 98.3% | 98.3% |
+| log-loss | 0.1305 | 0.0667 | 0.0608 |
+| per-category AUROC, mean (median), 41 categories | 0.820 (0.829) | 0.933 (0.952) | 0.954 (0.976) |
+
+Over five donor-fold seeds the real mutations rated likely are 750 to 757 with the scan (742 to 747 without it), those rated unlikely 143 to 147 (179 to 182) and the non-mutated rows rated likely 89 to 97
+(88 to 96). The largest gains are in the categories that are mostly missense: DNMT3A outside R882 has 7 of 38 rated unlikely (expression alone 31, without the scan 20) and AUROC 0.91 (0.66, 0.83), the TP53 hotspot category 1 of 29 (9, 5) and
+0.98 (0.87, 0.94), SMC3 3 of 8 (8, 8) and AUROC 0.93 (0.78 without the scan). Of the 21 scanned categories whose AUROC can be computed it is higher than without the scan in 11, by up to 0.18, and lower in 8, by 0.009 at most
+(NF1, 0.916 to 0.907); two are the same. The non-mutated rows rated likely rise by one in some categories and fall by one or two in others, and add up to the same 92.
+
+Not established. (1) One cohort, one aligner and one read length (BeatAML, hg38, STAR, 100-base paired reads); the scan is not run on an hg19 BAM (TopHat alignments) and TCGA-LAML has no scan numbers. (2) RNA cannot tell a harmful
+change from a harmless one or a somatic change from a germline one: a rare germline variant that gnomAD does not list at 0.001 or more reads as a finding. Rare germline variants are the main source of the 189 findings in rows without the mutation, and
+the allele fraction does not separate them from somatic ones (an idea round found medians of 0.49 and 0.47). That is why a missense change alone never reaches *likely*. An AlphaMissense score added nothing as a filter in cross-validation
+(and its licence, CC BY-NC-SA 4.0, does not fit this repository). (3) The two abstained categories and KMT2D are not rated from reads: reads refine a likelihood the model gives, they do not create one. (4) 22 categories with 3 to 51
+carriers each: the ratios of a category with few carriers are mostly the pooled ones.
+
 ## Rebuilding it
 
 1. `python build_catalogue.py ../../pipeline/rna_reads_catalogue.json` (inputs in `data/`: the hotspot sites of the BeatAML exome table, GENCODE
    canonical transcripts of the 25 genes and their sequence, gnomAD v4 allele frequencies inside those exons).
 2. Count the evidence in every BAM of a cohort: `python ../../pipeline/amlmm/modalities/rna_reads.py <bam> out.json`, or on a cluster
-   `cluster/run_extract.sh` (5 BAMs per task; `--candidates` keeps every truncating candidate so the cohort filter can be built; hotspots only for an
+   `cluster/run_extract.sh` (5 BAMs per task; `--candidates` keeps every truncating, missense and in-frame candidate so the cohort filter can be built; hotspots only for an
    hg19 cohort, which is all the app does for it).
 3. `python build_cohort_filter.py <folder of json>` writes `data/recurrent_candidates.tsv`; run step 1 again so the catalogue carries it.
 4. `python collect_evidence.py <folder of json> <id map | identity> ../../pipeline/rna_reads_catalogue.json out/beataml_evidence.tsv.gz`
-   (the loss-of-function calls are recomputed from the stored candidates with the filter, so no BAM is read again).
+   (the loss-of-function and missense calls are recomputed from the stored candidates with the filter, so no BAM is read again; the table has the columns `ms_*` for the scan).
 5. `python build_tcga_truth.py <folder of the GDC masked MAFs>` once; `python fit_rates.py --evidence out/beataml_evidence.tsv.gz --data
    ../accuracy_audit/data --tcga-evidence out/tcga_evidence.tsv.gz --tcga-truth data/tcga_truth.tsv --out-rates ../../pipeline/rna_reads_rates.json
    --out-evidence ../../deliverables/rna_reads_evidence.json`, then `python make_evidence.py` (the numbers the report quotes).

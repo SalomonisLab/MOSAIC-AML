@@ -17,6 +17,12 @@ import bam_reader as B
 import rna_reads as R
 from test_bam_reader import write_bam
 
+try:                                                      # the fit of the ratios is a script of this repository, not part of the app: it needs numpy and scikit-learn
+    sys.path.insert(0, os.path.join(HERE, "..", "scripts", "rna_reads"))
+    import fit_rates as FR
+except ImportError:
+    FR = None
+
 REFS19 = [("chr1", 249250621)] + [("chr%d" % k, 242193529) for k in range(2, 6)]
 REFS = [("chr1", 248956422), ("chr2", 242193529), ("chr3", 198295559), ("chr4", 190214555), ("chr5", 181538259)]
 HEADER38 = "@HD\tVN:1.0\tSO:coordinate\n" + "".join("@SQ\tSN:%s\tLN:%d\n" % r for r in REFS) + "@PG\tID:STAR\tPN:STAR\tVN:2.7.0f\n"
@@ -721,6 +727,327 @@ class IngestPlumbingTests(_Base):
         self.assertIn("not an RNA-read evidence file", out["reason"])
 
 
+class MissenseTests(_Base):
+    """The scan of missense and in-frame changes in the coding sequence of a loss-of-function gene (a second finding of the category)."""
+    KINDS = ["missense", "inframe_ins", "inframe_del", "stop_lost"]
+
+    def setUp(self):
+        super(MissenseTests, self).setUp()
+        self.cat["denovo"]["missense"] = {"categories": {"TEST_GENE": {"gene": "TESTG", "kinds": list(self.KINDS)}}}
+
+    def reads(self, idx=4, base="A", alt=30, wt=70, flags=None):
+        # codon 2 is GCT (Ala) at index 3-5: its middle base C > A makes GAT (Asp), position 4000104; codon 10 is CAA: C > T at index 27 makes TAA
+        s = (CDS1 + "A" * 100)[:100]
+        seq = list(s)
+        seq[idx] = base
+        both = flags or (PAIRED, PAIRED_REV)
+        return ([read("a%d" % i, 4, 4000100, "100M", "".join(seq), both[i % len(both)]) for i in range(alt)]
+                + [read("w%d" % i, 4, 4000100, "100M", s, PAIRED if i % 2 else PAIRED_REV) for i in range(wt)])
+
+    def scan(self, **kw):
+        ev = self.evidence(sources=("denovo",), **kw)
+        return ev, ev["missense"]["categories"]["TEST_GENE"]
+
+    def reset_sets(self):
+        for k in ("exclude_set", "blacklist_set", "hot_set"):
+            self.cat["denovo"].pop(k, None)
+
+    def test_a_missense_change_is_a_finding_of_its_own_and_the_truncating_call_is_left_alone(self):
+        self.write(self.reads())
+        ev, m = self.scan()
+        self.assertEqual((m["status"], m["alt_reads"], m["depth"], m["kind"]), ("positive", 30, 100, "missense"))
+        self.assertIn("A2D", m["site"])
+        self.assertAlmostEqual(m["vaf"], 0.3, places=3)
+        self.assertEqual(ev["categories"]["TEST_GENE"]["status"], "negative")          # a missense change is not a truncating variant
+        self.assertTrue(ev["missense"]["scanned"])
+
+    def test_a_synonymous_change_is_not_a_missense_finding(self):
+        self.write(self.reads(idx=5, base="C"))                                          # GCT > GCC, still Ala
+        self.assertEqual(self.scan()[1]["status"], "negative")
+
+    def test_a_nonsense_change_is_a_truncating_finding_and_not_a_missense_one(self):
+        self.write(self.reads(idx=27, base="T"))
+        ev, m = self.scan()
+        self.assertEqual(m["status"], "negative")
+        self.assertEqual(ev["categories"]["TEST_GENE"]["status"], "positive")
+
+    def test_an_in_frame_deletion_counts_for_the_scan_and_a_frameshift_for_the_truncating_call(self):
+        wt = [read("w%d" % i, 4, 4000100, "100M", (CDS1 + "A" * 100)[:100], PAIRED if i % 2 else PAIRED_REV) for i in range(75)]
+        three = [read("a%d" % i, 4, 4000100, "30M3D70M", (CDS1[:30] + CDS1[33:103] + "A" * 100)[:100], PAIRED if i % 2 else PAIRED_REV) for i in range(25)]
+        self.write(three + wt)
+        ev, m = self.scan()
+        self.assertEqual((m["status"], m["alt_reads"], m["kind"]), ("positive", 25, "inframe_del"))
+        self.assertIn("deletion of 3 bases", m["site"])
+        self.assertEqual(ev["categories"]["TEST_GENE"]["status"], "negative")
+        two = [read("a%d" % i, 4, 4000100, "30M2D70M", (CDS1[:30] + CDS1[32:102] + "A" * 100)[:100], PAIRED if i % 2 else PAIRED_REV) for i in range(25)]
+        self.write(two + wt)
+        ev, m = self.scan()
+        self.assertEqual(m["status"], "negative")
+        self.assertEqual(ev["categories"]["TEST_GENE"]["status"], "positive")
+
+    def test_a_change_on_one_strand_only_is_not_a_finding(self):
+        self.write(self.reads(flags=(PAIRED,)))
+        self.assertEqual(self.scan()[1]["status"], "negative")
+
+    def test_the_population_list_and_the_cohort_list_remove_a_candidate_and_a_hotspot_position_is_not_exempt(self):
+        self.write(self.reads())
+        self.cat["denovo"]["exclude"] = ["snv:chr5:4000104:C>A"]
+        self.reset_sets()
+        self.assertEqual(self.scan()[1]["status"], "negative")
+        self.cat["denovo"]["exclude"] = []
+        self.cat["denovo"]["blacklist"] = ["snv:chr5:4000104:C>A"]
+        self.reset_sets()
+        self.assertEqual(self.scan()[1]["status"], "negative")
+        self.cat["denovo"]["hot_positions"] = ["chr5:4000104"]          # a hotspot is a category of its own: the cohort list still removes it here
+        self.reset_sets()
+        self.assertEqual(self.scan()[1]["status"], "negative")
+
+    def test_a_category_can_leave_out_a_codon_or_be_limited_to_a_range_or_to_some_kinds(self):
+        self.write(self.reads())
+        spec = self.cat["denovo"]["missense"]["categories"]["TEST_GENE"]
+        spec["exclude_codons"] = [2]
+        self.assertEqual(self.scan()[1]["status"], "negative")
+        spec.pop("exclude_codons")
+        spec["codons"] = [3, 10]
+        self.assertEqual(self.scan()[1]["status"], "negative")
+        spec["codons"] = [1, 3]
+        self.assertEqual(self.scan()[1]["status"], "positive")
+        spec.pop("codons")
+        spec["kinds"] = ["inframe_ins", "inframe_del", "stop_lost"]
+        self.assertEqual(self.scan()[1]["status"], "negative")
+
+    def test_thin_coverage_is_low_coverage_for_the_scan_too(self):
+        self.write(self.reads(alt=2, wt=3))
+        self.assertEqual(self.scan()[1]["status"], "low_coverage")
+
+    def test_a_gene_the_catalogue_has_no_scan_for_gets_no_missense_block(self):
+        self.write(self.reads())
+        self.cat["denovo"].pop("missense")
+        self.assertNotIn("missense", self.evidence(sources=("denovo",)))
+
+    def test_candidates_keep_their_kind_and_the_scan_can_be_recomputed_from_them(self):
+        self.write(self.reads())
+        ev, live = self.scan(keep_candidates=True)
+        cands = ev["denovo_candidates"]["TESTG"]["candidates"]
+        self.assertEqual(len(cands), 1)
+        self.assertEqual(cands[0][3:], ["snv:chr5:4000104:C>A", "chr5:4000104 C>A missense A2D", "missense", "A2D"])
+        found = {g: ([tuple(c) for c in d["candidates"]], d["mean_depth"]) for g, d in ev["denovo_candidates"].items()}
+        self.assertEqual(R._missense_calls(found, self.cat)["TEST_GENE"], live)
+        self.assertEqual(R._denovo_calls(found, self.cat)["TEST_GENE"]["status"], "negative")     # the truncating call ignores it
+
+    def test_a_candidate_of_an_older_file_is_a_truncating_one_and_never_a_missense_one(self):
+        old = {"TESTG": ([(30, 0.3, 100, "snv:chr5:4000127:C>T", "chr5:4000127 C>T nonsense Q10*")], 100.0)}
+        R._prepare(self.cat)
+        self.assertEqual(R._denovo_calls(old, self.cat)["TEST_GENE"]["status"], "positive")
+        self.assertEqual(R._missense_calls(old, self.cat)["TEST_GENE"]["status"], "negative")
+
+    def test_the_amino_acid_position_is_read_from_the_change(self):
+        self.assertEqual([R._aa_position(a) for a in ("R882H", "A2D", "Q10*", "", None, "X")], [882, 2, 10, None, None, None])
+
+
+class MissenseCombineTests(unittest.TestCase):
+    LR = {"N": 0.2, "Tw": 5.0, "Ts": 30.0, "M": 12.0, "TwM": 40.0, "TsM": 300.0}
+    RATE = {"lr_positive_strong": 20.0, "lr_positive_weak": 4.0, "lr_negative": 0.5, "strong_min_alt_reads": 10, "strong_min_vaf": 0.15,
+            "missense": {"lr": LR, "ceiling": 0.49}}
+    STRONG = {"status": "positive", "alt_reads": 30, "vaf": 0.3}
+    WEAK = {"status": "positive", "alt_reads": 4, "vaf": 0.06}
+    NEG = {"status": "negative", "source": "denovo", "gene_depth": 200.0}
+    M_POS = {"status": "positive", "alt_reads": 12, "depth": 60, "vaf": 0.2, "site": "chr1:5 A>C missense A2D", "kind": "missense"}
+    M_NEG = {"status": "negative"}
+
+    def odds(self, p0, ratio):
+        return (p0 / (1 - p0) * ratio) / (1 + p0 / (1 - p0) * ratio)
+
+    def test_the_six_states(self):
+        s = lambda t, m: R.missense_state(t, self.RATE, m)
+        self.assertEqual([s(self.NEG, self.M_NEG), s(self.WEAK, self.M_NEG), s(self.STRONG, self.M_NEG), s(self.NEG, self.M_POS), s(self.WEAK, self.M_POS), s(self.STRONG, self.M_POS)],
+                         list(R.MISSENSE_STATES))
+
+    def test_a_category_without_scan_ratios_or_evidence_or_coverage_has_no_state(self):
+        plain = {k: v for k, v in self.RATE.items() if k != "missense"}
+        self.assertIsNone(R.missense_state(self.NEG, plain, self.M_POS))
+        self.assertIsNone(R.missense_state(self.NEG, self.RATE, None))
+        self.assertIsNone(R.missense_state({"status": "low_coverage"}, self.RATE, self.M_NEG))
+        self.assertIsNone(R.missense_state(self.NEG, self.RATE, {"status": "low_coverage"}))
+
+    def test_each_state_multiplies_the_odds_by_its_own_ratio(self):
+        for t, m, st in ((self.WEAK, self.M_NEG, "Tw"), (self.STRONG, self.M_NEG, "Ts"), (self.WEAK, self.M_POS, "TwM")):
+            p, llr = R.combine_probability(0.02, t, self.RATE, True, m)
+            self.assertAlmostEqual(p, min(self.odds(0.02, self.LR[st]), R.MAX_PROBABILITY), places=6, msg=st)
+            self.assertAlmostEqual(llr, math.log(self.LR[st]), places=9)
+
+    def test_a_missense_change_alone_is_shown_as_at_most_possible_but_never_pulls_down_what_expression_gave(self):
+        p, llr = R.combine_probability(0.05, self.NEG, self.RATE, True, self.M_POS)
+        self.assertAlmostEqual(p, self.odds(0.05, 12.0), places=6)                    # 0.387: below the ceiling, so the ratio acts as it is
+        self.assertGreater(llr, 0)
+        p, _ = R.combine_probability(0.20, self.NEG, self.RATE, True, self.M_POS)
+        self.assertEqual(p, 0.49)                                                       # the ratio would give 0.75: the ceiling holds it under "likely"
+        self.assertLess(p, R.LIKELY_AT)
+        p, _ = R.combine_probability(0.60, self.NEG, self.RATE, True, self.M_POS)
+        self.assertEqual(p, 0.60)                                                       # expression alone already said likely: not lowered, not raised
+        p, _ = R.combine_probability(0.20, self.STRONG, self.RATE, True, self.M_POS)
+        self.assertEqual(p, R.MAX_PROBABILITY)                                          # with a truncating finding too the usual ceiling applies
+
+    def test_no_finding_lowers_a_likelihood_on_the_validated_profile_only(self):
+        p, llr = R.combine_probability(0.30, self.NEG, self.RATE, True, self.M_NEG)
+        self.assertAlmostEqual(p, self.odds(0.30, 0.2), places=6)
+        self.assertLess(llr, 0)
+        self.assertEqual(R.combine_probability(0.30, self.NEG, self.RATE, False, self.M_NEG), (0.30, 0.0))
+        p, _ = R.combine_probability(0.30, self.NEG, self.RATE, False, self.M_POS)      # a finding counts on any profile
+        self.assertGreater(p, 0.30)
+
+    def test_without_scan_evidence_the_old_three_state_rule_applies(self):
+        p, _ = R.combine_probability(0.10, self.STRONG, self.RATE, True)
+        self.assertAlmostEqual(p, self.odds(0.10, 20.0), places=6)
+        p, _ = R.combine_probability(0.30, self.NEG, self.RATE, True)
+        self.assertAlmostEqual(p, self.odds(0.30, 0.5), places=6)
+        self.assertEqual(R.combine_probability(None, self.NEG, self.RATE, True, self.M_POS), (None, 0.0))      # the scan refines a rating, it does not create one
+
+    def evidence(self, truncating, missense):
+        return {"profile": {"validated": True}, "categories": {"G": truncating}, "missense": {"scanned": True, "categories": {"G": missense}}}
+
+    def test_a_missense_finding_is_recorded_with_its_state_and_the_row_stays_below_likely(self):
+        preds = [{"mutation": "G", "calibrated_probability": 0.20, "confidence": "ok", "call": "absent"}]
+        info = R.apply_to_predictions(preds, self.evidence(self.NEG, self.M_POS), {"categories": {"G": self.RATE}})
+        r, e = preds[0], preds[0]["read_evidence"]
+        self.assertEqual((r["calibrated_probability"], r["call"], r["expression_probability"]), (0.49, "absent", 0.20))
+        self.assertEqual((e["state"], e["status"], e["support"]), ("M", "positive", "missense"))
+        self.assertEqual(e["missense"], {"alt_reads": 12, "depth": 60, "vaf": 0.2, "site": "chr1:5 A>C missense A2D", "kind": "missense"})
+        self.assertEqual(e["sentence"], "12 of 60 RNA reads show a missense change (chr1:5 A>C missense A2D, 20.0%)")
+        self.assertEqual(info["probabilities_changed"], 1)
+        self.assertEqual(info["missense"], {"scanned": True, "found": ["G"], "ceiling": 0.49})       # the report says the scan ran, where it found something, and its ceiling
+
+    def test_the_summary_mentions_the_scan_only_when_it_ran_and_the_rates_have_ratios_for_it(self):
+        preds = lambda: [{"mutation": "G", "calibrated_probability": 0.20, "confidence": "ok", "call": "absent"}]
+        plain = {k: v for k, v in self.RATE.items() if k != "missense"}
+        self.assertNotIn("missense", R.apply_to_predictions(preds(), self.evidence(self.NEG, self.M_NEG), {"categories": {"G": plain}}))        # rates made before the scan
+        no_scan = {"profile": {"validated": True}, "categories": {"G": self.NEG}}
+        self.assertNotIn("missense", R.apply_to_predictions(preds(), no_scan, {"categories": {"G": self.RATE}}))                              # evidence made before the scan
+        info = R.apply_to_predictions(preds(), self.evidence(self.NEG, self.M_NEG), {"categories": {"G": self.RATE}})
+        self.assertEqual(info["missense"], {"scanned": True, "found": [], "ceiling": 0.49})
+
+    def test_both_findings_are_described_and_can_make_the_row_likely(self):
+        preds = [{"mutation": "G", "calibrated_probability": 0.20, "confidence": "ok", "call": "absent"}]
+        trunc = {"source": "denovo", "status": "positive", "alt_reads": 30, "depth": 100, "vaf": 0.3, "site": "chr1:9 C>T nonsense Q2*", "gene_depth": 200.0}
+        R.apply_to_predictions(preds, self.evidence(trunc, self.M_POS), {"categories": {"G": self.RATE}})
+        r, e = preds[0], preds[0]["read_evidence"]
+        self.assertEqual((e["state"], e["support"], r["call"], r["calibrated_probability"]), ("TsM", "strong", "present", 0.95))
+        self.assertTrue(e["sentence"].startswith("30 of 100 RNA reads show the change (chr1:9 C>T nonsense Q2*, 30.0%); 12 of 60 RNA reads show a missense change"))
+
+    def test_no_finding_in_a_scanned_gene_says_so_and_thin_coverage_changes_nothing(self):
+        preds = [{"mutation": "G", "calibrated_probability": 0.30, "confidence": "ok", "call": "present"}]
+        R.apply_to_predictions(preds, self.evidence(self.NEG, self.M_NEG), {"categories": {"G": self.RATE}})
+        self.assertEqual(preds[0]["read_evidence"]["sentence"],
+                         "RNA reads cover the gene (200 reads per base on average) and show no nonsense, frameshift, splice-site, missense or in-frame change")
+        self.assertLess(preds[0]["calibrated_probability"], 0.30)
+        thin = [{"mutation": "G", "calibrated_probability": 0.30, "confidence": "ok", "call": "present"}]
+        R.apply_to_predictions(thin, self.evidence({"source": "denovo", "status": "low_coverage", "gene_depth": 8.0}, {"status": "low_coverage"}), {"categories": {"G": self.RATE}})
+        self.assertEqual(thin[0]["calibrated_probability"], 0.30)
+        self.assertNotIn("state", thin[0]["read_evidence"])
+
+    def test_a_hotspot_category_with_the_scan_says_the_rest_of_the_gene_was_read_too(self):
+        hot = {"source": "hotspot", "status": "negative", "depth": 90}
+        self.assertIn("none of them shows the change; the rest of the coding sequence shows no missense or in-frame change either", R.describe(hot, self.M_NEG))
+        self.assertNotIn("rest of the coding sequence", R.describe(hot))
+
+
+@unittest.skipIf(FR is None, "numpy and scikit-learn are not installed")
+class FitScanTests(unittest.TestCase):
+    """The six-state ratios of the missense scan, fitted by scripts/rna_reads/fit_rates.py, on a made-up cohort."""
+
+    def cohort(self):
+        rnd = random.Random(5)
+        rows = []
+        found_m = {"status": "positive", "alt_reads": 8, "depth": 50, "vaf": 0.16, "kind": "missense", "site": "chr1:5 A>C missense A2D"}
+        for i in range(600):
+            y = 1 if i % 8 == 0 else 0
+            u = rnd.random()
+            truncating = (y and u < 0.30)
+            missense = (y and 0.30 <= u < 0.75) or ((not y) and u < 0.02)
+            rows.append({"cat": "SCAN", "sid": "S%d" % i, "donor": "D%d" % (i // 2), "p": 0.10 if y else 0.04, "y": y, "source": "denovo",
+                         "status": "positive" if truncating else "negative", "abstained": False, "alt": 12 if truncating else 0, "vaf": 0.3 if truncating else 0.0,
+                         "ms": found_m if missense else {"status": "negative"}})
+            rows.append({"cat": "PLAIN", "sid": "S%d" % i, "donor": "D%d" % (i // 2), "p": 0.10 if y else 0.04, "y": y, "source": "hotspot",
+                         "status": "positive" if (y and u < 0.5) else "negative", "abstained": False, "alt": 12, "vaf": 0.3, "ms": None})
+        return rows
+
+    def test_a_row_is_put_in_one_of_six_states_or_none(self):
+        g = FR.GRADE
+        row = lambda status, alt, vaf, ms: {"source": "denovo", "status": status, "alt": alt, "vaf": vaf, "ms": ms}
+        yes, no, low = {"status": "positive"}, {"status": "negative"}, {"status": "low_coverage"}
+        self.assertEqual([FR.state6_of(row("negative", 0, 0.0, no), g), FR.state6_of(row("positive", 4, 0.05, no), g), FR.state6_of(row("positive", 30, 0.3, no), g),
+                          FR.state6_of(row("negative", 0, 0.0, yes), g), FR.state6_of(row("positive", 4, 0.05, yes), g), FR.state6_of(row("positive", 30, 0.3, yes), g)],
+                         list(R.MISSENSE_STATES))
+        self.assertIsNone(FR.state6_of(row("negative", 0, 0.0, None), g))                    # a category without the scan
+        self.assertIsNone(FR.state6_of(row("low_coverage", 0, 0.0, no), g))
+        self.assertIsNone(FR.state6_of(row("negative", 0, 0.0, low), g))
+
+    def test_the_ratios_are_shares_over_shares_a_finding_never_lowers_and_no_finding_never_raises(self):
+        T = self.cohort()
+        FR.set_states(T, FR.GRADE)
+        rates = FR.rates6_from([(r["cat"], r["y"], r["state6"]) for r in T])
+        self.assertEqual(set(rates), {"SCAN"})
+        pc, pn, n1, n0 = rates["SCAN"]
+        self.assertAlmostEqual(sum(pc.values()), 1.0, places=9)
+        self.assertAlmostEqual(sum(pn.values()), 1.0, places=9)
+        self.assertEqual((n1, n0), (75, 525))
+        lr = FR.ratios6(pc, pn)
+        self.assertLessEqual(lr["N"], 1.0)
+        self.assertTrue(all(lr[s] >= 1.0 for s in R.MISSENSE_STATES[1:]))
+        self.assertGreater(lr["M"], 5.0)                                                   # most carriers show a missense change, 2 in 100 non-carriers do
+        for s in R.MISSENSE_STATES[1:]:
+            self.assertGreaterEqual(pn[s], FR.FPR_FLOOR)                                  # never trusted to have fewer false findings than the floor
+
+    def test_two_findings_are_worth_at_least_as_much_as_either_alone_even_when_the_pair_is_rarer_than_the_floor(self):
+        pc = {"N": 0.30, "Tw": 0.05, "Ts": 0.40, "M": 0.15, "TwM": 0.012, "TsM": 0.088}
+        pn = {"N": 0.95, "Tw": 0.01, "Ts": 0.01, "M": 0.03, "TwM": 0.003, "TsM": 0.003}           # the pairs sit at the floor of the share of non-carriers: their own ratios are 4.0 and 29.3
+        lr = FR.ratios6(pc, pn)
+        self.assertAlmostEqual(lr["Tw"], 5.0)
+        self.assertAlmostEqual(lr["M"], 5.0)
+        self.assertAlmostEqual(lr["Ts"], 40.0)
+        self.assertAlmostEqual(lr["TwM"], 5.0)                                                    # raised to the larger of its parts (4.0 would put the pair below each of them)
+        self.assertAlmostEqual(lr["TsM"], 40.0)                                                   # likewise (29.3 below the strong finding alone)
+        self.assertLessEqual(lr["N"], 1.0)
+        above = FR.ratios6(dict(pc, TwM=0.03), pn)
+        self.assertAlmostEqual(above["TwM"], 10.0)                                                # a pair that is already above its parts keeps its own ratio
+
+    def test_the_cross_fit_gives_a_held_out_row_ratios_from_other_donors_and_leaves_a_category_without_the_scan_alone(self):
+        T = self.cohort()
+        FR.set_states(T, FR.GRADE)
+        FR.cross_fit(T, FR.GRADE, 0)
+        scan = [r for r in T if r["cat"] == "SCAN"]
+        self.assertTrue(all(r["rate"] and "missense" in r["rate"] for r in scan))
+        self.assertEqual(R.MISSENSE_STATES, tuple(scan[0]["rate"]["missense"]["lr"]))
+        self.assertEqual(scan[0]["rate"]["missense"]["ceiling"], FR.MISSENSE_CEILING)
+        self.assertTrue(all("missense" not in r["rate"] for r in T if r["cat"] == "PLAIN"))
+        with_scan = FR.after(T)
+        FR.cross_fit(T, FR.GRADE, 0, scan=False)
+        self.assertTrue(all("missense" not in r["rate"] for r in T))
+        without = FR.after(T)
+        self.assertTrue(all(a == b for a, b, r in zip(with_scan, without, T) if r["cat"] == "PLAIN"))
+
+    def test_a_missense_change_alone_stays_below_likely_and_the_scan_finds_carriers_the_truncating_scan_missed(self):
+        T = self.cohort()
+        FR.set_states(T, FR.GRADE)
+        FR.cross_fit(T, FR.GRADE, 0)
+        after = FR.after(T)
+        only_m = [(r, p) for r, p in zip(T, after) if r["state6"] == "M"]
+        self.assertGreater(len(only_m), 20)
+        self.assertTrue(all(p <= max(FR.MISSENSE_CEILING, r["p"]) + 1e-12 for r, p in only_m))
+        self.assertTrue(all(p < R.LIKELY_AT for r, p in only_m))
+        carriers_only_m = [r for r, _p in only_m if r["y"]]
+        self.assertGreater(len(carriers_only_m), 20)
+        self.assertTrue(all(p > r["p"] for r, p in only_m))                                # the scan raises every such row, up to the ceiling
+
+    def test_the_scan_columns_of_the_evidence_table_are_read(self):
+        ix = {h: i for i, h in enumerate("specimen category source status alt_reads depth vaf gene_depth validated_profile build site ms_status ms_alt_reads ms_depth ms_vaf ms_kind ms_site".split())}
+        row = ["S1", "C", "denovo", "negative", "0", "", "0.0", "200", "1", "hg38", "", "positive", "12", "60", "0.2", "missense", "chr1:5 A>C missense A2D"]
+        self.assertEqual(FR.scan_entry(row, ix), {"status": "positive", "alt_reads": 12, "depth": 60, "vaf": 0.2, "kind": "missense", "site": "chr1:5 A>C missense A2D"})
+        row[11:] = ["", "", "", "", "", ""]
+        self.assertIsNone(FR.scan_entry(row, ix))                                          # a category without the scan
+        self.assertIsNone(FR.scan_entry(row[:11], ix))                                     # a table made before the scan existed
+
+
 class ShippedFilesTests(unittest.TestCase):
     """The catalogue and rates that ship with the app are well formed and agree with each other."""
 
@@ -796,6 +1123,35 @@ class ShippedFilesTests(unittest.TestCase):
             self.assertGreaterEqual(r["lr_found"], 1.0, cat)
             self.assertTrue(0.0 < r["false_positive_rate"] < 1.0 and 0.0 < r["sensitivity"] <= 0.97, cat)
         self.assertEqual(self.rates["catalogue_version"], self.cat["version"])
+
+    def test_the_missense_scan_covers_the_loss_of_function_categories_and_its_ratios_are_ordered(self):
+        spec = self.cat["denovo"]["missense"]["categories"]
+        for cat, s in spec.items():
+            self.assertIn(s["gene"], self.cat["denovo"]["genes"], cat)
+            self.assertTrue(set(s["kinds"]) <= set(R.MISSENSE_KINDS) and s["kinds"], cat)
+        for gene, cat in self.cat["denovo"]["categories"].items():
+            self.assertEqual(spec[cat]["gene"], gene)
+        self.assertEqual(spec["DNMT3A_nonR882"]["exclude_codons"], [882])
+        self.assertEqual(spec["TP53_hotspot_DBD"]["codons"], [94, 312])
+        self.assertNotIn("missense", spec["TP53_LOF/splice/frameshift"]["kinds"])             # a missense change of TP53 counts for its DNA-binding-domain category
+        ceiling = self.rates["settings"]["missense_only_ceiling"]
+        self.assertLess(ceiling, R.LIKELY_AT)
+        scanned = 0
+        for cat, r in self.rates["categories"].items():
+            ms = r.get("missense")
+            if ms is None:
+                continue
+            scanned += 1
+            self.assertIn(cat, spec)
+            self.assertEqual(set(ms["lr"]), set(R.MISSENSE_STATES), cat)
+            self.assertEqual(ms["ceiling"], ceiling, cat)
+            self.assertTrue(0.0 < ms["lr"]["N"] <= 1.0, cat)                                   # no finding never raises a likelihood
+            for st in R.MISSENSE_STATES[1:]:
+                self.assertGreaterEqual(ms["lr"][st], 1.0, "%s %s" % (cat, st))                  # a finding never lowers one
+            for pair, single in (("TwM", "Tw"), ("TsM", "Ts")):                                  # two findings are worth at least as much as either alone
+                self.assertGreaterEqual(ms["lr"][pair], max(ms["lr"][single], ms["lr"]["M"]), "%s %s" % (cat, pair))
+            self.assertAlmostEqual(sum(ms["sensitivity"].values()), 1.0, places=2, msg=cat)
+        self.assertGreater(scanned, 10)
 
 
 if __name__ == "__main__":

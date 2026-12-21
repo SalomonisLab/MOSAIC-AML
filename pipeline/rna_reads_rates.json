@@ -1,15 +1,44 @@
 {
- "catalogue_version": 2,
+ "catalogue_version": 3,
  "categories": {
   "ASXL1": {
    "auroc_expression_only": 0.829,
-   "auroc_with_reads": 0.885,
+   "auroc_with_reads": 0.882,
    "carriers": 34,
    "false_positive_rate_strong": 0.02112,
    "false_positive_rate_weak": 0.01324,
    "lr_negative": 0.4398,
    "lr_positive_strong": 21.861,
    "lr_positive_weak": 8.579,
+   "missense": {
+    "carriers": 34,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.04775,
+     "N": 0.91191,
+     "Ts": 0.02111,
+     "TsM": 0.003,
+     "Tw": 0.01322,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 1.0,
+     "N": 0.4366,
+     "Ts": 20.8581,
+     "TsM": 20.8581,
+     "Tw": 8.2883,
+     "TwM": 8.2883
+    },
+    "non_carriers": 374,
+    "sensitivity": {
+     "M": 0.0273,
+     "N": 0.3982,
+     "Ts": 0.4404,
+     "TsM": 0.0213,
+     "Tw": 0.1096,
+     "TwM": 0.0032
+    }
+   },
    "non_carriers": 374,
    "sensitivity_strong": 0.4617,
    "sensitivity_weak": 0.1136,
@@ -26,6 +55,35 @@
    "lr_negative": 0.094,
    "lr_positive_strong": 286.113,
    "lr_positive_weak": 16.083,
+   "missense": {
+    "carriers": 26,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.03154,
+     "N": 0.95646,
+     "Ts": 0.003,
+     "TsM": 0.003,
+     "Tw": 0.003,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 2.0714,
+     "N": 0.0314,
+     "Ts": 266.5467,
+     "TsM": 266.5467,
+     "Tw": 14.4058,
+     "TwM": 14.4058
+    },
+    "non_carriers": 379,
+    "sensitivity": {
+     "M": 0.0653,
+     "N": 0.03,
+     "Ts": 0.7996,
+     "TsM": 0.0578,
+     "Tw": 0.0432,
+     "TwM": 0.004
+    }
+   },
    "non_carriers": 379,
    "sensitivity_strong": 0.8583,
    "sensitivity_weak": 0.0482,
@@ -35,13 +93,42 @@
   },
   "BCORL1": {
    "auroc_expression_only": 0.959,
-   "auroc_with_reads": 0.965,
+   "auroc_with_reads": 0.963,
    "carriers": 9,
    "false_positive_rate_strong": 0.003,
    "false_positive_rate_weak": 0.0075,
    "lr_negative": 0.3361,
    "lr_positive_strong": 188.152,
    "lr_positive_weak": 13.728,
+   "missense": {
+    "carriers": 8,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.03387,
+     "N": 0.95342,
+     "Ts": 0.003,
+     "TsM": 0.003,
+     "Tw": 0.003,
+     "TwM": 0.00372
+    },
+    "lr": {
+     "M": 2.3052,
+     "N": 0.2942,
+     "Ts": 157.5138,
+     "TsM": 157.5138,
+     "Tw": 32.9624,
+     "TwM": 32.9624
+    },
+    "non_carriers": 264,
+    "sensitivity": {
+     "M": 0.0781,
+     "N": 0.2805,
+     "Ts": 0.4725,
+     "TsM": 0.0608,
+     "Tw": 0.0989,
+     "TwM": 0.0092
+    }
+   },
    "non_carriers": 265,
    "sensitivity_strong": 0.5645,
    "sensitivity_weak": 0.1029,
@@ -51,13 +138,42 @@
   },
   "CREBBP": {
    "auroc_expression_only": 0.732,
-   "auroc_with_reads": 0.714,
+   "auroc_with_reads": 0.811,
    "carriers": 6,
    "false_positive_rate_strong": 0.003,
    "false_positive_rate_weak": 0.00498,
    "lr_negative": 0.5031,
    "lr_positive_strong": 151.857,
    "lr_positive_weak": 9.102,
+   "missense": {
+    "carriers": 6,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.04937,
+     "N": 0.93863,
+     "Ts": 0.003,
+     "TsM": 0.003,
+     "Tw": 0.003,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 3.5326,
+     "N": 0.3487,
+     "Ts": 128.2105,
+     "TsM": 128.2105,
+     "Tw": 10.6784,
+     "TwM": 10.6784
+    },
+    "non_carriers": 402,
+    "sensitivity": {
+     "M": 0.1744,
+     "N": 0.3273,
+     "Ts": 0.3846,
+     "TsM": 0.071,
+     "Tw": 0.032,
+     "TwM": 0.0107
+    }
+   },
    "non_carriers": 402,
    "sensitivity_strong": 0.4556,
    "sensitivity_weak": 0.0453,
@@ -67,13 +183,42 @@
   },
   "CSF3R": {
    "auroc_expression_only": 0.734,
-   "auroc_with_reads": 0.808,
+   "auroc_with_reads": 0.989,
    "carriers": 8,
    "false_positive_rate_strong": 0.00991,
    "false_positive_rate_weak": 0.00747,
    "lr_negative": 0.3627,
    "lr_positive_strong": 61.003,
    "lr_positive_weak": 5.203,
+   "missense": {
+    "carriers": 8,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.0176,
+     "N": 0.95904,
+     "Ts": 0.00991,
+     "TsM": 0.003,
+     "Tw": 0.00745,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 16.6153,
+     "N": 0.0691,
+     "Ts": 40.4785,
+     "TsM": 67.899,
+     "Tw": 3.6849,
+     "TwM": 16.6153
+    },
+    "non_carriers": 400,
+    "sensitivity": {
+     "M": 0.2924,
+     "N": 0.0662,
+     "Ts": 0.4011,
+     "TsM": 0.2037,
+     "Tw": 0.0275,
+     "TwM": 0.0092
+    }
+   },
    "non_carriers": 400,
    "sensitivity_strong": 0.6048,
    "sensitivity_weak": 0.0389,
@@ -99,13 +244,42 @@
   },
   "DNMT3A_nonR882": {
    "auroc_expression_only": 0.661,
-   "auroc_with_reads": 0.827,
+   "auroc_with_reads": 0.907,
    "carriers": 34,
    "false_positive_rate_strong": 0.003,
    "false_positive_rate_weak": 0.00552,
    "lr_negative": 0.4788,
    "lr_positive_strong": 137.224,
    "lr_positive_weak": 20.574,
+   "missense": {
+    "carriers": 34,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.05474,
+     "N": 0.93076,
+     "Ts": 0.003,
+     "TsM": 0.003,
+     "Tw": 0.0055,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 6.4365,
+     "N": 0.1323,
+     "Ts": 105.1298,
+     "TsM": 105.1298,
+     "Tw": 19.9157,
+     "TwM": 19.9157
+    },
+    "non_carriers": 362,
+    "sensitivity": {
+     "M": 0.3523,
+     "N": 0.1232,
+     "Ts": 0.3154,
+     "TsM": 0.0963,
+     "Tw": 0.1096,
+     "TwM": 0.0032
+    }
+   },
    "non_carriers": 362,
    "sensitivity_strong": 0.4117,
    "sensitivity_weak": 0.1136,
@@ -120,6 +294,35 @@
    "lr_negative": 0.4459,
    "lr_positive_strong": 165.439,
    "lr_positive_weak": 20.147,
+   "missense": {
+    "carriers": 3,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.01252,
+     "N": 0.97548,
+     "Ts": 0.003,
+     "TsM": 0.003,
+     "Tw": 0.003,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 18.5815,
+     "N": 0.2195,
+     "Ts": 133.9103,
+     "TsM": 133.9103,
+     "Tw": 14.2379,
+     "TwM": 18.5815
+    },
+    "non_carriers": 405,
+    "sensitivity": {
+     "M": 0.2326,
+     "N": 0.2141,
+     "Ts": 0.4017,
+     "TsM": 0.0946,
+     "Tw": 0.0427,
+     "TwM": 0.0142
+    }
+   },
    "non_carriers": 405,
    "sensitivity_strong": 0.4963,
    "sensitivity_weak": 0.0604,
@@ -129,13 +332,42 @@
   },
   "EZH2": {
    "auroc_expression_only": 0.719,
-   "auroc_with_reads": 0.8,
+   "auroc_with_reads": 0.933,
    "carriers": 16,
    "false_positive_rate_strong": 0.00515,
    "false_positive_rate_weak": 0.01026,
    "lr_negative": 0.3688,
    "lr_positive_strong": 109.975,
    "lr_positive_weak": 6.841,
+   "missense": {
+    "carriers": 16,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.02072,
+     "N": 0.96043,
+     "Ts": 0.00515,
+     "TsM": 0.003,
+     "Tw": 0.0077,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 11.1716,
+     "N": 0.1385,
+     "Ts": 76.0717,
+     "TsM": 76.0717,
+     "Tw": 8.1745,
+     "TwM": 11.1716
+    },
+    "non_carriers": 387,
+    "sensitivity": {
+     "M": 0.2315,
+     "N": 0.1331,
+     "Ts": 0.3916,
+     "TsM": 0.1751,
+     "Tw": 0.0629,
+     "TwM": 0.0058
+    }
+   },
    "non_carriers": 387,
    "sensitivity_strong": 0.5667,
    "sensitivity_weak": 0.0702,
@@ -177,13 +409,42 @@
   },
   "GATA2": {
    "auroc_expression_only": 0.776,
-   "auroc_with_reads": 0.951,
+   "auroc_with_reads": 0.993,
    "carriers": 15,
    "false_positive_rate_strong": 0.003,
    "false_positive_rate_weak": 0.003,
    "lr_negative": 0.6702,
    "lr_positive_strong": 102.648,
    "lr_positive_weak": 8.635,
+   "missense": {
+    "carriers": 15,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.02613,
+     "N": 0.96187,
+     "Ts": 0.003,
+     "TsM": 0.003,
+     "Tw": 0.003,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 23.865,
+     "N": 0.0459,
+     "Ts": 73.2631,
+     "TsM": 73.2631,
+     "Tw": 6.1019,
+     "TwM": 23.865
+    },
+    "non_carriers": 344,
+    "sensitivity": {
+     "M": 0.6235,
+     "N": 0.0441,
+     "Ts": 0.2198,
+     "TsM": 0.0882,
+     "Tw": 0.0183,
+     "TwM": 0.0061
+    }
+   },
    "non_carriers": 344,
    "sensitivity_strong": 0.3079,
    "sensitivity_weak": 0.0259,
@@ -241,13 +502,42 @@
   },
   "IKZF1": {
    "auroc_expression_only": 0.745,
-   "auroc_with_reads": 0.858,
+   "auroc_with_reads": 0.857,
    "carriers": 6,
    "false_positive_rate_strong": 0.00496,
    "false_positive_rate_weak": 0.00498,
    "lr_negative": 0.5041,
    "lr_positive_strong": 74.998,
    "lr_positive_weak": 25.835,
+   "missense": {
+    "carriers": 6,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.01261,
+     "N": 0.97147,
+     "Ts": 0.00496,
+     "TsM": 0.003,
+     "Tw": 0.00496,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 27.0543,
+     "N": 0.1653,
+     "Ts": 60.7611,
+     "TsM": 60.7611,
+     "Tw": 23.2404,
+     "TwM": 27.0543
+    },
+    "non_carriers": 402,
+    "sensitivity": {
+     "M": 0.3411,
+     "N": 0.1606,
+     "Ts": 0.3013,
+     "TsM": 0.071,
+     "Tw": 0.1154,
+     "TwM": 0.0107
+    }
+   },
    "non_carriers": 402,
    "sensitivity_strong": 0.3722,
    "sensitivity_weak": 0.1287,
@@ -319,13 +609,42 @@
   },
   "NF1": {
    "auroc_expression_only": 0.633,
-   "auroc_with_reads": 0.916,
+   "auroc_with_reads": 0.907,
    "carriers": 4,
    "false_positive_rate_strong": 0.00543,
    "false_positive_rate_weak": 0.01617,
    "lr_negative": 0.3055,
    "lr_positive_strong": 82.277,
    "lr_positive_weak": 15.731,
+   "missense": {
+    "carriers": 4,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.03812,
+     "N": 0.93957,
+     "Ts": 0.00545,
+     "TsM": 0.003,
+     "Tw": 0.01085,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 2.8669,
+     "N": 0.2051,
+     "Ts": 66.3011,
+     "TsM": 66.3011,
+     "Tw": 3.543,
+     "TwM": 70.938
+    },
+    "non_carriers": 365,
+    "sensitivity": {
+     "M": 0.1093,
+     "N": 0.1927,
+     "Ts": 0.3616,
+     "TsM": 0.0852,
+     "Tw": 0.0384,
+     "TwM": 0.2128
+    }
+   },
    "non_carriers": 367,
    "sensitivity_strong": 0.4467,
    "sensitivity_weak": 0.2544,
@@ -399,13 +718,42 @@
   },
   "PHF6": {
    "auroc_expression_only": 0.849,
-   "auroc_with_reads": 0.944,
+   "auroc_with_reads": 0.941,
    "carriers": 13,
    "false_positive_rate_strong": 0.003,
    "false_positive_rate_weak": 0.003,
    "lr_negative": 0.2642,
    "lr_positive_strong": 201.173,
    "lr_positive_weak": 44.631,
+   "missense": {
+    "carriers": 13,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.00812,
+     "N": 0.97988,
+     "Ts": 0.003,
+     "TsM": 0.003,
+     "Tw": 0.003,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 7.0813,
+     "N": 0.2109,
+     "Ts": 168.6943,
+     "TsM": 168.6943,
+     "Tw": 41.832,
+     "TwM": 41.832
+    },
+    "non_carriers": 381,
+    "sensitivity": {
+     "M": 0.0575,
+     "N": 0.2067,
+     "Ts": 0.5061,
+     "TsM": 0.0975,
+     "Tw": 0.1255,
+     "TwM": 0.0067
+    }
+   },
    "non_carriers": 381,
    "sensitivity_strong": 0.6035,
    "sensitivity_weak": 0.1339,
@@ -415,13 +763,42 @@
   },
   "RAD21": {
    "auroc_expression_only": 0.818,
-   "auroc_with_reads": 0.844,
+   "auroc_with_reads": 0.949,
    "carriers": 11,
    "false_positive_rate_strong": 0.003,
    "false_positive_rate_weak": 0.003,
    "lr_negative": 0.4728,
    "lr_positive_strong": 146.409,
    "lr_positive_weak": 30.274,
+   "missense": {
+    "carriers": 11,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.0078,
+     "N": 0.9802,
+     "Ts": 0.003,
+     "TsM": 0.003,
+     "Tw": 0.003,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 23.3228,
+     "N": 0.2957,
+     "Ts": 129.7172,
+     "TsM": 129.7172,
+     "Tw": 27.1455,
+     "TwM": 27.1455
+    },
+    "non_carriers": 397,
+    "sensitivity": {
+     "M": 0.1819,
+     "N": 0.2898,
+     "Ts": 0.3892,
+     "TsM": 0.0501,
+     "Tw": 0.0814,
+     "TwM": 0.0075
+    }
+   },
    "non_carriers": 397,
    "sensitivity_strong": 0.4392,
    "sensitivity_weak": 0.0908,
@@ -431,13 +808,42 @@
   },
   "RUNX1_LOF": {
    "auroc_expression_only": 0.95,
-   "auroc_with_reads": 0.975,
+   "auroc_with_reads": 0.976,
    "carriers": 49,
    "false_positive_rate_strong": 0.01381,
    "false_positive_rate_weak": 0.01108,
    "lr_negative": 0.2235,
    "lr_positive_strong": 53.297,
    "lr_positive_weak": 4.176,
+   "missense": {
+    "carriers": 49,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.02237,
+     "N": 0.95226,
+     "Ts": 0.01105,
+     "TsM": 0.003,
+     "Tw": 0.00831,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 7.3896,
+     "N": 0.0559,
+     "Ts": 47.0732,
+     "TsM": 71.8288,
+     "Tw": 1.0,
+     "TwM": 12.8978
+    },
+    "non_carriers": 358,
+    "sensitivity": {
+     "M": 0.1653,
+     "N": 0.0532,
+     "Ts": 0.5203,
+     "TsM": 0.2155,
+     "Tw": 0.007,
+     "TwM": 0.0387
+    }
+   },
    "non_carriers": 358,
    "sensitivity_strong": 0.7358,
    "sensitivity_weak": 0.0463,
@@ -479,13 +885,42 @@
   },
   "SMC3": {
    "auroc_expression_only": 0.797,
-   "auroc_with_reads": 0.777,
+   "auroc_with_reads": 0.93,
    "carriers": 8,
    "false_positive_rate_strong": 0.003,
    "false_positive_rate_weak": 0.01239,
    "lr_negative": 0.7247,
    "lr_positive_strong": 82.544,
    "lr_positive_weak": 3.135,
+   "missense": {
+    "carriers": 8,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.01021,
+     "N": 0.96842,
+     "Ts": 0.003,
+     "TsM": 0.003,
+     "Tw": 0.01238,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 49.6398,
+     "N": 0.2159,
+     "Ts": 62.2757,
+     "TsM": 62.2757,
+     "Tw": 2.2184,
+     "TwM": 49.6398
+    },
+    "non_carriers": 400,
+    "sensitivity": {
+     "M": 0.5066,
+     "N": 0.2091,
+     "Ts": 0.1868,
+     "TsM": 0.0608,
+     "Tw": 0.0275,
+     "TwM": 0.0092
+    }
+   },
    "non_carriers": 400,
    "sensitivity_strong": 0.2476,
    "sensitivity_weak": 0.0389,
@@ -511,13 +946,42 @@
   },
   "STAG2": {
    "auroc_expression_only": 0.831,
-   "auroc_with_reads": 0.838,
+   "auroc_with_reads": 0.837,
    "carriers": 22,
    "false_positive_rate_strong": 0.01537,
    "false_positive_rate_weak": 0.00518,
    "lr_negative": 0.2549,
    "lr_positive_strong": 45.234,
    "lr_positive_weak": 10.638,
+   "missense": {
+    "carriers": 22,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.01057,
+     "N": 0.9629,
+     "Ts": 0.01537,
+     "TsM": 0.003,
+     "Tw": 0.00517,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 3.6927,
+     "N": 0.2198,
+     "Ts": 43.2693,
+     "TsM": 43.2693,
+     "Tw": 9.5696,
+     "TwM": 9.5696
+    },
+    "non_carriers": 386,
+    "sensitivity": {
+     "M": 0.039,
+     "N": 0.2117,
+     "Ts": 0.6648,
+     "TsM": 0.0304,
+     "Tw": 0.0494,
+     "TwM": 0.0046
+    }
+   },
    "non_carriers": 386,
    "sensitivity_strong": 0.6952,
    "sensitivity_weak": 0.0551,
@@ -527,13 +991,42 @@
   },
   "SUZ12": {
    "auroc_expression_only": 0.644,
-   "auroc_with_reads": 0.998,
+   "auroc_with_reads": 0.996,
    "carriers": 5,
    "false_positive_rate_strong": 0.003,
    "false_positive_rate_weak": 0.003,
    "lr_negative": 0.2734,
    "lr_positive_strong": 195.965,
    "lr_positive_weak": 46.787,
+   "missense": {
+    "carriers": 5,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.02236,
+     "N": 0.96564,
+     "Ts": 0.003,
+     "TsM": 0.003,
+     "Tw": 0.003,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 8.5107,
+     "N": 0.0873,
+     "Ts": 170.169,
+     "TsM": 170.169,
+     "Tw": 41.9522,
+     "TwM": 41.9522
+    },
+    "non_carriers": 403,
+    "sensitivity": {
+     "M": 0.1903,
+     "N": 0.0843,
+     "Ts": 0.5105,
+     "TsM": 0.0774,
+     "Tw": 0.1259,
+     "TwM": 0.0116
+    }
+   },
    "non_carriers": 403,
    "sensitivity_strong": 0.5879,
    "sensitivity_weak": 0.1404,
@@ -543,13 +1036,42 @@
   },
   "TET2": {
    "auroc_expression_only": 0.805,
-   "auroc_with_reads": 0.932,
+   "auroc_with_reads": 0.96,
    "carriers": 51,
    "false_positive_rate_strong": 0.003,
    "false_positive_rate_weak": 0.003,
    "lr_negative": 0.1763,
    "lr_positive_strong": 254.192,
    "lr_positive_weak": 20.725,
+   "missense": {
+    "carriers": 51,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.05857,
+     "N": 0.92943,
+     "Ts": 0.003,
+     "TsM": 0.003,
+     "Tw": 0.003,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 1.5255,
+     "N": 0.093,
+     "Ts": 179.0385,
+     "TsM": 179.0385,
+     "Tw": 2.2481,
+     "TwM": 18.2932
+    },
+    "non_carriers": 355,
+    "sensitivity": {
+     "M": 0.0894,
+     "N": 0.0864,
+     "Ts": 0.5371,
+     "TsM": 0.2255,
+     "Tw": 0.0067,
+     "TwM": 0.0549
+    }
+   },
    "non_carriers": 355,
    "sensitivity_strong": 0.7626,
    "sensitivity_weak": 0.0622,
@@ -559,13 +1081,42 @@
   },
   "TP53_LOF/splice/frameshift": {
    "auroc_expression_only": 0.866,
-   "auroc_with_reads": 0.889,
+   "auroc_with_reads": 0.885,
    "carriers": 11,
    "false_positive_rate_strong": 0.003,
    "false_positive_rate_weak": 0.003,
    "lr_negative": 0.4728,
    "lr_positive_strong": 126.801,
    "lr_positive_weak": 49.882,
+   "missense": {
+    "carriers": 10,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.003,
+     "N": 0.985,
+     "Ts": 0.003,
+     "TsM": 0.003,
+     "Tw": 0.003,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 22.7701,
+     "N": 0.4395,
+     "Ts": 116.9912,
+     "TsM": 116.9912,
+     "Tw": 28.8421,
+     "TwM": 28.8421
+    },
+    "non_carriers": 387,
+    "sensitivity": {
+     "M": 0.0683,
+     "N": 0.4329,
+     "Ts": 0.351,
+     "TsM": 0.0532,
+     "Tw": 0.0865,
+     "TwM": 0.008
+    }
+   },
    "non_carriers": 387,
    "sensitivity_strong": 0.3804,
    "sensitivity_weak": 0.1496,
@@ -575,13 +1126,42 @@
   },
   "TP53_hotspot_DBD": {
    "auroc_expression_only": 0.866,
-   "auroc_with_reads": 0.944,
+   "auroc_with_reads": 0.98,
    "carriers": 29,
    "false_positive_rate_strong": 0.00522,
    "false_positive_rate_weak": 0.003,
    "lr_negative": 0.3325,
    "lr_positive_strong": 120.605,
    "lr_positive_weak": 13.446,
+   "missense": {
+    "carriers": 29,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.00836,
+     "N": 0.97731,
+     "Ts": 0.003,
+     "TsM": 0.00533,
+     "Tw": 0.003,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 37.9068,
+     "N": 0.0563,
+     "Ts": 24.9103,
+     "TsM": 95.7662,
+     "Tw": 13.185,
+     "TwM": 37.9068
+    },
+    "non_carriers": 370,
+    "sensitivity": {
+     "M": 0.3169,
+     "N": 0.0551,
+     "Ts": 0.0747,
+     "TsM": 0.5101,
+     "Tw": 0.0396,
+     "TwM": 0.0037
+    }
+   },
    "non_carriers": 378,
    "sensitivity_strong": 0.6299,
    "sensitivity_weak": 0.0403,
@@ -630,6 +1210,35 @@
    "lr_negative": 0.2138,
    "lr_positive_strong": 96.81,
    "lr_positive_weak": 56.0,
+   "missense": {
+    "carriers": 27,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.00715,
+     "N": 0.97746,
+     "Ts": 0.00639,
+     "TsM": 0.003,
+     "Tw": 0.003,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 8.8722,
+     "N": 0.1528,
+     "Ts": 73.9978,
+     "TsM": 73.9978,
+     "Tw": 44.2871,
+     "TwM": 44.2871
+    },
+    "non_carriers": 154,
+    "sensitivity": {
+     "M": 0.0634,
+     "N": 0.1493,
+     "Ts": 0.4732,
+     "TsM": 0.147,
+     "Tw": 0.1329,
+     "TwM": 0.0342
+    }
+   },
    "non_carriers": 154,
    "sensitivity_strong": 0.6202,
    "sensitivity_weak": 0.168,
@@ -639,13 +1248,42 @@
   },
   "ZRSR2": {
    "auroc_expression_only": 0.698,
-   "auroc_with_reads": 0.983,
+   "auroc_with_reads": 0.999,
    "carriers": 9,
    "false_positive_rate_strong": 0.003,
    "false_positive_rate_weak": 0.003,
    "lr_negative": 0.2005,
    "lr_positive_strong": 210.374,
    "lr_positive_weak": 56.533,
+   "missense": {
+    "carriers": 9,
+    "ceiling": 0.49,
+    "false_positive_rate": {
+     "M": 0.01276,
+     "N": 0.97524,
+     "Ts": 0.003,
+     "TsM": 0.003,
+     "Tw": 0.003,
+     "TwM": 0.003
+    },
+    "lr": {
+     "M": 10.9319,
+     "N": 0.0634,
+     "Ts": 169.2351,
+     "TsM": 169.2351,
+     "Tw": 52.9872,
+     "TwM": 52.9872
+    },
+    "non_carriers": 397,
+    "sensitivity": {
+     "M": 0.1395,
+     "N": 0.0618,
+     "Ts": 0.5077,
+     "TsM": 0.1235,
+     "Tw": 0.159,
+     "TwM": 0.0085
+    }
+   },
    "non_carriers": 397,
    "sensitivity_strong": 0.6311,
    "sensitivity_weak": 0.1696,
@@ -727,7 +1365,7 @@
    }
   }
  },
- "how": "Each ratio is (share of carriers with the finding) / (share of non-carriers with it), from the BeatAML specimens with an RNA BAM, shrunk toward the pooled rate of the same kind of evidence (scripts/rna_reads/fit_rates.py). A positive finding multiplies the odds by lr_positive_strong when at least strong_min_alt_reads reads show it and they are at least strong_min_vaf of the reads at the site, by lr_positive_weak otherwise; a covered position with no finding multiplies them by lr_negative, on the validated profile only. No category was chosen or dropped by its cross-validated score.",
+ "how": "Each ratio is (share of carriers with the finding) / (share of non-carriers with it), from the BeatAML specimens with an RNA BAM, shrunk toward the pooled rate of the same kind of evidence (scripts/rna_reads/fit_rates.py). A positive finding multiplies the odds by lr_positive_strong when at least strong_min_alt_reads reads show it and they are at least strong_min_vaf of the reads at the site, by lr_positive_weak otherwise; a covered position with no finding multiplies them by lr_negative, on the validated profile only. A category with a `missense` block (a scan of the whole coding sequence for missense and in-frame changes) uses instead one ratio per joint state of its truncating or hotspot finding and its missense finding (lr: N, Tw, Ts, M, TwM, TsM; N is no finding and applies on the validated profile only); a likelihood raised by a missense or in-frame finding alone is shown as at most `ceiling`. No category was chosen or dropped by its cross-validated score.",
  "not_used": {
   "CBL": "the expression model does not rate this category (cross-validated AUROC below 0.65), and the reads refine a rating but do not create one",
   "CEBPA_Nterminal_frameshift/nonsense": "no read evidence is counted for this category",
@@ -750,6 +1388,7 @@
   },
   "max_probability": 0.95,
   "min_carriers": 3,
+  "missense_only_ceiling": 0.49,
   "prior_strength": 6.0,
   "sensitivity_cap": 0.97
  }
