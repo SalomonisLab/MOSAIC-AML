@@ -71,7 +71,7 @@ axes[0].set_ylim(len(SIGS) - 0.45, -0.7)
 swatch = [plt.Rectangle((0, 0), 1, 1, color=BLUE), plt.Rectangle((0, 0), 1, 1, color=ORANGE)]
 names = ["%s, adults (%d patients)" % (adult, E["cohorts"]["external"]["patients"])] + (["%s, children (%d patients)" % (kids, E["cohort_children"]["patients"])] if kids else [])
 fig.legend(swatch[: len(names)], names, loc="lower center", ncol=2, frameon=False, fontsize=9, bbox_to_anchor=(0.5, 0.045))
-fig.text(0.01, 0.012, "Each signature at its own cut-off. Bars: measured share; whiskers: 95% Wilson interval; dashed line: the 95% target (5% for wrongly flagged). No model was built or calibrated on these patients. TARGET-AML excluded APL.",
+fig.text(0.01, 0.012, "Each signature at its own cut-off. Bars: measured share; whiskers: 95% Wilson interval; dashed line: the 95% target (5% for wrongly flagged). Each cohort is scored by a copy of the signature built without it. TARGET-AML excluded APL.",
          fontsize=7.4, color=MUTE, ha="left", va="bottom")
 fig.subplots_adjust(left=0.17, right=0.995, top=0.82, bottom=0.17)
 fig.savefig(os.path.join(FIG, "Acc1_fusion_signatures.png"), dpi=200); fig.savefig(os.path.join(FIG, "Acc1_fusion_signatures.pdf")); plt.close(fig)

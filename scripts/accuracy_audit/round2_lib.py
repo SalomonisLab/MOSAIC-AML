@@ -70,7 +70,7 @@ def load_all():
                             groups=np.array([str(c) for c in tc["cases"]]), ids=np.array([str(c) for c in tc["cases"]]), cats=[str(c) for c in tc["cats"]], L=tc["L"].astype(float))
     tum = (tg["kind"] == "tumour") & zg["found"]
     out["TARGET-AML"] = dict(name="TARGET-AML", X=zg["X"][tum].astype(np.float32), fus=tg["fus"][:, [gn.index(n) for n in NAMES]][tum].astype(float),
-                             groups=np.array([str(c) for c in tg["cases"][tum]]), ids=np.array([str(c) for c in tg["cases"][tum]]), age=tg["age"][tum],
+                             groups=np.array([str(c) for c in tg["cases"][tum]]), ids=np.array([str(c) for c in tg["cases"][tum]]), age=tg["age"][tum], rows=np.where(tum)[0],   # rows: positions in target.npz (a child's normal marrow shares the case id)
                              **{"lab_" + k: tg["lab_" + k][tum] for k in ("FLT3_ITD", "NPM1", "WT1", "CEBPA", "KIT_exon17", "FLT3_point")})
     T_fimm = T._load_fimm_external(universe(), universe())      # labels only: (X, columns, is_healthy, labels, overlap)
     cols = list(T_fimm[1]); healthy = T_fimm[2]; fl = T_fimm[3][NAMES].values.astype(float)
@@ -86,8 +86,9 @@ def summary(c):
 
 
 # ----------------------------------------------------------------------------------------------------------------- features
-PKG = pickle.load(open(os.path.join(PIPELINE, "bulk_fusion_caller.pkl"), "rb"))
-PANEL_ENS = [g.split(".")[0] for g in PKG["genes_ens"]]
+# The gene panel of the version 2 fusion caller (the one the round 2 experiments were run against), read from a file so that it stays the same after
+# pipeline/bulk_fusion_caller.pkl is replaced by version 3, whose panel is this one as far as the shared genes allow, plus RUNX1T1.
+PANEL_ENS = [g.strip() for g in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "panel_v2_genes.txt"), encoding="utf-8") if g.strip() and not g.startswith("#")]
 _G, _S = ext_genes() if os.path.exists(os.path.join(D, "ext_genes.npz")) else ([], [])
 GI = {g: i for i, g in enumerate(_G)}
 SI = {}

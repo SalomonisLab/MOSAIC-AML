@@ -69,6 +69,17 @@ for case, n in cebpa.items():
     if n >= 2: L.loc[case, "CEBPA_biallelic_or_double"] = 1.0
 
 # ---- cytogenetics -> fusion signatures + KMT2A_fusion ----
+def _kmt2a_in_karyotype(kar):
+    """An 11q23 abnormality in an ISCN karyotype (upper case). The first version of this rule accepted any t(x;11) and any "(q23)", so a 12q23 deletion
+    and a t(10;11)(q26;q13) (11q13, not KMT2A) were labelled positive; the breakpoint has to be on chromosome 11 and in q22~q23."""
+    if re.search(r"11Q23|MLL|KMT2A", kar): return True
+    for m in re.finditer(r"T\((\d+);11\)\(([^;)]*);([^)]*)\)", kar):          # t(a;11)(x;y): y is the breakpoint on chromosome 11
+        if re.search(r"Q2[23]", m.group(3)): return True
+    for m in re.finditer(r"T\(11;(\d+)\)\(([^;)]*);([^)]*)\)", kar):          # t(11;a)(x;y): x is the breakpoint on chromosome 11
+        if re.search(r"Q2[23]", m.group(2)): return True
+    return bool(re.search(r"(?:DEL|INS|ADD|DER|DUP|INV)\(11\)\([^)]*Q2[23]", kar))      # the band on chromosome 11 itself
+
+
 fus = pd.DataFrame(np.nan, index=cases, columns=["t15_17", "inv16", "t8_21", "kmt2a", "complex_or_del7"])
 kar_txt = {}
 for case in cases:
@@ -82,7 +93,7 @@ for case in cases:
     apl = ("T(15;17)" in kar) or ("T(15;17)" in cat_type) or fab.endswith("M3") or ("PML-RAR POSITIVE" in mol) or ("T(15;17)" in other)
     inv16 = ("INV(16)" in kar) or ("T(16;16)" in kar) or ("INV(16)" in cat_type)
     t821 = ("T(8;21)" in kar) or ("T(8;21)" in cat_type)
-    kmt = bool(re.search(r"T\(\d+;11\)|T\(11;\d+\)|11Q23|\(Q23\)|MLL", kar)) or bool(re.search(r"T\(\d+;11\)|T\(11;\d+\)|11Q23", other)) or ("MLL" in str(sam.get(case, {}).get("INFERRED_GENOMIC_REARRANGEMENT", "")).upper()) or ("KMT2A" in str(sam.get(case, {}).get("INFERRED_GENOMIC_REARRANGEMENT", "")).upper())
+    kmt = _kmt2a_in_karyotype(kar) or bool(re.search(r"T\(\d+;11\)|T\(11;\d+\)|11Q23", other)) or ("MLL" in str(sam.get(case, {}).get("INFERRED_GENOMIC_REARRANGEMENT", "")).upper()) or ("KMT2A" in str(sam.get(case, {}).get("INFERRED_GENOMIC_REARRANGEMENT", "")).upper())
     has_kar, d7, comp = _parse_iscn_complex_or_del7(kar)
     cplx_type = "COMPLEX" in cat_type or "DEL(7Q)" in cat_type or "-7" in cat_type
     known = bool(kar.strip()) or bool(cat_type.strip() and "NOT AVAILABLE" not in cat_type)

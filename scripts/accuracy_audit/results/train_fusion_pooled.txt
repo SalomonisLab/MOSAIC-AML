@@ -1,0 +1,20 @@
+training cohorts: {'BeatAML': 671, 'TCGA-LAML': 151, 'TARGET-AML': 1545} | BeatAML eligible specimens 601 of 671 | external: FIMM 163
+panel: 3742 genes, 38 chromosome arms | 4s
+leave-one-cohort-out: TCGA-LAML scored by a copy trained on BeatAML + TARGET-AML | 14s
+leave-one-cohort-out: TARGET-AML scored by a copy trained on BeatAML + TCGA-LAML | 17s
+  TCGA-LAML  t15_17           cases  15 | found  14, false alarms   0, precision 100.0%, recall  93.3%, balanced accuracy  96.7%, AUROC 0.970 | mean stated likelihood  8.6% vs real share  9.9%
+  TCGA-LAML  inv16            cases  10 | found  10, false alarms   0, precision 100.0%, recall 100.0%, balanced accuracy 100.0%, AUROC 1.000 | mean stated likelihood  6.8% vs real share  6.6%
+  TCGA-LAML  t8_21            cases   7 | found   7, false alarms   0, precision 100.0%, recall 100.0%, balanced accuracy 100.0%, AUROC 1.000 | mean stated likelihood  4.9% vs real share  4.6%
+  TCGA-LAML  kmt2a            cases   8 | found   7, false alarms   2, precision  77.8%, recall  87.5%, balanced accuracy  93.1%, AUROC 0.992 | mean stated likelihood  6.8% vs real share  5.3%
+  TCGA-LAML  complex_or_del7  cases  34 | found  25, false alarms   4, precision  86.2%, recall  73.5%, balanced accuracy  85.1%, AUROC 0.946 | mean stated likelihood 23.0% vs real share 22.5%
+  TARGET-AML inv16            cases 168 | found 154, false alarms   4, precision  97.5%, recall  91.7%, balanced accuracy  95.7%, AUROC 0.989 | mean stated likelihood 10.8% vs real share 11.3%
+  TARGET-AML t8_21            cases 211 | found 196, false alarms   8, precision  96.1%, recall  92.9%, balanced accuracy  96.1%, AUROC 0.988 | mean stated likelihood 12.7% vs real share 14.1%
+  TARGET-AML kmt2a            cases 315 | found 228, false alarms  32, precision  87.7%, recall  72.4%, balanced accuracy  84.8%, AUROC 0.967 | mean stated likelihood 17.3% vs real share 21.1%
+  TARGET-AML complex_or_del7  cases 323 | found 143, false alarms 119, precision  54.6%, recall  44.3%, balanced accuracy  67.1%, AUROC 0.803 | mean stated likelihood 24.9% vs real share 21.6%
+final t15_17           rows  752 (cases  34) | pooled out-of-fold AUROC 0.9582 | FIMM external {'n': 163, 'n_pos': 0, 'fpr_at_threshold': np.float64(0.0), 'n_false_positives': 0, 'specificity_at_threshold': np.float64(1.0), 'max_prob': 0.0508, 'mean_prob': 0.0053} | out-of-fold at the cut-off: BeatAM found 17 of 19, 1 false; TCGA-L found 14 of 15, 0 false
+final inv16            rows 2244 (cases 218) | pooled out-of-fold AUROC 0.9952 | FIMM external {'n': 163, 'n_pos': 8, 'auroc': 1.0, 'auprc': 1.0, 'brier': 0.0007} | out-of-fold at the cut-off: BeatAM found 40 of 40, 0 false; TCGA-L found 10 of 10, 0 false; TARGET found 164 of 168, 5 false
+final t8_21            rows 2244 (cases 233) | pooled out-of-fold AUROC 0.9894 | FIMM external {'n': 163, 'n_pos': 5, 'auroc': 0.9975, 'auprc': 0.9429, 'brier': 0.0074} | out-of-fold at the cut-off: BeatAM found 12 of 15, 0 false; TCGA-L found 7 of 7, 0 false; TARGET found 205 of 211, 5 false
+final kmt2a            rows 2244 (cases 365) | pooled out-of-fold AUROC 0.9819 | FIMM external {'n': 163, 'n_pos': 3, 'auroc': 0.9958, 'auprc': 0.8667, 'brier': 0.0286} | out-of-fold at the cut-off: BeatAM found 37 of 42, 0 false; TCGA-L found 7 of 8, 1 false; TARGET found 282 of 315, 44 false
+final complex_or_del7  rows 2169 (cases 492) | pooled out-of-fold AUROC 0.8791 | FIMM external {'n': 149, 'n_pos': 23, 'auroc': 0.8675, 'auprc': 0.7982, 'brier': 0.0817} | out-of-fold at the cut-off: BeatAM found 84 of 135, 14 false; TCGA-L found 26 of 34, 3 false; TARGET found 120 of 323, 58 false
+parity with the runtime: largest difference in probability 0.00005
+wrote C:\Users\Nicholas Krol\AppData\Local\Temp\claude\f002a7bcd1726092\3e417064-4c67-4ca3-b51b-4d6f5cf20d6d\scratchpad\r16\wt_cap\pipeline\bulk_fusion_caller.pkl (444 KB) | 29s

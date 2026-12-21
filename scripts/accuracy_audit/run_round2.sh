@@ -14,3 +14,4 @@ run exp21_markers_specimens    # one marker gene alone; and the BeatAML 'misses'
 run exp22_gate_retrain         # healthy-vs-AML check trained with TARGET-AML's remission marrow
 run exp23_label_hygiene        # mutation models trained and scored on specimens that hold leukaemia
 run exp24_cnv_events           # chromosome-arm copy events read from expression, against TARGET-AML's cytogenetic columns
+run exp25_input_units          # the same patients as counts, TPM, FPKM and counts per gene length

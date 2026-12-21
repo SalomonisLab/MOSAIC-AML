@@ -4,18 +4,19 @@
     desktop/src/lib/validation.js         the few numbers the report quotes next to its words (generated; do not edit by hand)
 
 Everything here is measured, none of it modelled: BeatAML 2.0 cross-validation (each patient scored by a model that never saw them)
-and TCGA-LAML (151 patients; the shipped models were never fitted to them, except the 2-parameter calibration of 8 mutations, which is
-kept apart below). The probabilities counted are the ones the app DISPLAYS: this script runs the app's own calibration step
+and TCGA-LAML (151 patients; the shipped mutation models were never fitted to them, except the 2-parameter calibration of 8 mutations, which is
+kept apart below). The shipped fusion caller (version 3) was trained on BeatAML, TCGA-LAML and TARGET-AML together, so its numbers for TCGA-LAML
+and TARGET-AML come from copies of it built without that cohort (train_fusion_pooled.py). The probabilities counted are the ones the app DISPLAYS: this script runs the app's own calibration step
 (pipeline/amlmm/calibration_utils.py with desktop/engine/calibration.json) over the scores, so "likely" means exactly what the report
 means by it (likelihood 50% or more; "possible" 20% to 50%; "unlikely" under 20%).
 
 Run order (see README.md): dump_model.py, build_ba.py, exp0_reproduce.py, build_tcga.py, score_tcga_shipped.py,
-score_tcga_fusion_gate.py, then this file.
+score_tcga_fusion_gate.py, (build_target.py, score_target.py, build_ext.py, train_fusion_pooled.py, exp18_target.py), then this file.
 """
 import os, sys, json, hashlib, datetime, importlib.util
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np
-from lib_acc import D, REPO, PIPELINE, auroc
+from lib_acc import D, REPO, PIPELINE, auroc, fusion_heldout
 
 LIKELY, POSSIBLE = 0.5, 0.2
 OUT_JSON = os.path.join(REPO, "deliverables", "accuracy_evidence.json")
@@ -92,8 +93,12 @@ for rc, rt in zip(rows["cv"], rows["external"]):
     d["external_auroc"] = round(float(auroc(rt["y"], rt["dec"])), 4) if rt["y"].sum() >= 5 else None
     per_cat.append(d)
 
-# ---- fusion signatures (TCGA-LAML; the fusion caller was trained on BeatAML only, never on TCGA) ----
+# ---- fusion signatures: probabilities from copies of the caller built without the cohort (version 3), at each signature's own cut-off ----
 names = [str(n) for n in fg["names"]]; P = fg["P"]; CALL = fg["CALL"].astype(bool); F = tc["fus"]
+HELD = fusion_heldout()
+if HELD:
+    assert HELD["names"] == names and np.array_equal(HELD["tcga"]["rows"], np.arange(len(P))), "the held-out scores do not line up with tcga.npz"
+    P = np.array(HELD["tcga"]["P"], float); CALL = P >= HELD["cut"][None, :]
 LABEL = {"t15_17": "PML::RARA (t(15;17) APL)", "inv16": "CBFB::MYH11 (inv(16))", "t8_21": "RUNX1::RUNX1T1 (t(8;21))", "kmt2a": "KMT2A rearrangement (11q23)", "complex_or_del7": "Complex karyotype / -7 / del(7q)"}
 fusions = {}
 for j, n in enumerate(names):
@@ -124,13 +129,17 @@ evidence = {
                "desktop/engine/calibration.json": sha_text(os.path.join(REPO, "desktop", "engine", "calibration.json"))},
     "cohorts": {
         "cv": {"name": "BeatAML 2.0 cross-validation", "patients": BA_N,
-               "how": "5-fold, grouped by donor, no shuffle: every patient is scored by a model trained without them; the recipe reproduces the shipped per-category AUROCs to within 0.0005"},
+               "how": "5-fold, grouped by donor, no shuffle: every patient is scored by a model trained without them; the recipe reproduces the shipped per-category AUROCs of the mutation models to within 0.0005"},
         "external": {"name": "TCGA-LAML", "patients": TCGA_N,
-                     "how": "GDC STAR unstranded counts scored by the shipped models; mutations from cBioPortal (laml_tcga_pub), FLT3-ITD from long juxtamembrane insertions, fusion signatures from cytogenetics text. No model was fitted to these patients, except the 2-parameter calibration of the categories listed under calibrated_with_tcga"},
+                     "how": "GDC STAR unstranded counts scored by the shipped models; mutations from cBioPortal (laml_tcga_pub), FLT3-ITD from long juxtamembrane insertions, fusion signatures from cytogenetics text. No mutation model was fitted to these patients, except the 2-parameter calibration of the categories listed under calibrated_with_tcga; the fusion signatures are scored by copies built without this cohort (see fusion_caller)"},
     },
     "bands": {"likely": "50% or more", "possible": "20% to 50%", "unlikely": "under 20%"},
+    **({"fusion_caller": {"version": HELD["version"], "trained_on": ["BeatAML 2.0 (specimens that are not remission and not known to be under 20% blasts)", "TCGA-LAML", "TARGET-AML"],
+                          "cut_offs": {n: float(c) for n, c in zip(HELD["names"], HELD["cut"])},
+                          "how": "The shipped caller was trained on the three cohorts together, so its own scores of TCGA-LAML and TARGET-AML would be in-sample. Each of those two cohorts is "
+                                 "scored here by a copy built on the other cohorts only (leave-one-cohort-out; train_fusion_pooled.py). FIMM was never used in training and is tested with no refit."}} if HELD else {}),
     **({"cohort_children": {"name": "TARGET-AML", "patients": TARGET["cohort"]["tumours"], "normal_marrow": TARGET["cohort"]["normal_marrow"], "median_age_years": TARGET["cohort"]["median_age_years"],
-                            "how": "GDC open-access STAR counts of primary bone marrow (one per child) and of 'bone marrow normal' (remission marrow); labels from TARGET's clinical supplement (cytogenetics and molecular tests). Nothing here was used to build or calibrate a shipped model. APL was excluded from TARGET-AML, so the APL signature has no cases here."}} if TARGET else {}),
+                            "how": "GDC open-access STAR counts of primary bone marrow (one per child) and of 'bone marrow normal' (remission marrow); labels from TARGET's clinical supplement (cytogenetics and molecular tests). Nothing here was used to build or calibrate a shipped mutation model or the healthy-vs-AML check; the shipped fusion caller was trained on these children, so the fusion signatures are scored by a copy built without them. APL was excluded from TARGET-AML, so the APL signature has no cases here."}} if TARGET else {}),
     "mutation_words": mutation_words,
     "calibrated_with_tcga": with_tcga,
     "mutation_categories": per_cat,

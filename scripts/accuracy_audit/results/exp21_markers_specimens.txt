@@ -6,10 +6,10 @@
   t15_17 PML      | BeatAML    0.669 | TCGA-LAML  0.822 | TARGET-AML    - | FIMM          -
   t15_17 CTSG     | BeatAML    0.746 | TCGA-LAML  0.903 | TARGET-AML    - | FIMM          -
   t15_17 ANXA8    | BeatAML    0.745 | TCGA-LAML  0.931 | TARGET-AML    - | FIMM          -
-  kmt2a  HOXA9    | BeatAML    0.732 | TCGA-LAML  0.792 | TARGET-AML 0.818 | FIMM       0.823
-  kmt2a  MEIS1    | BeatAML    0.695 | TCGA-LAML  0.697 | TARGET-AML 0.810 | FIMM       0.807
-  kmt2a  HOXA10   | BeatAML    0.772 | TCGA-LAML  0.791 | TARGET-AML 0.803 | FIMM       0.781
-  kmt2a  PROM1    | BeatAML    0.373 | TCGA-LAML  0.354 | TARGET-AML 0.456 | FIMM       0.227
+  kmt2a  HOXA9    | BeatAML    0.732 | TCGA-LAML  0.844 | TARGET-AML 0.818 | FIMM       0.823
+  kmt2a  MEIS1    | BeatAML    0.695 | TCGA-LAML  0.668 | TARGET-AML 0.810 | FIMM       0.807
+  kmt2a  HOXA10   | BeatAML    0.772 | TCGA-LAML  0.862 | TARGET-AML 0.803 | FIMM       0.781
+  kmt2a  PROM1    | BeatAML    0.373 | TCGA-LAML  0.287 | TARGET-AML 0.456 | FIMM       0.227
 
 (b) BEATAML 'MISSES': specimen stage and blasts of the labelled cases the leave-one-cohort-out model scores below its cut-off
   eligible specimens: 601 of 671 (remission 25, blasts under 20% 60, blasts unknown 147 kept)
