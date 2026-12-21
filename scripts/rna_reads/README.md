@@ -73,7 +73,7 @@ The fusion screen's four categories (inv(16), t(8;21), t(15;17) and the KMT2A re
 independent look: reads that cross the junction of the fusion. The scan uses `data/fusion_exons_hg38.tsv` (361 exons of the GENCODE v44 canonical transcripts of
 CBFB, MYH11, RUNX1, RUNX1T1, PML, RARA and KMT2A with MLLT3, AFF1, MLLT10, MLLT1, ELL, AFDN, MLLT6, SEPTIN9, MLLT11, TET1, ARHGEF12, GAS7 and EPS15; made by
 `make_fusion_exons.py`) and the rule in the catalogue (`rule.fusion`). A read counts for a junction (exon i of one gene joined to exon j of another) when it is
-soft-clipped by at least 8 bases within 5 bases of an exon boundary, contains the 20 bases centred on the joined junction (the alignment may sit 2 bases either side
+soft-clipped by at least 8 bases at either end, overlaps an exon of one of the genes (or lies within 5 bases of one), contains the 20 bases centred on the joined junction (the alignment may sit 2 bases either side
 of it, so at least 8 bases lie on each side; either strand) and then agrees with the joined transcript over 150 bases with at most 2 mismatches. Reads are counted by
 fragment (distinct read names); a category is *found* when its best junction has at least 5 fragments. A finding multiplies the odds of the signature's likelihood
 by `lr_found` (`pipeline/rna_reads_rates.json`, `fusions`), up to the 95% ceiling (or the signature's own likelihood where that was higher). Reads that show no junction
@@ -100,16 +100,23 @@ Two checks decided the rule, before the ratios were fitted. (1) A first version 
 KMT2A rearrangement; one (108 fragments) was a PICALM::MLLT10 patient (karyotype t(10;11)(p13;q14)) whose reads at the start of MLLT10 exon 9 carry 9 to 67 clipped bases
 of PICALM sequence that share 7 bases with a KMT2A::MLLT10 junction. Shifts of 2 bases, and the whole-read check, each remove both. (2) With the whole-read check no junction
 is seen in 2 or more fragments in more than 1% of the 383 specimens whose clinical table lists no fusion (without it, 8 junctions with shifts of 2 and 13 with shifts of 3
-were, such as AFF1 exon 6 joined to KMT2A exon 12, in 81% of them), so the list of background junctions to ignore (`data/fusion_excluded_pairs.tsv`) is empty. Real junctions
+were, such as AFF1 exon 6 joined to KMT2A exon 12, in 78 to 79% of them), so the list of background junctions to ignore (`data/fusion_excluded_pairs.tsv`) is empty. Real junctions
 keep a median 94% of their fragments under the check (lowest 74%), and the four variants of the rule (shift 0 only; shifts of 2, with and without the check; shifts of 3 with
 it) find the same carriers: the rule was chosen on the false findings, not on the carriers found.
 
 Not established: one cohort, one aligner and read length (BeatAML, hg38, STAR, 100-base paired reads); TopHat alignments (TCGA-LAML) carry no soft-clipped reads at these
 junctions and the scan is not run on an hg19 BAM (the report says so). 13 to 27 carriers per category, so the 95% lower bounds of recall (Wilson) are 66%, 77%, 42% and
-81%. Of the 9 carriers the reads miss, 6 are in specimens that hold no leukaemia (remission marrow or under 20% blasts; the label is the diagnosis's, the RNA the specimen's):
+81%. Of the 9 carriers the reads miss, 6 are in specimens that hold no leukaemia (remission marrow or under 20% blasts, a specimen with no blast percentage counting as leukaemia; the label is the diagnosis's, the RNA the specimen's):
 in the 398 specimens that hold leukaemia the reads find 15 of 15 PML::RARA, 25 of 25 CBFB::MYH11, 8 of 10 RUNX1::RUNX1T1 and 25 of 26 KMT2A. Only these four categories and the
 listed KMT2A partners are searched. An RNA read is not a clinical confirmation: a call the reads support still asks for FISH / RT-PCR, and the urgent APL alert is the same one the
 signature sets.
+
+Found by an independent audit (it reproduced every count, and the scan itself on all 510 BAMs) and left as they are: (1) reads do not start an APL alert on their own: a finding multiplies the odds by 295, so the PML::RARA likelihood reaches
+the 45% cut-off only when the signature is at least about 0.3% (a row under about 0.1% stays hidden), and the 15 carriers the reads found all had a signature of 74% or more. (2) Six junction pairs of KMT2A with AFDN, AFF1, MLLT10 and MLLT1 (13 junction ids) have 20-mers that also occur in normal
+transcripts, so a normal read clipped at an exon edge can pass the whole-read check; in BeatAML they reach 2 fragments at most and the threshold of 5 does not scale with depth, so a deeper library or another aligner could put normal specimens at it. (3) In all four categories the share of specimens without
+the fusion that are found is below the floor of 0.3%, so each ratio is the share of carriers found divided by 0.003; at the 95% upper bound of that share the ratios would be about 69, 102, 87 and 105 instead of 252 to 316. The choices of the rule that limit false findings were made on the same 510 BAMs.
+(4) Intra-exonic breakpoints, KMT2A partial tandem duplications and reads with an indel across the junction are not seen by design. (5) A BAM with almost no soft-clipped reads (fewer than 50 in these genes) shows nothing and the report says so. (6) The labels are the clinical table's: two of the carriers the reads miss are one donor whose karyotype and FISH are not a classic t(8;21),
+and one has a complex karyotype with no 11q23 change, so the recall of the reads may be understated.
 
 ## Rebuilding it
 

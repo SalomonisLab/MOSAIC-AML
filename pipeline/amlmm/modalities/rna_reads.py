@@ -40,6 +40,9 @@ LIKELY_AT = 0.5
 # A likelihood the reads raise is shown as at most this. Against the exome labels the findings raised to this ceiling were right about 94% of
 # the time in BeatAML cross-validation (the exome misses some real mutations, so the true share is higher) and 93% in TCGA-LAML.
 MAX_PROBABILITY = 0.95
+# Fewer soft-clipped reads than this in the fusion genes of a BAM: the alignment probably does not report soft clips (end-to-end or TopHat), so a fusion junction could not
+# be seen. (In 510 BeatAML BAMs the lowest count is 96 and the median 8,872.) It only adds a note to the report; it changes no likelihood.
+MIN_CLIPPED_READS = 50
 TRUNCATING = ("nonsense", "frameshift", "splice_site", "start_lost")
 _COMP = str.maketrans("ACGTN", "TGCAN")
 _CODON = {}
@@ -661,6 +664,9 @@ def extract_evidence(bam_path, catalogue=None, index_path=None, sources=("hotspo
             except Exception as exc:                    # one source failing must not lose the others
                 notes.append("%s could not be counted: %s" % (label, exc))
         say("done", 1.0)
+    if fusion_out and fusion_out.get("clipped_reads", 0) < MIN_CLIPPED_READS:
+        notes.append("Almost no soft-clipped reads were found in the fusion genes (%d), so this alignment may not report them and a fusion junction could not be seen; "
+                     "finding none says little." % fusion_out.get("clipped_reads", 0))
     out = {"schema": SCHEMA, "catalogue_version": cat.get("version"), "profile": profile, "categories": evidence, "notes": notes,
            "seconds": round(time.time() - t0, 1)}
     if fusion_out:
@@ -823,6 +829,7 @@ def apply_to_fusions(result, evidence, thresholds, rates=None):
     rates = rates or load_rates()
     summary["scanned"] = True
     summary["clipped_reads"] = fx.get("clipped_reads")
+    plan = []                                      # every record's new fields are worked out first: an entry that cannot be read leaves the whole result as it was
     for r in result.get("predictions") or []:
         cat = r.get("fusion")
         entry = (fx.get("categories") or {}).get(cat)
@@ -836,15 +843,17 @@ def apply_to_fusions(result, evidence, thresholds, rates=None):
             continue
         rule = (thresholds or {}).get(cat) or {}
         called = p >= rule.get("threshold", LIKELY_AT) and not rule.get("ceiling")
-        r["read_evidence"] = _fusion_info(entry, llr)
+        plan.append((r, p0, p, _fusion_info(entry, llr), bool(called), bool(called and rule.get("urgent"))))
+    for r, p0, p, info, called, urgent in plan:
+        r["read_evidence"] = info
         r["expression_probability"] = p0
         r["calibrated_probability"] = round(p, 4)
         r["calibration_scope"] = "expression+reads"
         r["expression_call"] = r.get("call")
         r["call"] = "present" if called else "absent"
-        r["urgent_apl_screen"] = bool(called and rule.get("urgent"))
-        summary["probabilities_changed"] += 1
-    if summary["probabilities_changed"]:
+        r["urgent_apl_screen"] = urgent
+    summary["probabilities_changed"] = len(plan)
+    if plan:
         preds = result.get("predictions") or []
         preds.sort(key=lambda r: -(r.get("calibrated_probability") or 0.0))
         result["called_fusions"] = [p["fusion"] for p in preds if p.get("call") == "present"]

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Count the RNA-read evidence in a range of the BAMs listed in a two-column file (id, path), one JSON file per BAM.
-Used on the lab's cluster; needs only Python 3.8+ (no samtools, no packages).
+Used on the lab's cluster with Python 3.6 (no samtools, no packages).
 usage: extract_cohort.py <list.tsv> <first> <count> <out_dir> <catalogue.json> [--candidates] [--sources hotspot,npm1,itd,denovo,fusion]
 (<first> is 1-based, like a line number. `--candidates` keeps every truncating candidate and the fragments of every fusion junction, which is how the
 cohort filters are built.)"""

@@ -520,6 +520,15 @@ class FusionTests(_Base):
         self.assertNotIn("fusions", ev)
         self.assertTrue(any("fusion-junction scan was not run" in n for n in ev["notes"]))
 
+    def test_a_bam_with_almost_no_soft_clipped_reads_says_a_junction_could_not_have_been_seen(self):
+        self.write([fusion_read_a("a%d" % i) for i in range(8)])
+        ev = self.evidence(sources=("fusion",))
+        self.assertTrue(any("Almost no soft-clipped reads were found in the fusion genes (8)" in n for n in ev["notes"]), ev["notes"])
+        self.assertEqual(ev["fusions"]["categories"]["fus_test"]["status"], "positive")        # a note only: the finding itself is as it was
+        self.write([fusion_read_a("a%d" % i) for i in range(R.MIN_CLIPPED_READS + 5)])
+        ev = self.evidence(sources=("fusion",))
+        self.assertFalse(any("soft-clipped reads" in n for n in ev["notes"]), ev["notes"])
+
     def test_the_scan_needs_only_the_fusion_source(self):
         self.write([fusion_read_a("a%d" % i) for i in range(8)])
         ev = self.evidence(sources=("fusion",))
@@ -606,6 +615,18 @@ class FusionCombineTests(unittest.TestCase):
         R.apply_to_fusions(res, ev, self.META, {"fusions": {"categories": {"complex_or_del7": self.RATE}}})
         r = [r for r in res["predictions"] if r["fusion"] == "complex_or_del7"][0]
         self.assertEqual(r["call"], "absent")
+
+    def test_a_malformed_entry_part_way_leaves_every_record_as_it_was(self):
+        res = self.result()
+        before = json.dumps(res)
+        bad = {"source": "fusion", "fragments": 7}                                            # no status
+        ev = {"fusions": {"scanned": True, "categories": {"complex_or_del7": self.FOUND, "inv16": bad, "t15_17": self.FOUND}}}
+        rates = {"fusions": {"categories": {"complex_or_del7": self.RATE, "inv16": self.RATE, "t15_17": self.RATE}}}
+        with self.assertRaises(KeyError):
+            R.apply_to_fusions(res, ev, self.META, rates)
+        self.assertEqual(json.dumps(res), before)                                              # the first record was not changed before the second failed
+        ev["fusions"]["categories"]["inv16"] = self.NONE                                       # the same reads with a readable entry are applied
+        self.assertEqual(R.apply_to_fusions(res, ev, self.META, rates)["probabilities_changed"], 2)
 
     def test_nothing_happens_without_a_scan_or_without_rates(self):
         res = self.result()
