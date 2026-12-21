@@ -1,0 +1,1937 @@
+{
+ "note": "DESCRIPTIVE, run after exp45 and exp46 and not a test of anything: what changes, for every signature on every set of patients, if the shipped fusion",
+ "signatures": {
+  "t15_17": {
+   "TCGA-LAML": {
+    "v3": {
+     "cases": 15,
+     "patients": 151,
+     "found": 14,
+     "false_alarms": 0,
+     "recall": 0.9333,
+     "precision": 1.0,
+     "recall_low": 0.7018,
+     "precision_low": 0.7847,
+     "errors": 1,
+     "auroc": 0.9701,
+     "log_loss": 0.0538,
+     "brier": 0.0089,
+     "mean_stated": 0.0865,
+     "real_share": 0.0993,
+     "words": {
+      "likely": {
+       "rows": 14,
+       "real": 14
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 137,
+       "real": 1
+      }
+     }
+    },
+    "v4": {
+     "cases": 15,
+     "patients": 151,
+     "found": 14,
+     "false_alarms": 0,
+     "recall": 0.9333,
+     "precision": 1.0,
+     "recall_low": 0.7018,
+     "precision_low": 0.7847,
+     "errors": 1,
+     "auroc": 0.9706,
+     "log_loss": 0.0488,
+     "brier": 0.0067,
+     "mean_stated": 0.0919,
+     "real_share": 0.0993,
+     "words": {
+      "likely": {
+       "rows": 14,
+       "real": 14
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 137,
+       "real": 1
+      }
+     }
+    }
+   },
+   "Leucegene": {
+    "v3": {
+     "cases": 30,
+     "patients": 688,
+     "found": 29,
+     "false_alarms": 0,
+     "recall": 0.9667,
+     "precision": 1.0,
+     "recall_low": 0.8333,
+     "precision_low": 0.883,
+     "errors": 1,
+     "auroc": 1.0,
+     "log_loss": 0.01,
+     "brier": 0.0017,
+     "mean_stated": 0.0436,
+     "real_share": 0.0436,
+     "words": {
+      "likely": {
+       "rows": 29,
+       "real": 29
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 659,
+       "real": 1
+      }
+     }
+    },
+    "v4": {
+     "cases": 30,
+     "patients": 688,
+     "found": 29,
+     "false_alarms": 0,
+     "recall": 0.9667,
+     "precision": 1.0,
+     "recall_low": 0.8333,
+     "precision_low": 0.883,
+     "errors": 1,
+     "auroc": 1.0,
+     "log_loss": 0.01,
+     "brier": 0.0017,
+     "mean_stated": 0.0436,
+     "real_share": 0.0436,
+     "words": {
+      "likely": {
+       "rows": 29,
+       "real": 29
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 659,
+       "real": 1
+      }
+     }
+    }
+   },
+   "BeatAML": {
+    "v3": {
+     "cases": 21,
+     "patients": 671,
+     "found": 17,
+     "false_alarms": 1,
+     "recall": 0.8095,
+     "precision": 0.9444,
+     "recall_low": 0.6,
+     "precision_low": 0.7424,
+     "errors": 5,
+     "auroc": 0.9114,
+     "log_loss": 0.0423,
+     "brier": 0.0067,
+     "mean_stated": 0.0285,
+     "real_share": 0.0313,
+     "words": {
+      "likely": {
+       "rows": 18,
+       "real": 17
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 653,
+       "real": 4
+      }
+     }
+    },
+    "v4": {
+     "cases": 21,
+     "patients": 671,
+     "found": 17,
+     "false_alarms": 1,
+     "recall": 0.8095,
+     "precision": 0.9444,
+     "recall_low": 0.6,
+     "precision_low": 0.7424,
+     "errors": 5,
+     "auroc": 0.8739,
+     "log_loss": 0.0478,
+     "brier": 0.0068,
+     "mean_stated": 0.0291,
+     "real_share": 0.0313,
+     "words": {
+      "likely": {
+       "rows": 18,
+       "real": 17
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 653,
+       "real": 4
+      }
+     }
+    }
+   }
+  },
+  "inv16": {
+   "TCGA-LAML": {
+    "v3": {
+     "cases": 10,
+     "patients": 151,
+     "found": 10,
+     "false_alarms": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "recall_low": 0.7225,
+     "precision_low": 0.7225,
+     "errors": 0,
+     "auroc": 1.0,
+     "log_loss": 0.0033,
+     "brier": 0.0001,
+     "mean_stated": 0.068,
+     "real_share": 0.0662,
+     "words": {
+      "likely": {
+       "rows": 10,
+       "real": 10
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 141,
+       "real": 0
+      }
+     }
+    },
+    "v4": {
+     "cases": 10,
+     "patients": 151,
+     "found": 10,
+     "false_alarms": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "recall_low": 0.7225,
+     "precision_low": 0.7225,
+     "errors": 0,
+     "auroc": 1.0,
+     "log_loss": 0.0024,
+     "brier": 0.0,
+     "mean_stated": 0.0675,
+     "real_share": 0.0662,
+     "words": {
+      "likely": {
+       "rows": 10,
+       "real": 10
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 141,
+       "real": 0
+      }
+     }
+    }
+   },
+   "TARGET-AML": {
+    "v3": {
+     "cases": 168,
+     "patients": 1492,
+     "found": 154,
+     "false_alarms": 4,
+     "recall": 0.9167,
+     "precision": 0.9747,
+     "recall_low": 0.865,
+     "precision_low": 0.9367,
+     "errors": 18,
+     "auroc": 0.9891,
+     "log_loss": 0.0624,
+     "brier": 0.0106,
+     "mean_stated": 0.1081,
+     "real_share": 0.1126,
+     "words": {
+      "likely": {
+       "rows": 158,
+       "real": 154
+      },
+      "possible": {
+       "rows": 6,
+       "real": 3
+      },
+      "unlikely": {
+       "rows": 1328,
+       "real": 11
+      }
+     }
+    },
+    "v4": {
+     "cases": 168,
+     "patients": 1492,
+     "found": 155,
+     "false_alarms": 4,
+     "recall": 0.9226,
+     "precision": 0.9748,
+     "recall_low": 0.8721,
+     "precision_low": 0.9371,
+     "errors": 17,
+     "auroc": 0.9907,
+     "log_loss": 0.06,
+     "brier": 0.0099,
+     "mean_stated": 0.108,
+     "real_share": 0.1126,
+     "words": {
+      "likely": {
+       "rows": 159,
+       "real": 155
+      },
+      "possible": {
+       "rows": 4,
+       "real": 2
+      },
+      "unlikely": {
+       "rows": 1329,
+       "real": 11
+      }
+     }
+    }
+   },
+   "Leucegene": {
+    "v3": {
+     "cases": 32,
+     "patients": 688,
+     "found": 32,
+     "false_alarms": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "recall_low": 0.8928,
+     "precision_low": 0.8928,
+     "errors": 0,
+     "auroc": 1.0,
+     "log_loss": 0.0027,
+     "brier": 0.0001,
+     "mean_stated": 0.0489,
+     "real_share": 0.0465,
+     "words": {
+      "likely": {
+       "rows": 32,
+       "real": 32
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 656,
+       "real": 0
+      }
+     }
+    },
+    "v4": {
+     "cases": 32,
+     "patients": 688,
+     "found": 32,
+     "false_alarms": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "recall_low": 0.8928,
+     "precision_low": 0.8928,
+     "errors": 0,
+     "auroc": 1.0,
+     "log_loss": 0.0027,
+     "brier": 0.0001,
+     "mean_stated": 0.0489,
+     "real_share": 0.0465,
+     "words": {
+      "likely": {
+       "rows": 32,
+       "real": 32
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 656,
+       "real": 0
+      }
+     }
+    }
+   },
+   "TARGET blood": {
+    "v3": {
+     "cases": 35,
+     "patients": 270,
+     "found": 34,
+     "false_alarms": 0,
+     "recall": 0.9714,
+     "precision": 1.0,
+     "recall_low": 0.8547,
+     "precision_low": 0.8985,
+     "errors": 1,
+     "auroc": 0.9775,
+     "log_loss": 0.0359,
+     "brier": 0.0038,
+     "mean_stated": 0.1274,
+     "real_share": 0.1296,
+     "words": {
+      "likely": {
+       "rows": 34,
+       "real": 34
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 236,
+       "real": 1
+      }
+     }
+    },
+    "v4": {
+     "cases": 35,
+     "patients": 270,
+     "found": 34,
+     "false_alarms": 0,
+     "recall": 0.9714,
+     "precision": 1.0,
+     "recall_low": 0.8547,
+     "precision_low": 0.8985,
+     "errors": 1,
+     "auroc": 0.9763,
+     "log_loss": 0.035,
+     "brier": 0.0037,
+     "mean_stated": 0.1266,
+     "real_share": 0.1296,
+     "words": {
+      "likely": {
+       "rows": 34,
+       "real": 34
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 236,
+       "real": 1
+      }
+     }
+    }
+   },
+   "BeatAML": {
+    "v3": {
+     "cases": 43,
+     "patients": 671,
+     "found": 41,
+     "false_alarms": 0,
+     "recall": 0.9535,
+     "precision": 1.0,
+     "recall_low": 0.8454,
+     "precision_low": 0.9143,
+     "errors": 2,
+     "auroc": 0.9913,
+     "log_loss": 0.0227,
+     "brier": 0.0038,
+     "mean_stated": 0.0608,
+     "real_share": 0.0641,
+     "words": {
+      "likely": {
+       "rows": 41,
+       "real": 41
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 630,
+       "real": 2
+      }
+     }
+    },
+    "v4": {
+     "cases": 43,
+     "patients": 671,
+     "found": 39,
+     "false_alarms": 0,
+     "recall": 0.907,
+     "precision": 1.0,
+     "recall_low": 0.784,
+     "precision_low": 0.9103,
+     "errors": 4,
+     "auroc": 0.9907,
+     "log_loss": 0.0242,
+     "brier": 0.0044,
+     "mean_stated": 0.0596,
+     "real_share": 0.0641,
+     "words": {
+      "likely": {
+       "rows": 39,
+       "real": 39
+      },
+      "possible": {
+       "rows": 2,
+       "real": 2
+      },
+      "unlikely": {
+       "rows": 630,
+       "real": 2
+      }
+     }
+    }
+   },
+   "FIMM": {
+    "v3": {
+     "cases": 8,
+     "patients": 130,
+     "found": 8,
+     "false_alarms": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "recall_low": 0.6756,
+     "precision_low": 0.6756,
+     "errors": 0,
+     "auroc": 1.0,
+     "log_loss": 0.0061,
+     "brier": 0.0008,
+     "mean_stated": 0.0597,
+     "real_share": 0.0615,
+     "words": {
+      "likely": {
+       "rows": 8,
+       "real": 8
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 122,
+       "real": 0
+      }
+     }
+    },
+    "v4": {
+     "cases": 8,
+     "patients": 130,
+     "found": 8,
+     "false_alarms": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "recall_low": 0.6756,
+     "precision_low": 0.6756,
+     "errors": 0,
+     "auroc": 1.0,
+     "log_loss": 0.0058,
+     "brier": 0.0009,
+     "mean_stated": 0.0593,
+     "real_share": 0.0615,
+     "words": {
+      "likely": {
+       "rows": 8,
+       "real": 8
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 122,
+       "real": 0
+      }
+     }
+    }
+   },
+   "AMLCG": {
+    "v3": {
+     "cases": 7,
+     "patients": 238,
+     "found": 7,
+     "false_alarms": 1,
+     "recall": 1.0,
+     "precision": 0.875,
+     "recall_low": 0.6457,
+     "precision_low": 0.5291,
+     "errors": 1,
+     "auroc": 0.9981,
+     "log_loss": 0.0189,
+     "brier": 0.0048,
+     "mean_stated": 0.0333,
+     "real_share": 0.0294,
+     "words": {
+      "likely": {
+       "rows": 8,
+       "real": 7
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 230,
+       "real": 0
+      }
+     }
+    },
+    "v4": {
+     "cases": 7,
+     "patients": 238,
+     "found": 7,
+     "false_alarms": 1,
+     "recall": 1.0,
+     "precision": 0.875,
+     "recall_low": 0.6457,
+     "precision_low": 0.5291,
+     "errors": 1,
+     "auroc": 0.9981,
+     "log_loss": 0.0201,
+     "brier": 0.0046,
+     "mean_stated": 0.0341,
+     "real_share": 0.0294,
+     "words": {
+      "likely": {
+       "rows": 8,
+       "real": 7
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 230,
+       "real": 0
+      }
+     }
+    }
+   }
+  },
+  "t8_21": {
+   "TCGA-LAML": {
+    "v3": {
+     "cases": 7,
+     "patients": 151,
+     "found": 7,
+     "false_alarms": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "recall_low": 0.6457,
+     "precision_low": 0.6457,
+     "errors": 0,
+     "auroc": 1.0,
+     "log_loss": 0.0029,
+     "brier": 0.0001,
+     "mean_stated": 0.0487,
+     "real_share": 0.0464,
+     "words": {
+      "likely": {
+       "rows": 7,
+       "real": 7
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 144,
+       "real": 0
+      }
+     }
+    },
+    "v4": {
+     "cases": 7,
+     "patients": 151,
+     "found": 7,
+     "false_alarms": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "recall_low": 0.6457,
+     "precision_low": 0.6457,
+     "errors": 0,
+     "auroc": 1.0,
+     "log_loss": 0.0022,
+     "brier": 0.0,
+     "mean_stated": 0.0482,
+     "real_share": 0.0464,
+     "words": {
+      "likely": {
+       "rows": 7,
+       "real": 7
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 144,
+       "real": 0
+      }
+     }
+    }
+   },
+   "TARGET-AML": {
+    "v3": {
+     "cases": 211,
+     "patients": 1492,
+     "found": 196,
+     "false_alarms": 8,
+     "recall": 0.9289,
+     "precision": 0.9608,
+     "recall_low": 0.886,
+     "precision_low": 0.9245,
+     "errors": 23,
+     "auroc": 0.9879,
+     "log_loss": 0.0618,
+     "brier": 0.0152,
+     "mean_stated": 0.1274,
+     "real_share": 0.1414,
+     "words": {
+      "likely": {
+       "rows": 204,
+       "real": 196
+      },
+      "possible": {
+       "rows": 14,
+       "real": 9
+      },
+      "unlikely": {
+       "rows": 1274,
+       "real": 6
+      }
+     }
+    },
+    "v4": {
+     "cases": 211,
+     "patients": 1492,
+     "found": 201,
+     "false_alarms": 10,
+     "recall": 0.9526,
+     "precision": 0.9526,
+     "recall_low": 0.915,
+     "precision_low": 0.915,
+     "errors": 20,
+     "auroc": 0.9902,
+     "log_loss": 0.0506,
+     "brier": 0.0117,
+     "mean_stated": 0.1345,
+     "real_share": 0.1414,
+     "words": {
+      "likely": {
+       "rows": 211,
+       "real": 201
+      },
+      "possible": {
+       "rows": 7,
+       "real": 4
+      },
+      "unlikely": {
+       "rows": 1274,
+       "real": 6
+      }
+     }
+    }
+   },
+   "Leucegene": {
+    "v3": {
+     "cases": 20,
+     "patients": 688,
+     "found": 20,
+     "false_alarms": 1,
+     "recall": 1.0,
+     "precision": 0.9524,
+     "recall_low": 0.8389,
+     "precision_low": 0.7733,
+     "errors": 1,
+     "auroc": 1.0,
+     "log_loss": 0.0053,
+     "brier": 0.001,
+     "mean_stated": 0.0325,
+     "real_share": 0.0291,
+     "words": {
+      "likely": {
+       "rows": 21,
+       "real": 20
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 667,
+       "real": 0
+      }
+     }
+    },
+    "v4": {
+     "cases": 20,
+     "patients": 688,
+     "found": 20,
+     "false_alarms": 1,
+     "recall": 1.0,
+     "precision": 0.9524,
+     "recall_low": 0.8389,
+     "precision_low": 0.7733,
+     "errors": 1,
+     "auroc": 1.0,
+     "log_loss": 0.0053,
+     "brier": 0.001,
+     "mean_stated": 0.0325,
+     "real_share": 0.0291,
+     "words": {
+      "likely": {
+       "rows": 21,
+       "real": 20
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 667,
+       "real": 0
+      }
+     }
+    }
+   },
+   "TARGET blood": {
+    "v3": {
+     "cases": 34,
+     "patients": 270,
+     "found": 33,
+     "false_alarms": 2,
+     "recall": 0.9706,
+     "precision": 0.9429,
+     "recall_low": 0.8508,
+     "precision_low": 0.8139,
+     "errors": 3,
+     "auroc": 0.9968,
+     "log_loss": 0.0466,
+     "brier": 0.0106,
+     "mean_stated": 0.1213,
+     "real_share": 0.1259,
+     "words": {
+      "likely": {
+       "rows": 35,
+       "real": 33
+      },
+      "possible": {
+       "rows": 2,
+       "real": 1
+      },
+      "unlikely": {
+       "rows": 233,
+       "real": 0
+      }
+     }
+    },
+    "v4": {
+     "cases": 34,
+     "patients": 270,
+     "found": 34,
+     "false_alarms": 1,
+     "recall": 1.0,
+     "precision": 0.9714,
+     "recall_low": 0.8985,
+     "precision_low": 0.8547,
+     "errors": 1,
+     "auroc": 0.9971,
+     "log_loss": 0.037,
+     "brier": 0.0071,
+     "mean_stated": 0.1283,
+     "real_share": 0.1259,
+     "words": {
+      "likely": {
+       "rows": 35,
+       "real": 34
+      },
+      "possible": {
+       "rows": 3,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 232,
+       "real": 0
+      }
+     }
+    }
+   },
+   "BeatAML": {
+    "v3": {
+     "cases": 19,
+     "patients": 671,
+     "found": 13,
+     "false_alarms": 0,
+     "recall": 0.6842,
+     "precision": 1.0,
+     "recall_low": 0.4601,
+     "precision_low": 0.7719,
+     "errors": 6,
+     "auroc": 0.8993,
+     "log_loss": 0.0554,
+     "brier": 0.009,
+     "mean_stated": 0.0225,
+     "real_share": 0.0283,
+     "words": {
+      "likely": {
+       "rows": 13,
+       "real": 13
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 658,
+       "real": 6
+      }
+     }
+    },
+    "v4": {
+     "cases": 19,
+     "patients": 671,
+     "found": 13,
+     "false_alarms": 0,
+     "recall": 0.6842,
+     "precision": 1.0,
+     "recall_low": 0.4601,
+     "precision_low": 0.7719,
+     "errors": 6,
+     "auroc": 0.9422,
+     "log_loss": 0.049,
+     "brier": 0.0088,
+     "mean_stated": 0.0216,
+     "real_share": 0.0283,
+     "words": {
+      "likely": {
+       "rows": 13,
+       "real": 13
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 658,
+       "real": 6
+      }
+     }
+    }
+   },
+   "FIMM": {
+    "v3": {
+     "cases": 3,
+     "patients": 130,
+     "found": 2,
+     "false_alarms": 0,
+     "recall": 0.6667,
+     "precision": 1.0,
+     "recall_low": 0.2077,
+     "precision_low": 0.3424,
+     "errors": 1,
+     "auroc": 1.0,
+     "log_loss": 0.013,
+     "brier": 0.0034,
+     "mean_stated": 0.0215,
+     "real_share": 0.0231,
+     "words": {
+      "likely": {
+       "rows": 2,
+       "real": 2
+      },
+      "possible": {
+       "rows": 1,
+       "real": 1
+      },
+      "unlikely": {
+       "rows": 127,
+       "real": 0
+      }
+     }
+    },
+    "v4": {
+     "cases": 3,
+     "patients": 130,
+     "found": 2,
+     "false_alarms": 0,
+     "recall": 0.6667,
+     "precision": 1.0,
+     "recall_low": 0.2077,
+     "precision_low": 0.3424,
+     "errors": 1,
+     "auroc": 1.0,
+     "log_loss": 0.0113,
+     "brier": 0.0031,
+     "mean_stated": 0.02,
+     "real_share": 0.0231,
+     "words": {
+      "likely": {
+       "rows": 2,
+       "real": 2
+      },
+      "possible": {
+       "rows": 1,
+       "real": 1
+      },
+      "unlikely": {
+       "rows": 127,
+       "real": 0
+      }
+     }
+    }
+   },
+   "AMLCG": {
+    "v3": {
+     "cases": 7,
+     "patients": 238,
+     "found": 7,
+     "false_alarms": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "recall_low": 0.6457,
+     "precision_low": 0.6457,
+     "errors": 0,
+     "auroc": 1.0,
+     "log_loss": 0.008,
+     "brier": 0.0011,
+     "mean_stated": 0.0354,
+     "real_share": 0.0294,
+     "words": {
+      "likely": {
+       "rows": 7,
+       "real": 7
+      },
+      "possible": {
+       "rows": 1,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 230,
+       "real": 0
+      }
+     }
+    },
+    "v4": {
+     "cases": 7,
+     "patients": 238,
+     "found": 7,
+     "false_alarms": 0,
+     "recall": 1.0,
+     "precision": 1.0,
+     "recall_low": 0.6457,
+     "precision_low": 0.6457,
+     "errors": 0,
+     "auroc": 1.0,
+     "log_loss": 0.0067,
+     "brier": 0.0008,
+     "mean_stated": 0.0346,
+     "real_share": 0.0294,
+     "words": {
+      "likely": {
+       "rows": 7,
+       "real": 7
+      },
+      "possible": {
+       "rows": 1,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 230,
+       "real": 0
+      }
+     }
+    }
+   }
+  },
+  "kmt2a": {
+   "TCGA-LAML": {
+    "v3": {
+     "cases": 9,
+     "patients": 151,
+     "found": 7,
+     "false_alarms": 2,
+     "recall": 0.7778,
+     "precision": 0.7778,
+     "recall_low": 0.4526,
+     "precision_low": 0.4526,
+     "errors": 4,
+     "auroc": 0.8928,
+     "log_loss": 0.0856,
+     "brier": 0.0152,
+     "mean_stated": 0.068,
+     "real_share": 0.0596,
+     "words": {
+      "likely": {
+       "rows": 9,
+       "real": 7
+      },
+      "possible": {
+       "rows": 1,
+       "real": 1
+      },
+      "unlikely": {
+       "rows": 141,
+       "real": 1
+      }
+     }
+    },
+    "v4": {
+     "cases": 9,
+     "patients": 151,
+     "found": 8,
+     "false_alarms": 2,
+     "recall": 0.8889,
+     "precision": 0.8,
+     "recall_low": 0.565,
+     "precision_low": 0.4902,
+     "errors": 3,
+     "auroc": 0.8936,
+     "log_loss": 0.0837,
+     "brier": 0.0138,
+     "mean_stated": 0.0726,
+     "real_share": 0.0596,
+     "words": {
+      "likely": {
+       "rows": 10,
+       "real": 8
+      },
+      "possible": {
+       "rows": 0,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 141,
+       "real": 1
+      }
+     }
+    }
+   },
+   "TARGET-AML": {
+    "v3": {
+     "cases": 315,
+     "patients": 1492,
+     "found": 249,
+     "false_alarms": 36,
+     "recall": 0.7905,
+     "precision": 0.8737,
+     "recall_low": 0.7422,
+     "precision_low": 0.8301,
+     "errors": 102,
+     "auroc": 0.9598,
+     "log_loss": 0.2168,
+     "brier": 0.0547,
+     "mean_stated": 0.1932,
+     "real_share": 0.2111,
+     "words": {
+      "likely": {
+       "rows": 285,
+       "real": 249
+      },
+      "possible": {
+       "rows": 42,
+       "real": 30
+      },
+      "unlikely": {
+       "rows": 1165,
+       "real": 36
+      }
+     }
+    },
+    "v4": {
+     "cases": 315,
+     "patients": 1492,
+     "found": 276,
+     "false_alarms": 44,
+     "recall": 0.8762,
+     "precision": 0.8625,
+     "recall_low": 0.8352,
+     "precision_low": 0.8204,
+     "errors": 83,
+     "auroc": 0.9677,
+     "log_loss": 0.2087,
+     "brier": 0.0463,
+     "mean_stated": 0.2183,
+     "real_share": 0.2111,
+     "words": {
+      "likely": {
+       "rows": 320,
+       "real": 276
+      },
+      "possible": {
+       "rows": 36,
+       "real": 16
+      },
+      "unlikely": {
+       "rows": 1136,
+       "real": 23
+      }
+     }
+    }
+   },
+   "Leucegene": {
+    "v3": {
+     "cases": 49,
+     "patients": 688,
+     "found": 43,
+     "false_alarms": 1,
+     "recall": 0.8776,
+     "precision": 0.9773,
+     "recall_low": 0.7576,
+     "precision_low": 0.8819,
+     "errors": 7,
+     "auroc": 0.9965,
+     "log_loss": 0.0387,
+     "brier": 0.0089,
+     "mean_stated": 0.0672,
+     "real_share": 0.0712,
+     "words": {
+      "likely": {
+       "rows": 44,
+       "real": 43
+      },
+      "possible": {
+       "rows": 4,
+       "real": 3
+      },
+      "unlikely": {
+       "rows": 640,
+       "real": 3
+      }
+     }
+    },
+    "v4": {
+     "cases": 49,
+     "patients": 688,
+     "found": 43,
+     "false_alarms": 1,
+     "recall": 0.8776,
+     "precision": 0.9773,
+     "recall_low": 0.7576,
+     "precision_low": 0.8819,
+     "errors": 7,
+     "auroc": 0.9965,
+     "log_loss": 0.0387,
+     "brier": 0.0089,
+     "mean_stated": 0.0672,
+     "real_share": 0.0712,
+     "words": {
+      "likely": {
+       "rows": 44,
+       "real": 43
+      },
+      "possible": {
+       "rows": 4,
+       "real": 3
+      },
+      "unlikely": {
+       "rows": 640,
+       "real": 3
+      }
+     }
+    }
+   },
+   "TARGET blood": {
+    "v3": {
+     "cases": 69,
+     "patients": 270,
+     "found": 48,
+     "false_alarms": 4,
+     "recall": 0.6957,
+     "precision": 0.9231,
+     "recall_low": 0.5792,
+     "precision_low": 0.8183,
+     "errors": 25,
+     "auroc": 0.9592,
+     "log_loss": 0.299,
+     "brier": 0.0762,
+     "mean_stated": 0.1907,
+     "real_share": 0.2556,
+     "words": {
+      "likely": {
+       "rows": 52,
+       "real": 48
+      },
+      "possible": {
+       "rows": 8,
+       "real": 8
+      },
+      "unlikely": {
+       "rows": 210,
+       "real": 13
+      }
+     }
+    },
+    "v4": {
+     "cases": 69,
+     "patients": 270,
+     "found": 56,
+     "false_alarms": 4,
+     "recall": 0.8116,
+     "precision": 0.9333,
+     "recall_low": 0.7039,
+     "precision_low": 0.8407,
+     "errors": 17,
+     "auroc": 0.9624,
+     "log_loss": 0.2347,
+     "brier": 0.0506,
+     "mean_stated": 0.2336,
+     "real_share": 0.2556,
+     "words": {
+      "likely": {
+       "rows": 60,
+       "real": 56
+      },
+      "possible": {
+       "rows": 9,
+       "real": 7
+      },
+      "unlikely": {
+       "rows": 201,
+       "real": 6
+      }
+     }
+    }
+   },
+   "BeatAML": {
+    "v3": {
+     "cases": 43,
+     "patients": 671,
+     "found": 37,
+     "false_alarms": 0,
+     "recall": 0.8605,
+     "precision": 1.0,
+     "recall_low": 0.7274,
+     "precision_low": 0.9059,
+     "errors": 6,
+     "auroc": 0.9869,
+     "log_loss": 0.0435,
+     "brier": 0.009,
+     "mean_stated": 0.0642,
+     "real_share": 0.0641,
+     "words": {
+      "likely": {
+       "rows": 37,
+       "real": 37
+      },
+      "possible": {
+       "rows": 5,
+       "real": 3
+      },
+      "unlikely": {
+       "rows": 629,
+       "real": 3
+      }
+     }
+    },
+    "v4": {
+     "cases": 43,
+     "patients": 671,
+     "found": 37,
+     "false_alarms": 0,
+     "recall": 0.8605,
+     "precision": 1.0,
+     "recall_low": 0.7274,
+     "precision_low": 0.9059,
+     "errors": 6,
+     "auroc": 0.9784,
+     "log_loss": 0.0443,
+     "brier": 0.0085,
+     "mean_stated": 0.0645,
+     "real_share": 0.0641,
+     "words": {
+      "likely": {
+       "rows": 37,
+       "real": 37
+      },
+      "possible": {
+       "rows": 5,
+       "real": 3
+      },
+      "unlikely": {
+       "rows": 629,
+       "real": 3
+      }
+     }
+    }
+   },
+   "FIMM": {
+    "v3": {
+     "cases": 3,
+     "patients": 130,
+     "found": 3,
+     "false_alarms": 5,
+     "recall": 1.0,
+     "precision": 0.375,
+     "recall_low": 0.4385,
+     "precision_low": 0.1368,
+     "errors": 5,
+     "auroc": 1.0,
+     "log_loss": 0.1143,
+     "brier": 0.0312,
+     "mean_stated": 0.0846,
+     "real_share": 0.0231,
+     "words": {
+      "likely": {
+       "rows": 8,
+       "real": 3
+      },
+      "possible": {
+       "rows": 2,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 120,
+       "real": 0
+      }
+     }
+    },
+    "v4": {
+     "cases": 3,
+     "patients": 130,
+     "found": 3,
+     "false_alarms": 6,
+     "recall": 1.0,
+     "precision": 0.3333,
+     "recall_low": 0.4385,
+     "precision_low": 0.1206,
+     "errors": 6,
+     "auroc": 0.9974,
+     "log_loss": 0.1614,
+     "brier": 0.0398,
+     "mean_stated": 0.0996,
+     "real_share": 0.0231,
+     "words": {
+      "likely": {
+       "rows": 9,
+       "real": 3
+      },
+      "possible": {
+       "rows": 2,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 119,
+       "real": 0
+      }
+     }
+    }
+   },
+   "AMLCG": {
+    "v3": {
+     "cases": 13,
+     "patients": 238,
+     "found": 12,
+     "false_alarms": 1,
+     "recall": 0.9231,
+     "precision": 0.9231,
+     "recall_low": 0.6669,
+     "precision_low": 0.6669,
+     "errors": 2,
+     "auroc": 0.9993,
+     "log_loss": 0.0556,
+     "brier": 0.0088,
+     "mean_stated": 0.0923,
+     "real_share": 0.0546,
+     "words": {
+      "likely": {
+       "rows": 13,
+       "real": 12
+      },
+      "possible": {
+       "rows": 8,
+       "real": 1
+      },
+      "unlikely": {
+       "rows": 217,
+       "real": 0
+      }
+     }
+    },
+    "v4": {
+     "cases": 13,
+     "patients": 238,
+     "found": 13,
+     "false_alarms": 1,
+     "recall": 1.0,
+     "precision": 0.9286,
+     "recall_low": 0.7719,
+     "precision_low": 0.6853,
+     "errors": 1,
+     "auroc": 0.9993,
+     "log_loss": 0.0492,
+     "brier": 0.0082,
+     "mean_stated": 0.0875,
+     "real_share": 0.0546,
+     "words": {
+      "likely": {
+       "rows": 14,
+       "real": 13
+      },
+      "possible": {
+       "rows": 4,
+       "real": 0
+      },
+      "unlikely": {
+       "rows": 220,
+       "real": 0
+      }
+     }
+    }
+   }
+  },
+  "complex_or_del7": {
+   "TCGA-LAML": {
+    "v3": {
+     "cases": 19,
+     "patients": 151,
+     "found": 17,
+     "false_alarms": 14,
+     "recall": 0.8947,
+     "precision": 0.5484,
+     "recall_low": 0.6861,
+     "precision_low": 0.3777,
+     "errors": 16,
+     "auroc": 0.9394,
+     "log_loss": 0.2039,
+     "brier": 0.061,
+     "mean_stated": 0.1521,
+     "real_share": 0.1258,
+     "words": {
+      "likely": {
+       "rows": 0,
+       "real": 0
+      },
+      "possible": {
+       "rows": 31,
+       "real": 17
+      },
+      "unlikely": {
+       "rows": 120,
+       "real": 2
+      }
+     }
+    },
+    "v4": {
+     "cases": 19,
+     "patients": 151,
+     "found": 17,
+     "false_alarms": 10,
+     "recall": 0.8947,
+     "precision": 0.6296,
+     "recall_low": 0.6861,
+     "precision_low": 0.4423,
+     "errors": 12,
+     "auroc": 0.9478,
+     "log_loss": 0.1877,
+     "brier": 0.0558,
+     "mean_stated": 0.1312,
+     "real_share": 0.1258,
+     "words": {
+      "likely": {
+       "rows": 0,
+       "real": 0
+      },
+      "possible": {
+       "rows": 27,
+       "real": 17
+      },
+      "unlikely": {
+       "rows": 124,
+       "real": 2
+      }
+     }
+    }
+   },
+   "TARGET-AML": {
+    "v3": {
+     "cases": 119,
+     "patients": 1494,
+     "found": 34,
+     "false_alarms": 36,
+     "recall": 0.2857,
+     "precision": 0.4857,
+     "recall_low": 0.2122,
+     "precision_low": 0.3725,
+     "errors": 121,
+     "auroc": 0.8567,
+     "log_loss": 0.2198,
+     "brier": 0.0622,
+     "mean_stated": 0.0438,
+     "real_share": 0.0797,
+     "words": {
+      "likely": {
+       "rows": 0,
+       "real": 0
+      },
+      "possible": {
+       "rows": 70,
+       "real": 34
+      },
+      "unlikely": {
+       "rows": 1424,
+       "real": 85
+      }
+     }
+    },
+    "v4": {
+     "cases": 119,
+     "patients": 1494,
+     "found": 65,
+     "false_alarms": 73,
+     "recall": 0.5462,
+     "precision": 0.471,
+     "recall_low": 0.4567,
+     "precision_low": 0.3896,
+     "errors": 127,
+     "auroc": 0.8877,
+     "log_loss": 0.1922,
+     "brier": 0.0556,
+     "mean_stated": 0.0637,
+     "real_share": 0.0797,
+     "words": {
+      "likely": {
+       "rows": 0,
+       "real": 0
+      },
+      "possible": {
+       "rows": 138,
+       "real": 65
+      },
+      "unlikely": {
+       "rows": 1356,
+       "real": 54
+      }
+     }
+    }
+   },
+   "Leucegene": {
+    "v3": {
+     "cases": 120,
+     "patients": 682,
+     "found": 97,
+     "false_alarms": 40,
+     "recall": 0.8083,
+     "precision": 0.708,
+     "recall_low": 0.7288,
+     "precision_low": 0.6271,
+     "errors": 63,
+     "auroc": 0.9467,
+     "log_loss": 0.2195,
+     "brier": 0.0655,
+     "mean_stated": 0.1492,
+     "real_share": 0.176,
+     "words": {
+      "likely": {
+       "rows": 0,
+       "real": 0
+      },
+      "possible": {
+       "rows": 137,
+       "real": 97
+      },
+      "unlikely": {
+       "rows": 545,
+       "real": 23
+      }
+     }
+    },
+    "v4": {
+     "cases": 120,
+     "patients": 682,
+     "found": 97,
+     "false_alarms": 40,
+     "recall": 0.8083,
+     "precision": 0.708,
+     "recall_low": 0.7288,
+     "precision_low": 0.6271,
+     "errors": 63,
+     "auroc": 0.9467,
+     "log_loss": 0.2195,
+     "brier": 0.0655,
+     "mean_stated": 0.1492,
+     "real_share": 0.176,
+     "words": {
+      "likely": {
+       "rows": 0,
+       "real": 0
+      },
+      "possible": {
+       "rows": 137,
+       "real": 97
+      },
+      "unlikely": {
+       "rows": 545,
+       "real": 23
+      }
+     }
+    }
+   },
+   "TARGET blood": {
+    "v3": {
+     "cases": 28,
+     "patients": 272,
+     "found": 8,
+     "false_alarms": 10,
+     "recall": 0.2857,
+     "precision": 0.4444,
+     "recall_low": 0.1525,
+     "precision_low": 0.2456,
+     "errors": 30,
+     "auroc": 0.894,
+     "log_loss": 0.2544,
+     "brier": 0.0788,
+     "mean_stated": 0.0541,
+     "real_share": 0.1029,
+     "words": {
+      "likely": {
+       "rows": 0,
+       "real": 0
+      },
+      "possible": {
+       "rows": 18,
+       "real": 8
+      },
+      "unlikely": {
+       "rows": 254,
+       "real": 20
+      }
+     }
+    },
+    "v4": {
+     "cases": 28,
+     "patients": 272,
+     "found": 12,
+     "false_alarms": 8,
+     "recall": 0.4286,
+     "precision": 0.6,
+     "recall_low": 0.2651,
+     "precision_low": 0.3866,
+     "errors": 24,
+     "auroc": 0.8871,
+     "log_loss": 0.2493,
+     "brier": 0.0767,
+     "mean_stated": 0.0613,
+     "real_share": 0.1029,
+     "words": {
+      "likely": {
+       "rows": 0,
+       "real": 0
+      },
+      "possible": {
+       "rows": 20,
+       "real": 12
+      },
+      "unlikely": {
+       "rows": 252,
+       "real": 16
+      }
+     }
+    }
+   },
+   "BeatAML": {
+    "v3": {
+     "cases": 101,
+     "patients": 591,
+     "found": 78,
+     "false_alarms": 99,
+     "recall": 0.7723,
+     "precision": 0.4407,
+     "recall_low": 0.6814,
+     "precision_low": 0.3696,
+     "errors": 122,
+     "auroc": 0.8886,
+     "log_loss": 0.2897,
+     "brier": 0.0855,
+     "mean_stated": 0.1898,
+     "real_share": 0.1709,
+     "words": {
+      "likely": {
+       "rows": 0,
+       "real": 0
+      },
+      "possible": {
+       "rows": 177,
+       "real": 78
+      },
+      "unlikely": {
+       "rows": 414,
+       "real": 23
+      }
+     }
+    },
+    "v4": {
+     "cases": 101,
+     "patients": 591,
+     "found": 77,
+     "false_alarms": 90,
+     "recall": 0.7624,
+     "precision": 0.4611,
+     "recall_low": 0.6707,
+     "precision_low": 0.3872,
+     "errors": 114,
+     "auroc": 0.8928,
+     "log_loss": 0.2837,
+     "brier": 0.0831,
+     "mean_stated": 0.1881,
+     "real_share": 0.1709,
+     "words": {
+      "likely": {
+       "rows": 0,
+       "real": 0
+      },
+      "possible": {
+       "rows": 167,
+       "real": 77
+      },
+      "unlikely": {
+       "rows": 424,
+       "real": 24
+      }
+     }
+    }
+   },
+   "FIMM": {
+    "v3": {
+     "cases": 17,
+     "patients": 119,
+     "found": 13,
+     "false_alarms": 27,
+     "recall": 0.7647,
+     "precision": 0.325,
+     "recall_low": 0.5274,
+     "precision_low": 0.2008,
+     "errors": 31,
+     "auroc": 0.8085,
+     "log_loss": 0.3179,
+     "brier": 0.0882,
+     "mean_stated": 0.1895,
+     "real_share": 0.1429,
+     "words": {
+      "likely": {
+       "rows": 0,
+       "real": 0
+      },
+      "possible": {
+       "rows": 40,
+       "real": 13
+      },
+      "unlikely": {
+       "rows": 79,
+       "real": 4
+      }
+     }
+    },
+    "v4": {
+     "cases": 17,
+     "patients": 119,
+     "found": 12,
+     "false_alarms": 20,
+     "recall": 0.7059,
+     "precision": 0.375,
+     "recall_low": 0.4687,
+     "precision_low": 0.2293,
+     "errors": 25,
+     "auroc": 0.8039,
+     "log_loss": 0.3066,
+     "brier": 0.0822,
+     "mean_stated": 0.1707,
+     "real_share": 0.1429,
+     "words": {
+      "likely": {
+       "rows": 0,
+       "real": 0
+      },
+      "possible": {
+       "rows": 32,
+       "real": 12
+      },
+      "unlikely": {
+       "rows": 87,
+       "real": 5
+      }
+     }
+    }
+   },
+   "AMLCG": {
+    "v3": {
+     "cases": 37,
+     "patients": 233,
+     "found": 14,
+     "false_alarms": 2,
+     "recall": 0.3784,
+     "precision": 0.875,
+     "recall_low": 0.2406,
+     "precision_low": 0.6398,
+     "errors": 25,
+     "auroc": 0.9035,
+     "log_loss": 0.3631,
+     "brier": 0.1046,
+     "mean_stated": 0.0542,
+     "real_share": 0.1588,
+     "words": {
+      "likely": {
+       "rows": 0,
+       "real": 0
+      },
+      "possible": {
+       "rows": 16,
+       "real": 14
+      },
+      "unlikely": {
+       "rows": 217,
+       "real": 23
+      }
+     }
+    },
+    "v4": {
+     "cases": 37,
+     "patients": 233,
+     "found": 18,
+     "false_alarms": 2,
+     "recall": 0.4865,
+     "precision": 0.9,
+     "recall_low": 0.3345,
+     "precision_low": 0.699,
+     "errors": 21,
+     "auroc": 0.8862,
+     "log_loss": 0.3863,
+     "brier": 0.1077,
+     "mean_stated": 0.0467,
+     "real_share": 0.1588,
+     "words": {
+      "likely": {
+       "rows": 0,
+       "real": 0
+      },
+      "possible": {
+       "rows": 20,
+       "real": 18
+      },
+      "unlikely": {
+       "rows": 213,
+       "real": 19
+      }
+     }
+    }
+   }
+  }
+ }
+}

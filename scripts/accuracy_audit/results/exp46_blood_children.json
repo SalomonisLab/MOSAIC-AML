@@ -1,0 +1,721 @@
+{
+ "children": 282,
+ "signatures": {
+  "inv16": {
+   "all": {
+    "v4": {
+     "cases": 35,
+     "without": 235,
+     "found": 34,
+     "missed": 1,
+     "false_alarms": 0,
+     "true_negatives": 235,
+     "recall": 0.9714,
+     "recall_ci": [
+      0.8547,
+      0.9949
+     ],
+     "precision": 1.0,
+     "precision_ci": [
+      0.8985,
+      1.0
+     ],
+     "balanced_accuracy": 0.9857,
+     "cut_off": 0.5,
+     "at_training_row_cut": {
+      "cases": 35,
+      "without": 235,
+      "found": 34,
+      "missed": 1,
+      "false_alarms": 0,
+      "true_negatives": 235,
+      "recall": 0.9714,
+      "recall_ci": [
+       0.8547,
+       0.9949
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+       0.8985,
+       1.0
+      ],
+      "balanced_accuracy": 0.9857
+     },
+     "training_row_cut": 0.2008,
+     "auroc": 0.9763
+    },
+    "v3": {
+     "cases": 35,
+     "without": 235,
+     "found": 34,
+     "missed": 1,
+     "false_alarms": 0,
+     "true_negatives": 235,
+     "recall": 0.9714,
+     "recall_ci": [
+      0.8547,
+      0.9949
+     ],
+     "precision": 1.0,
+     "precision_ci": [
+      0.8985,
+      1.0
+     ],
+     "balanced_accuracy": 0.9857,
+     "cut_off": 0.5,
+     "at_training_row_cut": {
+      "cases": 35,
+      "without": 235,
+      "found": 34,
+      "missed": 1,
+      "false_alarms": 0,
+      "true_negatives": 235,
+      "recall": 0.9714,
+      "recall_ci": [
+       0.8547,
+       0.9949
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+       0.8985,
+       1.0
+      ],
+      "balanced_accuracy": 0.9857
+     },
+     "training_row_cut": 0.3406,
+     "auroc": 0.9775
+    }
+   },
+   "blood_blasts_20": {
+    "v4": {
+     "cases": 30,
+     "without": 185,
+     "found": 29,
+     "missed": 1,
+     "false_alarms": 0,
+     "true_negatives": 185,
+     "recall": 0.9667,
+     "recall_ci": [
+      0.8333,
+      0.9941
+     ],
+     "precision": 1.0,
+     "precision_ci": [
+      0.883,
+      1.0
+     ],
+     "balanced_accuracy": 0.9833,
+     "cut_off": 0.5,
+     "at_training_row_cut": {
+      "cases": 30,
+      "without": 185,
+      "found": 29,
+      "missed": 1,
+      "false_alarms": 0,
+      "true_negatives": 185,
+      "recall": 0.9667,
+      "recall_ci": [
+       0.8333,
+       0.9941
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+       0.883,
+       1.0
+      ],
+      "balanced_accuracy": 0.9833
+     },
+     "training_row_cut": 0.2008,
+     "auroc": 0.9735
+    },
+    "v3": {
+     "cases": 30,
+     "without": 185,
+     "found": 29,
+     "missed": 1,
+     "false_alarms": 0,
+     "true_negatives": 185,
+     "recall": 0.9667,
+     "recall_ci": [
+      0.8333,
+      0.9941
+     ],
+     "precision": 1.0,
+     "precision_ci": [
+      0.883,
+      1.0
+     ],
+     "balanced_accuracy": 0.9833,
+     "cut_off": 0.5,
+     "at_training_row_cut": {
+      "cases": 30,
+      "without": 185,
+      "found": 29,
+      "missed": 1,
+      "false_alarms": 0,
+      "true_negatives": 185,
+      "recall": 0.9667,
+      "recall_ci": [
+       0.8333,
+       0.9941
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+       0.883,
+       1.0
+      ],
+      "balanced_accuracy": 0.9833
+     },
+     "training_row_cut": 0.3406,
+     "auroc": 0.975
+    }
+   }
+  },
+  "t8_21": {
+   "all": {
+    "v4": {
+     "cases": 34,
+     "without": 236,
+     "found": 34,
+     "missed": 0,
+     "false_alarms": 1,
+     "true_negatives": 235,
+     "recall": 1.0,
+     "recall_ci": [
+      0.8985,
+      1.0
+     ],
+     "precision": 0.9714,
+     "precision_ci": [
+      0.8547,
+      0.9949
+     ],
+     "balanced_accuracy": 0.9979,
+     "cut_off": 0.5,
+     "at_training_row_cut": {
+      "cases": 34,
+      "without": 236,
+      "found": 34,
+      "missed": 0,
+      "false_alarms": 5,
+      "true_negatives": 231,
+      "recall": 1.0,
+      "recall_ci": [
+       0.8985,
+       1.0
+      ],
+      "precision": 0.8718,
+      "precision_ci": [
+       0.7329,
+       0.944
+      ],
+      "balanced_accuracy": 0.9894
+     },
+     "training_row_cut": 0.1332,
+     "auroc": 0.9971
+    },
+    "v3": {
+     "cases": 34,
+     "without": 236,
+     "found": 33,
+     "missed": 1,
+     "false_alarms": 2,
+     "true_negatives": 234,
+     "recall": 0.9706,
+     "recall_ci": [
+      0.8508,
+      0.9948
+     ],
+     "precision": 0.9429,
+     "precision_ci": [
+      0.8139,
+      0.9842
+     ],
+     "balanced_accuracy": 0.9811,
+     "cut_off": 0.5,
+     "at_training_row_cut": {
+      "cases": 34,
+      "without": 236,
+      "found": 34,
+      "missed": 0,
+      "false_alarms": 5,
+      "true_negatives": 231,
+      "recall": 1.0,
+      "recall_ci": [
+       0.8985,
+       1.0
+      ],
+      "precision": 0.8718,
+      "precision_ci": [
+       0.7329,
+       0.944
+      ],
+      "balanced_accuracy": 0.9894
+     },
+     "training_row_cut": 0.1672,
+     "auroc": 0.9968
+    }
+   },
+   "blood_blasts_20": {
+    "v4": {
+     "cases": 30,
+     "without": 185,
+     "found": 30,
+     "missed": 0,
+     "false_alarms": 1,
+     "true_negatives": 184,
+     "recall": 1.0,
+     "recall_ci": [
+      0.8865,
+      1.0
+     ],
+     "precision": 0.9677,
+     "precision_ci": [
+      0.8381,
+      0.9943
+     ],
+     "balanced_accuracy": 0.9973,
+     "cut_off": 0.5,
+     "at_training_row_cut": {
+      "cases": 30,
+      "without": 185,
+      "found": 30,
+      "missed": 0,
+      "false_alarms": 5,
+      "true_negatives": 180,
+      "recall": 1.0,
+      "recall_ci": [
+       0.8865,
+       1.0
+      ],
+      "precision": 0.8571,
+      "precision_ci": [
+       0.7062,
+       0.9374
+      ],
+      "balanced_accuracy": 0.9865
+     },
+     "training_row_cut": 0.1332,
+     "auroc": 0.9964
+    },
+    "v3": {
+     "cases": 30,
+     "without": 185,
+     "found": 30,
+     "missed": 0,
+     "false_alarms": 2,
+     "true_negatives": 183,
+     "recall": 1.0,
+     "recall_ci": [
+      0.8865,
+      1.0
+     ],
+     "precision": 0.9375,
+     "precision_ci": [
+      0.7985,
+      0.9827
+     ],
+     "balanced_accuracy": 0.9946,
+     "cut_off": 0.5,
+     "at_training_row_cut": {
+      "cases": 30,
+      "without": 185,
+      "found": 30,
+      "missed": 0,
+      "false_alarms": 5,
+      "true_negatives": 180,
+      "recall": 1.0,
+      "recall_ci": [
+       0.8865,
+       1.0
+      ],
+      "precision": 0.8571,
+      "precision_ci": [
+       0.7062,
+       0.9374
+      ],
+      "balanced_accuracy": 0.9865
+     },
+     "training_row_cut": 0.1672,
+     "auroc": 0.996
+    }
+   }
+  },
+  "kmt2a": {
+   "all": {
+    "v4": {
+     "cases": 69,
+     "without": 201,
+     "found": 56,
+     "missed": 13,
+     "false_alarms": 4,
+     "true_negatives": 197,
+     "recall": 0.8116,
+     "recall_ci": [
+      0.7039,
+      0.8865
+     ],
+     "precision": 0.9333,
+     "precision_ci": [
+      0.8407,
+      0.9738
+     ],
+     "balanced_accuracy": 0.8958,
+     "cut_off": 0.5,
+     "at_training_row_cut": {
+      "cases": 69,
+      "without": 201,
+      "found": 63,
+      "missed": 6,
+      "false_alarms": 8,
+      "true_negatives": 193,
+      "recall": 0.913,
+      "recall_ci": [
+       0.823,
+       0.9595
+      ],
+      "precision": 0.8873,
+      "precision_ci": [
+       0.7931,
+       0.9418
+      ],
+      "balanced_accuracy": 0.9366
+     },
+     "training_row_cut": 0.1824,
+     "auroc": 0.9624
+    },
+    "v3": {
+     "cases": 69,
+     "without": 201,
+     "found": 48,
+     "missed": 21,
+     "false_alarms": 4,
+     "true_negatives": 197,
+     "recall": 0.6957,
+     "recall_ci": [
+      0.5792,
+      0.7915
+     ],
+     "precision": 0.9231,
+     "precision_ci": [
+      0.8183,
+      0.9697
+     ],
+     "balanced_accuracy": 0.8379,
+     "cut_off": 0.5,
+     "at_training_row_cut": {
+      "cases": 69,
+      "without": 201,
+      "found": 56,
+      "missed": 13,
+      "false_alarms": 4,
+      "true_negatives": 197,
+      "recall": 0.8116,
+      "recall_ci": [
+       0.7039,
+       0.8865
+      ],
+      "precision": 0.9333,
+      "precision_ci": [
+       0.8407,
+       0.9738
+      ],
+      "balanced_accuracy": 0.8958
+     },
+     "training_row_cut": 0.2149,
+     "auroc": 0.9592
+    }
+   },
+   "blood_blasts_20": {
+    "v4": {
+     "cases": 54,
+     "without": 161,
+     "found": 48,
+     "missed": 6,
+     "false_alarms": 3,
+     "true_negatives": 158,
+     "recall": 0.8889,
+     "recall_ci": [
+      0.7781,
+      0.9481
+     ],
+     "precision": 0.9412,
+     "precision_ci": [
+      0.8408,
+      0.9798
+     ],
+     "balanced_accuracy": 0.9351,
+     "cut_off": 0.5,
+     "at_training_row_cut": {
+      "cases": 54,
+      "without": 161,
+      "found": 52,
+      "missed": 2,
+      "false_alarms": 5,
+      "true_negatives": 156,
+      "recall": 0.963,
+      "recall_ci": [
+       0.8746,
+       0.9898
+      ],
+      "precision": 0.9123,
+      "precision_ci": [
+       0.8105,
+       0.9619
+      ],
+      "balanced_accuracy": 0.966
+     },
+     "training_row_cut": 0.1824,
+     "auroc": 0.9749
+    },
+    "v3": {
+     "cases": 54,
+     "without": 161,
+     "found": 45,
+     "missed": 9,
+     "false_alarms": 3,
+     "true_negatives": 158,
+     "recall": 0.8333,
+     "recall_ci": [
+      0.7126,
+      0.9098
+     ],
+     "precision": 0.9375,
+     "precision_ci": [
+      0.8316,
+      0.9785
+     ],
+     "balanced_accuracy": 0.9073,
+     "cut_off": 0.5,
+     "at_training_row_cut": {
+      "cases": 54,
+      "without": 161,
+      "found": 49,
+      "missed": 5,
+      "false_alarms": 3,
+      "true_negatives": 158,
+      "recall": 0.9074,
+      "recall_ci": [
+       0.8009,
+       0.9598
+      ],
+      "precision": 0.9423,
+      "precision_ci": [
+       0.8436,
+       0.9802
+      ],
+      "balanced_accuracy": 0.9444
+     },
+     "training_row_cut": 0.2149,
+     "auroc": 0.9761
+    }
+   }
+  },
+  "complex_or_del7": {
+   "all": {
+    "v4": {
+     "cases": 28,
+     "without": 244,
+     "found": 12,
+     "missed": 16,
+     "false_alarms": 8,
+     "true_negatives": 236,
+     "recall": 0.4286,
+     "recall_ci": [
+      0.2651,
+      0.6093
+     ],
+     "precision": 0.6,
+     "precision_ci": [
+      0.3866,
+      0.7812
+     ],
+     "balanced_accuracy": 0.6979,
+     "cut_off": 0.2,
+     "at_training_row_cut": {
+      "cases": 28,
+      "without": 244,
+      "found": 5,
+      "missed": 23,
+      "false_alarms": 4,
+      "true_negatives": 240,
+      "recall": 0.1786,
+      "recall_ci": [
+       0.0788,
+       0.3559
+      ],
+      "precision": 0.5556,
+      "precision_ci": [
+       0.2666,
+       0.8112
+      ],
+      "balanced_accuracy": 0.5811
+     },
+     "training_row_cut": 0.34,
+     "auroc": 0.8871
+    },
+    "v3": {
+     "cases": 28,
+     "without": 244,
+     "found": 8,
+     "missed": 20,
+     "false_alarms": 10,
+     "true_negatives": 234,
+     "recall": 0.2857,
+     "recall_ci": [
+      0.1525,
+      0.4706
+     ],
+     "precision": 0.4444,
+     "precision_ci": [
+      0.2456,
+      0.6628
+     ],
+     "balanced_accuracy": 0.6224,
+     "cut_off": 0.2,
+     "at_training_row_cut": {
+      "cases": 28,
+      "without": 244,
+      "found": 3,
+      "missed": 25,
+      "false_alarms": 4,
+      "true_negatives": 240,
+      "recall": 0.1071,
+      "recall_ci": [
+       0.0371,
+       0.272
+      ],
+      "precision": 0.4286,
+      "precision_ci": [
+       0.1582,
+       0.7495
+      ],
+      "balanced_accuracy": 0.5454
+     },
+     "training_row_cut": 0.3341,
+     "auroc": 0.894
+    }
+   },
+   "blood_blasts_20": {
+    "v4": {
+     "cases": 19,
+     "without": 198,
+     "found": 8,
+     "missed": 11,
+     "false_alarms": 5,
+     "true_negatives": 193,
+     "recall": 0.4211,
+     "recall_ci": [
+      0.2314,
+      0.6372
+     ],
+     "precision": 0.6154,
+     "precision_ci": [
+      0.3552,
+      0.8229
+     ],
+     "balanced_accuracy": 0.6979,
+     "cut_off": 0.2,
+     "at_training_row_cut": {
+      "cases": 19,
+      "without": 198,
+      "found": 3,
+      "missed": 16,
+      "false_alarms": 2,
+      "true_negatives": 196,
+      "recall": 0.1579,
+      "recall_ci": [
+       0.0552,
+       0.3757
+      ],
+      "precision": 0.6,
+      "precision_ci": [
+       0.2307,
+       0.8824
+      ],
+      "balanced_accuracy": 0.5739
+     },
+     "training_row_cut": 0.34,
+     "auroc": 0.9157
+    },
+    "v3": {
+     "cases": 19,
+     "without": 198,
+     "found": 5,
+     "missed": 14,
+     "false_alarms": 5,
+     "true_negatives": 193,
+     "recall": 0.2632,
+     "recall_ci": [
+      0.1181,
+      0.4879
+     ],
+     "precision": 0.5,
+     "precision_ci": [
+      0.2366,
+      0.7634
+     ],
+     "balanced_accuracy": 0.619,
+     "cut_off": 0.2,
+     "at_training_row_cut": {
+      "cases": 19,
+      "without": 198,
+      "found": 1,
+      "missed": 18,
+      "false_alarms": 2,
+      "true_negatives": 196,
+      "recall": 0.0526,
+      "recall_ci": [
+       0.0094,
+       0.2464
+      ],
+      "precision": 0.3333,
+      "precision_ci": [
+       0.0615,
+       0.7923
+      ],
+      "balanced_accuracy": 0.5213
+     },
+     "training_row_cut": 0.3341,
+     "auroc": 0.9229
+    }
+   }
+  }
+ },
+ "mutations": {
+  "NPM1": {
+   "carriers": 19,
+   "children": 278,
+   "auroc": 0.9506,
+   "likely": {
+    "rows": 4,
+    "real": 4
+   },
+   "possible": {
+    "rows": 45,
+    "real": 13
+   },
+   "unlikely": {
+    "rows": 229,
+    "real": 2
+   }
+  },
+  "FLT3_ITD": {
+   "carriers": 53,
+   "children": 280,
+   "auroc": 0.9539,
+   "likely": {
+    "rows": 18,
+    "real": 18
+   },
+   "possible": {
+    "rows": 23,
+    "real": 20
+   },
+   "unlikely": {
+    "rows": 239,
+    "real": 15
+   }
+  }
+ }
+}
