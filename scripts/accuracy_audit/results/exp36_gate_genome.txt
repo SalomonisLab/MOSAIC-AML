@@ -1,7 +1,7 @@
 Full-transcriptome gate: K most variable genes, logistic C; cut-off clears at most 3% of training AML marrows (leave one cohort out). 'healthy' = held-out healthy marrows cleared;
 the AML columns are the share of AML marrows WRONGLY cleared (the cohort took no part). Read: higher healthy, lower AML columns.
 
-     K       C held-out healthy      cut |  healthy |   AMLCG GSE327 dx GSE327 rel | AUC_CG AUC_dx | CMML/MDS/remission/GSE327386 normals cleared
+     K       C held-out healthy      cut |  healthy |   AMLCG GSE327 dx GSE327 rel | AUC_CG AUC_dx | CMML/MDS/remission/GSE327386 CD34+ normals cleared
    300   0.003 GSE249547           0.144 |     0.0% |    0.0%    0.0%    2.2% |  0.948  0.973 | 0% 48% 0% 0%
    300   0.003 GSE264117           0.257 |     0.0% |    0.0%    2.6%   11.1% |  0.886  0.850 | 99% 5% 0% 0%
    300   0.030 GSE249547           0.070 |     0.0% |    0.0%    0.0%    2.2% |  0.910  0.928 | 0% 40% 0% 0%

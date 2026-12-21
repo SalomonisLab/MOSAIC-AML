@@ -430,20 +430,20 @@ test("B6: the gate card shows the external validation, labels the internal AUROC
 });
 
 test("v0.2.11: the check card says what the healthy-vs-AML check did on RNA-seq bone marrow, in counts, and says nothing when the report has none", async () => {
-  const rn = { n_healthy: 91, healthy_control: 0, healthy_indeterminate: 5, healthy_not_excluded: 86, n_aml: 329, aml_not_excluded: 325, healthy_cohorts: ["a", "b", "c"] };
-  assert.deepEqual(R.gateExternalOf({ external_rnaseq: rn }).rnaseq, { nHealthy: 91, healthyControl: 0, healthyIndeterminate: 5, healthyNotExcluded: 86, nAml: 329, amlNotExcluded: 325, nCohorts: 3 });
+  const rn = { n_healthy: 83, healthy_control: 0, healthy_indeterminate: 5, healthy_not_excluded: 78, n_aml: 329, aml_not_excluded: 325, healthy_cohorts: ["a", "b"] };
+  assert.deepEqual(R.gateExternalOf({ external_rnaseq: rn }).rnaseq, { nHealthy: 83, healthyControl: 0, healthyIndeterminate: 5, healthyNotExcluded: 78, nAml: 329, amlNotExcluded: 325, nCohorts: 2 });
   const gate = { call: "not_excluded", p_diseased: 0.9, cv_auc: 0.99, external_gse114868_auroc: 0.933, external_gse114868_healthy_specificity: 0.55, external_gse114868_false_aml_rate: 0.2, external_rnaseq: rn };
   const card = text(await render("Evidence", { report: v2({ control_gate: gate }) }));
-  assert.match(card, /On RNA-seq bone marrow \(3 public cohorts, never used to fit or tune it\): of 91 healthy marrows 0 were called healthy \(5 indeterminate, 86 AML not excluded\); of 329 AML samples 325 were AML not excluded\. So for RNA-seq, "AML not excluded" does not show that a marrow is leukaemic\./);
+  assert.match(card, /On RNA-seq bone marrow \(2 public cohorts of healthy marrow, never used to fit or tune it\): of 83 healthy marrows 0 were called healthy \(5 indeterminate, 78 AML not excluded\); of 329 AML samples 325 were AML not excluded\. So for RNA-seq, "AML not excluded" does not show that a marrow is leukaemic\./);
   assert.match(card, /External check \(GSE114868/, "the microarray figures stay beside it");
   // a report without the figures (an older one, or the file missing): no RNA-seq sentence and no invented numbers
-  for (const odd of [undefined, null, {}, { n_healthy: "x", healthy_control: 0 }, { n_healthy: 91 }]) {
+  for (const odd of [undefined, null, {}, { n_healthy: "x", healthy_control: 0 }, { n_healthy: 83 }]) {
     assert.equal(R.gateExternalOf({ external_rnaseq: odd }).rnaseq, null, JSON.stringify(odd));
   }
   assert.doesNotMatch(text(await render("Evidence", { report: v2({ control_gate: { call: "not_excluded", p_diseased: 0.9, cv_auc: 0.99 } }) })), /RNA-seq bone marrow/);
   // counts that are missing are left out of the sentence, not printed as 0
-  const part = text(await render("Evidence", { report: v2({ control_gate: { ...gate, external_rnaseq: { n_healthy: 91, healthy_control: 0 } } }) }));
-  assert.match(part, /of 91 healthy marrows 0 were called healthy\. So for RNA-seq/);
+  const part = text(await render("Evidence", { report: v2({ control_gate: { ...gate, external_rnaseq: { n_healthy: 83, healthy_control: 0 } } }) }));
+  assert.match(part, /of 83 healthy marrows 0 were called healthy\. So for RNA-seq/);
   assert.doesNotMatch(part, /indeterminate, |of undefined|NaN|null/);
 });
 

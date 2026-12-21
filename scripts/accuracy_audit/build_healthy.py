@@ -2,12 +2,14 @@
 
   GSE249547  Munich Leukemia Laboratory (PMID 38064663): 64 healthy-control bone-marrow aspirates and 226 CMML marrows (NovaSeq, gene counts)
   GSE264117  MDS microenvironment study (PMID 42046464): 19 healthy-donor bone-marrow mononuclear cell samples and 460 MDS marrows (NextSeq, gene counts)
-  GSE327386  paired diagnosis / relapse AML study with healthy controls: 8 normal bone marrows, 83 AML marrows (38 at diagnosis, 45 at relapse; 4 more libraries of the counts file whose names the series file does not match are left out) and 35 blood samples, left out
+  GSE327386  paired diagnosis / relapse AML study with healthy controls: 83 AML marrows (38 at diagnosis, 45 at relapse; 4 more libraries of the counts file whose names the series file does not match are left out),
+             35 blood samples (left out) and 8 "normal bone marrow controls" which the series summary says are derived from CD34+ normal bone marrow cells: sorted progenitors, not whole marrow,
+             so they are labelled "CD34_normal" and never counted as healthy marrow (their profile is blast-like; see the check in score_healthy.py)
 
-None of them took part in building, calibrating or choosing a cut-off for any shipped model. The labels are the cohorts' own ("Control", "Donor", "NBM" for healthy;
+None of them took part in building, calibrating or choosing a cut-off for any shipped model. The labels are the cohorts' own ("Control" and "Donor" for healthy marrow, "NBM" for the CD34+ cells;
 the sample names for CMML, MDS and AML). This script downloads the three count files (about 63 MB) into MOSAIC_HEALTHY_DIR (default: a folder beside the repository), reads
 them and writes data/healthy_marrow.npz: for every cohort the counts as float32 (samples x genes), the gene keys (gene symbols, or Ensembl ids for GSE264117 whose
-file gives both), the sample names and a label per sample ("healthy", "CMML", "MDS", "AML_diagnosis", "AML_relapse").
+file gives both), the sample names and a label per sample ("healthy", "CD34_normal", "CMML", "MDS", "AML_diagnosis", "AML_relapse").
 No expression is normalised here: the models rank genes within each sample."""
 import os, sys, io, gzip, tarfile, re, urllib.request, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
@@ -62,7 +64,7 @@ sel, lab = [], []
 for c in cm.columns:
     s = source.get(c)
     if s != "Bone Marrow": continue
-    if c.startswith("NBM_"): sel.append(c); lab.append("healthy")
+    if c.startswith("NBM_"): sel.append(c); lab.append("CD34_normal")   # CD34+ normal marrow cells (series summary), not whole marrow: not "healthy"
     elif c.endswith("_Dx"): sel.append(c); lab.append("AML_diagnosis")
     elif c.endswith("_Rel"): sel.append(c); lab.append("AML_relapse")
 out["GSE327386"] = dict(X=cm[sel].values.T.astype(np.float32), genes=cm.index.astype(str).values, samples=np.array(sel), labels=np.array(lab))

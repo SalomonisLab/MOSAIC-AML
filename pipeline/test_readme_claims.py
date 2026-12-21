@@ -145,6 +145,10 @@ CLAIMS: list[tuple] = [
     # The healthy-vs-AML check on RNA-seq bone marrow it never saw (deliverables/validation_amlcg.json)
     ("Gate RNA-seq healthy marrows called control", [r"(\d+) of (\d+) healthy marrows called control"],
      lambda: [_rnaseq("healthy_marrow", "control")(), _rnaseq("healthy_marrow", "n")()], 1),
+    ("Gate RNA-seq healthy marrows indeterminate and not excluded", [r"\((\d+) indeterminate, (\d+) not_excluded\)"],
+     lambda: [_rnaseq("healthy_marrow", "indeterminate")(), _rnaseq("healthy_marrow", "not_excluded")()], 1),
+    ("Gate RNA-seq CD34+ normal cell samples not excluded", [r"(\d+) of (\d+) CD34\+ normal cell samples (?:were )?called not_excluded"],
+     lambda: [_rnaseq("cd34_normal_progenitors", "not_excluded")(), _rnaseq("cd34_normal_progenitors", "n")()], 1),
     ("Gate RNA-seq AML samples not excluded", [r"(\d+) of (\d+) AML samples not_excluded"],
      lambda: [_rnaseq("aml_marrow", "not_excluded")(), _rnaseq("aml_marrow", "n")()], 1),
     ("Gate RNA-seq MDS marrows called control", [r"(\d+) of (\d+) MDS marrows called control"],

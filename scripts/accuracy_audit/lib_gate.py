@@ -100,12 +100,12 @@ def iter_sets():
     for c in ("GSE249547", "GSE264117", "GSE327386"):
         X = h[c + "__X"]; keys = h[c + "__genes"]; lab = h[c + "__labels"].astype(str); smp = h[c + "__samples"].astype(str)
         for lb in sorted(set(lab)):
-            yield "%s_%s" % (c, lb), X[lab == lb], keys, ("ens" if c == "GSE264117" else "sym"), (0 if lb in ("healthy", "CMML", "MDS") else 1), smp[lab == lb]
+            yield "%s_%s" % (c, lb), X[lab == lb], keys, ("ens" if c == "GSE264117" else "sym"), (0 if lb in ("healthy", "CD34_normal", "CMML", "MDS") else 1), smp[lab == lb]
 
 
 def load_sets(refresh=False):
     """name -> (features (n x 18), 1 AML / 0 not AML, group ids). Sets: BA_aml, BA_healthy_MNC, TCGA_aml, TARGET_aml, TARGET_normal (remission marrows), FIMM_aml, AMLCG_aml,
-    GSE249547_healthy / _CMML, GSE264117_healthy / _MDS, GSE327386_healthy / _AML_diagnosis / _AML_relapse."""
+    GSE249547_healthy / _CMML, GSE264117_healthy / _MDS, GSE327386_CD34_normal (8 sorted CD34+ normal marrow cell samples, not whole marrow) / _AML_diagnosis / _AML_relapse."""
     if os.path.exists(CACHE) and not refresh:
         z = np.load(CACHE, allow_pickle=True)
         return {k: (z[k + "__F"], int(z[k + "__y"]), z[k + "__g"].astype(str)) for k in sorted({n.split("__")[0] for n in z.files})}

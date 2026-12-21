@@ -1,6 +1,6 @@
 """Does a gate that reads the whole transcriptome, not 18 signature means, separate healthy marrow from AML across cohorts?
 
-exp34 and exp35 kept the shipped recipe (18 signature features). The best they reached on cohorts that trained nothing (AUROC of 0.94 to 0.99) still cleared 5 to 20% of AMLCG
+exp34 and exp35 kept the shipped recipe (18 signature features). The best they reached on cohorts that trained nothing (AUROC against AMLCG of 0.94 to 0.99) still cleared 2 to 20% of AMLCG
 when it cleared most healthy marrow. Here the same protocol as exp35 V2 (four AML cohorts against 19 BeatAML healthy marrows + the healthy cohort that is not held out; a leave-one-cohort-out
 cut-off that clears at most 3% of the training AML marrows) is run with a logistic regression on the within-sample rank-probit of the K most variable genes of the training set
 (K, C and the standardisation fixed in the grid below before the held-out cohorts were read; the grid is small and is printed whole, not the best cell).
@@ -19,7 +19,7 @@ print("loaded", {k: v[0].shape[0] for k, v in SS.items()}, "%.0fs" % (time.time(
 AML_TRAIN = ["BA_aml", "TCGA_aml", "TARGET_aml", "FIMM_aml"]
 HEALTHY_ALL = ["GSE249547_healthy", "GSE264117_healthy"]
 AML_TEST = ["AMLCG_aml", "GSE327386_AML_diagnosis", "GSE327386_AML_relapse"]
-READ = ["GSE249547_CMML", "GSE264117_MDS", "TARGET_normal", "GSE327386_healthy"]
+READ = ["GSE249547_CMML", "GSE264117_MDS", "TARGET_normal", "GSE327386_CD34_normal"]
 L = []
 
 
@@ -53,7 +53,7 @@ def one(K, C, H, target=0.03):
 L.append("Full-transcriptome gate: K most variable genes, logistic C; cut-off clears at most 3% of training AML marrows (leave one cohort out). 'healthy' = held-out healthy marrows cleared;")
 L.append("the AML columns are the share of AML marrows WRONGLY cleared (the cohort took no part). Read: higher healthy, lower AML columns.")
 L.append("")
-L.append("%6s %7s %-18s %6s | %8s | %7s %7s %7s | %6s %6s | %s" % ("K", "C", "held-out healthy", "cut", "healthy", "AMLCG", "GSE327 dx", "GSE327 rel", "AUC_CG", "AUC_dx", "CMML/MDS/remission/GSE327386 normals cleared"))
+L.append("%6s %7s %-18s %6s | %8s | %7s %7s %7s | %6s %6s | %s" % ("K", "C", "held-out healthy", "cut", "healthy", "AMLCG", "GSE327 dx", "GSE327 rel", "AUC_CG", "AUC_dx", "CMML/MDS/remission/GSE327386 CD34+ normals cleared"))
 for K in (300, 1000, 3000, 14237):
     for C in (0.003, 0.03):
         for H in HEALTHY_ALL:

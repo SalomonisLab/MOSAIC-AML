@@ -1,7 +1,7 @@
 """The healthy-vs-AML check with the control cut-off chosen from training cohorts only, and everything read on cohorts that trained nothing.
 
 exp34 trained the shipped recipe on more healthy marrow and read it at the fixed cut-offs 0.35 / 0.65: healthy marrow of a cohort it had not seen was cleared far more often
-(0 of 64 to 84%), but AML marrow of other cohorts was cleared too (8% to 20% of AMLCG). Here the cut-off is not fixed by hand:
+(64% and 100% of the two held-out cohorts, against 30% and 84% for the plain refit on BeatAML alone), but AML marrow of the other cohorts was cleared too (2% and 20% of AMLCG). Here the cut-off is not fixed by hand:
 
   1. the training sets are several AML cohorts (BeatAML, TCGA-LAML, TARGET-AML, FIMM; every one a group of its own) and several healthy cohorts (BeatAML's 19 and the healthy cohorts that
      are not held out), the 18 signature features and a logistic regression (C = 0.10, balanced classes) as in the shipped recipe;
@@ -9,10 +9,10 @@ exp34 trained the shipped recipe on more healthy marrow and read it at the fixed
      at most 3% of those AML marrows (so it already allows for the shift between AML cohorts);
   3. the model is then read, with that cut-off, on what took no part: the held-out healthy cohort, AMLCG (246 adults) and the AML marrows of GSE327386 (83), plus the CMML and MDS marrows.
 
-H = GSE249547 (64 healthy) and H = GSE264117 (19 healthy) are each held out in turn. GSE327386's 8 "normal bone marrow controls" are not used for training or for choosing the cut-off:
-by the shipped features they look like AML in every analysis here (exp34), so they are read last and reported as they come.
+H = GSE249547 (64 healthy) and H = GSE264117 (19 healthy) are each held out in turn. GSE327386's 8 "normal bone marrow controls" are CD34+ cells (its series summary says so), not whole marrow: they are never trained on or used to choose the
+cut-off, and are read last and reported as they come (by the shipped features they look like blasts).
 Results: results/exp35_gate_nested.txt. Needs the same MOSAIC_* environment as exp34."""
-import os, sys
+import os, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np
 from sklearn.metrics import roc_auc_score
@@ -23,7 +23,7 @@ S = {k: v[0] for k, v in SS.items()}; GR = {k: v[2] for k, v in SS.items()}
 AML_TRAIN = ["BA_aml", "TCGA_aml", "TARGET_aml", "FIMM_aml"]
 HEALTHY_ALL = ["GSE249547_healthy", "GSE264117_healthy"]
 AML_TEST = ["AMLCG_aml", "GSE327386_AML_diagnosis", "GSE327386_AML_relapse"]
-READ = ["GSE249547_CMML", "GSE264117_MDS", "TARGET_normal", "GSE327386_healthy"]
+READ = ["GSE249547_CMML", "GSE264117_MDS", "TARGET_normal", "GSE327386_CD34_normal"]
 L = []
 
 
@@ -34,7 +34,7 @@ def stack(names):
         for n in names:
             if SS[n][1] == 1:
                 m = g == n; g = g.astype(object)
-                g[m] = ["%s_fold%d" % (n, abs(hash(d)) % 5) for d in GR[n]]
+                g[m] = ["%s_fold%d" % (n, zlib.crc32(str(d).encode()) % 5) for d in GR[n]]       # crc32, not hash(): hash() of a string changes from run to run
     return X, y, g
 
 

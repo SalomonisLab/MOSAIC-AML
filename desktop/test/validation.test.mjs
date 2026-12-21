@@ -121,7 +121,7 @@ test("AMLCG evidence: the quoted numbers are the ones in the full record, and th
   assert.deepEqual(amlcgFile.survival.model, S.model);
   assert.deepEqual(amlcgFile.healthy_vs_aml_check.aml_in_amlcg, evidence.healthy_vs_aml_check_on_amlcg);
   const R = evidence.healthy_vs_aml_check_on_rnaseq_marrow;
-  assert.deepEqual(amlcgFile.healthy_vs_aml_check.rnaseq_marrow, { model: R.model, zones: R.zones, sample_types: R.sample_types, cohorts: R.cohorts, healthy_marrow: R.healthy_marrow, aml_marrow: R.aml_marrow, non_aml_disease_marrow: R.non_aml_disease_marrow });
+  assert.deepEqual(amlcgFile.healthy_vs_aml_check.rnaseq_marrow, { model: R.model, zones: R.zones, sample_types: R.sample_types, cohorts: R.cohorts, healthy_marrow: R.healthy_marrow, cd34_normal_progenitors: R.cd34_normal_progenitors, aml_marrow: R.aml_marrow, non_aml_disease_marrow: R.non_aml_disease_marrow });
 });
 
 test("AMLCG evidence: the survival gains and the marrow totals add up from the parts", () => {
@@ -140,6 +140,10 @@ test("AMLCG evidence: the survival gains and the marrow totals add up from the p
     return t;
   };
   assert.deepEqual(sum(["healthy"]), R.healthy_marrow, "healthy marrows");
+  // the 8 CD34+ normal cell samples of GSE327386 are sorted progenitors, not whole marrow: counted on their own, never as healthy marrow
+  assert.deepEqual(sum(["CD34_normal"]), R.cd34_normal_progenitors, "CD34+ normal cells");
+  assert.equal(R.cd34_normal_progenitors.n, 8);
+  assert.ok(!Object.keys(R.cohorts.GSE327386).includes("healthy"), "GSE327386 has no whole healthy marrow");
   assert.deepEqual(sum(["AML_diagnosis", "AML_relapse"]), R.aml_marrow, "AML marrows");
   assert.deepEqual(sum(["CMML", "MDS"]), R.non_aml_disease_marrow, "CMML and MDS marrows");
   // the check on the 246 AMLCG patients is the AMLCG row of the same table
@@ -164,7 +168,8 @@ test("AMLCG evidence: what the report says about its words and checks is not str
   // no healthy RNA-seq marrow was cleared by the check, and the card says so: that count is the one the sentence quotes
   const h = evidence.healthy_vs_aml_check_on_rnaseq_marrow.healthy_marrow;
   assert.equal(h.control, 0);
-  assert.ok(h.n >= 91, "three public cohorts of healthy marrow");
+  assert.equal(h.n, 83, "two public cohorts of whole healthy marrow (64 aspirates, 19 mononuclear-cell samples); the 8 CD34+ cell samples of a third are not among them");
+  assert.match(evidence.healthy_vs_aml_check_on_rnaseq_marrow.sample_types.GSE327386, /CD34\+/, "the record says what GSE327386's normal controls are");
   // the survival model adds no measurable accuracy over age + ELN alone in AMLCG, and the card must not claim a gain it did not show
   const g = evidence.survival_on_amlcg.gain_over_age_eln.deployed_no_tx;
   assert.ok(g.ci95[0] < 0 && g.ci95[1] > 0, "the interval of the gain over age + ELN holds zero in AMLCG; the app quotes it as is");

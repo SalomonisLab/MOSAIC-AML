@@ -431,7 +431,7 @@ def test_improvements_bulk_gate_fusions_nonint_abstain_and_sc_mil():
     assert g_res["available"] and g_res["call"] == "control", f"Expected healthy control call, got {g_res}"
     # C3 schema consistency: cv_auc & interpretation must be present alongside cv_auroc & note
     assert g_res.get("cv_auc") is not None and g_res.get("interpretation"), f"C3 schema keys missing: {g_res}"
-    assert (g_res.get("external_rnaseq") or {}).get("n_healthy") == 91 and g_res["external_rnaseq"]["healthy_control"] == 0, f"the RNA-seq marrow check is not carried: {g_res}"
+    assert (g_res.get("external_rnaseq") or {}).get("n_healthy") == 83 and g_res["external_rnaseq"]["healthy_control"] == 0, f"the RNA-seq marrow check is not carried: {g_res}"
     assert g_res.get("progenitor_enriched_warning") is None or isinstance(g_res["progenitor_enriched_warning"], str)
 
     # 2. Non-intensive CR must cleanly abstain when multi-cohort LOCO < 0.60
@@ -1340,10 +1340,12 @@ def test_v0211_amlcg_and_rnaseq_marrow_figures_come_from_the_record_and_are_abse
     # healthy-vs-AML check: the counts of the three healthy cohorts and of the AML marrows, as stored
     r = rec["healthy_vs_aml_check"]["rnaseq_marrow"]
     x = BFG._external_rnaseq()
-    assert x["n_healthy"] == r["healthy_marrow"]["n"] == 91 and x["healthy_control"] == r["healthy_marrow"]["control"] == 0, x
+    assert x["n_healthy"] == r["healthy_marrow"]["n"] == 83 and x["healthy_control"] == r["healthy_marrow"]["control"] == 0, x
+    # the 8 CD34+ normal cell samples of GSE327386 are not whole marrow: kept apart, not counted as healthy
+    assert r["cd34_normal_progenitors"]["n"] == 8 and "healthy" not in r["cohorts"]["GSE327386"], r["cohorts"]["GSE327386"]
     assert x["healthy_indeterminate"] + x["healthy_not_excluded"] == x["n_healthy"], x
     assert x["n_aml"] == r["aml_marrow"]["n"] and x["aml_not_excluded"] == r["aml_marrow"]["not_excluded"], x
-    assert x["healthy_cohorts"] == ["GSE249547", "GSE264117", "GSE327386"], x
+    assert x["healthy_cohorts"] == ["GSE249547", "GSE264117"], x   # GSE327386's 8 normal controls are CD34+ cells, not whole marrow: not a healthy cohort
     assert x["n_cmml_mds"] == r["non_aml_disease_marrow"]["n"] and x["cmml_mds_control"] == r["non_aml_disease_marrow"]["control"], x
     keep_here = BFG.HERE
     try:

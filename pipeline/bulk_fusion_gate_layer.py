@@ -203,7 +203,8 @@ def predict_bulk_fusions(ser: pd.Series, model_path: str = FUSION_PKL) -> dict:
 
 def _external_rnaseq():
     """What the check did on healthy and AML bone marrow it was never fitted on, from public RNA-seq cohorts (scripts/accuracy_audit/score_healthy.py, recorded in
-    deliverables/validation_amlcg.json): the healthy marrows of three cohorts and the AML marrows of two. An absent file gives None."""
+    deliverables/validation_amlcg.json): the whole healthy marrows of two cohorts (the 8 CD34+ normal cell samples of a third are kept apart and are not counted as healthy marrow)
+    and the AML samples of two. An absent file gives None."""
     try:
         with open(os.path.join(os.path.dirname(HERE), "deliverables", "validation_amlcg.json"), encoding="utf-8") as f:
             r = json.load(f)["healthy_vs_aml_check"]["rnaseq_marrow"]

@@ -1,0 +1,49 @@
+genes of the check found in each count matrix (and signature genes found; the genes missing from a signature are missing from the check's own gene list, the same in every cohort):
+   GSE249547  13957 of 14237 genes (98.0%); signatures: mature_t_nk 9/10, lsc17_core 13/17
+   GSE264117  13432 of 14237 genes (94.3%); signatures: mature_t_nk 8/10, lsc17_core 13/17
+   GSE327386  13088 of 14237 genes (91.9%); signatures: mature_t_nk 9/10, lsc17_core 13/17
+   AMLCG      14237 of 14237 genes (100.0%)
+
+coefficient of each standardised feature (the logit is their sum with an intercept of 5.68; Platt a 1.00, b 0.00):
+   mature_neut +0.36  sec_granule -0.64  mature_t_nk -0.54  mature_b -1.13  mature_eryth -0.77  megakaryo -0.33  mono_mature -0.25  blast_prim +0.25  lsc17_core +0.54  hox_leuk +0.14  myeloblast -0.40  prolif -0.56  blast-neut -0.13  lsc17-neut +0.02  myelo-secgran +0.48  hox-neut -0.09  prolif-tNK +0.04  maxblast-maxmat -0.05
+
+median of each of the 18 features (rank-probit scale):
+set                      mature_n sec_gran mature_t mature_b mature_e megakary mono_mat blast_pr lsc17_co hox_leuk myelobla   prolif blast-ne lsc17-ne myelo-se hox-neut prolif-t maxblast
+BA_healthy_MNC               1.27     1.76     0.94     0.54     1.83    -0.07     1.55    -0.05    -0.21    -0.88     1.64     0.93    -1.29    -1.50    -0.18    -2.13    -0.01    -0.15
+GSE249547_healthy            1.28     1.63     0.02    -0.39     2.00     0.26     1.25    -0.21    -0.09    -0.81     1.48     1.08    -1.38    -1.37    -0.14    -2.07     1.06    -0.51
+GSE264117_healthy            1.68     2.01     0.33    -0.11     1.34    -0.19     1.54    -0.47    -0.23    -1.03     1.86     1.15    -2.17    -1.91    -0.11    -2.71     0.84     0.16
+TARGET_normal                1.18     1.46     0.12    -0.82     1.66     0.21     1.30    -0.45    -0.15    -1.02     1.50     0.69    -1.70    -1.33     0.16    -2.19     0.54    -0.53
+GSE327386_CD34_normal       -0.07    -1.65    -1.16     0.17     0.11    -0.30     0.39     0.63     0.72    -0.50     1.35     1.36     0.50     0.73     2.90    -0.55     2.57     1.19
+BA_aml                       0.73    -0.04    -0.23    -0.61    -0.39    -0.71     0.91     0.48     0.37    -0.17     1.24     0.40    -0.21    -0.29     1.02    -0.90     0.60     0.48
+AMLCG_aml                    0.56     0.94     0.10    -0.40     1.74    -0.17     1.13     0.49     0.19     0.30     1.60     0.59    -0.07    -0.36     0.58    -0.22     0.43    -0.11
+TCGA_aml                     0.09    -1.27    -0.22    -0.46    -0.06    -0.77     0.63     0.54     0.40    -0.54     1.08     0.57     0.47     0.34     2.26    -0.76     0.78     0.78
+FIMM_aml                     0.38    -0.19    -0.16    -0.81     0.55    -0.76     1.12     0.28     0.32    -0.18     1.21     0.78    -0.16    -0.06     1.29    -0.56     0.90     0.39
+TARGET_aml                   0.26    -0.32    -0.36    -0.50     0.50    -0.73     0.40    -0.05     0.20    -0.55     1.24     0.32    -0.31    -0.07     1.35    -0.82     0.67     0.50
+
+median contribution of each feature to the logit (positive = towards AML):
+set                      mature_n sec_gran mature_t mature_b mature_e megakary mono_mat blast_pr lsc17_co hox_leuk myelobla   prolif blast-ne lsc17-ne myelo-se hox-neut prolif-t maxblast  | total
+BA_healthy_MNC               0.11    -0.72    -0.57    -2.34    -1.25    -0.06    -0.18    -0.32    -0.68    -0.16    -0.08    -0.47     0.11    -0.02    -0.59     0.09    -0.01     0.03  |  -6.98
+GSE249547_healthy            0.11    -0.64     0.40     0.16    -1.39    -0.22    -0.06    -0.41    -0.53    -0.14     0.03    -0.65     0.13    -0.01    -0.57     0.08     0.05     0.06  |  -3.66
+GSE264117_healthy            0.35    -0.89     0.08    -0.61    -0.86    -0.01    -0.17    -0.55    -0.71    -0.18    -0.24    -0.74     0.24    -0.03    -0.55     0.13     0.04     0.01  |  -4.49
+TARGET_normal                0.05    -0.52     0.30     1.29    -1.12    -0.19    -0.08    -0.54    -0.60    -0.18     0.02    -0.17     0.17    -0.01    -0.40     0.09     0.02     0.06  |  -1.97
+GSE327386_CD34_normal       -0.69     1.50     1.65    -1.36     0.14     0.05     0.26     0.05     0.50    -0.09     0.12    -1.00    -0.16     0.04     1.14    -0.04     0.13    -0.05  |   1.11
+BA_aml                      -0.21     0.45     0.66     0.72     0.55     0.24     0.07    -0.03     0.06    -0.04     0.20     0.18    -0.05     0.01     0.09    -0.01     0.02    -0.01  |   2.48
+AMLCG_aml                   -0.32    -0.18     0.31     0.18    -1.18    -0.01    -0.02    -0.03    -0.18     0.04    -0.06    -0.05    -0.07     0.01    -0.16    -0.06     0.01     0.03  |  -1.82
+TCGA_aml                    -0.59     1.26     0.65     0.33     0.28     0.27     0.17    -0.00     0.09    -0.10     0.31    -0.02    -0.15     0.03     0.78    -0.02     0.03    -0.03  |   2.96
+FIMM_aml                    -0.42     0.55     0.59     1.26    -0.21     0.26    -0.01    -0.14    -0.01    -0.04     0.23    -0.28    -0.06     0.02     0.24    -0.04     0.04    -0.00  |   2.01
+TARGET_aml                  -0.49     0.64     0.81     0.44    -0.17     0.25     0.26    -0.32    -0.16    -0.10     0.20     0.28    -0.04     0.02     0.27    -0.02     0.03    -0.01  |   1.79
+
+counterfactual: every sample of the set gets the median of the 19 BeatAML healthy samples for the named feature(s); share in the control zone (p < 0.35), as is and after:
+set                           n |   as is | mature_b     mature_t_nk  mature_b + mature_t_nk    
+BA_healthy_MNC               19 |   57.9% |       84.2%        73.7%                     84.2%
+GSE249547_healthy            64 |    0.0% |       40.6%         1.6%                     85.9%
+GSE264117_healthy            19 |    0.0% |       57.9%         0.0%                    100.0%
+TARGET_normal               355 |    0.3% |       26.2%         0.8%                     48.2%
+GSE327386_CD34_normal         8 |    0.0% |        0.0%         0.0%                      0.0%
+BA_aml                      671 |    0.0% |        0.6%         0.1%                      1.8%
+AMLCG_aml                   246 |    0.4% |        6.9%         0.4%                     19.1%
+TCGA_aml                    151 |    0.0% |        0.0%         0.0%                      0.0%
+FIMM_aml                    163 |    0.6% |        3.1%         0.0%                      2.5%
+TARGET_aml                 1545 |    0.0% |        0.4%         0.2%                      1.6%
+
+median feature value (rank-probit scale) of the two signatures, by set: BA_healthy_MNC B 0.54, T/NK 0.94; GSE249547_healthy B -0.39, T/NK 0.02; GSE264117_healthy B -0.11, T/NK 0.33; TARGET_normal B -0.82, T/NK 0.12; GSE327386_CD34_normal B 0.17, T/NK -1.16; BA_aml B -0.61, T/NK -0.23; AMLCG_aml B -0.40, T/NK 0.10; TCGA_aml B -0.46, T/NK -0.22; FIMM_aml B -0.81, T/NK -0.16; TARGET_aml B -0.50, T/NK -0.36

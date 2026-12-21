@@ -823,7 +823,7 @@ function GateValidation({ gate }) {
       ) : <div className="muted">This report carries no external validation figure for the healthy-vs-AML check.</div>}
       {x.rnaseq && (
         <div data-gate-rnaseq>
-          <b>On RNA-seq bone marrow</b> ({x.rnaseq.nCohorts !== null ? `${x.rnaseq.nCohorts} public cohorts` : "public cohorts"}, never used to fit or tune it): of {x.rnaseq.nHealthy} healthy marrows {x.rnaseq.healthyControl} were called healthy
+          <b>On RNA-seq bone marrow</b> ({x.rnaseq.nCohorts !== null ? `${x.rnaseq.nCohorts} public cohorts of healthy marrow` : "public cohorts"}, never used to fit or tune it): of {x.rnaseq.nHealthy} healthy marrows {x.rnaseq.healthyControl} were called healthy
           {x.rnaseq.healthyIndeterminate !== null && x.rnaseq.healthyNotExcluded !== null ? ` (${x.rnaseq.healthyIndeterminate} indeterminate, ${x.rnaseq.healthyNotExcluded} AML not excluded)` : ""}
           {x.rnaseq.nAml !== null && x.rnaseq.amlNotExcluded !== null ? `; of ${x.rnaseq.nAml} AML samples ${x.rnaseq.amlNotExcluded} were AML not excluded` : ""}. So for RNA-seq, "AML not excluded" does not show that a marrow is leukaemic.
         </div>

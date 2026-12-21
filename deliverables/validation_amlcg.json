@@ -283,7 +283,7 @@
     "AMLCG": "bone marrow or peripheral blood mononuclear cells (the submitter does not say which)",
     "GSE249547": "bone marrow aspirate",
     "GSE264117": "bone marrow mononuclear cells",
-    "GSE327386": "bone marrow"
+    "GSE327386": "bone marrow for the AML samples; its 8 normal controls are CD34+ normal bone marrow cells (series summary), sorted progenitors and not whole marrow"
    },
    "cohorts": {
     "AMLCG": {
@@ -335,7 +335,7 @@
       "indeterminate": 0,
       "not_excluded": 44
      },
-     "healthy": {
+     "CD34_normal": {
       "n": 8,
       "control": 0,
       "indeterminate": 0,
@@ -344,10 +344,16 @@
     }
    },
    "healthy_marrow": {
-    "n": 91,
+    "n": 83,
     "control": 0,
     "indeterminate": 5,
-    "not_excluded": 86
+    "not_excluded": 78
+   },
+   "cd34_normal_progenitors": {
+    "n": 8,
+    "control": 0,
+    "indeterminate": 0,
+    "not_excluded": 8
    },
    "aml_marrow": {
     "n": 329,

@@ -33,8 +33,11 @@ for (c, lb), g in df.groupby(["cohort", "label"], sort=True):
     L.append("%-10s %-14s %5d | %3d %4.0f%% %3d %4.0f%%     %4d %4.0f%%      | %.2f" % (c, lb, len(g), cnt["control"], 100 * cnt["control"] / len(g), cnt["indeterminate"], 100 * cnt["indeterminate"] / len(g),
                                                                                  cnt["not_excluded"], 100 * cnt["not_excluded"] / len(g), g["p"].median()))
 h = df[df["label"] == "healthy"]
+c34 = df[df["label"] == "CD34_normal"]
 L.append("")
 L.append("all %d healthy marrows: control %d (%.1f%%), indeterminate %d, not excluded %d" % (len(h), (h["call"] == "control").sum(), 100 * (h["call"] == "control").mean(), (h["call"] == "indeterminate").sum(), (h["call"] == "not_excluded").sum()))
+L.append("the %d CD34+ normal marrow cell samples of GSE327386 (sorted progenitors, not whole marrow, so not counted as healthy marrow): control %d, indeterminate %d, not excluded %d" % (
+    len(c34), (c34["call"] == "control").sum(), (c34["call"] == "indeterminate").sum(), (c34["call"] == "not_excluded").sum()))
 aml = df[df["label"].str.startswith("AML")]
 L.append("all %d AML samples (AMLCG: bone marrow or blood, not told apart by its submitter; GSE327386: bone marrow): not excluded %d (%.1f%%), indeterminate %d, control %d" % (len(aml), (aml["call"] == "not_excluded").sum(), 100 * (aml["call"] == "not_excluded").mean(), (aml["call"] == "indeterminate").sum(), (aml["call"] == "control").sum()))
 open(os.path.join(HERE, "results", "score_healthy.txt"), "w").write("\n".join(L) + "\n")
@@ -44,7 +47,8 @@ rec = {"model": {"pipeline/bulk_control_gate.pkl": hashlib.sha256(open(os.path.j
        "zones": {"control_below": 0.35, "called_aml_from": 0.65},
        "cohorts": {c: {lb: cnt_(g) for lb, g in d.groupby("label")} for c, d in df.groupby("cohort")},
        "sample_types": {"AMLCG": "bone marrow or peripheral blood mononuclear cells (the submitter does not say which)", "GSE249547": "bone marrow aspirate",
-                       "GSE264117": "bone marrow mononuclear cells", "GSE327386": "bone marrow"},
-       "healthy_marrow": cnt_(h), "aml_marrow": cnt_(aml), "non_aml_disease_marrow": cnt_(df[df["label"].isin(["CMML", "MDS"])])}
+                       "GSE264117": "bone marrow mononuclear cells",
+                       "GSE327386": "bone marrow for the AML samples; its 8 normal controls are CD34+ normal bone marrow cells (series summary), sorted progenitors and not whole marrow"},
+       "healthy_marrow": cnt_(h), "cd34_normal_progenitors": cnt_(c34), "aml_marrow": cnt_(aml), "non_aml_disease_marrow": cnt_(df[df["label"].isin(["CMML", "MDS"])])}
 json.dump(rec, open(os.path.join(HERE, "results", "score_healthy.json"), "w"), indent=1)
 print("\n".join(L))
