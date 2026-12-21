@@ -1,0 +1,80 @@
+{
+ "shipped": {
+  "cut_off": -1.6035,
+  "cohorts": {
+   "BeatAML": {
+    "recall": 0.9929,
+    "precision": 0.8129,
+    "auroc": 0.9829,
+    "carriers": 140,
+    "patients": 615
+   },
+   "TCGA-LAML": {
+    "recall": 0.8056,
+    "precision": 0.9355,
+    "auroc": 0.9841,
+    "carriers": 36,
+    "patients": 151
+   },
+   "TARGET-AML": {
+    "recall": 0.6159,
+    "precision": 0.8947,
+    "auroc": 0.9713,
+    "carriers": 138,
+    "patients": 1515
+   }
+  }
+ },
+ "pooled": {
+  "cut_off": 0.6079,
+  "cohorts": {
+   "BeatAML": {
+    "recall": 0.9857,
+    "precision": 0.8734,
+    "auroc": 0.985,
+    "carriers": 140,
+    "patients": 615
+   },
+   "TCGA-LAML": {
+    "recall": 0.9167,
+    "precision": 0.8919,
+    "auroc": 0.9838,
+    "carriers": 36,
+    "patients": 151
+   },
+   "TARGET-AML": {
+    "recall": 0.8551,
+    "precision": 0.7973,
+    "auroc": 0.9726,
+    "carriers": 138,
+    "patients": 1515
+   }
+  }
+ },
+ "balanced": {
+  "cut_off": 1.0601,
+  "cohorts": {
+   "BeatAML": {
+    "recall": 0.9786,
+    "precision": 0.8726,
+    "auroc": 0.9855,
+    "carriers": 140,
+    "patients": 615
+   },
+   "TCGA-LAML": {
+    "recall": 0.8889,
+    "precision": 0.8889,
+    "auroc": 0.9845,
+    "carriers": 36,
+    "patients": 151
+   },
+   "TARGET-AML": {
+    "recall": 0.7899,
+    "precision": 0.8195,
+    "auroc": 0.9722,
+    "carriers": 138,
+    "patients": 1515
+   }
+  }
+ }
+}

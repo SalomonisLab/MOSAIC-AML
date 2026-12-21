@@ -1,0 +1,762 @@
+{
+ "cohorts": {
+  "TCGA-LAML": {
+   "FLT3_TKD_D835/I836": {
+    "shipped": {
+     "carriers": 9,
+     "patients": 151,
+     "recall": 1.0,
+     "precision": 0.07,
+     "auroc": 0.8146
+    },
+    "batch_mean": {
+     "carriers": 9,
+     "patients": 151,
+     "recall": 0.222,
+     "precision": 0.25,
+     "auroc": 0.8122
+    },
+    "batch_both": {
+     "carriers": 9,
+     "patients": 151,
+     "recall": 0.222,
+     "precision": 0.2,
+     "auroc": 0.7919
+    },
+    "mixture": {
+     "carriers": 9,
+     "patients": 151,
+     "recall": 0.222,
+     "precision": 0.333,
+     "auroc": 0.8146
+    }
+   },
+   "NPM1_exon12_frameshift": {
+    "shipped": {
+     "carriers": 36,
+     "patients": 151,
+     "recall": 0.222,
+     "precision": 1.0,
+     "auroc": 0.9841
+    },
+    "batch_mean": {
+     "carriers": 36,
+     "patients": 151,
+     "recall": 0.861,
+     "precision": 0.912,
+     "auroc": 0.9843
+    },
+    "batch_both": {
+     "carriers": 36,
+     "patients": 151,
+     "recall": 0.917,
+     "precision": 0.917,
+     "auroc": 0.9841
+    },
+    "mixture": {
+     "carriers": 36,
+     "patients": 151,
+     "recall": 0.861,
+     "precision": 0.912,
+     "auroc": 0.9841
+    }
+   },
+   "DNMT3A_R882": {
+    "shipped": {
+     "carriers": 19,
+     "patients": 151,
+     "recall": 0.158,
+     "precision": 0.6,
+     "auroc": 0.886
+    },
+    "batch_mean": {
+     "carriers": 19,
+     "patients": 151,
+     "recall": 0.526,
+     "precision": 0.714,
+     "auroc": 0.8876
+    },
+    "batch_both": {
+     "carriers": 19,
+     "patients": 151,
+     "recall": 0.579,
+     "precision": 0.647,
+     "auroc": 0.8915
+    },
+    "mixture": {
+     "carriers": 19,
+     "patients": 151,
+     "recall": 0.368,
+     "precision": 0.636,
+     "auroc": 0.886
+    }
+   },
+   "DNMT3A_nonR882": {
+    "shipped": {
+     "carriers": 16,
+     "patients": 151,
+     "recall": 0.562,
+     "precision": 0.191,
+     "auroc": 0.7204
+    },
+    "batch_mean": {
+     "carriers": 16,
+     "patients": 151,
+     "recall": 0.25,
+     "precision": 0.267,
+     "auroc": 0.7106
+    },
+    "batch_both": {
+     "carriers": 16,
+     "patients": 151,
+     "recall": 0.312,
+     "precision": 0.263,
+     "auroc": 0.6972
+    },
+    "mixture": {
+     "carriers": 16,
+     "patients": 151,
+     "recall": 0.5,
+     "precision": 0.216,
+     "auroc": 0.7204
+    }
+   },
+   "IDH1_R132": {
+    "shipped": {
+     "carriers": 14,
+     "patients": 151,
+     "recall": 0.071,
+     "precision": 0.5,
+     "auroc": 0.9583
+    },
+    "batch_mean": {
+     "carriers": 14,
+     "patients": 151,
+     "recall": 0.5,
+     "precision": 0.875,
+     "auroc": 0.9583
+    },
+    "batch_both": {
+     "carriers": 14,
+     "patients": 151,
+     "recall": 0.714,
+     "precision": 0.833,
+     "auroc": 0.952
+    },
+    "mixture": {
+     "carriers": 14,
+     "patients": 151,
+     "recall": 0.357,
+     "precision": 0.833,
+     "auroc": 0.9583
+    }
+   },
+   "IDH2_R140": {
+    "shipped": {
+     "carriers": 14,
+     "patients": 151,
+     "recall": 0.5,
+     "precision": 0.538,
+     "auroc": 0.8999
+    },
+    "batch_mean": {
+     "carriers": 14,
+     "patients": 151,
+     "recall": 0.5,
+     "precision": 0.538,
+     "auroc": 0.8999
+    },
+    "batch_both": {
+     "carriers": 14,
+     "patients": 151,
+     "recall": 0.5,
+     "precision": 0.5,
+     "auroc": 0.9056
+    },
+    "mixture": {
+     "carriers": 14,
+     "patients": 151,
+     "recall": 0.357,
+     "precision": 0.455,
+     "auroc": 0.8999
+    }
+   },
+   "CEBPA_bZIP": {
+    "shipped": {
+     "carriers": 11,
+     "patients": 151,
+     "recall": 0.0,
+     "precision": null,
+     "auroc": 0.8623
+    },
+    "batch_mean": {
+     "carriers": 11,
+     "patients": 151,
+     "recall": 0.273,
+     "precision": 0.75,
+     "auroc": 0.8617
+    },
+    "batch_both": {
+     "carriers": 11,
+     "patients": 151,
+     "recall": 0.273,
+     "precision": 0.75,
+     "auroc": 0.8506
+    },
+    "mixture": {
+     "carriers": 11,
+     "patients": 151,
+     "recall": 0.364,
+     "precision": 0.8,
+     "auroc": 0.8623
+    }
+   },
+   "TP53_hotspot_DBD": {
+    "shipped": {
+     "carriers": 9,
+     "patients": 151,
+     "recall": 0.444,
+     "precision": 0.8,
+     "auroc": 0.9937
+    },
+    "batch_mean": {
+     "carriers": 9,
+     "patients": 151,
+     "recall": 0.889,
+     "precision": 0.889,
+     "auroc": 0.9937
+    },
+    "batch_both": {
+     "carriers": 9,
+     "patients": 151,
+     "recall": 1.0,
+     "precision": 0.818,
+     "auroc": 0.993
+    },
+    "mixture": {
+     "carriers": 9,
+     "patients": 151,
+     "recall": 0.889,
+     "precision": 0.889,
+     "auroc": 0.9937
+    }
+   },
+   "RUNX1_LOF": {
+    "shipped": {
+     "carriers": 13,
+     "patients": 151,
+     "recall": 0.923,
+     "precision": 0.4,
+     "auroc": 0.9448
+    },
+    "batch_mean": {
+     "carriers": 13,
+     "patients": 151,
+     "recall": 0.769,
+     "precision": 0.588,
+     "auroc": 0.9448
+    },
+    "batch_both": {
+     "carriers": 13,
+     "patients": 151,
+     "recall": 0.846,
+     "precision": 0.55,
+     "auroc": 0.9454
+    },
+    "mixture": {
+     "carriers": 13,
+     "patients": 151,
+     "recall": 0.769,
+     "precision": 0.556,
+     "auroc": 0.9448
+    }
+   },
+   "WT1_LOF": {
+    "shipped": {
+     "carriers": 10,
+     "patients": 151,
+     "recall": 0.3,
+     "precision": 0.273,
+     "auroc": 0.7589
+    },
+    "batch_mean": {
+     "carriers": 10,
+     "patients": 151,
+     "recall": 0.3,
+     "precision": 0.273,
+     "auroc": 0.7582
+    },
+    "batch_both": {
+     "carriers": 10,
+     "patients": 151,
+     "recall": 0.4,
+     "precision": 0.308,
+     "auroc": 0.7496
+    },
+    "mixture": {
+     "carriers": 10,
+     "patients": 151,
+     "recall": 0.3,
+     "precision": 0.3,
+     "auroc": 0.7589
+    }
+   },
+   "FLT3_ITD": {
+    "shipped": {
+     "carriers": 33,
+     "patients": 151,
+     "recall": 0.606,
+     "precision": 0.741,
+     "auroc": 0.9173
+    },
+    "batch_mean": {
+     "carriers": 33,
+     "patients": 151,
+     "recall": 0.818,
+     "precision": 0.692,
+     "auroc": 0.9178
+    },
+    "batch_both": {
+     "carriers": 33,
+     "patients": 151,
+     "recall": 0.848,
+     "precision": 0.683,
+     "auroc": 0.9217
+    },
+    "mixture": {
+     "carriers": 33,
+     "patients": 151,
+     "recall": 0.818,
+     "precision": 0.692,
+     "auroc": 0.9173
+    }
+   },
+   "KMT2A_fusion": {
+    "shipped": {
+     "carriers": 9,
+     "patients": 151,
+     "recall": 0.778,
+     "precision": 0.875,
+     "auroc": 0.9116
+    },
+    "batch_mean": {
+     "carriers": 9,
+     "patients": 151,
+     "recall": 0.778,
+     "precision": 0.778,
+     "auroc": 0.9116
+    },
+    "batch_both": {
+     "carriers": 9,
+     "patients": 151,
+     "recall": 0.889,
+     "precision": 0.8,
+     "auroc": 0.91
+    },
+    "mixture": {
+     "carriers": 9,
+     "patients": 151,
+     "recall": 0.778,
+     "precision": 0.875,
+     "auroc": 0.9116
+    }
+   },
+   "TET2": {
+    "shipped": {
+     "carriers": 12,
+     "patients": 151,
+     "recall": 0.0,
+     "precision": null,
+     "auroc": 0.78
+    },
+    "batch_mean": {
+     "carriers": 12,
+     "patients": 151,
+     "recall": 0.417,
+     "precision": 0.357,
+     "auroc": 0.7788
+    },
+    "batch_both": {
+     "carriers": 12,
+     "patients": 151,
+     "recall": 0.5,
+     "precision": 0.333,
+     "auroc": 0.7638
+    },
+    "mixture": {
+     "carriers": 12,
+     "patients": 151,
+     "recall": 0.417,
+     "precision": 0.5,
+     "auroc": 0.78
+    }
+   }
+  },
+  "TARGET-AML": {
+   "NPM1_exon12_frameshift": {
+    "shipped": {
+     "carriers": 138,
+     "patients": 1515,
+     "recall": 0.13,
+     "precision": 1.0,
+     "auroc": 0.9713
+    },
+    "batch_mean": {
+     "carriers": 138,
+     "patients": 1515,
+     "recall": 0.775,
+     "precision": 0.856,
+     "auroc": 0.9712
+    },
+    "batch_both": {
+     "carriers": 138,
+     "patients": 1515,
+     "recall": 0.812,
+     "precision": 0.812,
+     "auroc": 0.9715
+    },
+    "mixture": {
+     "carriers": 138,
+     "patients": 1515,
+     "recall": 0.37,
+     "precision": 0.944,
+     "auroc": 0.9713
+    }
+   },
+   "CEBPA_bZIP": {
+    "shipped": {
+     "carriers": 95,
+     "patients": 1520,
+     "recall": 0.032,
+     "precision": 1.0,
+     "auroc": 0.9817
+    },
+    "batch_mean": {
+     "carriers": 95,
+     "patients": 1520,
+     "recall": 0.421,
+     "precision": 0.909,
+     "auroc": 0.9823
+    },
+    "batch_both": {
+     "carriers": 95,
+     "patients": 1520,
+     "recall": 0.432,
+     "precision": 0.911,
+     "auroc": 0.9804
+    },
+    "mixture": {
+     "carriers": 95,
+     "patients": 1520,
+     "recall": 0.495,
+     "precision": 0.922,
+     "auroc": 0.9817
+    }
+   },
+   "WT1_LOF": {
+    "shipped": {
+     "carriers": 47,
+     "patients": 590,
+     "recall": 0.447,
+     "precision": 0.382,
+     "auroc": 0.7732
+    },
+    "batch_mean": {
+     "carriers": 47,
+     "patients": 590,
+     "recall": 0.34,
+     "precision": 0.381,
+     "auroc": 0.7728
+    },
+    "batch_both": {
+     "carriers": 47,
+     "patients": 590,
+     "recall": 0.362,
+     "precision": 0.378,
+     "auroc": 0.7784
+    },
+    "mixture": {
+     "carriers": 47,
+     "patients": 590,
+     "recall": 0.34,
+     "precision": 0.39,
+     "auroc": 0.7732
+    }
+   },
+   "FLT3_ITD": {
+    "shipped": {
+     "carriers": 252,
+     "patients": 1525,
+     "recall": 0.341,
+     "precision": 0.977,
+     "auroc": 0.9063
+    },
+    "batch_mean": {
+     "carriers": 252,
+     "patients": 1525,
+     "recall": 0.754,
+     "precision": 0.623,
+     "auroc": 0.9069
+    },
+    "batch_both": {
+     "carriers": 252,
+     "patients": 1525,
+     "recall": 0.774,
+     "precision": 0.613,
+     "auroc": 0.9068
+    },
+    "mixture": {
+     "carriers": 252,
+     "patients": 1525,
+     "recall": 0.659,
+     "precision": 0.79,
+     "auroc": 0.9063
+    }
+   }
+  }
+ },
+ "stress_npm1": {
+  "TCGA-LAML|0": {
+   "shipped": {
+    "recall": null,
+    "precision": null,
+    "false_alarms_per_40": 0.0
+   },
+   "batch_mean": {
+    "recall": null,
+    "precision": 0.0,
+    "false_alarms_per_40": 1.43
+   },
+   "batch_both": {
+    "recall": null,
+    "precision": 0.0,
+    "false_alarms_per_40": 1.82
+   },
+   "mixture": {
+    "recall": null,
+    "precision": 0.0,
+    "false_alarms_per_40": 1.07
+   }
+  },
+  "TCGA-LAML|4": {
+   "shipped": {
+    "recall": 0.205,
+    "precision": 1.0,
+    "false_alarms_per_40": 0.0
+   },
+   "batch_mean": {
+    "recall": 0.943,
+    "precision": 0.759,
+    "false_alarms_per_40": 1.2
+   },
+   "batch_both": {
+    "recall": 0.95,
+    "precision": 0.76,
+    "false_alarms_per_40": 1.2
+   },
+   "mixture": {
+    "recall": 0.84,
+    "precision": 0.796,
+    "false_alarms_per_40": 0.86
+   }
+  },
+  "TCGA-LAML|10": {
+   "shipped": {
+    "recall": 0.234,
+    "precision": 1.0,
+    "false_alarms_per_40": 0.0
+   },
+   "batch_mean": {
+    "recall": 0.828,
+    "precision": 0.908,
+    "false_alarms_per_40": 0.84
+   },
+   "batch_both": {
+    "recall": 0.896,
+    "precision": 0.906,
+    "false_alarms_per_40": 0.93
+   },
+   "mixture": {
+    "recall": 0.856,
+    "precision": 0.901,
+    "false_alarms_per_40": 0.94
+   }
+  },
+  "TCGA-LAML|20": {
+   "shipped": {
+    "recall": 0.228,
+    "precision": 1.0,
+    "false_alarms_per_40": 0.0
+   },
+   "batch_mean": {
+    "recall": 0.398,
+    "precision": 0.988,
+    "false_alarms_per_40": 0.1
+   },
+   "batch_both": {
+    "recall": 0.561,
+    "precision": 0.989,
+    "false_alarms_per_40": 0.12
+   },
+   "mixture": {
+    "recall": 0.911,
+    "precision": 0.971,
+    "false_alarms_per_40": 0.55
+   }
+  },
+  "TCGA-LAML|32": {
+   "shipped": {
+    "recall": 0.224,
+    "precision": 1.0,
+    "false_alarms_per_40": 0.0
+   },
+   "batch_mean": {
+    "recall": 0.031,
+    "precision": 1.0,
+    "false_alarms_per_40": 0.0
+   },
+   "batch_both": {
+    "recall": 0.062,
+    "precision": 1.0,
+    "false_alarms_per_40": 0.0
+   },
+   "mixture": {
+    "recall": 0.931,
+    "precision": 0.992,
+    "false_alarms_per_40": 0.24
+   }
+  },
+  "TARGET-AML|0": {
+   "shipped": {
+    "recall": null,
+    "precision": null,
+    "false_alarms_per_40": 0.0
+   },
+   "batch_mean": {
+    "recall": null,
+    "precision": 0.0,
+    "false_alarms_per_40": 0.99
+   },
+   "batch_both": {
+    "recall": null,
+    "precision": 0.0,
+    "false_alarms_per_40": 1.26
+   },
+   "mixture": {
+    "recall": null,
+    "precision": 0.0,
+    "false_alarms_per_40": 2.25
+   }
+  },
+  "TARGET-AML|4": {
+   "shipped": {
+    "recall": 0.092,
+    "precision": 1.0,
+    "false_alarms_per_40": 0.0
+   },
+   "batch_mean": {
+    "recall": 0.743,
+    "precision": 0.853,
+    "false_alarms_per_40": 0.51
+   },
+   "batch_both": {
+    "recall": 0.815,
+    "precision": 0.83,
+    "false_alarms_per_40": 0.67
+   },
+   "mixture": {
+    "recall": 0.343,
+    "precision": 0.932,
+    "false_alarms_per_40": 0.1
+   }
+  },
+  "TARGET-AML|10": {
+   "shipped": {
+    "recall": 0.142,
+    "precision": 1.0,
+    "false_alarms_per_40": 0.0
+   },
+   "batch_mean": {
+    "recall": 0.56,
+    "precision": 0.977,
+    "false_alarms_per_40": 0.13
+   },
+   "batch_both": {
+    "recall": 0.638,
+    "precision": 0.977,
+    "false_alarms_per_40": 0.15
+   },
+   "mixture": {
+    "recall": 0.43,
+    "precision": 0.971,
+    "false_alarms_per_40": 0.13
+   }
+  },
+  "TARGET-AML|20": {
+   "shipped": {
+    "recall": 0.13,
+    "precision": 1.0,
+    "false_alarms_per_40": 0.0
+   },
+   "batch_mean": {
+    "recall": 0.2,
+    "precision": 0.995,
+    "false_alarms_per_40": 0.02
+   },
+   "batch_both": {
+    "recall": 0.286,
+    "precision": 0.991,
+    "false_alarms_per_40": 0.05
+   },
+   "mixture": {
+    "recall": 0.795,
+    "precision": 0.962,
+    "false_alarms_per_40": 0.63
+   }
+  },
+  "TARGET-AML|32": {
+   "shipped": {
+    "recall": 0.135,
+    "precision": 1.0,
+    "false_alarms_per_40": 0.0
+   },
+   "batch_mean": {
+    "recall": 0.019,
+    "precision": 1.0,
+    "false_alarms_per_40": 0.0
+   },
+   "batch_both": {
+    "recall": 0.043,
+    "precision": 1.0,
+    "false_alarms_per_40": 0.0
+   },
+   "mixture": {
+    "recall": 0.905,
+    "precision": 0.987,
+    "false_alarms_per_40": 0.39
+   }
+  },
+  "TARGET-AML|40": {
+   "shipped": {
+    "recall": 0.13,
+    "precision": 1.0,
+    "false_alarms_per_40": 0.0
+   },
+   "batch_mean": {
+    "recall": 0.0,
+    "precision": 1.0,
+    "false_alarms_per_40": 0.0
+   },
+   "batch_both": {
+    "recall": 0.018,
+    "precision": 1.0,
+    "false_alarms_per_40": 0.0
+   },
+   "mixture": {
+    "recall": 0.911,
+    "precision": 1.0,
+    "false_alarms_per_40": 0.0
+   }
+  }
+ }
+}

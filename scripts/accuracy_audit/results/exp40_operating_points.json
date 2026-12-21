@@ -1,0 +1,502 @@
+{
+ "rule": "cut-off: the displayed probability maximizing min(recall, precision) on BeatAML cross-validation; pass: plan section 6",
+ "mutations": {
+  "NPM1": {
+   "categories": [
+    "NPM1_exon12_frameshift"
+   ],
+   "cut_off": 0.5417,
+   "beataml_cv": {
+    "carriers": 140,
+    "without": 475,
+    "found": 128,
+    "missed": 12,
+    "false_alarms": 17,
+    "true_negatives": 458,
+    "recall": 0.9143,
+    "recall_ci": [
+     0.8562,
+     0.9503
+    ],
+    "precision": 0.8828,
+    "precision_ci": [
+     0.8203,
+     0.9255
+    ],
+    "accuracy": 0.9528,
+    "accuracy_if_never_present": 0.7724,
+    "balanced_accuracy": 0.9392,
+    "auroc": 0.9829
+   },
+   "cohorts": {
+    "Leucegene": {
+     "carriers": 244,
+     "without": 415,
+     "found": 125,
+     "missed": 119,
+     "false_alarms": 0,
+     "true_negatives": 415,
+     "recall": 0.5123,
+     "recall_ci": [
+      0.4499,
+      0.5743
+     ],
+     "precision": 1.0,
+     "precision_ci": [
+      0.9702,
+      1.0
+     ],
+     "accuracy": 0.8194,
+     "accuracy_if_never_present": 0.6297,
+     "balanced_accuracy": 0.7561,
+     "auroc": 0.9997,
+     "worst_case_second_samples": {
+      "dropped_correct_calls": 35,
+      "recall_lower_bound": 0.3653,
+      "precision_lower_bound": 0.9591
+     },
+     "who": "adults"
+    },
+    "Leucegene HiSeq": {
+     "carriers": 141,
+     "without": 284,
+     "found": 74,
+     "missed": 67,
+     "false_alarms": 0,
+     "true_negatives": 284,
+     "recall": 0.5248,
+     "recall_ci": [
+      0.4428,
+      0.6055
+     ],
+     "precision": 1.0,
+     "precision_ci": [
+      0.9506,
+      1.0
+     ],
+     "accuracy": 0.8424,
+     "accuracy_if_never_present": 0.6682,
+     "balanced_accuracy": 0.7624,
+     "auroc": 0.9999,
+     "who": "adults"
+    },
+    "Leucegene NovaSeq": {
+     "carriers": 103,
+     "without": 131,
+     "found": 51,
+     "missed": 52,
+     "false_alarms": 0,
+     "true_negatives": 131,
+     "recall": 0.4951,
+     "recall_ci": [
+      0.4005,
+      0.5901
+     ],
+     "precision": 1.0,
+     "precision_ci": [
+      0.93,
+      1.0
+     ],
+     "accuracy": 0.7778,
+     "accuracy_if_never_present": 0.5598,
+     "balanced_accuracy": 0.7476,
+     "auroc": 0.9992,
+     "who": "adults"
+    },
+    "AMLCG": {
+     "carriers": 82,
+     "without": 164,
+     "found": 0,
+     "missed": 82,
+     "false_alarms": 0,
+     "true_negatives": 164,
+     "recall": 0.0,
+     "recall_ci": [
+      0.0,
+      0.0448
+     ],
+     "precision": 0.0,
+     "precision_ci": null,
+     "accuracy": 0.6667,
+     "accuracy_if_never_present": 0.6667,
+     "balanced_accuracy": 0.5,
+     "auroc": 0.9929,
+     "who": "adults"
+    },
+    "TCGA-LAML": {
+     "carriers": 36,
+     "without": 115,
+     "found": 7,
+     "missed": 29,
+     "false_alarms": 0,
+     "true_negatives": 115,
+     "recall": 0.1944,
+     "recall_ci": [
+      0.0975,
+      0.3503
+     ],
+     "precision": 1.0,
+     "precision_ci": [
+      0.6457,
+      1.0
+     ],
+     "accuracy": 0.8079,
+     "accuracy_if_never_present": 0.7616,
+     "balanced_accuracy": 0.5972,
+     "auroc": 0.9842,
+     "who": "adults"
+    },
+    "TARGET-AML": {
+     "carriers": 138,
+     "without": 1377,
+     "found": 14,
+     "missed": 124,
+     "false_alarms": 0,
+     "true_negatives": 1377,
+     "recall": 0.1014,
+     "recall_ci": [
+      0.0614,
+      0.1631
+     ],
+     "precision": 1.0,
+     "precision_ci": [
+      0.7847,
+      1.0
+     ],
+     "accuracy": 0.9182,
+     "accuracy_if_never_present": 0.9089,
+     "balanced_accuracy": 0.5507,
+     "auroc": 0.9712,
+     "who": "children"
+    }
+   },
+   "passes_the_plan_rule_in_adults": false
+  },
+  "FLT3_ITD": {
+   "categories": [
+    "FLT3_ITD"
+   ],
+   "cut_off": 0.3921,
+   "beataml_cv": {
+    "carriers": 158,
+    "without": 511,
+    "found": 123,
+    "missed": 35,
+    "false_alarms": 35,
+    "true_negatives": 476,
+    "recall": 0.7785,
+    "recall_ci": [
+     0.7076,
+     0.8362
+    ],
+    "precision": 0.7785,
+    "precision_ci": [
+     0.7076,
+     0.8362
+    ],
+    "accuracy": 0.8954,
+    "accuracy_if_never_present": 0.7638,
+    "balanced_accuracy": 0.855,
+    "auroc": 0.9122
+   },
+   "cohorts": {
+    "Leucegene": {
+     "carriers": 220,
+     "without": 471,
+     "found": 143,
+     "missed": 77,
+     "false_alarms": 3,
+     "true_negatives": 468,
+     "recall": 0.65,
+     "recall_ci": [
+      0.5849,
+      0.71
+     ],
+     "precision": 0.9795,
+     "precision_ci": [
+      0.9413,
+      0.993
+     ],
+     "accuracy": 0.8842,
+     "accuracy_if_never_present": 0.6816,
+     "balanced_accuracy": 0.8218,
+     "auroc": 0.9311,
+     "worst_case_second_samples": {
+      "dropped_correct_calls": 35,
+      "recall_lower_bound": 0.5118,
+      "precision_lower_bound": 0.9235
+     },
+     "who": "adults"
+    },
+    "Leucegene HiSeq": {
+     "carriers": 145,
+     "without": 307,
+     "found": 93,
+     "missed": 52,
+     "false_alarms": 2,
+     "true_negatives": 305,
+     "recall": 0.6414,
+     "recall_ci": [
+      0.5606,
+      0.7149
+     ],
+     "precision": 0.9789,
+     "precision_ci": [
+      0.9265,
+      0.9942
+     ],
+     "accuracy": 0.8805,
+     "accuracy_if_never_present": 0.6792,
+     "balanced_accuracy": 0.8174,
+     "auroc": 0.9368,
+     "who": "adults"
+    },
+    "Leucegene NovaSeq": {
+     "carriers": 75,
+     "without": 164,
+     "found": 50,
+     "missed": 25,
+     "false_alarms": 1,
+     "true_negatives": 163,
+     "recall": 0.6667,
+     "recall_ci": [
+      0.5542,
+      0.7629
+     ],
+     "precision": 0.9804,
+     "precision_ci": [
+      0.897,
+      0.9965
+     ],
+     "accuracy": 0.8912,
+     "accuracy_if_never_present": 0.6862,
+     "balanced_accuracy": 0.8303,
+     "auroc": 0.9193,
+     "who": "adults"
+    },
+    "AMLCG": {
+     "carriers": 49,
+     "without": 197,
+     "found": 14,
+     "missed": 35,
+     "false_alarms": 1,
+     "true_negatives": 196,
+     "recall": 0.2857,
+     "recall_ci": [
+      0.1785,
+      0.4241
+     ],
+     "precision": 0.9333,
+     "precision_ci": [
+      0.7018,
+      0.9881
+     ],
+     "accuracy": 0.8537,
+     "accuracy_if_never_present": 0.8008,
+     "balanced_accuracy": 0.6403,
+     "auroc": 0.8712,
+     "who": "adults"
+    },
+    "TCGA-LAML": {
+     "carriers": 33,
+     "without": 118,
+     "found": 20,
+     "missed": 13,
+     "false_alarms": 7,
+     "true_negatives": 111,
+     "recall": 0.6061,
+     "recall_ci": [
+      0.4368,
+      0.7532
+     ],
+     "precision": 0.7407,
+     "precision_ci": [
+      0.5532,
+      0.8683
+     ],
+     "accuracy": 0.8675,
+     "accuracy_if_never_present": 0.7815,
+     "balanced_accuracy": 0.7734,
+     "auroc": 0.9174,
+     "who": "adults"
+    },
+    "TARGET-AML": {
+     "carriers": 252,
+     "without": 1273,
+     "found": 86,
+     "missed": 166,
+     "false_alarms": 2,
+     "true_negatives": 1271,
+     "recall": 0.3413,
+     "recall_ci": [
+      0.2855,
+      0.4018
+     ],
+     "precision": 0.9773,
+     "precision_ci": [
+      0.9209,
+      0.9937
+     ],
+     "accuracy": 0.8898,
+     "accuracy_if_never_present": 0.8348,
+     "balanced_accuracy": 0.6698,
+     "auroc": 0.9058,
+     "who": "children"
+    }
+   },
+   "passes_the_plan_rule_in_adults": false
+  },
+  "DNMT3A": {
+   "categories": [
+    "DNMT3A_R882",
+    "DNMT3A_nonR882"
+   ],
+   "cut_off": 0.1795,
+   "beataml_cv": {
+    "carriers": 138,
+    "without": 477,
+    "found": 91,
+    "missed": 47,
+    "false_alarms": 50,
+    "true_negatives": 427,
+    "recall": 0.6594,
+    "recall_ci": [
+     0.577,
+     0.7332
+    ],
+    "precision": 0.6454,
+    "precision_ci": [
+     0.5635,
+     0.7195
+    ],
+    "accuracy": 0.8423,
+    "accuracy_if_never_present": 0.7756,
+    "balanced_accuracy": 0.7773,
+    "auroc": 0.8646
+   },
+   "cohorts": {
+    "Leucegene": {
+     "carriers": 200,
+     "without": 459,
+     "found": 159,
+     "missed": 41,
+     "false_alarms": 154,
+     "true_negatives": 305,
+     "recall": 0.795,
+     "recall_ci": [
+      0.7337,
+      0.8451
+     ],
+     "precision": 0.508,
+     "precision_ci": [
+      0.4528,
+      0.5629
+     ],
+     "accuracy": 0.7041,
+     "accuracy_if_never_present": 0.6965,
+     "balanced_accuracy": 0.7297,
+     "auroc": 0.8245,
+     "worst_case_second_samples": {
+      "dropped_correct_calls": 35,
+      "recall_lower_bound": 0.6804,
+      "precision_lower_bound": 0.3887
+     },
+     "who": "adults"
+    },
+    "Leucegene HiSeq": {
+     "carriers": 116,
+     "without": 309,
+     "found": 89,
+     "missed": 27,
+     "false_alarms": 96,
+     "true_negatives": 213,
+     "recall": 0.7672,
+     "recall_ci": [
+      0.6825,
+      0.8348
+     ],
+     "precision": 0.4811,
+     "precision_ci": [
+      0.4102,
+      0.5527
+     ],
+     "accuracy": 0.7106,
+     "accuracy_if_never_present": 0.7271,
+     "balanced_accuracy": 0.7283,
+     "auroc": 0.8235,
+     "who": "adults"
+    },
+    "Leucegene NovaSeq": {
+     "carriers": 84,
+     "without": 150,
+     "found": 70,
+     "missed": 14,
+     "false_alarms": 58,
+     "true_negatives": 92,
+     "recall": 0.8333,
+     "recall_ci": [
+      0.7395,
+      0.898
+     ],
+     "precision": 0.5469,
+     "precision_ci": [
+      0.4605,
+      0.6305
+     ],
+     "accuracy": 0.6923,
+     "accuracy_if_never_present": 0.641,
+     "balanced_accuracy": 0.7233,
+     "auroc": 0.8187,
+     "who": "adults"
+    },
+    "AMLCG": {
+     "carriers": 78,
+     "without": 168,
+     "found": 22,
+     "missed": 56,
+     "false_alarms": 5,
+     "true_negatives": 163,
+     "recall": 0.2821,
+     "recall_ci": [
+      0.1943,
+      0.3903
+     ],
+     "precision": 0.8148,
+     "precision_ci": [
+      0.633,
+      0.9182
+     ],
+     "accuracy": 0.752,
+     "accuracy_if_never_present": 0.6829,
+     "balanced_accuracy": 0.6261,
+     "auroc": 0.8013,
+     "who": "adults"
+    },
+    "TCGA-LAML": {
+     "carriers": 35,
+     "without": 116,
+     "found": 25,
+     "missed": 10,
+     "false_alarms": 22,
+     "true_negatives": 94,
+     "recall": 0.7143,
+     "recall_ci": [
+      0.5494,
+      0.8367
+     ],
+     "precision": 0.5319,
+     "precision_ci": [
+      0.3923,
+      0.6667
+     ],
+     "accuracy": 0.7881,
+     "accuracy_if_never_present": 0.7682,
+     "balanced_accuracy": 0.7623,
+     "auroc": 0.8363,
+     "who": "adults"
+    }
+   },
+   "passes_the_plan_rule_in_adults": false
+  }
+ }
+}
