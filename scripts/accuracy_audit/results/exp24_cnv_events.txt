@@ -1,0 +1,7 @@
+TARGET-AML 1545 primary marrows | bone-marrow blasts: median 70%, under 20%: 46, unknown: 59
+monosomy 7  n=1492 cases= 29 | AUROC 0.963 | best balanced cut: recall  93%, precision  26% (77 false alarms), balanced accuracy 93.9%
+del7q       n=1492 cases= 49 | AUROC 0.636 | best balanced cut: recall  61%, precision   6% (511 false alarms), balanced accuracy 62.9%
+trisomy 8   n=1492 cases=158 | AUROC 0.810 | best balanced cut: recall  68%, precision  30% (251 false alarms), balanced accuracy 74.8%
+monosomy 5  too few cases (1)
+del5q       n=1492 cases= 13 | AUROC 0.827 | best balanced cut: recall  77%, precision  12% (70 false alarms), balanced accuracy 86.1%
+trisomy 21  n=1492 cases= 36 | AUROC 0.665 | best balanced cut: recall  50%, precision   6% (286 false alarms), balanced accuracy 65.2%

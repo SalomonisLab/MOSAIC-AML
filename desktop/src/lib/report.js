@@ -191,7 +191,17 @@ export function verdictOf(r) {
 export function fusionVerdictOf(p) {
   const prob = num(p && p.calibrated_probability);
   if (prob === null) return p && p.call === "present" ? { level: "flag", text: "present" } : { level: "none", text: "absent" };
-  return likelihoodLabel({ calibrated_probability: prob });
+  const v = likelihoodLabel({ calibrated_probability: prob });
+  return v.text === "likely" && cappedAtPossible(p) ? { level: "low", text: "possible" } : v;
+}
+
+// Signatures whose "likely" rows were right too rarely to carry that word. Complex karyotype / -7 / del(7q) is only partly visible in
+// expression: 44% of its rows rated 50% or more were real in TCGA-LAML adults and 38% in TARGET-AML children, so it tops out at "possible".
+// The engine writes the ceiling into each row (word_ceiling); this list covers reports made before it did.
+export const FUSION_WORD_CEILING = { complex_or_del7: "possible" };
+export function cappedAtPossible(p) {
+  const c = (p && p.word_ceiling) || (p && FUSION_WORD_CEILING[p.fusion]);
+  return c === "possible";
 }
 
 // The likelihood at which a call is listed as a finding (Summary line, sidebar): "likely" or better.

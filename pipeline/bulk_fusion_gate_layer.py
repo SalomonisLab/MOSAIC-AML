@@ -30,8 +30,12 @@ _FUSION_META = {
               "urgent": False, "threshold": 0.50},
     "kmt2a": {"label": "KMT2A rearrangement (11q23)", "test": "KMT2A break-apart FISH / fusion RNA panel",
               "urgent": False, "threshold": 0.50},
+    # "ceiling": the highest word the report may use for this signature. Complex karyotype / -7 / del(7q) is only partly visible in
+    # expression: its rows rated 50% or more were truly positive 44% of the time in TCGA-LAML adults (31 found, 40 false alarms) and 38% in
+    # TARGET-AML children (263 found, 425 false alarms), so it is never called and never rated above "possible"
+    # (scripts/accuracy_audit, deliverables/ACCURACY_PLAN.md).
     "complex_or_del7": {"label": "Complex karyotype / -7 / del(7q)", "test": "Conventional karyotype + chr7 FISH",
-                        "urgent": False, "threshold": 0.55},
+                        "urgent": False, "threshold": 0.55, "ceiling": "possible"},
 }
 
 
@@ -168,7 +172,8 @@ def predict_bulk_fusions(ser: pd.Series, model_path: str = FUSION_PKL) -> dict:
         prob = float(expit(m["platt_a"] * dec + m["platt_b"]))
         pct = float(np.searchsorted(m["oof_sorted"], dec, side="right") / max(len(m["oof_sorted"]), 1))
         meta = _FUSION_META.get(cat, {"label": cat, "test": "Karyotype + FISH", "urgent": False, "threshold": 0.50})
-        called = prob >= meta["threshold"]
+        ceiling = meta.get("ceiling")
+        called = prob >= meta["threshold"] and not ceiling        # a signature with a word ceiling is a lead, never a call
         preds.append({
             "fusion": cat,
             "label": meta["label"],
@@ -178,6 +183,7 @@ def predict_bulk_fusions(ser: pd.Series, model_path: str = FUSION_PKL) -> dict:
             "cv_auroc": m.get("cv_auroc"),
             "external_fimm_auroc": (m.get("external_fimm") or {}).get("auroc"),
             "urgent_apl_screen": bool(called and meta["urgent"]),
+            "word_ceiling": ceiling,
             "confirmatory_test": meta["test"],
             "source": "bulk_rna_fusion_signature (predicted — confirm by FISH/RT-PCR)",
         })

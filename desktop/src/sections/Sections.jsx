@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { CheckCircle2, CircleAlert, FlaskConical, Info, AlertTriangle } from "lucide-react";
-import { mutationRows, summaryLines, remission, drugsOf, drugCautions, survivalCurve, compositionOf, compositionUnavailableOf, referenceMismatchOf, consensusOf, sequencingOf, isUnusedVariant, UNUSED_LABEL, NOT_ASSESSED_LABEL, bulkFusionsOf, fusionVerdictOf, LIKELY_AT, POSSIBLE_AT, urgentConfirmOf, inputQcOf, gateExternalOf, describeFailure, baseName, stripPaths, pct, num, splitCategory } from "../lib/report.js";
+import { mutationRows, summaryLines, remission, drugsOf, drugCautions, survivalCurve, compositionOf, compositionUnavailableOf, referenceMismatchOf, consensusOf, sequencingOf, isUnusedVariant, UNUSED_LABEL, NOT_ASSESSED_LABEL, bulkFusionsOf, fusionVerdictOf, cappedAtPossible, LIKELY_AT, POSSIBLE_AT, urgentConfirmOf, inputQcOf, gateExternalOf, describeFailure, baseName, stripPaths, pct, num, splitCategory } from "../lib/report.js";
 import { VALIDATION } from "../lib/validation.js";
 import { LikelihoodBar, SurvivalChart, FractionBars } from "../components/Charts.jsx";
 import { ReportBanners } from "../components/ReportMeta.jsx";
@@ -212,7 +212,22 @@ function FusionVerdict({ p }) {
   if (v.level === "flag") return <span className="call yes"><CheckCircle2 size={14} /> present</span>;
   if (prob === null) return <span className="call no">absent</span>;
   const cut = ` The signature's own screening call: ${p.call === "present" ? "flagged" : "not flagged"}${p.urgent_apl_screen ? " (the APL screen is set sensitive on purpose, so a lower score is still flagged for same-day confirmation)" : ""}.`;
-  return <VerdictBadge v={v} title={`Likelihood ${pct(prob)}: of reference patients whose score was this high, about ${pct(prob)} truly had it.${cut}`} />;
+  return <VerdictBadge v={v} title={`Likelihood ${pct(prob)}: of reference patients whose score was this high, about ${pct(prob)} truly had it.${cut}${cappedAtPossible(p) ? ` ${ceilingNote(p.fusion)}` : ""}`} />;
+}
+
+// Why a signature never reads "likely": how often its flagged rows were real in the cohorts it was checked on.
+function ceilingNote(fusion) {
+  const ev = VALIDATION.fusions && VALIDATION.fusions[fusion];
+  const cohorts = ev ? [[VALIDATION.external.name, ev.tcga], [(VALIDATION.children || {}).name, ev.target]] : [];
+  const parts = cohorts.filter(([, c]) => c && c.found + c.false_alarms > 0).map(([name, c]) => `${Math.round((100 * c.found) / (c.found + c.false_alarms))}% in ${name}`);
+  return `It is never rated above possible: it is only partly visible in expression${parts.length ? `, and the rows it flagged were real only ${parts.join(" and ")}` : ""}.`;
+}
+
+// The row is drawn from the word it carries (an older report may still say "present" for a signature that now tops out at "possible");
+// the urgent APL screen keeps its emphasis from the lowest score at which it flags.
+function fusionRowClass(p) {
+  const l = fusionVerdictOf(p).level;
+  return p.urgent_apl_screen || l === "medium" || l === "flag" ? "present" : l === "low" ? "weak-present" : "";
 }
 
 const alarms = (n) => `${n} false alarm${n === 1 ? "" : "s"}`;
@@ -340,7 +355,7 @@ export function Mutations({ report, showAll = false }) {
               {fusionShown.map((p) => {
                 const ev = fusionEvidence[p.fusion];
                 return (
-                <tr key={p.fusion} className={p.call === "present" ? "present" : ""}>
+                <tr key={p.fusion} className={fusionRowClass(p)}>
                   <td>
                     <b>{p.label}</b>
                     {p.urgent_apl_screen && <span className="chip warn" style={{ marginLeft: 6 }}>URGENT FISH</span>}

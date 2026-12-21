@@ -765,6 +765,12 @@ def parse_typed_mutation(raw: Any) -> dict[str, Any]:
             return _typed_result(str(raw), reason="not recognised as an AML gene, a fusion name or a karyotype")
         flag, why = _match_typed_karyotype(text)
     if flag:
+        # A bracket after the karyotype may hold the bands, but it can also hold a word: 't(15;17) (neg)', 'inv(16) (not detected)',
+        # 't(8;21) (?)'. A negative or uncertain word anywhere in the text is read like any other typed negative; without this check
+        # 't(15;17) (neg)' was accepted as a positive APL finding and raised the same-day APL alert.
+        not_found = _typed_not_a_finding(text, trailing_dash=False)
+        if not_found:
+            return _typed_result(str(raw), reason=not_found)
         return _typed_result(str(raw), status=TYPED_ACCEPTED, kind="cytogenetic", token=flag,
                              reason="cytogenetic finding mapped to the engine flag %s" % flag)
     if why:

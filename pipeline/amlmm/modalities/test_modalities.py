@@ -1228,6 +1228,10 @@ class TestRound10ReaderFixes(unittest.TestCase):
         "FLT3 D600_L601insFY pending", "WT1 R394fs suspected", "TP53 R248_G249del likely", "I836del possible",
         "TP53 R175H possible", "TP53 R175H excluded", "TP53 R175H ?", "NPM1 excluded", "NPM1 possible", "FLT3 ITD ?", "FLT3 pending",
         "t(15;17) possible", "t(9;11) ?",
+        # a word in a bracket after the karyotype is not its bands: these used to be read as a positive finding (and 't(15;17) (neg)'
+        # raised the same-day APL alert)
+        "t(15;17) (neg)", "t(15;17) (negative)", "t(15;17) (not detected)", "t(15;17) (?)", "t(15;17) [neg]", "inv(16) (neg)",
+        "inv(16) (pending)", "t(8;21) (negative)", "t(9;11) (neg)", "-7 (neg)", "del(7q) (absent)",
     ]
 
     @staticmethod
@@ -1666,6 +1670,21 @@ class TestRound10ReaderFixes(unittest.TestCase):
         for s, flag in (("t(15;17)(q24;q21)", "t15_17"), ("t(8;21)(q22;q22)", "t8_21"), ("t(16;16)(p13;q22)", "inv16"),
                         ("t(3;3)(q21;q26)", "inv3"), ("t(9;22)(q34;q11)", "t9_22"), ("t(6;9)(p23;q34)", "t6_9")):
             self.assertEqual(parse(s)["token"], flag, s)
+
+    def test_bands_in_a_bracket_are_still_read_and_a_negated_bracket_raises_no_apl_alert(self):
+        """The bracket after a karyotype may hold its bands ('t(15;17)(q24;q21)'): those are kept. A word in the bracket is not bands."""
+        import ingest_patient as IP
+        from amlmm.modalities.vcf_fusion_ingest import parse_typed_mutation as parse
+        for s, flag in (("t(15;17)(q24;q21)", "t15_17"), ("t(15;17) (q24;q21)", "t15_17"), ("t(8;21)(q22;q22)", "t8_21"), ("inv(16)(p13.1q22)", "inv16"),
+                        ("t(9;11)(p22;q23)", "kmt2a"), ("del(7)(q22q36)", "del7"), ("t(15;17)+", "t15_17")):
+            self.assertEqual((parse(s)["status"], parse(s)["token"]), ("accepted", flag), s)
+        for s in ("t(15;17) (neg)", "t(15;17) (negative)", "t(15;17) (not detected)"):
+            self.assertEqual(parse(s)["status"], "unrecognized", s)
+            self.assertIn("negative", parse(s)["reason"], s)
+            self.assertEqual(IP.normalize_mutations([s]), ([], [s]), s)
+            self.assertEqual(IP._accepted_typed_tokens([s]), [], s)
+        # next to a real finding, only the real one is used
+        self.assertEqual(IP.normalize_mutations(["t(15;17) (neg)", "NPM1"]), (["NPM1"], ["t(15;17) (neg)"]))
 
 
 if __name__ == "__main__":

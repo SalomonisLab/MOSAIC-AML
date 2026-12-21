@@ -1194,18 +1194,42 @@ test("fusionVerdictOf uses the Mutations table's words and bands; the signature'
   assert.equal(R.fusionVerdictOf({ call: "absent" }).text, "absent");
 });
 
+test("fusionVerdictOf: complex karyotype / -7 never reads likely (44% and 38% of its flagged rows were real); the other signatures still can", () => {
+  const f = (fusion, p, extra = {}) => R.fusionVerdictOf({ fusion, call: "absent", calibrated_probability: p, ...extra });
+  assert.deepEqual(f("complex_or_del7", 0.95), { level: "low", text: "possible" });          // capped: a report made before the engine wrote word_ceiling
+  assert.deepEqual(f("complex_or_del7", 0.95, { word_ceiling: "possible" }), { level: "low", text: "possible" });
+  assert.equal(f("complex_or_del7", 0.5).text, "possible");
+  assert.equal(f("complex_or_del7", 0.35).text, "possible");                                  // under the ceiling, the bands are the same
+  assert.equal(f("complex_or_del7", 0.1).text, "unlikely");
+  assert.equal(f("kmt2a", 0.95).text, "likely");
+  assert.equal(f("t8_21", 0.95, { word_ceiling: null }).text, "likely");
+  assert.equal(f("kmt2a", 0.95, { word_ceiling: "possible" }).text, "possible");               // the engine's ceiling is honoured for any signature
+  assert.equal(R.cappedAtPossible({ fusion: "complex_or_del7" }), true);
+  assert.equal(R.cappedAtPossible({ fusion: "inv16" }), false);
+});
+
 test("Fusion screen: rows read in words, never 'absent' beside 51% or 'present' beside 50%", async () => {
   const rows = FUSION_ROWS({ complex_or_del7: { call: "absent", calibrated_probability: 0.51 }, t15_17: { call: "present", calibrated_probability: 0.47 }, kmt2a: { call: "present", calibrated_probability: 0.5 } });
   const page = text(await render("Mutations", { report: fusionReport(rows) }));
   assert.match(page, /Assessment/);
-  assert.match(page, /Complex karyotype \/ del\(7q\) likely/);
+  assert.match(page, /Complex karyotype \/ del\(7q\) possible/);                              // 51%, but this signature never reads likely
   assert.match(page, /PML::RARA \(t\(15;17\) APL\) URGENT FISH possible/);
   assert.match(page, /KMT2A rearranged likely/);
-  assert.match(page, /2 of 5 fusion signatures screened were rated likely\./);
+  assert.match(page, /1 of 5 fusion signatures screened was rated likely\./);
   assert.doesNotMatch(page, /\babsent\b|\bpresent\b|\bCalled\b/);
   const markup = html(await loadUi(), (await loadUi()).createElement((await loadUi()).Mutations, { report: fusionReport(rows) }));
   assert.match(markup, /The signature&#x27;s own screening call: not flagged\./);                 // the cut-off call is kept in the hover text
   assert.match(markup, /The signature&#x27;s own screening call: flagged \(the APL screen is set sensitive on purpose/);
+  // the capped signature says why in its hover text, with the measured shares from the evidence file
+  const FV = (await import("../src/lib/validation.js")).VALIDATION.fusions.complex_or_del7;
+  const share = (c) => Math.round((100 * c.found) / (c.found + c.false_alarms));
+  assert.ok(markup.includes(`It is never rated above possible: it is only partly visible in expression, and the rows it flagged were real only ${share(FV.tcga)}% in TCGA-LAML and ${share(FV.target)}% in TARGET-AML.`));
+  assert.equal(markup.split("It is never rated above possible").length - 1, 1);                // and only on that one row
+  // drawn like its word: possible is a weak row, not a call, even when an older report says "present" for it
+  assert.match(markup, /<tr class="weak-present"><td><b>Complex karyotype/);
+  const older = html(await loadUi(), (await loadUi()).createElement((await loadUi()).Mutations, { report: fusionReport(FUSION_ROWS({ complex_or_del7: { call: "present", calibrated_probability: 0.9 } })) }));
+  assert.match(older, /<tr class="weak-present"><td><b>Complex karyotype/);
+  assert.match(markup, /<tr class="present"><td><b>PML::RARA \(t\(15;17\) APL\)/);                // the urgent APL screen keeps its emphasis at 47%
   // a report whose fusion rows carry no likelihood keeps the model's present / absent wording
   const old = text(await render("Mutations", { report: fusionReport([{ fusion: "t8_21", label: "RUNX1::RUNX1T1 (t(8;21))", call: "present", confirmatory_test: "FISH" }]) }));
   assert.match(old, /RUNX1::RUNX1T1 \(t\(8;21\)\) present/);
