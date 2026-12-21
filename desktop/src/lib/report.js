@@ -172,7 +172,13 @@ export function likelihoodLabel(r) {
 }
 
 export function isWeakCall(r) {
-  return Boolean(r && typeof r.confidence === "string" && r.confidence.startsWith("abstain"));
+  return Boolean(r && typeof r.confidence === "string" && r.confidence.startsWith("abstain") && !ratedByReads(r));
+}
+
+// A category the expression model cannot rate that the patient's RNA reads rate alone: the engine gives it a likelihood and the scope "reads_only", and leaves the
+// "abstain" confidence on it so that the treatment, drug-response and survival sections go on ignoring it. Here it is a rated row like any other.
+export function ratedByReads(r) {
+  return Boolean(r && r.calibration_scope === "reads_only" && num(r.calibrated_probability) !== null);
 }
 
 // What the Mutations table says in its first column: the likelihood in words, never the model's raw present/absent cut-off call
@@ -356,7 +362,7 @@ export function mutationRows(report) {
     const supplied = r.supplied_truth === "present";
     return {
       category: r.mutation, gene, variant, call: r.call, present: r.call === "present",
-      weak, confidentPresent: r.call === "present" && !weak,
+      weak, confidentPresent: r.call === "present" && !weak, readsAlone: ratedByReads(r),
       // what the table says, and whether the row is listed without "Show all": sequenced, or rated possible or better
       // (an unrated row of an old report is listed when the model flagged it)
       verdict,

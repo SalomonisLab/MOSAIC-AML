@@ -6,7 +6,7 @@ export const READS_EVIDENCE = {
   "generated": "2026-12-21",
   "files": {
     "pipeline/rna_reads_catalogue.json": "84165bad223efdc0f6e788bfbeac49333f9a1d7bd8d3c0403817ec4df39a156f",
-    "pipeline/rna_reads_rates.json": "2addb4e2a4680de264bc2602c7cf0d4c31e08b19f5ce8446d30d001832a90ea3"
+    "pipeline/rna_reads_rates.json": "082a269e2354797cf33d63e4b7a160163896545250cc45799a32509125dd2a9e"
   },
   "grade": {
     "alt_reads": 10,
@@ -17,7 +17,7 @@ export const READS_EVIDENCE = {
     "specimens": 450,
     "donors": 410,
     "categories": 44,
-    "categories_with_reads": 41,
+    "categories_with_reads": 43,
     "expression": {
       "rows": 17994,
       "carriers": 962,
@@ -42,12 +42,12 @@ export const READS_EVIDENCE = {
         "rows": 860
       },
       "possible": {
-        "mutated": 61,
-        "rows": 200
+        "mutated": 69,
+        "rows": 223
       },
       "unlikely": {
-        "mutated": 134,
-        "rows": 16934
+        "mutated": 126,
+        "rows": 16911
       }
     },
     "hotspot": {
@@ -112,23 +112,23 @@ export const READS_EVIDENCE = {
           "rows": 912
         },
         "possible": {
-          "mutated": 73,
-          "rows": 235
+          "mutated": 81,
+          "rows": 258
         },
         "unlikely": {
-          "mutated": 186,
-          "rows": 19338
+          "mutated": 178,
+          "rows": 19315
         }
       }
     },
     "findings": {
       "strong": {
-        "real": 701,
-        "not_mutated": 57
+        "real": 702,
+        "not_mutated": 59
       },
       "weak": {
         "real": 67,
-        "not_mutated": 79
+        "not_mutated": 83
       }
     },
     "donor_folds": {
@@ -137,8 +137,8 @@ export const READS_EVIDENCE = {
         767
       ],
       "unlikely_real": [
-        130,
-        135
+        118,
+        126
       ],
       "false_likely": [
         92,
@@ -146,11 +146,11 @@ export const READS_EVIDENCE = {
       ]
     },
     "missense": {
-      "categories": 22,
+      "categories": 24,
       "ceiling": 0.39,
       "only": {
-        "real": 74,
-        "not_mutated": 189
+        "real": 85,
+        "not_mutated": 203
       }
     }
   },

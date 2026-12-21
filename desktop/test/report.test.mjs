@@ -1497,3 +1497,115 @@ test("v0.2.7: a suspected-APL call with no junction read behind it reads exactly
     assert.match(text(banner), /SUSPECTED APL \(RNA signature\):.*Predicted from expression, NOT sequenced — order SAME-DAY PML::RARA FISH \/ RT-PCR\./);
   }
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// v0.2.10: a category the expression model cannot rate (CBL and SMC1A) is rated by the patient's RNA reads alone, never above 49%.
+// The rows below are what the engine writes for such a category (pipeline/test_rna_reads.py, ReadsAloneTests, makes the same rows with the real steps), so these
+// tests read the fields the engine really sets: the abstain confidence stays on the row, the scope is "reads_only", the call is "absent", and there is no
+// expression likelihood to keep.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const ENGINE_ROW = { cohort_percentile: 0.31, cv_auroc: 0.334, heldout_auc: null, n_pos_train: 13, probability: 0.31, threshold: 0.8, supplied_truth: null,
+  source: "bulk_rna (BeatAML-trained, variant-level)", confidence: "abstain: weak (CV AUROC 0.33)", call: "absent" };
+const CBL_STRONG = "30 of 100 RNA reads show the change (chr11:119278000 C>T nonsense Q10*, 30.0%)";
+const CBL_WEAK = "4 of 60 RNA reads show the change (chr11:119278000 C>T nonsense Q10*, 7.0%)";
+const SMC1A_NONE = "RNA reads cover the gene (200 reads per base on average) and show no nonsense, frameshift or splice-site change; missense changes were not examined";
+const aloneBasis = (found, share) => `chance this is mutated, from the patient's RNA reads alone: ${found}. The expression model cannot rate this gene; ${share}% of the BeatAML patients carry it, and from the reads alone the likelihood is shown as at most 49%.`;
+const ALONE_CBL = { ...ENGINE_ROW, mutation: "CBL", calibrated_probability: 0.49, calibration_scope: "reads_only", expression_call: "absent", calibration_basis: aloneBasis(CBL_STRONG, "2.1"),
+  read_evidence: { status: "positive", support: "strong", source: "denovo", alt_reads: 30, depth: 100, vaf: 0.3, site: "chr11:119278000 C>T nonsense Q10*", log_likelihood_ratio: 4.741, sentence: CBL_STRONG, auroc_with_reads: 0.841 } };
+const ALONE_CBL_WEAK = { ...ALONE_CBL, calibrated_probability: 0.2315, calibration_basis: aloneBasis(CBL_WEAK, "2.1"),
+  read_evidence: { ...ALONE_CBL.read_evidence, support: "weak", alt_reads: 4, depth: 60, vaf: 0.07, log_likelihood_ratio: 2.635, sentence: CBL_WEAK } };
+const ALONE_SMC1A = { ...ENGINE_ROW, mutation: "SMC1A", calibrated_probability: 0.0114, calibration_scope: "reads_only", expression_call: "absent", calibration_basis: aloneBasis(SMC1A_NONE, "1.6"),
+  read_evidence: { status: "negative", source: "denovo", alt_reads: null, depth: null, vaf: null, site: null, log_likelihood_ratio: -0.358, sentence: SMC1A_NONE, auroc_with_reads: 0.982 } };
+// the same category when the reads say nothing: the engine leaves it as the weak model left it, with the reads' sentence attached
+const UNRATED_SMC1A = { ...ENGINE_ROW, mutation: "SMC1A", calibrated_probability: null, calibration_scope: "abstained", calibration_basis: "abstained: model CV accuracy below reliability floor",
+  read_evidence: { status: "low_coverage", source: "denovo", alt_reads: null, depth: null, vaf: null, site: null, log_likelihood_ratio: 0.0, sentence: "too few RNA reads cover the site to say", auroc_with_reads: 0.982 } };
+const aloneReport = (rows, rr = {}) => labelReport(rows, { rna_reads: { available: true, source: "patient.bam", profile: { validated: true }, categories_with_reads: 2, probabilities_changed: 2, notes: [], ...rr } });
+const ALONE_BOTH = { reads_alone: { rated: ["CBL", "SMC1A"], ceiling: 0.49 } };
+
+test("v0.2.10: a row the reads rate alone is a rated row, not a weak model's: 49% reads as possible and never likely, and a row the reads could not rate stays not rated", () => {
+  assert.equal(R.ratedByReads(ALONE_CBL), true);
+  assert.equal(R.isWeakCall(ALONE_CBL), false);
+  assert.deepEqual(R.verdictOf(ALONE_CBL), { level: "low", text: "possible" });
+  assert.deepEqual(R.verdictOf(ALONE_CBL_WEAK), { level: "low", text: "possible" });
+  assert.deepEqual(R.verdictOf(ALONE_SMC1A), { level: "none", text: "unlikely" });
+  assert.equal(R.ratedByReads(UNRATED_SMC1A), false);
+  assert.equal(R.isWeakCall(UNRATED_SMC1A), true);
+  assert.deepEqual(R.verdictOf(UNRATED_SMC1A), { level: "unrated", text: "not rated" });
+  // only the engine's own marker together with a number lifts the abstention
+  for (const odd of [{ calibration_scope: "abstained" }, { calibration_scope: "expression+reads" }, { calibration_scope: undefined }, { calibrated_probability: null }, { calibrated_probability: "0.49" }, { calibrated_probability: NaN }]) {
+    const r = { ...ALONE_CBL, ...odd };
+    assert.equal(R.ratedByReads(r), false, JSON.stringify(odd));
+    assert.equal(R.isWeakCall(r), true, JSON.stringify(odd));
+    assert.equal(R.verdictOf(r).text, "not rated", JSON.stringify(odd));
+  }
+  assert.equal(R.ratedByReads(null), false);
+  assert.equal(R.ratedByReads(undefined), false);
+  // a row the expression model rates is not touched by this
+  const plain = lrow("KRAS_G12", "present", 0.04, { calibration_scope: "expression+reads" });
+  assert.equal(R.ratedByReads(plain), false);
+  assert.equal(R.isWeakCall(plain), false);
+});
+
+test("v0.2.10: mutationRows marks the rows the reads rate alone, lists one from 20% up, sorts it among the rated rows and leaves the unrated weak model last", () => {
+  const rows = R.mutationRows(aloneReport([weakRow("SETBP1"), ALONE_SMC1A, lrow("KRAS_G12", "present", 0.04), ALONE_CBL, lrow("FLT3_ITD", "present", 0.91)], ALONE_BOTH));
+  assert.deepEqual(rows.map((r) => r.category), ["FLT3_ITD", "CBL", "KRAS_G12", "SMC1A", "SETBP1"]);
+  assert.deepEqual(rows.map((r) => r.readsAlone), [false, true, false, true, false]);
+  assert.deepEqual(rows.map((r) => r.weak), [false, false, false, false, true]);
+  assert.deepEqual(rows.map((r) => r.verdict.text), ["likely", "possible", "unlikely", "unlikely", "not rated"]);
+  assert.deepEqual(rows.map((r) => r.notable), [true, true, false, false, false]);
+  const cbl = rows[1];
+  assert.equal(cbl.calibrated, 0.49);
+  assert.equal(cbl.call, "absent");
+  assert.equal(cbl.confidentPresent, false);                      // the reads alone never make a finding
+  assert.equal(cbl.expressionProbability, null);                  // the expression model gave no likelihood
+  assert.equal(cbl.calibrationScope, "reads_only");
+  assert.equal(cbl.reads.status, "positive");
+  assert.match(cbl.basis, /^chance this is mutated, from the patient's RNA reads alone: 30 of 100 RNA reads/);
+  // a report from before this release (no reads-only rows) has no row marked
+  assert.ok(R.mutationRows(readsReport()).every((r) => r.readsAlone === false));
+});
+
+test("v0.2.10: the Mutations table shows a row the reads rate alone like a rated row: its words and bar, 'reads only' for its accuracy, the engine's sentence on hover, no cut-off call, no abstain chip", async () => {
+  const markup = await render("Mutations", { report: aloneReport([lrow("FLT3_ITD", "present", 0.91), ALONE_CBL, ALONE_SMC1A, weakRow("SETBP1")], ALONE_BOTH), showAll: true });
+  const rowOf = (gene) => text("<tr" + (markup.split("<tr").find((s) => s.includes(`<b>${gene}</b>`)) || ""));
+  assert.match(rowOf("CBL"), /reads show it .*possible .*49%.*reads only/);
+  assert.match(rowOf("SMC1A"), /reads do not .*unlikely .*1%.*reads only/);
+  assert.doesNotMatch(rowOf("CBL") + rowOf("SMC1A"), /abstain|not rated|internal only|CV 0\.33|Ext /);
+  assert.match(rowOf("SETBP1"), /not rated .*abstain/);                                  // the weak model with no reads behind it keeps its chip
+  assert.doesNotMatch(rowOf("FLT3"), /reads only/);
+  assert.equal((markup.match(/>reads only</g) || []).length, 2);
+  // the hover is the engine's own sentence, with the likelihood first; the model's cut-off call is not given for a row the model did not rate
+  assert.match(markup, /Likelihood 49%\. Chance this is mutated, from the patient&#x27;s RNA reads alone: 30 of 100 RNA reads show the change \(chr11:119278000 C&gt;T nonsense Q10\*, 30\.0%\)\. The expression model cannot rate this gene; 2\.1% of the BeatAML patients carry it, and from the reads alone the likelihood is shown as at most 49%\./);
+  assert.equal((markup.match(/Model cut-off call/g) || []).length, 1);                  // the FLT3 ITD row only
+  assert.equal((markup.match(/>abstain</g) || []).length, 1);                           // the unrated weak model only
+  // the chip says what the reads found; there is no expression-alone likelihood to add to it
+  assert.match(markup, /title="30 of 100 RNA reads show the change \(chr11:119278000 C&gt;T nonsense Q10\*, 30\.0%\)\."/);
+  assert.doesNotMatch(markup, /Expression alone gave/);
+  // without Show all, the table lists it from 20% up, and a row under 20% waits
+  const short = await render("Mutations", { report: aloneReport([lrow("FLT3_ITD", "present", 0.91), ALONE_CBL, ALONE_SMC1A, weakRow("SETBP1")], ALONE_BOTH) });
+  assert.match(short, /<b>CBL<\/b>/);
+  assert.doesNotMatch(short, /<b>SMC1A<\/b>/);
+  assert.match(text(short), /Show all 4 categories/);
+});
+
+test("v0.2.10: the note names the genes the reads rate alone and what that means for the other sections; it says nothing when none was rated alone or the figures are malformed", async () => {
+  const note = async (alone) => text(await render("Mutations", { report: aloneReport([lrow("FLT3_ITD", "present", 0.91)], alone === undefined ? {} : { reads_alone: alone }) }));
+  assert.match(await note({ rated: ["CBL", "SMC1A"], ceiling: 0.49 }), /The treatment, drug-response and survival sections use these likelihoods too, so they can differ from a run without reads; their accuracy records were measured without reads\. CBL and SMC1A cannot be rated from expression \(their expression models are too weak\), so the reads alone rate them, starting from the share of BeatAML patients who carry the mutation; the likelihood is shown as at most 49%, short of likely, and those sections leave them out\./);
+  assert.match(await note({ rated: ["SMC1A"], ceiling: 0.49 }), /SMC1A cannot be rated from expression \(its expression model is too weak\), so the reads alone rate it, starting from the share of BeatAML patients who carry the mutation; the likelihood is shown as at most 49%, short of likely, and those sections leave it out\./);
+  assert.match(await note({ rated: ["CBL", "SMC1A", "FLT3_other_TKD_or_JM"], ceiling: 0.4 }), /CBL, SMC1A and FLT3 cannot be rated from expression \(their expression models are too weak\).*at most 40%/);
+  const twice = await note({ rated: ["FLT3_ITD", "FLT3_other_TKD_or_JM"], ceiling: 0.49 });             // two categories of one gene: the gene is named once
+  assert.match(twice, /FLT3 cannot be rated from expression \(their expression models are too weak\), so the reads alone rate them/);
+  assert.doesNotMatch(twice, /FLT3 and FLT3/);
+  for (const odd of [undefined, null, { rated: [], ceiling: 0.49 }, { rated: ["CBL"], ceiling: "x" }, { rated: ["CBL"] }, { rated: "CBL", ceiling: 0.49 }]) {
+    assert.doesNotMatch(await note(odd), /cannot be rated from expression|reads alone rate/, JSON.stringify(odd));
+  }
+});
+
+test("v0.2.10: the Summary counts a row the reads rate alone at its own likelihood: 49% is one possible mutation and never a likely one", () => {
+  const line = (rows) => summaryFindings(modelReport({ mutation_predictions: rows, rna_reads: { available: true, profile: { validated: true }, categories_with_reads: 2, probabilities_changed: 2 } })).find((s) => /mutation/i.test(s) && !/Midostaurin|remission|Survival/i.test(s));
+  assert.equal(line([ALONE_CBL]), "1 possible mutation (20% to 50% likelihood), none above 50%; treat as leads for sequencing.");
+  assert.equal(line([ALONE_CBL, lrow("FLT3_ITD", "present", 0.91)]), "Likely mutation: FLT3 ITD (91%). Confirm by sequencing before acting.");
+  assert.equal(line([ALONE_SMC1A]), "No mutation reached 20% likelihood from expression and RNA reads.");
+  assert.equal(line([UNRATED_SMC1A]), "No mutation was called from expression and RNA reads.");
+});

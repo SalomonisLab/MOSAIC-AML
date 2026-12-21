@@ -2,6 +2,7 @@
 
 Each test writes a small BAM file of its own (see test_bam_reader.py for the writer), counts the evidence with a miniature catalogue, and
 checks what the reads show. A last group checks the real catalogue and rates files that ship with the app."""
+import copy
 import csv
 import io
 import json
@@ -1133,6 +1134,179 @@ class MissenseCombineTests(unittest.TestCase):
         self.assertEqual(info["probabilities_changed"], 0)
 
 
+def abstained_record(cat, cv=0.334):
+    """The record of a category the expression model cannot rate, as the pipeline has it when the reads are folded in: the shape `BulkMutationPredictor.predict` gives a weak
+    category (ingest_patient adds the mutation name and the source), after the real calibration step (`calibration_utils.calibrate_predictions`) has run on it."""
+    from amlmm import calibration_utils
+    rec = {"probability": 0.31, "cohort_percentile": 0.31, "calibrated_probability": None, "calibration_basis": None, "call": "absent", "threshold": 0.8, "cv_auroc": cv,
+           "n_pos_train": 13, "confidence": "abstain: weak (CV AUROC %.2f)" % cv, "mutation": cat, "heldout_auc": None, "supplied_truth": None,
+           "source": "bulk_rna (BeatAML-trained, variant-level)"}
+    calibration_utils.calibrate_predictions([rec], None, units=({}, {}))
+    return rec
+
+
+class ReadsAloneTests(unittest.TestCase):
+    """A category the expression model cannot rate (CBL and SMC1A: cross-validated AUROC below 0.65) is rated by the patient's RNA reads alone, from the share of BeatAML
+    patients who carry it and the category's own ratios, and never above its ceiling, which is under the word "likely". The records are made by the real steps."""
+    LR = {"N": 0.2, "Tw": 5.0, "Ts": 30.0, "M": 12.0, "TwM": 40.0, "TsM": 300.0}
+    RATE = {"lr_positive_strong": 20.0, "lr_positive_weak": 4.0, "lr_negative": 0.5, "strong_min_alt_reads": 10, "strong_min_vaf": 0.15}
+    PRIOR = 0.02
+    ALONE = dict(RATE, reads_only={"prior": PRIOR, "ceiling": 0.49})
+    STRONG = {"source": "denovo", "status": "positive", "alt_reads": 30, "depth": 100, "vaf": 0.3, "site": "chr11:119278000 C>T nonsense Q10*", "gene_depth": 200.0}
+    WEAK = dict(STRONG, alt_reads=4, depth=60, vaf=0.07)
+    NEG = {"source": "denovo", "status": "negative", "gene_depth": 200.0}
+    THIN = {"source": "denovo", "status": "low_coverage", "gene_depth": 8.0}
+    M_POS = {"status": "positive", "alt_reads": 12, "depth": 60, "vaf": 0.2, "site": "chr11:119280000 A>C missense A2D", "kind": "missense"}
+    M_NEG = {"status": "negative"}
+
+    def odds(self, p0, ratio):
+        return (p0 / (1 - p0) * ratio) / (1 + p0 / (1 - p0) * ratio)
+
+    def evidence(self, entry, validated=True):
+        return {"profile": {"validated": validated}, "categories": {"CBL": entry}}
+
+    def rates(self, **over):
+        return {"categories": {"CBL": dict(self.ALONE, **over)}}
+
+    def test_a_finding_raises_the_carrier_rate_to_the_categorys_own_ceiling_and_no_further_while_other_categories_keep_the_95_percent_ceiling(self):
+        big = dict(self.ALONE, lr_positive_strong=5000.0)
+        p, llr = R.combine_probability(self.PRIOR, self.STRONG, big, validated=True)
+        self.assertEqual(p, 0.49)
+        self.assertGreater(llr, 0)
+        self.assertLess(R.READS_ONLY_CEILING, R.LIKELY_AT)                                              # the word "likely" starts at 50%
+        plain = {k: v for k, v in big.items() if k != "reads_only"}
+        self.assertEqual(R.combine_probability(self.PRIOR, self.STRONG, plain, validated=True)[0], R.MAX_PROBABILITY)
+        self.assertEqual((R._limit(plain, 0.95), R._limit(big, 0.95), R._limit(big, 0.30)), (0.95, 0.49, 0.30))      # the ceiling only ever lowers a limit
+        p, _ = R.combine_probability(self.PRIOR, self.WEAK, self.ALONE, validated=False)
+        self.assertAlmostEqual(p, self.odds(self.PRIOR, 4.0), places=6)                                 # a weak finding is below the ceiling: its ratio acts as it is
+        self.assertEqual(R.combine_probability(None, self.STRONG, self.ALONE, validated=True), (None, 0.0))      # the function rates nothing by itself: the caller gives the carrier rate
+
+    def test_the_missense_scan_is_held_to_the_same_ceiling(self):
+        scan = lambda ceiling, lr, own: dict(self.ALONE, reads_only={"prior": self.PRIOR, "ceiling": own}, missense={"lr": dict(self.LR, **lr), "ceiling": ceiling})
+        low = scan(0.39, {}, 0.15)
+        p, _ = R.combine_probability(self.PRIOR, self.NEG, low, True, self.M_POS)                      # a missense change alone: 0.02 times 12 would give 0.197
+        self.assertEqual(p, 0.15)
+        p, _ = R.combine_probability(self.PRIOR, self.STRONG, low, True, self.M_POS)                   # both findings: a category with a model reaches 95%, this one stops at its own ceiling
+        self.assertEqual(p, 0.15)
+        p, _ = R.combine_probability(self.PRIOR, self.NEG, scan(0.39, {"M": 100.0}, 0.49), True, self.M_POS)
+        self.assertEqual(p, 0.39)                                                                       # the scan's own ceiling still holds when it is the lower of the two
+        p, _ = R.combine_probability(self.PRIOR, self.NEG, low, True, self.M_NEG)
+        self.assertAlmostEqual(p, self.odds(self.PRIOR, 0.2), places=6)                                 # no finding in a scanned gene lowers it: a ceiling does not touch that
+        self.assertLess(p, self.PRIOR)
+
+    def test_the_reads_alone_rate_a_category_the_model_cannot_rate_from_its_carrier_rate(self):
+        preds = [abstained_record("CBL")]
+        info = R.apply_to_predictions(preds, self.evidence(self.STRONG), self.rates(lr_positive_strong=5000.0))
+        r = preds[0]
+        self.assertEqual((r["calibrated_probability"], r["call"], r["calibration_scope"], r["expression_call"]), (0.49, "absent", "reads_only", "absent"))
+        self.assertTrue(r["confidence"].startswith("abstain"))                                          # kept: the treatment, drug and survival layers skip a row that says so
+        self.assertNotIn("expression_probability", r)                                                   # the expression model gave no likelihood to keep
+        self.assertEqual((r["read_evidence"]["status"], r["read_evidence"]["support"]), ("positive", "strong"))
+        for words in ("30 of 100 RNA reads show the change", "from the patient's RNA reads alone", "2.0% of the BeatAML patients carry it", "at most 49%"):
+            self.assertIn(words, r["calibration_basis"])
+        self.assertEqual(info, {"validated_profile": True, "categories_with_reads": 1, "probabilities_changed": 1, "reads_alone": {"rated": ["CBL"], "ceiling": 0.49}})
+
+    def test_a_finding_below_the_ceiling_and_a_validated_absence_move_the_carrier_rate_as_the_ratios_say(self):
+        for entry, validated, ratio, support in ((self.WEAK, False, 4.0, "weak"), (self.NEG, True, 0.5, None)):
+            preds = [abstained_record("CBL")]
+            info = R.apply_to_predictions(preds, self.evidence(entry, validated), self.rates())
+            r = preds[0]
+            self.assertAlmostEqual(r["calibrated_probability"], self.odds(self.PRIOR, ratio), places=4)
+            self.assertEqual((r["calibration_scope"], r["call"]), ("reads_only", "absent"))
+            self.assertEqual(r["read_evidence"].get("support"), support)
+            self.assertEqual(info["reads_alone"], {"rated": ["CBL"], "ceiling": 0.49})
+        self.assertLess(r["calibrated_probability"], self.PRIOR)                                        # the last was an absence: the likelihood went below the carrier rate
+
+    def test_reads_that_say_nothing_leave_the_row_an_unrated_one(self):
+        for entry, validated in ((self.THIN, True), (self.NEG, False)):                                 # too few reads; an absence on a profile that was not validated
+            preds = [abstained_record("CBL")]
+            before = copy.deepcopy(preds[0])
+            info = R.apply_to_predictions(preds, self.evidence(entry, validated), self.rates())
+            r = preds[0]
+            self.assertIsNone(r["calibrated_probability"])
+            self.assertEqual(r.pop("read_evidence")["log_likelihood_ratio"], 0.0)
+            self.assertEqual(r, before)                                                                 # only the record of what the reads showed was added
+            self.assertEqual(info, {"validated_profile": validated, "categories_with_reads": 1, "probabilities_changed": 0})
+
+    def test_only_the_weak_model_of_the_shipped_caller_is_rated_by_the_reads(self):
+        def rec(**kw):
+            r = abstained_record("CBL")
+            r.update(kw)
+            return r
+        cases = {
+            "the shipped caller's weak model": (rec(), True),
+            "a caller re-referenced to a cohort": (rec(source="bulk_rna (BeatAML-trained), re-referenced to cohort X"), False),
+            "another caller": (rec(source="cohort adapter"), False),
+            "the whole panel abstaining for its input": (rec(confidence="abstain: insufficient genes matched (10 of the model's 500, at least 300 are needed)"), False),
+            "a model with no cross-validated AUROC": (rec(confidence="abstain: unknown"), False),
+            "a model that rates it": (rec(confidence="ok", calibrated_probability=0.3, calibration_scope="internal_beataml_variant_oof"), False),
+        }
+        for name, (r, alone) in cases.items():
+            info = R.apply_to_predictions([r], self.evidence(self.STRONG), self.rates())
+            self.assertEqual(r.get("calibration_scope") == "reads_only", alone, name)
+            self.assertEqual("reads_alone" in info, alone, name)
+
+    def test_every_other_row_is_as_it_was_whatever_the_rates_say_about_the_categories_the_reads_rate_alone(self):
+        def preds():
+            return [{"mutation": "DNMT3A_R882", "calibrated_probability": 0.12, "confidence": "ok", "call": "absent", "source": "bulk_rna (BeatAML-trained, variant-level)"},
+                    abstained_record("CBL"), abstained_record("SMC1A"), abstained_record("SETBP1")]        # SETBP1: a weak model whose rates have no `reads_only` block
+        ev = {"profile": {"validated": True}, "categories": {c: self.STRONG for c in ("DNMT3A_R882", "CBL", "SMC1A", "SETBP1")}}
+        plain = {k: v for k, v in self.ALONE.items() if k != "reads_only"}
+        with_alone = {"categories": {"DNMT3A_R882": self.RATE, "CBL": self.ALONE, "SMC1A": self.ALONE, "SETBP1": self.RATE}}
+        without = {"categories": {"DNMT3A_R882": self.RATE, "CBL": plain, "SMC1A": plain, "SETBP1": self.RATE}}
+        a, b = preds(), preds()
+        info_a, info_b = R.apply_to_predictions(a, ev, with_alone), R.apply_to_predictions(b, ev, without)
+        self.assertEqual((a[0], a[3]), (b[0], b[3]))                                                    # the rated row and the unrated one without `reads_only`
+        self.assertGreater(a[0]["calibrated_probability"], 0.12)                                        # (the reads did work on the rated row)
+        self.assertIsNone(a[3]["calibrated_probability"])
+        self.assertNotIn("read_evidence", a[3])
+        self.assertEqual([r["calibration_scope"] for r in a[1:3]], ["reads_only", "reads_only"])
+        self.assertEqual([r["calibration_scope"] for r in b[1:3]], ["abstained", "abstained"])            # without the block they are left alone, as in v0.2.9
+        self.assertEqual((info_a["probabilities_changed"], info_b["probabilities_changed"]), (3, 1))
+        self.assertEqual(info_a["reads_alone"], {"rated": ["CBL", "SMC1A"], "ceiling": 0.49})
+        self.assertNotIn("reads_alone", info_b)
+
+    def test_the_schema_takes_a_row_the_reads_rate_alone_and_refuses_what_is_not_one(self):
+        from amlmm import report_schema as RS
+
+        def errors(record):
+            report = {"mode": "bulk_panel", "calibration_applied_in_pipeline": True, "mutation_predictions": [record]}
+            return [e for e in RS.validate_patient_report(report) if "mutation_predictions[0]" in e]
+        good = [abstained_record("CBL")]
+        R.apply_to_predictions(good, self.evidence(self.STRONG), self.rates())
+        self.assertEqual(good[0]["calibration_scope"], "reads_only")
+        self.assertEqual(errors(good[0]), [])
+        self.assertEqual(errors(abstained_record("CBL")), [])                                           # a weak row nothing rated is as valid as ever
+        bad = {
+            "no likelihood": dict(good[0], calibrated_probability=None),
+            "a likelihood that is not a number": dict(good[0], calibrated_probability="0.4"),
+            "a likelihood above 1": dict(good[0], calibrated_probability=1.2),
+            "a likelihood of 50%, which is likely": dict(good[0], calibrated_probability=0.5),
+            "a present call": dict(good[0], call="present"),
+            "no evidence": {k: v for k, v in good[0].items() if k != "read_evidence"},
+        }
+        for name, r in bad.items():
+            self.assertTrue(any("rated by the reads alone" in e for e in errors(r)), name)
+        self.assertTrue(errors(dict(abstained_record("CBL"), calibrated_probability=0.3)))            # any other weak row still has no likelihood ...
+        self.assertTrue(errors(dict(abstained_record("CBL"), call="present")))                        # ... and no present call
+
+    def test_the_survival_drug_response_and_treatment_layers_do_not_use_a_row_the_reads_rate_alone(self):
+        import drug_layer
+        import survival_layer
+        from amlmm import therapy
+        plain = [abstained_record("CBL"), abstained_record("SMC1A")]
+        rated = copy.deepcopy(plain)
+        big = dict(self.ALONE, lr_positive_strong=5000.0)
+        R.apply_to_predictions(rated, {"profile": {"validated": True}, "categories": {c: self.STRONG for c in ("CBL", "SMC1A")}}, {"categories": {c: big for c in ("CBL", "SMC1A")}})
+        self.assertEqual([r["calibrated_probability"] for r in rated], [0.49, 0.49])                    # rated, at the ceiling
+        self.assertEqual(survival_layer._mut_probs(rated, []), survival_layer._mut_probs(plain, []))
+        self.assertEqual(drug_layer._mutations_for_drug_layer(rated, []), drug_layer._mutations_for_drug_layer(plain, []))
+        self.assertEqual(therapy.build_panels(rated), therapy.build_panels(plain))
+        loose = [dict(r, confidence="ok") for r in rated]                                               # the control: what keeps them out is the abstain confidence the rows keep
+        self.assertEqual(survival_layer._mut_probs(loose, []), {"CBL": 0.49, "SMC1A": 0.49})
+        self.assertEqual(drug_layer._mutations_for_drug_layer(loose, [])["CBL"], 0.49)
+
+
 @unittest.skipIf(FR is None, "numpy and scikit-learn are not installed")
 class FitScanTests(unittest.TestCase):
     """The six-state ratios of the missense scan, fitted by scripts/rna_reads/fit_rates.py, on a made-up cohort."""
@@ -1293,18 +1467,30 @@ class FitScanTests(unittest.TestCase):
         self.assertAlmostEqual(sum(pc.values()), 1.0, places=9)
         self.assertAlmostEqual(pn["N"], 1 - 5 * FR.FPR_FLOOR, places=9)                                         # every false state at the floor of 3 in 1,000
 
-    def test_an_abstained_category_gets_no_ratios_and_does_not_move_those_of_another(self):
+    def test_a_category_the_model_cannot_rate_is_rated_by_the_reads_alone_and_the_ratios_of_another_do_not_move(self):
         T = self.cohort()
         FR.set_states(T, FR.GRADE)
         FR.cross_fit(T, FR.GRADE, 0)
         plain = [r["rate"] for r in T if r["cat"] == "PLAIN"]
-        extra = [{"cat": "ABST", "sid": "A%d" % i, "donor": "D%d" % (i // 2), "p": 0.1, "y": 1 if i % 3 == 0 else 0, "source": "hotspot", "status": "positive" if i % 3 == 0 else "negative",
-                  "abstained": True, "alt": 12, "vaf": 0.3, "ms": None} for i in range(300)]
-        T2 = self.cohort() + extra
-        FR.set_states(T2, FR.GRADE)
-        FR.cross_fit(T2, FR.GRADE, 0)
-        self.assertTrue(all(r["rate"] is None for r in T2 if r["cat"] == "ABST"))                                # the model does not rate it: the reads do not create a rating
-        self.assertTrue([r["rate"] for r in T2 if r["cat"] == "PLAIN"] == plain, "the ratios of another category moved")      # and its rows are not among the rows the ratios are fitted on
+        extra = lambda carriers: [{"cat": "ABST", "sid": "A%d" % i, "donor": "D%d" % (i // 2), "p": 0.1, "y": 1 if i < carriers else 0, "source": "hotspot",
+                                   "status": "positive" if i < carriers else "negative", "abstained": True, "alt": 12, "vaf": 0.3, "ms": None} for i in range(300)]
+        fit = lambda carriers, **kw: self.fitted(extra(carriers), **kw)
+        T2 = fit(100)
+        abst = [r for r in T2 if r["cat"] == "ABST"]
+        self.assertTrue(all(r["rate"] is not None for r in abst))                                                # 100 carriers: the reads rate it, in every fold
+        self.assertTrue(all(r["rate"]["reads_only"] == {"prior": 0.1, "ceiling": R.READS_ONLY_CEILING} for r in abst))      # from its carrier rate, up to its ceiling
+        self.assertTrue(all("reads_only" not in r["rate"] for r in T2 if r["cat"] == "PLAIN"))
+        self.assertTrue([r["rate"] for r in T2 if r["cat"] == "PLAIN"] == plain, "the ratios of another category moved")      # its rows are not among those the others' shares are shrunk toward
+        self.assertTrue(all(r["rate"]["reads_only"]["ceiling"] == 0.3 for r in fit(100, alone_ceiling=0.3) if r["cat"] == "ABST"))
+        self.assertTrue(all(r["rate"] is None for r in fit(100, reads_only=False) if r["cat"] == "ABST"))      # switched off: the rule of v0.2.9, the reads refine a rating and do not create one
+        self.assertTrue(all(r["rate"] is None for r in fit(2) if r["cat"] == "ABST"))                           # fewer than 3 carriers measured: no ratios, so no rating either
+        self.assertTrue(all(r["rate"] is not None for r in fit(3) if r["cat"] == "ABST"))
+
+    def fitted(self, extra, **kw):
+        T = self.cohort() + extra
+        FR.set_states(T, FR.GRADE)
+        FR.cross_fit(T, FR.GRADE, 0, **kw)
+        return T
 
     def test_the_ceiling_of_a_missense_change_alone_stays_under_the_therapy_gate_and_the_word_likely(self):
         from amlmm import therapy
@@ -1536,11 +1722,33 @@ class ShippedFilesTests(unittest.TestCase):
                 self.assertTrue(0.0 < r[key] < 1.0, "%s %s" % (cat, key))
             self.assertLessEqual(r["sensitivity_strong"] + r["sensitivity_weak"], 0.97 + 1e-6, cat)
 
-    def test_a_category_the_model_does_not_rate_has_no_rates(self):
+    def test_a_category_the_model_does_not_rate_is_rated_by_the_reads_alone_or_not_at_all(self):
         for cat, why in self.rates["not_used"].items():
             self.assertNotIn(cat, self.rates["categories"])
             self.assertTrue(why)
-        self.assertIn("CBL", self.rates["not_used"])                            # abstained: the reads refine a rating, they do not create one
+        alone = {c: r["reads_only"] for c, r in self.rates["categories"].items() if "reads_only" in r}
+        self.assertEqual(sorted(alone), ["CBL", "SMC1A"])                       # the two weak models of the shipped caller that enough carriers were measured for
+        for c, ro in alone.items():
+            self.assertEqual(set(ro), {"prior", "ceiling"}, c)
+            self.assertTrue(0.0 < ro["prior"] < 0.1, c)
+            self.assertEqual(ro["ceiling"], R.READS_ONLY_CEILING, c)
+            self.assertEqual(ro["ceiling"], self.rates["settings"]["reads_alone_ceiling"], c)
+            self.assertLess(ro["ceiling"], R.LIKELY_AT, c)                      # what the reads alone show is at most "possible"
+            self.assertNotIn("auroc_expression_only", self.rates["categories"][c], c)      # the expression model has no AUROC worth quoting for a category it does not rate
+            self.assertNotIn(c, self.rates["not_used"])
+        self.assertIn("FLT3_other_TKD_or_JM", self.rates["not_used"])           # a weak model too, but no read evidence is counted for it
+
+    def test_the_categories_the_reads_rate_alone_are_those_the_shipped_model_cannot_rate_and_start_from_its_carrier_rates(self):
+        try:
+            from amlmm.bulk_predictor import BulkMutationPredictor
+        except ImportError:
+            self.skipTest("numpy and scikit-learn are not installed")
+        models = BulkMutationPredictor.load(os.path.join(HERE, "bulk_mutation_predictor.pkl")).models
+        weak = {c for c, m in models.items() if m.get("cv_auroc") is None or m["cv_auroc"] < 0.65}
+        for c, rate in self.rates["categories"].items():
+            self.assertEqual("reads_only" in rate, c in weak, c)                # a model that rates a category is refined by the reads, one that cannot is replaced by them: never both
+            if "reads_only" in rate:
+                self.assertAlmostEqual(rate["reads_only"]["prior"], models[c]["n_pos"] / float(models[c]["n_total"]), places=5, msg=c)
 
     def test_every_category_with_a_rate_can_be_produced_by_the_catalogue(self):
         known = {s["category"] for s in self.cat["hotspots"]} | {self.cat["npm1"]["category"], self.cat["flt3"]["category"]} | set(self.cat["denovo"]["categories"].values())

@@ -201,7 +201,10 @@ function Verdict({ r }) {
   if (v.level === "unrated") return <span className="call no" title={`${r.confidence || "This model is too weak to rate."} No likelihood is given for it.`}>not rated</span>;
   if (v.level === "flag") return <span className="call yes"><CheckCircle2 size={14} /> present</span>;
   if (v.level === "none" && r.calibrated === null) return <span className="call no">absent</span>;
-  const title = `Likelihood ${pct(r.calibrated)}: of reference patients whose score was this high, about ${pct(r.calibrated)} truly carried it.${cut}`;
+  const sentence = stripPaths(String(r.basis || "The expression model cannot rate this gene; the likelihood comes from the patient's RNA reads alone."));
+  const title = r.readsAlone
+    ? `Likelihood ${pct(r.calibrated)}. ${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`
+    : `Likelihood ${pct(r.calibrated)}: of reference patients whose score was this high, about ${pct(r.calibrated)} truly carried it.${cut}`;
   return <VerdictBadge v={v} title={title} />;
 }
 
@@ -233,6 +236,10 @@ export function ReadsNote({ report }) {
   const p = rr.profile || {};
   const changed = num(rr.probabilities_changed) ?? 0, n = num(rr.categories_with_reads) ?? 0;
   const scan = rr.missense && rr.missense.scanned && num(rr.missense.ceiling) !== null ? rr.missense : null;
+  const alone = rr.reads_alone && Array.isArray(rr.reads_alone.rated) && rr.reads_alone.rated.length && num(rr.reads_alone.ceiling) !== null ? rr.reads_alone : null;
+  const genes = alone ? [...new Set(alone.rated.map((c) => splitCategory(c).gene))] : [];
+  const aloneNames = genes.length > 1 ? `${genes.slice(0, -1).join(", ")} and ${genes[genes.length - 1]}` : (genes[0] || "");
+  const many = alone ? alone.rated.length > 1 : false;
   return (
     <p className="muted small" data-reads-note>
       <b>RNA reads checked</b>{rr.source ? ` (${stripPaths(String(rr.source))})` : ""}: they changed {changed} of the {n} likelihoods they can speak to.
@@ -245,6 +252,7 @@ export function ReadsNote({ report }) {
       {" "}The reads are taken to come from the same specimen as the expression file; the app cannot check that.
       The Model accuracy column is for expression alone; the table at the end of this section shows what the reads add.
       {" "}The treatment, drug-response and survival sections use these likelihoods too, so they can differ from a run without reads; their accuracy records were measured without reads.
+      {alone && ` ${aloneNames} cannot be rated from expression (${many ? "their expression models are" : "its expression model is"} too weak), so the reads alone rate ${many ? "them" : "it"}, starting from the share of BeatAML patients who carry the mutation; the likelihood is shown as at most ${Math.round(100 * alone.ceiling)}%, short of likely, and those sections leave ${many ? "them" : "it"} out.`}
     </p>
   );
 }
@@ -489,7 +497,9 @@ export function Mutations({ report, showAll = false }) {
                 <td><Verdict r={r} /></td>
                 <td><LikelihoodBar value={r.calibrated} label={r.basis || ""} /> {r.calibrated == null && r.present && <span className="muted small" title={r.basis || ""}>(score {pct(r.score)})</span>}</td>
                 <td className="muted">
-                  {num(r.externalAuroc) !== null
+                  {r.readsAlone
+                    ? <span title="The expression model cannot rate this gene (its cross-validated AUROC is below 0.65), so the likelihood comes from the patient's RNA reads alone">reads only</span>
+                    : num(r.externalAuroc) !== null
                     ? <>Ext {r.externalAuroc.toFixed(2)}{num(r.cvAuroc) !== null ? ` (CV ${r.cvAuroc.toFixed(2)})` : ""}</>
                     : num(r.externalGeneAuroc) !== null
                       ? <span title="Gene-level external AUROC (TCGA+32266596); variant-specific probability uses BeatAML OOF Platt">Gene Ext {r.externalGeneAuroc.toFixed(2)}{num(r.cvAuroc) !== null ? ` (CV ${r.cvAuroc.toFixed(2)})` : ""}</span>

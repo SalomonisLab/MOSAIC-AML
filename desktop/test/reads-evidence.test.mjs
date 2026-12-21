@@ -62,9 +62,18 @@ test("reads evidence: the record was measured with the rates and the catalogue t
   const used = Object.entries(record.categories).filter(([, c]) => c.reads_used).map(([k]) => k).sort();
   assert.deepEqual(Object.keys(rates.categories).sort(), used, "the categories with a ratio are the ones the record says use the reads");
   assert.equal(record.beataml.categories_with_reads, used.length);
-  // no category is chosen by how it scored: the reads are used wherever the model rates the category and there are enough carriers
+  // no category is chosen by how it scored: the reads are used wherever there are enough carriers, and where the expression model abstains the reads rate the category alone
   for (const [cat, c] of Object.entries(record.categories)) {
-    assert.equal(c.reads_used, !c.abstained && c.carriers_covered >= record.settings.min_carriers, cat);
+    assert.equal(c.reads_used, c.carriers_covered >= record.settings.min_carriers, cat);
+    if (c.reads_used) assert.equal(Boolean(rates.categories[cat].reads_only), Boolean(c.abstained), `${cat}: the reads rate it alone exactly when the expression model abstains`);
+  }
+  // a category rated by the reads alone starts from its carrier rate and is held below "likely"
+  const alone = Object.entries(rates.categories).filter(([, r]) => r.reads_only);
+  assert.deepEqual(alone.map(([k]) => k).sort(), ["CBL", "SMC1A"]);
+  for (const [cat, r] of alone) {
+    assert.equal(r.reads_only.ceiling, record.settings.reads_alone_ceiling, cat);
+    assert.ok(r.reads_only.ceiling < 0.5, `${cat}: the reads alone never reach "likely"`);
+    assert.ok(r.reads_only.prior > 0 && r.reads_only.prior < 0.1, `${cat}: the carrier rate`);
   }
 });
 

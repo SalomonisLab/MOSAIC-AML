@@ -20,8 +20,8 @@ an FLT3 duplication, which is a share of all reads over the region), *weak* othe
 (22 to 321), a weak one by `lr_positive_weak` (2 to 71); a covered position with no finding multiplies them by `lr_negative`, on the profile the
 ratios were measured on only (hg38, STAR, reads of 75 bases or more, paired). On any other profile only a finding changes a likelihood (TopHat does
 not align the NPM1 insertion at all). A likelihood the reads raise is shown as at most 95% (the findings raised to the ceiling were right 94% of the
-time against the exome labels in BeatAML and 93% in TCGA-LAML). The reads refine a likelihood the expression model gives: a category it abstains on
-(CBL, SMC1A, FLT3 other TKD/JM) stays not rated. A category with the missense scan uses one ratio for each of six states instead of these three (see "Missense and in-frame changes"). Nothing is fitted at run time. The BAM must be from the same specimen as the expression file; the
+time against the exome labels in BeatAML and 93% in TCGA-LAML). The reads refine a likelihood the expression model gives. A category it cannot rate (cross-validated AUROC below 0.65) is rated by the reads alone when at least 3 specimens carry it (CBL and SMC1A, v0.2.10: shown as at most 49%, see "Categories the expression model cannot rate" below);
+FLT3 other TKD/JM, with no read evidence counted for it, stays not rated. A category with the missense scan uses one ratio for each of six states instead of these three (see "Missense and in-frame changes"). Nothing is fitted at run time. The BAM must be from the same specimen as the expression file; the
 app asks the person to confirm that and cannot check it.
 
 Fusion junctions are used differently, because the fusion screen already has a likelihood from expression and a read that crosses a junction can only
@@ -31,7 +31,7 @@ none changes nothing.
 ## What was measured (numbers: `deliverables/rna_reads_evidence.json`)
 
 BeatAML, 450 specimens from 410 donors that have an RNA BAM and an exome-based label, donor-grouped 5-fold cross-fitting of the ratios. Reads are
-used for the 41 categories that have a read source, an expression rating and at least 3 carriers; no category was chosen or dropped by its
+used for the 43 categories that have a read source and at least 3 carriers (41 that the expression model rates and, since v0.2.10, CBL and SMC1A, which it cannot and the reads rate alone); no category was chosen or dropped by its
 cross-validated score (an earlier version did that and was optimistic, as an independent audit showed). The grade limits were picked among five pairs
 on this cohort (they move the count of real mutations rated likely by about 2% at most), and the donor folds move the counts by a few rows
 (`donor_fold_seeds`, `grade_sensitivity` in the record). The hotspot catalogue was read off the same exome table, so a carrier of a site no other donor
@@ -41,16 +41,16 @@ has counts as not found, unless two or more patients of public cohorts carry it 
 |---|---|---|
 | real mutations rated likely | 368 (38%) | 767 (80%) |
 | rated likely that are real | 77% | 89% |
-| real mutations rated unlikely | 440 (46%) | 134 (14%) |
+| real mutations rated unlikely | 440 (46%) | 126 (13%) |
 | rated likely that are not mutated | 108 | 93 |
 | accuracy at 50% (always answering no: 94.7%) | 96.1% | 98.4% |
-| log-loss | 0.1305 | 0.0579 |
+| log-loss | 0.1305 | 0.0560 |
 | per-category AUROC, mean (median), 39 categories | 0.820 (0.829) | 0.960 (0.988) |
 
 Over all 50 categories of the panel on the same specimens (6 have no read source): likely holds 76% of the real mutations (38% from expression alone),
 17% are rated unlikely (46%), 88% of the likely ratings are real (77%). On the 18 hotspot categories alone: 93% (29%), 5% (52%), 93.5% (72%). The AUROC is computed
-for the 39 of the 41 categories with reads that have at least 5 carriers and 5 non-carriers.
-The two categories the expression model abstains on that have the scan (CBL and SMC1A, 7 real mutations each) are counted as rated unlikely in these figures; the app shows them as not rated.
+for the 39 of the 41 categories the expression model rates that have at least 5 carriers and 5 non-carriers.
+CBL and SMC1A (7 real mutations each), which the expression model cannot rate, are rated by the reads alone in these figures, as the app does since v0.2.10 (before, the figures counted them as rated unlikely and the app showed them as not rated; see "Categories the expression model cannot rate" below).
 
 TCGA-LAML (137 patients, TopHat, hg19, 50-base reads; the 18 hotspot categories; positive findings only; truth from cBioPortal and the GDC MAFs):
 real mutations rated likely 14% to 78%, rated unlikely 47% to 7%, rated likely that are real 60% to 76%, rated likely that are not mutated 8 to 22.
@@ -64,10 +64,10 @@ What each kind of evidence finds, against the exome labels (BeatAML, rows with e
 | hotspot sites (18 categories rated by the expression model) | 343 of 370 (93%; 317, 26) | 37 in 6,926 (0.5%; 8, 29) |
 | NPM1 four-base insertion | 86 of 86 (85, 1) | 9 in 322 (2.8%; 7, 2) |
 | FLT3 tandem duplication | 93 of 105 (89%; 86, 7) | 18 in 338 (5.3%; 10, 8) |
-| truncating changes in 25 genes | 246 of 367 (67%; 213, 33; missense changes are scanned for separately, next row) | 72 in 7,705 (0.9%; 32, 40) |
-| missense or in-frame changes in 22 categories (v0.2.8) | 110 of 394 (28%); 74 of them (19%) in a category where nothing else was found | 194 in 8,072 (2.4%); 189 with nothing else found |
+| truncating changes in 25 genes | 247 of 381 (65%; 214, 33; missense changes are scanned for separately, next row) | 78 in 8,499 (0.9%; 34, 44) |
+| missense or in-frame changes in 24 categories (v0.2.8; CBL and SMC1A v0.2.10) | 121 of 408 (30%); 85 of them (21%) in a category where nothing else was found | 208 in 8,866 (2.3%); 203 with nothing else found |
 
-A strong finding was a real mutation 92% of the time (701 of 758), a weak one 46% (67 of 146); in TCGA-LAML 89% (59 of 66) and 60% (15 of 25).
+A strong finding was a real mutation 92% of the time (702 of 761), a weak one 45% (67 of 150); in TCGA-LAML 89% (59 of 66) and 60% (15 of 25).
 Some false findings are real mutations the exome missed: all 9 NPM1 and all 18 FLT3 false findings are insertions or duplications when the reads are
 read one by one, and in an earlier check of the hotspot findings against the clinical panel as a second truth (269 specimens, 4,751 rows) 10 were wrong
 (precision 96.7%). The BAM reader gives the same base counts as `samtools mpileup -q20 -Q20 -B` at all but 1 of 4,477 positions on 60 BeatAML BAMs
@@ -132,7 +132,8 @@ truncating candidates: at least 3 reads and 10% of the reads, depth 10 or more, 
 the BeatAML specimens at 10% of the reads or more. The last filter has no exception for a known hotspot (the hotspot categories read their own sites): six keys join the 33 of the
 truncating filter, DNMT3A R882H and R882C, an in-frame deletion in CBL and three changes in ZRSR2. `denovo.missense` in the catalogue says, for each of 26 categories, which gene,
 which kinds and which codons count: DNMT3A outside R882 leaves out codon 882, the TP53 hotspot category counts a missense change in codons 94 to 312, and the TP53 loss-of-function category
-takes only in-frame and stop-lost changes. 22 of the 26 have ratios; CBL and SMC1A (the expression model abstains, so they stay not rated), KMT2D (no expression model) and SETBP1 (fewer than 3 carriers) do not.
+takes only in-frame and stop-lost changes. 24 of the 26 have ratios (CBL and SMC1A, which the expression model cannot rate, are rated by the reads alone since v0.2.10); KMT2D (no expression model) and SETBP1 (fewer than 3 carriers) do not.
+The counts in the audit notes of this section (74 of 263 findings, 189 and so on) are those of v0.2.8, in the 22 categories that had ratios then; with CBL and SMC1A the scan's record is 121 of 408 real mutations with a missense finding (85 found only by the scan) and 208 not-mutated rows with one (203 found only by it), `missense_scan` in the record.
 Each scan entry carries its `scope` in words, so the report says only what was searched: for the truncating category of TP53 it says no in-frame or stop-lost change, never no missense change. A codon limit applies to substitutions only (an in-frame insertion or deletion has
 no amino-acid position here), so TP53's DNA-binding category searches, and says it searches, missense changes in codons 94 to 312; the exclusion of codon 882 in DNMT3A does not reach an in-frame deletion, which counts wherever it sits.
 
@@ -155,29 +156,29 @@ BeatAML, the same 450 specimens, 17,994 rows and 962 real mutations, donor-group
 |---|---|---|---|
 | real mutations rated likely | 368 (38%) | 758 (79%) | 767 (80%) |
 | rated likely that are real | 77% | 89.2% | 89.2% |
-| real mutations rated unlikely | 440 (46%) | 174 (18%) | 134 (14%) |
-| real mutations rated possible or likely | 54% | 82% | 86% |
+| real mutations rated unlikely | 440 (46%) | 173 (18%) | 126 (13%) |
+| real mutations rated possible or likely | 54% | 82% | 87% |
 | rated likely that are not mutated | 108 | 92 | 93 |
 | accuracy at 50% (always answering no: 94.7%) | 96.1% | 98.4% | 98.4% |
-| log-loss | 0.1305 | 0.0643 | 0.0579 |
+| log-loss | 0.1305 | 0.0644 | 0.0560 |
 | per-category AUROC, mean (median), 39 categories | 0.820 (0.829) | 0.938 (0.975) | 0.960 (0.988) |
 
-The reads without the scan are 758 and 174 here, with the sites and the cross-validation of v0.2.9 (next section). They were 747 and 182 when v0.2.6 and v0.2.7 first reported them and 743 and 186 once the audit of v0.2.8 had found that four hotspot sites carried by several specimens of one donor were not hidden from that donor (see below). Counting donors also moved the pooled hotspot ratios that every hotspot category is shrunk toward: 17 categories without a scan moved, the negative ratio of 13 of them by +1% to +18% (IDH2_R172 0.045 to 0.054), their positive ratios by 1.4% at most and their AUROC by 0.002 at most, and TP53's DNA-binding category went from a strong ratio of 121 to 87 and a negative ratio of 0.33 to 0.51 (audit).
-Over five donor-fold seeds the real mutations rated likely are 760 to 767 with the scan (753 to 758 without it), those rated unlikely 130 to 135 (171 to 174) and the non-mutated rows rated likely 92 to 101
+The reads without the scan are 758 and 173 here, with the sites and the cross-validation of v0.2.9 (next section). They were 747 and 182 when v0.2.6 and v0.2.7 first reported them and 743 and 186 once the audit of v0.2.8 had found that four hotspot sites carried by several specimens of one donor were not hidden from that donor (see below). Counting donors also moved the pooled hotspot ratios that every hotspot category is shrunk toward: 17 categories without a scan moved, the negative ratio of 13 of them by +1% to +18% (IDH2_R172 0.045 to 0.054), their positive ratios by 1.4% at most and their AUROC by 0.002 at most, and TP53's DNA-binding category went from a strong ratio of 121 to 87 and a negative ratio of 0.33 to 0.51 (audit).
+Over five donor-fold seeds the real mutations rated likely are 760 to 767 with the scan (753 to 758 without it), those rated unlikely 118 to 126 (170 to 173) and the non-mutated rows rated likely 92 to 101
 (91 to 99). How sure is the difference the scan makes? A donor bootstrap (2,000 draws of whole donors, the same draws for both fits) and 30 donor-fold seeds, `scan_effect` in the record:
 
 | scan minus no scan | seed 0 (95% range over donors) | 30 seeds: mean (range) |
 |---|---|---|
 | real mutations rated likely | +9 (+2 to +17) | +9.5 (+6 to +12) |
-| real mutations rated unlikely | -40 (-54 to -27) | -39 (-43 to -37) |
+| real mutations rated unlikely | -47 (-62 to -33) | -49 (-52 to -44) |
 | rated likely that are not mutated | +1 (-6 to +8) | +2.0 (0 to +4) |
-| log-loss | -0.0064 (-0.0089 to -0.0041) | -0.0067 (lower in all 30 seeds) |
+| log-loss | -0.0084 (-0.0111 to -0.0058) | -0.0086 (lower in all 30 seeds) |
 
-With the scan the share of real mutations rated likely is 79.7% (95% range 76.7 to 82.5), the share of likely ratings that are real 89.2% (87.1 to 91.2) and the share of real mutations rated unlikely 13.9% (11.6 to 16.5).
-So the scan clearly lowers the real mutations rated unlikely and the log-loss; it moves the real mutations rated likely up by a few rows (mostly it moves real mutations from unlikely to possible: possible or better 82% to 86%, likely 79% to 80%),
+With the scan the share of real mutations rated likely is 79.7% (95% range 76.7 to 82.5), the share of likely ratings that are real 89.2% (87.1 to 91.2) and the share of real mutations rated unlikely 13.1% (10.7 to 15.7).
+So the scan clearly lowers the real mutations rated unlikely and the log-loss; it moves the real mutations rated likely up by a few rows (mostly it moves real mutations from unlikely to possible: possible or better 82% to 87%, likely 79% to 80%),
 and the extra non-mutated row rated likely cannot be told from no change. Precision does not move.
 The largest gains are in the categories that are mostly missense: DNMT3A outside R882 has 7 of 38 rated unlikely (expression alone 31, without the scan 20) and AUROC 0.91 (0.66, 0.83), the TP53 hotspot category 1 of 29 (9, 8) and
-0.98 (0.87, 0.91), SMC3 3 of 8 (8, 8) and AUROC 0.93 (0.80, 0.78). Of the 21 scanned categories whose AUROC can be computed it is higher than without the scan in 13, by up to 0.18, lower in 7 (NF1 0.957 to 0.931, the other six by 0.004 or less: ASXL1, BCORL1, PHF6, STAG2,
+0.98 (0.87, 0.91), SMC3 3 of 8 (8, 8) and AUROC 0.93 (0.80, 0.78). Of the 23 scanned categories whose AUROC can be computed it is higher than without the scan in 15 (by up to 0.18 in the 13 the expression model rates; CBL and SMC1A, which the reads rate alone, go from 0.24 and 0.26 to 0.84 and 0.98: without the scan nothing in the reads ranks their carriers), lower in 7 (NF1 0.957 to 0.931, the other six by 0.004 or less: ASXL1, BCORL1, PHF6, STAG2,
 SUZ12 and the truncating category of TP53) and the same in 1 (BCOR). The non-mutated rows rated likely rise by one in five categories and fall by one or two in three others, for one more in all (93 against 92).
 
 Not established. (1) One cohort, one aligner and one read length (BeatAML, hg38, STAR, 100-base paired reads); the scan is not run on an hg19 BAM (TopHat alignments) and TCGA-LAML has no scan numbers. The catalogue of hotspot sites, the cohort filter (the changes seen in 1% or more of the 510 BeatAML specimens, which include the 450 measured)
@@ -234,6 +235,33 @@ real mutations rated likely 93% (89% before), rated unlikely 5% (8%), precision 
 
 Not established. (1) The gain of the alleles is not measured in any cohort that has RNA alignments and labels. (2) The public cohorts are mostly children (TARGET-AML, St. Jude), and their calls are those the studies publish, not recalled; the minimum of 2 patients is a choice, not a fit. (3) The deletion is searched in hg38 alignments only, and it was chosen from BeatAML's exome table (7 donors) like every hotspot site that two or more donors carry, so its gain in BeatAML is in-sample for the choice of the site; the 9 public patients are the independent support.
 (4) The 3 rows with a new finding that the exome calls not mutated are counted as false alarms; if some are real, the precision is higher than stated.
+
+## Categories the expression model cannot rate (v0.2.10)
+
+The expression model gives no likelihood for three categories whose cross-validated AUROC is under 0.65: CBL (0.33), SMC1A (0.64) and FLT3 other TKD/JM (0.62). Until v0.2.9 the reads, which refine a likelihood the model gives, had nothing to refine,
+so the app showed all three as *not rated*, although the missense scan finds changes in CBL and SMC1A (7 real mutations each among 408 rows of the BeatAML cross-validation). Since v0.2.10 a category the model cannot rate is rated by the reads alone when the final fit has ratios for it,
+that is when at least 3 specimens carry it: CBL and SMC1A. FLT3 other TKD/JM has no read evidence counted, so it stays *not rated*.
+
+- The likelihood starts from the share of the 615 BeatAML patients the caller was trained on who carry the mutation (CBL 13, 2.1%; SMC1A 10, 1.6%; `reads_only.prior` in `pipeline/rna_reads_rates.json`) instead of the model's likelihood, and the category's own ratios move it as they move any other category's
+  (strong 115, weak 14 and no finding 0.62 for CBL; 89, 5.6 and 0.70 for SMC1A; fitted with the same shrinkage toward the pooled shares). These two categories are left out of the pooled shares, so no other category's ratios moved: all 41 are identical to v0.2.9's.
+- The likelihood is shown as at most 49% (`READS_ONLY_CEILING`; the missense ceiling of 39% still applies where it is the lower limit). That is under *likely* by a choice, not a fit: a *likely* for a category would rest on 7 real cases here. The row's call is always *absent* and its confidence stays "abstain: weak", so the treatment, drug-response and survival sections go on ignoring it
+  (`pipeline/test_rna_reads.py` runs each of those layers on a row like this, and the report check refuses a reads-only row at 50% or more or called present). The report says `calibration_scope: "reads_only"`; the app's Model accuracy column says "reads only", and the note above the table names the genes rated this way.
+- Only the shipped caller's weak rows are rated this way (source "bulk_rna (BeatAML-trained", not re-referenced to a cohort, confidence "abstain: weak"). Reads that say nothing (too few reads cover the gene) leave the row as the weak model left it, *not rated*.
+
+What it does (BeatAML, 450 specimens, 962 real mutations, the ratios cross-fitted by donor; seed 0 with 2,000 donor-bootstrap draws, and 30 donor-fold seeds; `reads_alone_effect` in the record):
+
+| | CBL and SMC1A not rated (v0.2.9) | rated by the reads alone | rated minus not rated: seed 0 (95% range over donors) | 30 seeds: mean (range) |
+|---|---|---|---|---|
+| real mutations rated likely | 767 | 767 | 0 (0 to 0) | 0 in all 30 |
+| rated likely that are not mutated | 93 | 93 | 0 (0 to 0) | 0 in all 30 |
+| real mutations rated unlikely | 134 (13.9%) | 126 (13.1%) | -8 (-14 to -3) | -10.5 (-12 to -8), lower in all 30 |
+| log-loss | 0.0579 | 0.0560 | -0.0019 (-0.0032 to -0.0007) | -0.0019, lower in all 30 |
+
+Per category: CBL (7 real mutations in 408 rows) has an AUROC of 0.84 (the expression model: 0.33); 8 rows are rated *possible* and 1 of them is real, and 6 of the 7 real mutations stay *unlikely*. SMC1A (7 in 408) has 0.98; 15 rows are *possible* and all 7 real mutations are among them (7 of 7, lower 95% Wilson bound 65%).
+So 8 of the 14 real mutations of the two categories move from *unlikely* to *possible* and none can reach *likely*. Without the ceiling, 863 rows would be rated *likely* instead of 860, 768 real and 95 not mutated against 767 and 93: the cap costs one real mutation and saves two false ones (`reads_alone_without_ceiling`).
+
+Not established. (1) 7 carriers in each category, in one cohort, one aligner and one read length: the AUROCs of 0.84 and 0.98 rest on 7 cases each, and the carrier rate that the likelihood starts from is BeatAML's. (2) The ceiling of 49% is a choice; what the row shows is *possible*, a lead for sequencing and not a finding, and nothing in the treatment, drug or survival sections uses it.
+(3) CBL's reads rate only 1 of its 7 real mutations *possible*; why the other 6 are missed was not examined. (4) TCGA-LAML (TopHat, hg19) is not scanned for missense changes, so there is no second cohort to repeat this on.
 
 ## Rebuilding it
 
