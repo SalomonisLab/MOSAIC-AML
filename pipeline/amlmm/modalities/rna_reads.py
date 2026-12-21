@@ -12,9 +12,10 @@ This module counts that evidence (`extract_evidence`) and folds it into the expr
 `samtools mpileup`). The catalogue of sites and gene models (`rna_reads_catalogue.json`) and the likelihood ratios
 (`rna_reads_rates.json`) are built from the BeatAML cohort by `scripts/rna_reads/`; nothing is fitted at run time.
 
-A missense or in-frame change in the coding sequence of a loss-of-function gene is read the same way (`_missense_calls`): it is a second, separate finding of the
-category, and the pair (truncating finding, missense finding) is one of six states, each with its own likelihood ratio. A missense change alone can make a
-mutation possible and never likely, because a read cannot tell a driver from a harmless change.
+A missense or in-frame change in the coding sequence of a loss-of-function gene is read the same way (`_missense_calls`): it is a second finding of the category
+unless it is the change the category's own finding already shows (the same place, within one codon: `same_event`), and the pair (truncating finding, missense
+finding) is one of six states, each with its own likelihood ratio. A missense change alone can make a mutation possible and never likely, because a read cannot
+tell a driver from a harmless change.
 
 A fusion finding (at least `found_min_fragments` fragments across one junction that is not background in the cohort) raises the fusion screen's
 likelihood and never lowers it. A mutation finding is graded by its read support: a finding with many reads that are a large share of the reads at the site is
@@ -28,6 +29,7 @@ mutation that is there (TopHat does not align the NPM1 insertion at all).
 import json
 import math
 import os
+import re
 import time
 
 try:
@@ -51,6 +53,10 @@ TRUNCATING = ("nonsense", "frameshift", "splice_site", "start_lost")
 MISSENSE_KINDS = ("missense", "inframe_ins", "inframe_del", "stop_lost")
 MISSENSE_STATES = ("N", "Tw", "Ts", "M", "TwM", "TsM")        # no finding; truncating (weak, strong); missense only; both
 _KIND_WORDS = {"missense": "missense change", "inframe_ins": "in-frame insertion", "inframe_del": "in-frame deletion", "stop_lost": "stop-lost change"}
+# A missense finding at the place of the category's own finding is one change seen twice, not two: a hotspot substitution that the hotspot counter and the scan both
+# report, or the substitution that the misaligned reads of an indel leave beside it. Same chromosome and at most this many bases apart (one codon).
+SAME_EVENT_BASES = 3
+_SITE_AT = re.compile(r"^(chr\w+):(\d+)")
 _COMP = str.maketrans("ACGTN", "TGCAN")
 _CODON = {}
 for _i, _a in enumerate("TCAG"):
@@ -461,10 +467,34 @@ def _aa_position(aa):
     return int(digits) if digits else None
 
 
+def _site_at(site):
+    """(chromosome, first position) at the start of a finding's site label ('chr17:7673773 G>A', 'chr4:105234 deletion of 2 bases (frameshift)'), None when it has none."""
+    m = _SITE_AT.match(site or "")
+    return (m.group(1), int(m.group(2))) if m else None
+
+
+def same_event(site_a, site_b, bases=SAME_EVENT_BASES):
+    """True when two findings of one category sit at the same place: the same chromosome and at most `bases` bases apart (one codon). The reads show one change, however
+    many ways the counters report it."""
+    a, b = _site_at(site_a), _site_at(site_b)
+    return bool(a and b and a[0] == b[0] and abs(a[1] - b[1]) <= bases)
+
+
+def _scope_words(spec):
+    """What the scan of one category looks for, in the words of the report (so `describe` says only what was searched)."""
+    kinds = spec.get("kinds") or MISSENSE_KINDS
+    words = "missense or in-frame change" if "missense" in kinds else "in-frame or stop-lost change"
+    if "codons" in spec:
+        words += " in codons %d to %d" % (spec["codons"][0], spec["codons"][1])
+    if spec.get("exclude_codons"):
+        words += " outside codon%s %s" % ("s" if len(spec["exclude_codons"]) > 1 else "", ", ".join(str(c) for c in spec["exclude_codons"]))
+    return words
+
+
 def _missense_calls(found, catalogue):
     """Evidence per category from the scan of missense and in-frame changes in the coding sequence: {category: {"status": "positive"|"negative"|
-    "low_coverage", "alt_reads", "depth", "vaf", "site", "kind", "gene_depth"}}. The categories and what counts for each (the kinds of change, a codon
-    the category leaves out, the codons it is limited to) are `catalogue["denovo"]["missense"]`. A change listed in the population database is not a
+    "low_coverage", "alt_reads", "depth", "vaf", "site", "kind", "gene_depth", "scope"}}. The categories and what counts for each (the kinds of change, a codon
+    the category leaves out, the codons it is limited to) are `catalogue["denovo"]["missense"]`; `scope` says it in words. A change listed in the population database is not a
     candidate (`_denovo_candidates`) and a change the cohort filter lists (seen in at least 1 percent of the BeatAML specimens) does not count, with no
     exception for hotspots: a hotspot is a category of its own."""
     dn = catalogue["denovo"]
@@ -477,6 +507,7 @@ def _missense_calls(found, catalogue):
         if spec["gene"] not in found:
             continue
         cands, mean_depth = found[spec["gene"]]
+        scope = _scope_words(spec)
         keep = []
         for c in cands:
             if len(c) < 7 or c[5] not in spec["kinds"] or c[3] in dn["blacklist_set"]:
@@ -489,10 +520,10 @@ def _missense_calls(found, catalogue):
             keep.append(c)
         if keep:
             n, vaf, depth, _key, label, kind, _aa = max(keep)
-            out[cat] = {"status": "positive", "alt_reads": n, "depth": depth, "vaf": vaf, "site": label, "kind": kind, "gene_depth": round(mean_depth, 1)}
+            out[cat] = {"status": "positive", "alt_reads": n, "depth": depth, "vaf": vaf, "site": label, "kind": kind, "gene_depth": round(mean_depth, 1), "scope": scope}
         else:
             out[cat] = {"status": "negative" if mean_depth >= rule["min_gene_depth"] else "low_coverage", "alt_reads": 0, "depth": None, "vaf": 0.0, "site": None,
-                        "kind": None, "gene_depth": round(mean_depth, 1)}
+                        "kind": None, "gene_depth": round(mean_depth, 1), "scope": scope}
     return out
 
 
@@ -756,7 +787,8 @@ def positive_ratio(entry, rate):
 
 def missense_state(entry, rate, missense):
     """The state of a category that has a missense scan: N (no finding), Tw / Ts (a weak / strong truncating or hotspot finding), M (a missense or in-frame
-    change only) or TwM / TsM (both); None when the category has no scan ratios, the scan did not run, or the gene was not covered well enough to say."""
+    change only) or TwM / TsM (both); None when the category has no scan ratios, the scan did not run, or the gene was not covered well enough to say. A missense
+    finding at the place of the category's own finding is that finding seen twice (`same_event`) and leaves the state at Tw / Ts."""
     if not (rate.get("missense") and missense):
         return None
     if entry.get("status") == "low_coverage" or missense.get("status") == "low_coverage":
@@ -765,12 +797,22 @@ def missense_state(entry, rate, missense):
     if entry.get("status") == "positive":
         t = "Ts" if positive_ratio(entry, rate)[1] == "strong" else "Tw"
     if missense.get("status") == "positive":
+        if t and same_event(entry.get("site"), missense.get("site")):
+            return t
         return t + "M" if t else "M"
     return t or "N"
 
 
+def _moved(p, p_expression, llr):
+    """(p, llr), or (p_expression, 0.0) when the ceiling left a raised likelihood where expression alone put it: the reads then changed nothing, and the log likelihood
+    ratio says so (the report tells the person it did not change the likelihood)."""
+    if llr > 0 and p <= p_expression + 1e-12:
+        return p_expression, 0.0
+    return p, llr
+
+
 def combine_probability(p_expression, entry, rate, validated, missense=None):
-    """(probability, log likelihood ratio used) after the reads are taken into account.
+    """(probability, log likelihood ratio used) after the reads are taken into account; the ratio is 0 when the likelihood did not move.
 
     A positive finding multiplies the odds by the category's positive likelihood ratio of its grade (`positive_ratio`). Absence of reads
     multiplies them by the negative ratio, but only on the validated profile and only when the position was covered; a low-coverage category
@@ -789,7 +831,7 @@ def combine_probability(p_expression, entry, rate, validated, missense=None):
         p = _sigmoid(_logit(p_expression) + llr)
         if llr > 0:
             p = min(p, max(rate["missense"]["ceiling"] if state == "M" else MAX_PROBABILITY, p_expression))
-        return p, llr
+        return _moved(p, p_expression, llr)
     status = entry.get("status")
     if status == "positive":
         llr = math.log(positive_ratio(entry, rate)[0])
@@ -800,7 +842,7 @@ def combine_probability(p_expression, entry, rate, validated, missense=None):
     p = _sigmoid(_logit(p_expression) + llr)
     if llr > 0:
         p = min(p, max(MAX_PROBABILITY, p_expression))         # evidence for a mutation never lowers a likelihood, and never raises it past the ceiling
-    return p, llr
+    return _moved(p, p_expression, llr)
 
 
 def describe_missense(m):
@@ -811,13 +853,17 @@ def describe_missense(m):
 
 
 def describe(entry, missense=None):
-    """One plain sentence about what the reads show, for the report. `missense` is the category's missense-scan entry when the scan was run."""
+    """One plain sentence about what the reads show, for the report. `missense` is the category's missense-scan entry when the scan was run. A missense finding at the
+    place of the category's own finding is the same change and is not said twice; what the scan searched is said as its `scope` says it."""
     s = entry.get("status")
     site = entry.get("site") or "the site"
     src = entry.get("source")
     depth = entry.get("depth")
     scanned = bool(missense) and missense.get("status") != "low_coverage"
-    found = describe_missense(missense) if (missense and missense.get("status") == "positive") else None
+    scope = (missense or {}).get("scope") or "missense or in-frame change"
+    found = None
+    if missense and missense.get("status") == "positive" and not (s == "positive" and same_event(entry.get("site"), missense.get("site"))):
+        found = describe_missense(missense)
     if s == "positive":
         text = "%d of %s RNA reads show the change (%s, %.1f%%)" % (entry["alt_reads"], depth if depth is not None else "?", site, 100.0 * (entry.get("vaf") or 0.0))
         return text + "; " + found if found else text
@@ -828,14 +874,14 @@ def describe(entry, missense=None):
             g = entry.get("gene_depth")
             cover = ("%.0f" % g) if g is not None else "enough"
             if scanned:
-                return "RNA reads cover the gene (%s reads per base on average) and show no nonsense, frameshift, splice-site, missense or in-frame change" % cover
+                return "RNA reads cover the gene (%s reads per base on average) and show no nonsense, frameshift, splice-site, %s" % (cover, scope)
             return "RNA reads cover the gene (%s reads per base on average) and show no nonsense, frameshift or splice-site change; missense changes were not examined" % cover
         if src == "npm1":
             return "RNA reads cover the NPM1 exon 12 site (%s reads) and show no 4-base insertion" % (depth if depth is not None else "enough")
         if src == "itd":
             return "RNA reads cover the FLT3 juxtamembrane region (%s reads) and show no tandem duplication" % (depth if depth is not None else "enough")
         return ("RNA reads cover the hotspot sites of this category (up to %s reads at the deepest) and none of them shows the change%s"
-                % (depth if depth is not None else "enough", "; the rest of the coding sequence shows no missense or in-frame change either" if scanned else ""))
+                % (depth if depth is not None else "enough", "; the scan of the coding sequence also shows no %s" % scope if scanned else ""))
     return "too few RNA reads cover the site to say"
 
 
@@ -871,10 +917,10 @@ def apply_to_predictions(preds, evidence, rates=None):
             info["support"] = positive_ratio(entry, rate)[1]
         if state is not None:
             info["state"] = state
-            if missense.get("status") == "positive":
+            if state.endswith("M"):                                # the scan's finding counts: alone (M) or beside the category's own finding (TwM, TsM)
                 info["missense"] = {k: missense.get(k) for k in ("alt_reads", "depth", "vaf", "site", "kind")}
                 scan_found.append(cat)
-                if entry["status"] != "positive":                  # a missense or in-frame change alone: this is the finding the row shows
+                if state == "M":                                   # a missense or in-frame change alone: this is the finding the row shows
                     info.update(status="positive", alt_reads=missense.get("alt_reads"), depth=missense.get("depth"), vaf=missense.get("vaf"), site=missense.get("site"),
                                 support="missense")
         if rate.get("auroc_with_reads") is not None:

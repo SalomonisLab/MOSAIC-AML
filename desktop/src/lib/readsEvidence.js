@@ -5,8 +5,8 @@
 export const READS_EVIDENCE = {
   "generated": "2026-12-21",
   "files": {
-    "pipeline/rna_reads_catalogue.json": "76fee444975a3e8e8307279eb0550f2a76e259bb89b74d7acef5b050d2ba2119",
-    "pipeline/rna_reads_rates.json": "b13ef8caed3278b2555d2287f4fa72220adc8c4445f2823b853604a15a671e79"
+    "pipeline/rna_reads_catalogue.json": "f42694b650e707427c92889be9fb754b8d9b7a24afe0fa74080180330736409a",
+    "pipeline/rna_reads_rates.json": "0af83580935002b56805c8046d3a211a9344f7aa9dd79fa14404bb7e166dd71b"
   },
   "grade": {
     "alt_reads": 10,
@@ -38,16 +38,16 @@ export const READS_EVIDENCE = {
       "rows": 17994,
       "carriers": 962,
       "likely": {
-        "mutated": 755,
-        "rows": 847
+        "mutated": 751,
+        "rows": 844
       },
       "possible": {
-        "mutated": 60,
-        "rows": 197
+        "mutated": 64,
+        "rows": 202
       },
       "unlikely": {
         "mutated": 147,
-        "rows": 16950
+        "rows": 16948
       }
     },
     "hotspot": {
@@ -72,16 +72,16 @@ export const READS_EVIDENCE = {
         "rows": 7344,
         "carriers": 370,
         "likely": {
-          "mutated": 335,
-          "rows": 359
+          "mutated": 329,
+          "rows": 353
         },
         "possible": {
-          "mutated": 7,
-          "rows": 24
+          "mutated": 13,
+          "rows": 31
         },
         "unlikely": {
           "mutated": 28,
-          "rows": 6961
+          "rows": 6960
         }
       }
     },
@@ -108,22 +108,22 @@ export const READS_EVIDENCE = {
         "rows": 20485,
         "carriers": 1064,
         "likely": {
-          "mutated": 793,
-          "rows": 899
+          "mutated": 789,
+          "rows": 896
         },
         "possible": {
-          "mutated": 72,
-          "rows": 232
+          "mutated": 76,
+          "rows": 237
         },
         "unlikely": {
           "mutated": 199,
-          "rows": 19354
+          "rows": 19352
         }
       }
     },
     "findings": {
       "strong": {
-        "real": 696,
+        "real": 690,
         "not_mutated": 55
       },
       "weak": {
@@ -133,23 +133,23 @@ export const READS_EVIDENCE = {
     },
     "donor_folds": {
       "likely_real": [
-        750,
-        757
+        745,
+        751
       ],
       "unlikely_real": [
-        143,
+        142,
         147
       ],
       "false_likely": [
-        89,
-        97
+        91,
+        98
       ]
     },
     "missense": {
       "categories": 22,
-      "ceiling": 0.49,
+      "ceiling": 0.39,
       "only": {
-        "real": 71,
+        "real": 77,
         "not_mutated": 189
       }
     }

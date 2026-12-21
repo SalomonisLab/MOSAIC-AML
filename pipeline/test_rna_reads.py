@@ -2,6 +2,7 @@
 
 Each test writes a small BAM file of its own (see test_bam_reader.py for the writer), counts the evidence with a miniature catalogue, and
 checks what the reads show. A last group checks the real catalogue and rates files that ship with the app."""
+import csv
 import json
 import math
 import os
@@ -367,7 +368,7 @@ class CombineTests(unittest.TestCase):
     def test_extreme_probabilities_stay_finite(self):
         for p0 in (0.0, 1.0, 1e-9):
             p, _ = R.combine_probability(p0, self.STRONG, self.RATE, validated=True)
-            self.assertTrue(0.0 < p < 1.0)
+            self.assertTrue(0.0 < p <= 1.0)                              # finite; a likelihood of 1.0 stays 1.0, the reads cannot raise what is certain
 
     def test_the_sentence_says_what_was_looked_at(self):
         neg = lambda src, **kw: R.describe(dict({"status": "negative", "source": src}, **kw))
@@ -844,6 +845,20 @@ class MissenseTests(_Base):
     def test_the_amino_acid_position_is_read_from_the_change(self):
         self.assertEqual([R._aa_position(a) for a in ("R882H", "A2D", "Q10*", "", None, "X")], [882, 2, 10, None, None, None])
 
+    def test_each_scan_entry_says_in_words_what_the_scan_searched(self):
+        self.write(self.reads())
+        spec = self.cat["denovo"]["missense"]["categories"]["TEST_GENE"]
+        self.assertEqual(self.scan()[1]["scope"], "missense or in-frame change")
+        spec["codons"] = [1, 3]
+        self.assertEqual(self.scan()[1]["scope"], "missense or in-frame change in codons 1 to 3")
+        spec.pop("codons")
+        spec["exclude_codons"] = [882]
+        self.assertEqual(self.scan()[1]["scope"], "missense or in-frame change outside codon 882")
+        spec.pop("exclude_codons")
+        spec["kinds"] = ["inframe_ins", "inframe_del", "stop_lost"]
+        ev, m = self.scan()
+        self.assertEqual((m["status"], m["scope"]), ("negative", "in-frame or stop-lost change"))           # a negative entry carries it too
+
 
 class MissenseCombineTests(unittest.TestCase):
     LR = {"N": 0.2, "Tw": 5.0, "Ts": 30.0, "M": 12.0, "TwM": 40.0, "TsM": 300.0}
@@ -945,10 +960,74 @@ class MissenseCombineTests(unittest.TestCase):
         self.assertEqual(thin[0]["calibrated_probability"], 0.30)
         self.assertNotIn("state", thin[0]["read_evidence"])
 
-    def test_a_hotspot_category_with_the_scan_says_the_rest_of_the_gene_was_read_too(self):
+    def test_a_hotspot_category_with_the_scan_says_what_the_scan_searched(self):
         hot = {"source": "hotspot", "status": "negative", "depth": 90}
-        self.assertIn("none of them shows the change; the rest of the coding sequence shows no missense or in-frame change either", R.describe(hot, self.M_NEG))
-        self.assertNotIn("rest of the coding sequence", R.describe(hot))
+        self.assertIn("none of them shows the change; the scan of the coding sequence also shows no missense or in-frame change", R.describe(hot, self.M_NEG))
+        dbd = dict(self.M_NEG, scope="missense or in-frame change in codons 94 to 312")
+        self.assertTrue(R.describe(hot, dbd).endswith("the scan of the coding sequence also shows no missense or in-frame change in codons 94 to 312"))
+        self.assertNotIn("scan of the coding sequence", R.describe(hot))
+
+    def test_the_sentence_for_no_finding_in_a_gene_names_only_what_its_scan_looked_for(self):
+        gene = {"source": "denovo", "status": "negative", "gene_depth": 200.0}
+        lof = R.describe(gene, {"status": "negative", "scope": "in-frame or stop-lost change"})               # TP53's truncating category: a missense change counts elsewhere
+        self.assertTrue(lof.endswith("show no nonsense, frameshift, splice-site, in-frame or stop-lost change"))
+        self.assertNotIn("missense", lof)
+        dn = R.describe(gene, {"status": "negative", "scope": "missense or in-frame change outside codon 882"})
+        self.assertTrue(dn.endswith("show no nonsense, frameshift, splice-site, missense or in-frame change outside codon 882"))
+
+    SITES_T = "chr1:100 C>T nonsense Q10*"
+
+    def test_two_findings_at_one_place_are_one_change(self):
+        same = R.same_event
+        self.assertTrue(same("chr17:7673773 G>A", "chr17:7673773 G>A missense R282C"))                        # a hotspot the hotspot counter and the scan both report
+        self.assertTrue(same("chr1:100 C>T nonsense Q10*", "chr1:103 insertion of 3 bases (in frame insertion)"))    # within one codon
+        self.assertTrue(same("chr1:100 deletion of 2 bases (frameshift)", "chr1:97 C>A missense A2D"))
+        self.assertFalse(same("chr1:100 C>T nonsense Q10*", "chr1:104 C>A missense A2D"))                    # 4 bases away: another change
+        self.assertFalse(same("chr1:100 C>T", "chr2:100 C>T"))                                                 # another chromosome
+        for none in (None, "", "the site"):
+            self.assertFalse(same(none, "chr1:100 C>T"))
+            self.assertFalse(same("chr1:100 C>T", none))
+
+    def test_one_change_seen_twice_leaves_the_state_at_tw_or_ts_and_two_changes_make_a_pair(self):
+        strong, weak = dict(self.STRONG, site=self.SITES_T), dict(self.WEAK, site=self.SITES_T)
+        near = dict(self.M_POS, site="chr1:101 C>A missense A2D")
+        far = dict(self.M_POS, site="chr1:400 C>A missense A9D")
+        s = lambda t, m: R.missense_state(t, self.RATE, m)
+        self.assertEqual((s(strong, near), s(weak, near), s(strong, far), s(weak, far)), ("Ts", "Tw", "TsM", "TwM"))
+        self.assertEqual(s(self.NEG, near), "M")                                                              # no finding of its own to be the same as
+        one = R.combine_probability(0.02, strong, self.RATE, True, near)
+        self.assertEqual(one, R.combine_probability(0.02, strong, self.RATE, True, self.M_NEG))                # worth what the truncating finding alone is worth
+        self.assertLess(one[1], R.combine_probability(0.02, strong, self.RATE, True, far)[1])
+
+    def test_a_change_seen_twice_is_said_once_and_is_not_counted_as_a_scan_finding(self):
+        trunc = {"source": "denovo", "status": "positive", "alt_reads": 30, "depth": 100, "vaf": 0.3, "site": self.SITES_T, "gene_depth": 200.0}
+        preds = [{"mutation": "G", "calibrated_probability": 0.02, "confidence": "ok", "call": "absent"}]
+        info = R.apply_to_predictions(preds, self.evidence(trunc, dict(self.M_POS, site="chr1:101 C>A missense A2D")), {"categories": {"G": self.RATE}})
+        e = preds[0]["read_evidence"]
+        self.assertEqual((e["state"], e["support"]), ("Ts", "strong"))
+        self.assertNotIn("missense", e)
+        self.assertEqual(e["sentence"], "30 of 100 RNA reads show the change (chr1:100 C>T nonsense Q10*, 30.0%)")
+        self.assertEqual(info["missense"]["found"], [])
+        preds = [{"mutation": "G", "calibrated_probability": 0.02, "confidence": "ok", "call": "absent"}]
+        info = R.apply_to_predictions(preds, self.evidence(trunc, dict(self.M_POS, site="chr1:400 C>A missense A9D")), {"categories": {"G": self.RATE}})
+        e = preds[0]["read_evidence"]
+        self.assertEqual(e["state"], "TsM")
+        self.assertEqual(e["missense"]["site"], "chr1:400 C>A missense A9D")
+        self.assertIn("; 12 of 60 RNA reads show a missense change (chr1:400 C>A missense A9D", e["sentence"])
+        self.assertEqual(info["missense"]["found"], ["G"])
+
+    def test_a_ceiling_that_leaves_the_likelihood_where_it_was_says_the_reads_changed_nothing(self):
+        self.assertEqual(R.combine_probability(0.60, self.NEG, self.RATE, True, self.M_POS), (0.60, 0.0))     # expression alone is already above the ceiling of a missense change alone
+        p, llr = R.combine_probability(0.30, self.NEG, self.RATE, True, self.M_POS)
+        self.assertEqual(p, 0.49)
+        self.assertGreater(llr, 0)                                                                            # raised to the ceiling: a change
+        self.assertEqual(R.combine_probability(0.97, self.STRONG, self.RATE, True), (0.97, 0.0))               # above the 95% ceiling of any finding
+        preds = [{"mutation": "G", "calibrated_probability": 0.60, "confidence": "ok", "call": "present"}]
+        info = R.apply_to_predictions(preds, self.evidence(self.NEG, self.M_POS), {"categories": {"G": self.RATE}})
+        self.assertEqual(preds[0]["read_evidence"]["log_likelihood_ratio"], 0.0)                               # the report says the reads did not change it
+        self.assertNotIn("expression_probability", preds[0])
+        self.assertEqual(preds[0]["calibrated_probability"], 0.60)
+        self.assertEqual(info["probabilities_changed"], 0)
 
 
 @unittest.skipIf(FR is None, "numpy and scikit-learn are not installed")
@@ -1039,6 +1118,77 @@ class FitScanTests(unittest.TestCase):
         self.assertGreater(len(carriers_only_m), 20)
         self.assertTrue(all(p > r["p"] for r, p in only_m))                                # the scan raises every such row, up to the ceiling
 
+    def test_one_change_seen_twice_is_one_finding_in_the_fit_as_in_the_app(self):
+        g = FR.GRADE
+        row = lambda site, ms_site, status="positive": {"source": "hotspot", "status": status, "alt": 30, "vaf": 0.3, "site": site,
+                                                       "ms": {"status": "positive", "site": ms_site}}
+        self.assertEqual(FR.state6_of(row("chr17:7673773 G>A", "chr17:7673773 G>A missense R282C"), g), "Ts")
+        self.assertEqual(FR.state6_of(row("chr17:7673773 G>A", "chr17:7674220 C>T missense R248Q"), g), "TsM")
+        hidden = row("chr17:7673773 G>A", "chr17:7673773 G>A missense R282C", status="negative")                 # a hotspot the singleton rule hid: the scan's own finding counts
+        self.assertEqual(FR.state6_of(hidden, g), "M")
+
+    def test_the_fit_and_the_app_put_every_row_in_the_same_state(self):
+        rnd = random.Random(3)
+        g = FR.GRADE
+        rate = {"lr_positive_strong": 20.0, "lr_positive_weak": 4.0, "lr_negative": 0.5, "strong_min_alt_reads": g["alt"], "strong_min_vaf": g["vaf"],
+                "missense": {"lr": {s: 2.0 for s in R.MISSENSE_STATES}, "ceiling": 0.39}}
+        seen = set()
+        for _ in range(400):
+            status, alt, vaf = rnd.choice(["positive", "negative"]), rnd.choice([3, 12, 40]), rnd.choice([0.05, 0.3])
+            site = "chr1:%d C>T" % rnd.choice([100, 200])
+            ms = {"status": rnd.choice(["positive", "negative"]), "site": "chr1:%d C>A missense" % rnd.choice([100, 102, 105, 200])}
+            entry = {"status": status, "alt_reads": alt, "vaf": vaf, "site": site}
+            row = {"source": "denovo", "status": status, "alt": alt, "vaf": vaf, "site": site, "ms": ms}
+            self.assertEqual(R.missense_state(entry, rate, ms), FR.state6_of(row, g), (entry, ms))
+            seen.add(FR.state6_of(row, g))
+        self.assertEqual(seen, set(R.MISSENSE_STATES))
+
+    def test_a_donors_own_labels_never_reach_its_own_ratios(self):
+        T = self.cohort()
+        FR.set_states(T, FR.GRADE)
+        FR.cross_fit(T, FR.GRADE, 0)
+        donor = T[0]["donor"]
+        mine = [i for i, r in enumerate(T) if r["donor"] == donor]
+        flipped = [dict(r, y=1) if r["donor"] == donor else dict(r) for r in T]                                  # every row of the donor now says carrier: the counts of its states move
+        FR.set_states(flipped, FR.GRADE)
+        FR.cross_fit(flipped, FR.GRADE, 0)
+        self.assertEqual([T[i]["rate"] for i in mine], [flipped[i]["rate"] for i in mine])                      # the donor's rows are scored by ratios fitted on other donors only
+        self.assertTrue(any(a["rate"] != b["rate"] for a, b in zip(T, flipped) if a["donor"] != donor))          # while the flip does reach the other donors' ratios
+
+    def test_the_specimens_of_a_donor_are_never_in_different_folds(self):
+        T = self.cohort()
+        for seed in (0, 1, 2):
+            FR.fold_assignment(T, seed)
+            folds = {}
+            for r in T:
+                folds.setdefault(r["donor"], set()).add(r["fold"])
+            self.assertTrue(all(len(v) == 1 for v in folds.values()), seed)
+            self.assertEqual(len({r["fold"] for r in T}), FR.FOLDS)
+
+    def test_no_category_is_trusted_to_find_more_than_the_cap_of_its_carriers_in_either_fit(self):
+        three = FR.rates_from([("C", "hotspot", 1, "strong")] * 60 + [("C", "hotspot", 0, "negative")] * 400)["C"]       # every carrier shows a strong finding
+        pc, pn = three[0], three[1]
+        self.assertAlmostEqual(pc["strong"] + pc["weak"], FR.SENS_CAP, places=9)
+        self.assertAlmostEqual(FR.ratios(pc, pn)["negative"], (1 - FR.SENS_CAP) / (1 - 2 * FR.FPR_FLOOR), places=6)
+        six = FR.rates6_from([("C", 1, "Ts")] * 60 + [("C", 0, "N")] * 400)["C"]
+        pc6, pn6 = six[0], six[1]
+        self.assertAlmostEqual(pc6["N"], 1 - FR.SENS_CAP, places=9)
+        self.assertAlmostEqual(sum(pc6.values()), 1.0, places=9)
+        self.assertAlmostEqual(FR.ratios6(pc6, pn6)["N"], (1 - FR.SENS_CAP) / pn6["N"], places=9)
+
+    def test_a_hotspot_site_that_one_donor_carries_counts_as_one_even_when_the_donor_has_two_specimens(self):
+        head = "category\tchrom_hg38\tpos_hg38\tref_hg38\talt_hg38\tchrom_hg19\tpos_hg19\tref_hg19\talt_hg19\tdonors\tspecimens\n"
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "hotspot_sites.tsv")
+            with open(path, "w", newline="") as fh:
+                fh.write(head + "TP53_hotspot_DBD\tchr17\t7673773\tG\tA\tchr17\t7577091\tG\tA\t1\t2\n" + "DNMT3A_R882\tchr2\t25234373\tC\tT\tchr2\t25457242\tC\tT\t39\t45\n")
+            self.assertEqual(FR.singleton_sites(path), {"chr17:7673773 G>A"})
+            old = os.path.join(d, "old.tsv")                                   # a table whose `donors` column counts specimens is refused
+            with open(old, "w", newline="") as fh:
+                fh.write(head.replace("\tspecimens", "") + "TP53_hotspot_DBD\tchr17\t7673773\tG\tA\tchr17\t7577091\tG\tA\t2\n")
+            with self.assertRaises(SystemExit):
+                FR.singleton_sites(old)
+
     def test_the_scan_columns_of_the_evidence_table_are_read(self):
         ix = {h: i for i, h in enumerate("specimen category source status alt_reads depth vaf gene_depth validated_profile build site ms_status ms_alt_reads ms_depth ms_vaf ms_kind ms_site".split())}
         row = ["S1", "C", "denovo", "negative", "0", "", "0.0", "200", "1", "hg38", "", "positive", "12", "60", "0.2", "missense", "chr1:5 A>C missense A2D"]
@@ -1124,6 +1274,17 @@ class ShippedFilesTests(unittest.TestCase):
             self.assertTrue(0.0 < r["false_positive_rate"] < 1.0 and 0.0 < r["sensitivity"] <= 0.97, cat)
         self.assertEqual(self.rates["catalogue_version"], self.cat["version"])
 
+    def test_the_site_table_counts_donors_and_the_catalogue_carries_the_same_counts(self):
+        path = os.path.join(HERE, "..", "scripts", "rna_reads", "data", "hotspot_sites.tsv")
+        with open(path, newline="", encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh, delimiter="\t"))
+        self.assertEqual(len(rows), len(self.cat["hotspots"]))
+        self.assertTrue(all(1 <= int(r["donors"]) <= int(r["specimens"]) for r in rows))
+        self.assertEqual({(r["category"], r["pos_hg38"], r["alt_hg38"]) for r in rows if r["donors"] == "1" and int(r["specimens"]) > 1},       # one donor, several specimens
+                         {("KRAS_G13", "25245348", "G"), ("TP53_hotspot_DBD", "7673773", "A"), ("TP53_hotspot_DBD", "7673823", "A"), ("TP53_hotspot_DBD", "7674230", "T")})
+        by_site = {(s["category"], s["hg38"][1], s["hg38"][3]): s["donors"] for s in self.cat["hotspots"]}
+        self.assertEqual(by_site, {(r["category"], int(r["pos_hg38"]), r["alt_hg38"]): int(r["donors"]) for r in rows})
+
     def test_the_missense_scan_covers_the_loss_of_function_categories_and_its_ratios_are_ordered(self):
         spec = self.cat["denovo"]["missense"]["categories"]
         for cat, s in spec.items():
@@ -1136,6 +1297,8 @@ class ShippedFilesTests(unittest.TestCase):
         self.assertNotIn("missense", spec["TP53_LOF/splice/frameshift"]["kinds"])             # a missense change of TP53 counts for its DNA-binding-domain category
         ceiling = self.rates["settings"]["missense_only_ceiling"]
         self.assertLess(ceiling, R.LIKELY_AT)
+        from amlmm import therapy                                                              # a missense change alone must not start a therapy suggestion
+        self.assertLess(ceiling, therapy.MIN_THERAPY_CAL_PROB)
         scanned = 0
         for cat, r in self.rates["categories"].items():
             ms = r.get("missense")
@@ -1152,6 +1315,50 @@ class ShippedFilesTests(unittest.TestCase):
                 self.assertGreaterEqual(ms["lr"][pair], max(ms["lr"][single], ms["lr"]["M"]), "%s %s" % (cat, pair))
             self.assertAlmostEqual(sum(ms["sensitivity"].values()), 1.0, places=2, msg=cat)
         self.assertGreater(scanned, 10)
+
+
+class SiteTableTests(unittest.TestCase):
+    """scripts/rna_reads/provenance/build_hotspot_sites.py: how many donors and how many RNA specimens carry a hotspot substitution."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        path = os.path.join(HERE, "..", "scripts", "rna_reads", "provenance", "build_hotspot_sites.py")
+        spec = importlib.util.spec_from_file_location("build_hotspot_sites", path)
+        cls.M = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.M)
+
+    class Lifter(object):
+        def lift(self, chrom, pos):
+            return ("chr9", 5000 - int(pos), "-") if str(chrom) == "9" else ("chr" + str(chrom), int(pos) + 1000, "+")
+
+    def test_two_specimens_of_one_donor_are_one_donor(self):
+        hot = ["TP53_hotspot_DBD"]
+        variants = [(hot, "17", 100, "G", "A", True, "R1"), (hot, "17", 100, "G", "A", True, "R2"),            # a donor's diagnosis and relapse specimens
+                    (hot, "17", 100, "G", "A", True, "R1"),                                                    # a second exome row of the same specimen
+                    (hot, "17", 200, "C", "T", True, "R3"), (hot, "17", 200, "C", "T", True, "R4")]            # two donors
+        rows, unlifted = self.M.site_table(self.M.carriers(variants), self.Lifter(), {"R1": "P1", "R2": "P1", "R3": "P2", "R4": "P3"})
+        by_pos = {r[2]: r for r in rows}
+        self.assertEqual((by_pos[1100][9], by_pos[1100][10]), (1, 2))                                           # donors, specimens
+        self.assertEqual((by_pos[1200][9], by_pos[1200][10]), (2, 2))
+        self.assertEqual(unlifted, 0)
+
+    def test_a_specimen_the_donor_table_does_not_know_counts_as_a_donor_of_its_own(self):
+        variants = [(["IDH1_R132"], "2", 10, "G", "A", True, "R1"), (["IDH1_R132"], "2", 10, "G", "A", True, "R2")]
+        rows, _ = self.M.site_table(self.M.carriers(variants), self.Lifter(), {"R1": "P1"})
+        self.assertEqual((rows[0][9], rows[0][10]), (2, 2))
+
+    def test_a_site_on_the_minus_strand_is_complemented_and_only_hotspot_substitutions_with_a_specimen_count(self):
+        hot = ["NRAS_G12"]
+        variants = [(hot, "9", 100, "G", "A", True, "R1"),
+                    (hot, "9", 101, "G", "A", False, "R1"),                                                     # an indel
+                    (["NOT_A_HOTSPOT"], "9", 102, "G", "A", True, "R1"),
+                    (hot, "9", 103, "G", "A", True, None),                                                      # no RNA specimen
+                    ([], "9", 104, "G", "A", True, "R1")]                                                       # in no category
+        found = self.M.carriers(variants)
+        self.assertEqual(list(found), [("NRAS_G12", "9", 100, "G", "A")])
+        rows, _ = self.M.site_table(found, self.Lifter(), {})
+        self.assertEqual(rows[0][:9], ("NRAS_G12", "chr9", 4900, "C", "T", "chr9", 100, "G", "A"))
 
 
 if __name__ == "__main__":

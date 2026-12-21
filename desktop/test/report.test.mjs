@@ -1379,13 +1379,13 @@ test("v0.2.6: the note says how many likelihoods the reads changed, and whether 
 
 const READ_MISSENSE = { status: "positive", support: "missense", state: "M", log_likelihood_ratio: 1.9, sentence: "12 of 60 RNA reads show a missense change (chr2:25 A>C missense R100S, 20.0%)" };
 const missenseReport = (scan) => readsReport({ available: true, profile: { validated: true }, categories_with_reads: 4, probabilities_changed: 2, notes: [], ...(scan ? { missense: scan } : {}) }, [
-  lrow("DNMT3A_nonR882", "absent", 0.49, { expression_probability: 0.2, read_evidence: READ_MISSENSE, calibration_scope: "expression+reads" }),
+  lrow("DNMT3A_nonR882", "absent", 0.39, { expression_probability: 0.2, read_evidence: READ_MISSENSE, calibration_scope: "expression+reads" }),
   lrow("KRAS_G12", "absent", 0.06, { expression_probability: 0.22, read_evidence: READ_NOT, calibration_scope: "expression+reads" }),
 ]);
 
 test("v0.2.8: a row where the reads show a missense change alone says that, not that they show the mutation, and the hover gives the sentence", async () => {
   const ui = await loadUi();
-  const markup = html(ui, ui.createElement(ui.Mutations, { report: missenseReport({ scanned: true, found: ["DNMT3A_nonR882"], ceiling: 0.49 }), showAll: true }));
+  const markup = html(ui, ui.createElement(ui.Mutations, { report: missenseReport({ scanned: true, found: ["DNMT3A_nonR882"], ceiling: 0.39 }), showAll: true }));
   const page = text(markup);
   assert.match(page, /DNMT3A .*reads show a missense change/);
   assert.match(page, /KRAS reads do not/);
@@ -1393,13 +1393,20 @@ test("v0.2.8: a row where the reads show a missense change alone says that, not 
   assert.doesNotMatch(markup, />reads show it</);
 });
 
-test("v0.2.8: the note says a missense change alone is held short of likely, with the ceiling the report carries; no sentence when the scan did not run", async () => {
-  const on = text(await render("Mutations", { report: missenseReport({ scanned: true, found: ["DNMT3A_nonR882"], ceiling: 0.49 }) }));
-  assert.match(on, /A likelihood the reads raise is shown as at most 95%\. The coding sequence of the loss-of-function genes was also searched for missense and in-frame changes; one of these on its own raises a likelihood to at most 49%, which is short of likely, because the reads show the change but not whether it does harm\. The reads are taken to come from the same specimen/);
+test("v0.2.8: the note says a missense change alone is held short of likely and of a treatment suggestion, with the ceiling the report carries; no sentence when the scan did not run", async () => {
+  const on = text(await render("Mutations", { report: missenseReport({ scanned: true, found: ["DNMT3A_nonR882"], ceiling: 0.39 }) }));
+  assert.match(on, /A likelihood the reads raise is shown as at most 95%\. The coding sequence of the loss-of-function genes was also searched for missense and in-frame changes; one of these on its own raises a likelihood to at most 39%, which is short of likely and short of what starts a treatment suggestion, because the reads show the change but not whether it does harm\. The reads are taken to come from the same specimen/);
   const off = text(await render("Mutations", { report: missenseReport(null) }));
   assert.doesNotMatch(off, /searched for missense|short of likely/);
   const odd = text(await render("Mutations", { report: missenseReport({ scanned: true, found: [], ceiling: "x" }) }));
   assert.doesNotMatch(odd, /searched for missense/);
+});
+
+test("v0.2.8: the note says the treatment, drug-response and survival sections use the read-adjusted likelihoods, and that their accuracy records are for runs without reads", async () => {
+  const on = text(await render("Mutations", { report: readsReport({ available: true, source: "patient.bam", profile: { validated: true }, categories_with_reads: 12, probabilities_changed: 9, notes: [] }) }));
+  assert.match(on, /The treatment, drug-response and survival sections use these likelihoods too, so they can differ from a run without reads; their accuracy records were measured without reads\./);
+  const off = text(await render("Mutations", { report: readsReport({ available: false, reason: "No index." }, [lrow("FLT3_ITD", "present", 0.7)]) }));
+  assert.doesNotMatch(off, /use these likelihoods too/);
 });
 
 test("v0.2.6: when the BAM could not be read the page says so plainly, shows the plain reason with no file path, and keeps the expression-only table", async () => {

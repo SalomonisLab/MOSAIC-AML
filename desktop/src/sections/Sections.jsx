@@ -241,9 +241,10 @@ export function ReadsNote({ report }) {
         : ` These reads are not on the profile the method was measured on (${p.validated_profile || "hg38, STAR, 100-base paired reads"}), so only reads that show a mutation raise a likelihood; reads that do not show one change nothing.`}
       {(Array.isArray(rr.notes) ? rr.notes : []).map((t, i) => <span key={i}> {stripPaths(String(t))}</span>)}
       {" "}A likelihood the reads raise is shown as at most 95%.
-      {scan && ` The coding sequence of the loss-of-function genes was also searched for missense and in-frame changes; one of these on its own raises a likelihood to at most ${Math.round(100 * scan.ceiling)}%, which is short of likely, because the reads show the change but not whether it does harm.`}
+      {scan && ` The coding sequence of the loss-of-function genes was also searched for missense and in-frame changes; one of these on its own raises a likelihood to at most ${Math.round(100 * scan.ceiling)}%, which is short of likely and short of what starts a treatment suggestion, because the reads show the change but not whether it does harm.`}
       {" "}The reads are taken to come from the same specimen as the expression file; the app cannot check that.
       The Model accuracy column is for expression alone; the table at the end of this section shows what the reads add.
+      {" "}The treatment, drug-response and survival sections use these likelihoods too, so they can differ from a run without reads; their accuracy records were measured without reads.
     </p>
   );
 }

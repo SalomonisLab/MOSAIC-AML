@@ -29,7 +29,7 @@ def main():
             if len(f) >= 2 and f[0] != "uuid":
                 names[f[0]] = f[-1] if len(f) == 2 else f[2]
     catalogue = R._prepare(R.load_catalogue(cat_path))
-    rows, n, failed, validated = [], 0, [], 0
+    rows, n, failed, validated, unmapped = [], 0, [], 0, []
     for f in sorted(glob.glob(os.path.join(folder, "*.json"))):
         ev = json.load(open(f))
         if "error" in ev:
@@ -37,6 +37,7 @@ def main():
             continue
         spec = ev["id"] if names is None else names.get(ev["id"])
         if not spec:
+            unmapped.append(ev["id"])          # no specimen in the id map: left out, and said so below
             continue
         n += 1
         validated += 1 if ev["profile"]["validated"] else 0
@@ -58,6 +59,8 @@ def main():
     print("%d specimens (%d on the validated profile), %d rows, %d failed -> %s" % (n, validated, len(rows), len(failed), out))
     for ident, err in failed[:10]:
         print("  failed:", ident, err)
+    if unmapped:
+        print("  %d json files have no specimen in the id map and were left out (first: %s)" % (len(unmapped), ", ".join(unmapped[:5])))
 
 
 if __name__ == "__main__":
