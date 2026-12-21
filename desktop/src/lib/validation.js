@@ -2,7 +2,7 @@
 // test/validation.test.mjs fails when this file, that record or the shipped models disagree, so a retrained model cannot ship
 // with the old measurements.
 // What the report quotes next to its words. mutationWords covers the mutations whose displayed likelihood was not tuned on TCGA-LAML
-// (all but 8), so its TCGA-LAML column is an independent test. Fusion counts are TCGA-LAML at the signatures' own cut-offs.
+// (all but 8), so its TCGA-LAML column is an independent test; AMLCG (external2) is new to all of them. Fusion counts are TCGA-LAML at the signatures' own cut-offs.
 export const VALIDATION = {
   "generated": "2026-12-21",
   "models": {
@@ -47,6 +47,20 @@ export const VALIDATION = {
         "rows": 5567,
         "mutated": 103
       }
+    },
+    "external2": {
+      "likely": {
+        "rows": 53,
+        "mutated": 48
+      },
+      "possible": {
+        "rows": 406,
+        "mutated": 210
+      },
+      "unlikely": {
+        "rows": 3231,
+        "mutated": 222
+      }
     }
   },
   "fusions": {
@@ -66,7 +80,8 @@ export const VALIDATION = {
         },
         "accuracy_if_never_present": 0.9007
       },
-      "target": null
+      "target": null,
+      "amlcg": null
     },
     "inv16": {
       "tcga": {
@@ -98,6 +113,21 @@ export const VALIDATION = {
           "false": 7
         },
         "accuracy_if_never_present": 0.8874
+      },
+      "amlcg": {
+        "patients": 238,
+        "positives": 7,
+        "found": 7,
+        "false_alarms": 1,
+        "rated_likely": {
+          "real": 7,
+          "false": 1
+        },
+        "rated_possible_or_more": {
+          "real": 7,
+          "false": 1
+        },
+        "accuracy_if_never_present": 0.9706
       }
     },
     "t8_21": {
@@ -130,6 +160,21 @@ export const VALIDATION = {
           "false": 13
         },
         "accuracy_if_never_present": 0.8586
+      },
+      "amlcg": {
+        "patients": 238,
+        "positives": 7,
+        "found": 7,
+        "false_alarms": 0,
+        "rated_likely": {
+          "real": 7,
+          "false": 0
+        },
+        "rated_possible_or_more": {
+          "real": 7,
+          "false": 1
+        },
+        "accuracy_if_never_present": 0.9706
       }
     },
     "kmt2a": {
@@ -162,6 +207,21 @@ export const VALIDATION = {
           "false": 48
         },
         "accuracy_if_never_present": 0.7889
+      },
+      "amlcg": {
+        "patients": 238,
+        "positives": 13,
+        "found": 12,
+        "false_alarms": 1,
+        "rated_likely": {
+          "real": 12,
+          "false": 1
+        },
+        "rated_possible_or_more": {
+          "real": 13,
+          "false": 8
+        },
+        "accuracy_if_never_present": 0.9454
       }
     },
     "complex_or_del7": {
@@ -194,11 +254,31 @@ export const VALIDATION = {
           "false": 36
         },
         "accuracy_if_never_present": 0.9203
+      },
+      "amlcg": {
+        "patients": 233,
+        "positives": 37,
+        "found": 0,
+        "false_alarms": 0,
+        "rated_likely": {
+          "real": 6,
+          "false": 0
+        },
+        "rated_possible_or_more": {
+          "real": 14,
+          "false": 2
+        },
+        "accuracy_if_never_present": 0.8412
       }
     }
   },
   "children": {
     "name": "TARGET-AML",
     "patients": 1546
+  },
+  "external2": {
+    "name": "AMLCG",
+    "patients": 246,
+    "genes": 15
   }
 };

@@ -286,12 +286,12 @@ function FusionVerdict({ p }) {
 // Why a signature never reads "likely": what it did on the cohorts it was checked on (the same counts as the Model accuracy column).
 function ceilingNote(fusion) {
   const ev = VALIDATION.fusions && VALIDATION.fusions[fusion];
-  const cohorts = ev ? [[VALIDATION.external.name, ev.tcga], [(VALIDATION.children || {}).name, ev.target]] : [];
+  const cohorts = ev ? [[VALIDATION.external.name, ev.tcga], [(VALIDATION.children || {}).name, ev.target]].concat(VALIDATION.external2 ? [[VALIDATION.external2.name, ev.amlcg]] : []) : [];
   const seen = cohorts.filter(([, c]) => c && c.positives > 0);
   const parts = seen.map(([name, c]) => `${name}: found ${c.found} of ${c.positives}, ${alarms(c.false_alarms)}`);
   // most patients do not have it, so "no" for everyone is right most of the time: say how often, so a high percentage is not read as skill
   const never = seen.filter(([, c]) => Number.isFinite(c.accuracy_if_never_present)).map(([name, c]) => `${(100 * c.accuracy_if_never_present).toFixed(0)}% of ${name} patients`);
-  return `It is never rated above possible: it is only partly visible in expression${parts.length ? ` (${parts.join("; ")})` : ""}.${never.length ? ` Answering no for everyone would already be right for ${never.join(" and ")}, and would find none of the cases.` : ""}`;
+  return `It is never rated above possible: it is only partly visible in expression${parts.length ? ` (${parts.join("; ")})` : ""}.${never.length ? ` Answering no for everyone would already be right for ${andList(never)}, and would find none of the cases.` : ""}`;
 }
 
 // The row is drawn from the word it carries (an older report may still say "present" for a signature that now tops out at "possible");
@@ -305,22 +305,24 @@ const alarms = (n) => `${n} false alarm${n === 1 ? "" : "s"}`;
 
 // The hover text of one cohort's line: the counts behind it, how many of the patients it flagged really had it, and what a model that
 // always answered no would have scored (it is right for everyone without the signature, so its plain accuracy is high and it finds nothing).
-function recordTitle(name, c) {
+// `direct`: no signature was built on this cohort, so the counts are the shipped signature's own; otherwise a copy built without it was scored.
+function recordTitle(name, c, direct) {
   const flagged = c.found + c.false_alarms;
   const never = Number.isFinite(c.accuracy_if_never_present) ? ` A model that always answered no would be right for ${(100 * c.accuracy_if_never_present).toFixed(1)}% of these patients and find none of the cases.` : "";
-  return `Checked on ${c.patients} ${name} patients with a copy of the signature built without that cohort: it found ${c.found} of the ${c.positives} who have it and raised ${alarms(c.false_alarms)} among the ${c.patients - c.positives} who do not${flagged ? `; ${c.found} of the ${flagged} it flagged really had it` : ""}.${never}`;
+  const how = direct ? "patients, a cohort no signature was built on" : "patients with a copy of the signature built without that cohort";
+  return `Checked on ${c.patients} ${name} ${how}: it found ${c.found} of the ${c.positives} who have it and raised ${alarms(c.false_alarms)} among the ${c.patients - c.positives} who do not${flagged ? `; ${c.found} of the ${flagged} it flagged really had it` : ""}.${never}`;
 }
 
 // What a fusion signature did on patients it was never built on: how many real cases it found and how many false alarms it raised.
-// The shipped signatures were trained on both cohorts, so each cohort is scored by a copy built without it. Every cohort that has
-// cases is listed (adults and children); a cohort with none says so rather than leaving a gap.
+// The shipped signatures were trained on TCGA-LAML and TARGET-AML, so those two are scored by a copy built without the cohort; AMLCG
+// trained nothing, so the shipped signature scored it directly. Every cohort that has cases is listed; a cohort with none says so.
 function FusionRecord({ ev }) {
   const V = VALIDATION;
-  const cohorts = [[V.external.name, ev.tcga]].concat(V.children ? [[V.children.name, ev.target]] : []);
+  const cohorts = [[V.external.name, ev.tcga]].concat(V.children ? [[V.children.name, ev.target]] : []).concat(V.external2 ? [[V.external2.name, ev.amlcg]] : []);
   return (
     <div className="small" data-fusion-evidence>
       {cohorts.map(([name, c]) => c
-        ? <div key={name} title={recordTitle(name, c)}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
+        ? <div key={name} title={recordTitle(name, c, c === ev.amlcg)}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
         : <div key={name}>{name}: no cases</div>)}
     </div>
   );
@@ -337,7 +339,9 @@ export function WordAccuracy() {
   const WORDS = ["likely", "possible", "unlikely"];
   const total = (tag, key) => WORDS.reduce((s, w) => s + V.mutationWords[tag][w][key], 0);
   const never = (tag) => `${(100 * (1 - total(tag, "mutated") / total(tag, "rows"))).toFixed(1)}%`;     // right for every row if it always said "no mutation"
-  const tagName = (tag) => (tag === "cv" ? V.cv.name : V.external.name);
+  const tagName = (tag) => (tag === "cv" ? V.cv.name : tag === "external2" ? V.external2.name : V.external.name);
+  const baselines = [`${never("cv")} of the ${V.cv.name} rows`, `${never("external")} of the ${V.external.name} rows`]
+    .concat(V.external2 ? [`${never("external2")} of the ${V.external2.name} rows (one row per patient and gene, scored by the highest likelihood among the gene's categories)`] : []);
   const cell = (tag, w) => {
     const t = V.mutationWords[tag][w], real = total(tag, "mutated");
     return (
@@ -350,20 +354,21 @@ export function WordAccuracy() {
   return (
     <div className="word-accuracy" data-word-accuracy>
       <table className="mut">
-        <thead><tr><th>Rated</th><th>Mutation really there, {V.cv.name}</th><th>Mutation really there, {V.external.name} (independent)</th></tr></thead>
+        <thead><tr><th>Rated</th><th>Mutation really there, {V.cv.name}</th><th>Mutation really there, {V.external.name} (independent)</th>{V.external2 && <th>Mutation really there, {V.external2.name} (independent, {V.external2.genes} genes)</th>}</tr></thead>
         <tbody>
           {WORDS.map((w) => (
             <tr key={w}>
               <td><b>{w}</b> <span className="muted small">{BAND_TEXT[w]}</span></td>
               {cell("cv", w)}
               {cell("external", w)}
+              {V.external2 && cell("external2", w)}
             </tr>
           ))}
         </tbody>
       </table>
       <p className="muted small" data-word-baseline>
         Checked against known answers (each specimen or patient and mutation counted once; {V.cv.name}: {V.cv.specimens.toLocaleString("en-US")} specimens from {V.cv.donors.toLocaleString("en-US")} donors), not a promise for new data.
-        Most rows have no mutation, so a model that always answered no would be right for {never("cv")} of the {V.cv.name} rows and {never("external")} of the {V.external.name} rows and find none of the real mutations: the second line of each cell is what the word catches.
+        Most rows have no mutation, so a model that always answered no would be right for {andList(baselines)} and find none of the real mutations: the second line of each cell is what the word catches.
       </p>
     </div>
   );
@@ -786,7 +791,7 @@ export function Survival({ report }) {
           ? ` Active stratum: ${strat.stratum} (n=${strat.n_train} train, CV C-index ${strat.cv_c_index ?? "–"}${strat.holdout_c_index ? `, hold-out ${strat.holdout_c_index}` : ""}).`
           : ` Active model: BeatAML hold-out C-index ${acc.c_index_holdout ?? "–"}${acc.c_index_cv ? ` (CV ${acc.c_index_cv})` : ""}, n=${acc.n_train ?? "–"} train` +
             (ext && num(ext.c_index) !== null
-              ? `; external TCGA-LAML C-index ${ext.c_index.toFixed(3)} (n=${ext.n}${num(ext.true_n1_zero_refit_c_index) !== null ? `, true n=1 frozen-ref ${ext.true_n1_zero_refit_c_index.toFixed(3)}` : ""}${num(ext.gain_over_age_cytogenetics) !== null ? `, ΔC vs Age+ELN ${ext.gain_over_age_cytogenetics >= 0 ? "+" : ""}${ext.gain_over_age_cytogenetics.toFixed(3)}, p=${num(ext.gain_over_age_cytogenetics_p_one_sided) !== null ? ext.gain_over_age_cytogenetics_p_one_sided.toFixed(3) : "n/a"}` : ""}).`
+              ? `; external TCGA-LAML C-index ${ext.c_index.toFixed(3)} (n=${ext.n}${num(ext.true_n1_zero_refit_c_index) !== null ? `, true n=1 frozen-ref ${ext.true_n1_zero_refit_c_index.toFixed(3)}` : ""}${num(ext.gain_over_age_cytogenetics) !== null ? `, ΔC vs Age+ELN ${ext.gain_over_age_cytogenetics >= 0 ? "+" : ""}${ext.gain_over_age_cytogenetics.toFixed(3)}, p=${num(ext.gain_over_age_cytogenetics_p_one_sided) !== null ? ext.gain_over_age_cytogenetics_p_one_sided.toFixed(3) : "n/a"}` : ""})${ext.amlcg && num(ext.amlcg.c_index) !== null ? `; AMLCG (n=${ext.amlcg.n}, ${ext.amlcg.deaths} deaths) C-index ${ext.amlcg.c_index.toFixed(3)}${num(ext.amlcg.age_eln_c_index) !== null ? `, age + ELN alone ${ext.amlcg.age_eln_c_index.toFixed(3)}` : ""}` : ""}.`
               : ".")}
       </p>
       {s.assumes_aml && <p className="muted small">{s.assumes_aml}</p>}
@@ -818,6 +823,13 @@ function GateValidation({ gate }) {
           {x.nHealthy !== null ? ` (${x.nHealthy} healthy samples)` : ""}.
         </div>
       ) : <div className="muted">This report carries no external validation figure for the healthy-vs-AML check.</div>}
+      {x.rnaseq && (
+        <div data-gate-rnaseq>
+          <b>On RNA-seq bone marrow</b> ({x.rnaseq.nCohorts !== null ? `${x.rnaseq.nCohorts} public cohorts of healthy marrow` : "public cohorts"}, never used to fit or tune it): of {x.rnaseq.nHealthy} healthy marrows {x.rnaseq.healthyControl} were called healthy
+          {x.rnaseq.healthyIndeterminate !== null && x.rnaseq.healthyNotExcluded !== null ? ` (${x.rnaseq.healthyIndeterminate} indeterminate, ${x.rnaseq.healthyNotExcluded} AML not excluded)` : ""}
+          {x.rnaseq.nAml !== null && x.rnaseq.amlNotExcluded !== null ? `; of ${x.rnaseq.nAml} AML samples ${x.rnaseq.amlNotExcluded} were AML not excluded` : ""}. So for RNA-seq, "AML not excluded" does not show that a marrow is leukaemic.
+        </div>
+      )}
       {x.sortedCd34Auroc !== null && <div>On sorted healthy CD34+ cells versus AML (FIMM) the check scored AUROC {x.sortedCd34Auroc.toFixed(2)}.</div>}
       <div className="muted">This check can be wrong on sorted CD34+ cells, which it cannot reliably tell apart from AML blasts.</div>
       {x.internalAuroc !== null && <div className="muted">Internal cross-validation AUROC {x.internalAuroc.toFixed(2)} (internal only).</div>}

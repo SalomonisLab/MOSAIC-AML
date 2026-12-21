@@ -1,0 +1,97 @@
+{
+ "model": {
+  "pipeline/bulk_control_gate.pkl": "2f58f7eedbcefc3dcdadc7f76c9ce4fc6a40c30347b8f9eadc0512048b200f27"
+ },
+ "zones": {
+  "control_below": 0.35,
+  "called_aml_from": 0.65
+ },
+ "cohorts": {
+  "AMLCG": {
+   "AML_diagnosis": {
+    "n": 246,
+    "control": 1,
+    "indeterminate": 2,
+    "not_excluded": 243
+   }
+  },
+  "GSE249547": {
+   "CMML": {
+    "n": 226,
+    "control": 0,
+    "indeterminate": 1,
+    "not_excluded": 225
+   },
+   "healthy": {
+    "n": 64,
+    "control": 0,
+    "indeterminate": 2,
+    "not_excluded": 62
+   }
+  },
+  "GSE264117": {
+   "MDS": {
+    "n": 460,
+    "control": 62,
+    "indeterminate": 49,
+    "not_excluded": 349
+   },
+   "healthy": {
+    "n": 19,
+    "control": 0,
+    "indeterminate": 3,
+    "not_excluded": 16
+   }
+  },
+  "GSE327386": {
+   "AML_diagnosis": {
+    "n": 38,
+    "control": 0,
+    "indeterminate": 0,
+    "not_excluded": 38
+   },
+   "AML_relapse": {
+    "n": 45,
+    "control": 1,
+    "indeterminate": 0,
+    "not_excluded": 44
+   },
+   "CD34_normal": {
+    "n": 8,
+    "control": 0,
+    "indeterminate": 0,
+    "not_excluded": 8
+   }
+  }
+ },
+ "sample_types": {
+  "AMLCG": "bone marrow or peripheral blood mononuclear cells (the submitter does not say which)",
+  "GSE249547": "bone marrow aspirate",
+  "GSE264117": "bone marrow mononuclear cells",
+  "GSE327386": "bone marrow for the AML samples; its 8 normal controls are CD34+ normal bone marrow cells (series summary), sorted progenitors and not whole marrow"
+ },
+ "healthy_marrow": {
+  "n": 83,
+  "control": 0,
+  "indeterminate": 5,
+  "not_excluded": 78
+ },
+ "cd34_normal_progenitors": {
+  "n": 8,
+  "control": 0,
+  "indeterminate": 0,
+  "not_excluded": 8
+ },
+ "aml_marrow": {
+  "n": 329,
+  "control": 2,
+  "indeterminate": 2,
+  "not_excluded": 325
+ },
+ "non_aml_disease_marrow": {
+  "n": 686,
+  "control": 62,
+  "indeterminate": 50,
+  "not_excluded": 574
+ }
+}

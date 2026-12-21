@@ -11,6 +11,8 @@ Reproduces every number in [`deliverables/ACCURACY_PLAN.md`](../../deliverables/
 | BeatAML 2.0 | `data/external/beataml/` as for the rest of the repo (or set `MOSAIC_BEATAML_DIR`) |
 | TARGET-AML | nothing to prepare: `./run_all.sh` downloads about 1,900 open-access files (8 GB) from the GDC and keeps only a 57 KB vector per file (cache in `target_aml/` next to the repo, or `MOSAIC_TARGET_DIR`); the fusion caller is trained on it |
 | FIMM, GSE114868 | a folder `mosaic-external-data/` next to the repo (or set `MOSAIC_EXTERNAL_DIR`) with `fimm_aml/` (the FIMM AML tumour-board files, Malani et al. 2022) and `healthy_bulk/` (GSE114868 series matrix and the GPL17586 table), as `pipeline/train_bulk_fusion_and_gate.py` expects; `build_ext.py` also downloads the UCSC Xena copy of TARGET-AML's counts (320 MB) |
+| AMLCG | nothing to prepare: `build_amlcg.py` downloads the two public GEO files (`GSE146173_GEO_raw_gene_counts.txt.gz` and the series matrix; Bamopoulos et al. 2020, PMID 32358566) into `amlcg_gse146173/` next to the repo, or `MOSAIC_AMLCG_DIR`; the SHA-256 of the files used are in `inputs.sha256` |
+| healthy bone marrow | nothing to prepare: `build_healthy.py` downloads the count files of GSE249547, GSE264117 and GSE327386 (about 63 MB) into `healthy_marrow_geo/` next to the repo, or `MOSAIC_HEALTHY_DIR`; SHA-256 in `inputs.sha256` |
 | TCGA-LAML | a folder `tcga_laml/` next to the repo (or set `MOSAIC_TCGA_DIR`), public downloads: `star/*.tsv` and `manifest_star.json` (GDC open-access *RNA-Seq STAR - Counts*, 151 primary-tumour files), and `clinical/` with the cBioPortal `laml_tcga_pub` patient, sample and mutation JSON plus `nationwidechildrens.org_clinical_patient_laml.txt` |
 
 ## Run
@@ -49,6 +51,10 @@ next to the shipped ones (mean 0.8230 on both, largest difference 0.0005). Look 
 | `exp29_complex_config.py` | four settings of the complex head (C, class weights) in pooled out-of-fold scores and in the held-out copies |
 | `exp30_fusion_record_checks.py` | balanced accuracy with patient-bootstrap intervals and the recall and precision lower bounds the plan's rule uses; version 2 against version 3 on the corrected labels (reads the cached version 2 scores, below); the stated likelihood by band |
 | `exp31_fusion_oof_beataml.py` | the shipped fusion recipe (version 3) refitted in donor-grouped folds, so every one of the 671 BeatAML specimens gets a score from a model that never saw its donor -> `data/fusion_v3_beataml_oof.npz`; the baseline the RNA-read junction evidence is measured on top of (`scripts/rna_reads/fit_fusion_rates.py`) |
+| `build_amlcg.py`, `score_amlcg.py`, `exp32_amlcg.py`, `exp33_amlcg_survival.py` | AMLCG (246 adults, section 14 of the plan): counts and labels from GEO; the shipped mutation caller, fusion caller and healthy-vs-AML check scored as they are (`exp32` counts the probability the report shows, after `desktop/engine/calibration.json`); the shipped survival model scored one patient at a time against the BeatAML reference (`exp33`, with the hashes of the two models it used). Run `exp32` and `exp33` twice and the numbers are identical |
+| `build_healthy.py`, `score_healthy.py` | 83 healthy and 686 CMML or MDS bone marrows from three public RNA-seq cohorts, and the 83 AML marrows and 8 CD34+ normal cell samples (not whole marrow, so not counted as healthy) of one of them, scored by the shipped healthy-vs-AML check (section 15 of the plan); writes `results/score_healthy.json`, which `make_evidence.py` copies into `deliverables/validation_amlcg.json` |
+| `exp37_gate_features.py`, `exp38_gate_units.py` | diagnostics of the shipped healthy-vs-AML check on those marrows, nothing fitted: whether it is a scoring slip (gene coverage, feature medians), which features it leans on, and what dividing counts by gene length (the check's training unit) changes; section 15 of the plan; `exp38` needs `MOSAIC_TCGA_DIR` for the gene lengths |
+| `lib_gate.py`, `exp34_gate_healthy.py`, `exp35_gate_nested.py`, `exp36_gate_genome.py` | the attempts to retrain the healthy-vs-AML check with those marrows (the recipe unchanged, a cut-off set on the training side, whole-transcriptome versions), each healthy cohort held out in turn; nothing from them is shipped (section 15) |
 | `exp1`..`exp12` | the experiments in the plan (`run_experiments.sh` lists them in order); `models_acc.py` holds the model families, `lib_acc.py` the shared helpers |
 | `results/` | what each experiment printed, kept so the plan's numbers can be checked without rerunning |
 
@@ -64,7 +70,7 @@ labels. Scoring TCGA-LAML or TARGET-AML with the shipped caller itself is in-sam
 ## When a model changes
 
 `desktop/test/validation.test.mjs` compares the hashes of `pipeline/bulk_mutation_predictor.pkl`, `pipeline/bulk_fusion_caller.pkl` and
-`desktop/engine/calibration.json` with the ones the evidence was measured on, and fails if they differ. Run `./run_all.sh`, read the new
+`desktop/engine/calibration.json` with the ones the evidence was measured on, and fails if they differ; it does the same for `pipeline/bulk_control_gate.pkl` and `pipeline/survival_model.pkl`, which the AMLCG and healthy-marrow numbers (`deliverables/validation_amlcg.json`) were measured on. Run `./run_all.sh`, read the new
 `deliverables/accuracy_evidence.json`, check the words in the report still say no more than the numbers do, and commit the regenerated files.
 
 ## Limits to keep in mind
@@ -74,5 +80,6 @@ labels. Scoring TCGA-LAML or TARGET-AML with the shipped caller itself is in-sam
 * BeatAML labels belong to the patient's diagnosis, but the RNA belongs to the specimen: a remission specimen carries the label and not the leukaemia. Round 2 reports both all specimens and "eligible" ones (not remission, bone-marrow blasts not known to be under 20%; clinical metadata only, no model output).
 * TCGA labels are the cohort's own calls: mutations from older exome calling, fusions from cytogenetics text. Some "false alarms" may be
   real events the labels missed; the numbers are what the labels say.
+* AMLCG's 246 samples are bone marrow or blood (its submitter does not say which), its mutation labels are gene flags and not variants, its fusion labels are cytogenetic classes, 41 of its patients were chosen for resistant disease, and it holds no APL. The remission model and the secondary survival check are not tested on it (GSE106291, which trained them, is an earlier release of the same trials).
 * Eight mutations (FLT3-ITD, NPM1, IDH1, SRSF2, TET2, ASXL1, STAG2, BCOR) have a likelihood calibrated on TCGA-LAML and a second cohort, so
   TCGA-LAML is not an independent test for them; the evidence keeps them apart.

@@ -23,6 +23,7 @@ from lib_acc import D, REPO, PIPELINE, auroc, fusion_heldout
 LIKELY, POSSIBLE = 0.5, 0.2
 OUT_JSON = os.path.join(REPO, "deliverables", "accuracy_evidence.json")
 OUT_JS = os.path.join(REPO, "desktop", "src", "lib", "validation.js")
+OUT_AMLCG = os.path.join(REPO, "deliverables", "validation_amlcg.json")
 
 spec = importlib.util.spec_from_file_location("calibration_utils", os.path.join(PIPELINE, "amlmm", "calibration_utils.py"))
 CU = importlib.util.module_from_spec(spec); spec.loader.exec_module(CU)
@@ -143,6 +144,25 @@ if TARGET:
                                                                 "specificity", "accuracy", "accuracy_if_never_present", "balanced_accuracy", "auroc", "likely", "possible", "unlikely")}
 gate = {"patients": TCGA_N, "not_excluded": int((fg["GCALL"] == "not_excluded").sum()), "p_diseased_min": round(float(np.nanmin(fg["GP"])), 4), "p_diseased_median": round(float(np.nanmedian(fg["GP"])), 4)}
 
+
+# ---- AMLCG (246 adults, GEO GSE146173): a fourth cohort that trained, calibrated and chose a cut-off for nothing. The shipped models score it as they are (score_amlcg.py,
+# score_healthy.py); exp32_amlcg.py, exp33_amlcg_survival.py and score_healthy.py write the records read here (scripts/accuracy_audit/results/) ----
+def _results(name):
+    p = os.path.join(HERE, "results", name)
+    return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
+
+
+A32, A33, A34 = _results("exp32_amlcg.json"), _results("exp33_amlcg_survival.json"), _results("score_healthy.json")
+AMLCG = None
+if A32 and A33 and A34:
+    for n, f in fusions.items():
+        f["amlcg"] = A32["fusions"].get(n)                    # None for APL: the AMLCG trials excluded it
+    AMLCG = {"name": "AMLCG", "patients": A32["cohort"]["patients"], "source": A32["cohort"]["source"] + ", GEO GSE146173", "median_age_years": A33["median_age"],
+             "how": "Gene counts and the cohort's own labels (cytogenetics class, 20 mutation flags, overall survival, ELN 2017) from GEO; scored by the shipped models as they are. The probability counted is the one the report "
+                    "displays (the predictor's calibrated probability after desktop/engine/calibration.json); a mutation row is a gene flag of the cohort, scored by the highest probability among that gene's model categories. "
+                    "Fusion labels are the cohort's cytogenetics classes (no APL: the trials excluded it); patients without a karyotype, and del(5q) or monosomy 5 patients for the complex signature, are left out."}
+amlcg_words = ({w: {"rows": A32["mutation_words"][w]["rows"], "mutated": A32["mutation_words"][w]["real"]} for w in ("likely", "possible", "unlikely")} if AMLCG else None)
+
 sha = lambda f: hashlib.sha256(open(os.path.join(PIPELINE, f), "rb").read()).hexdigest()
 # the external calibration is text: hash it with normalised line endings so a Windows checkout and a Linux one agree
 sha_text = lambda path: hashlib.sha256(open(path, "rb").read().replace(b"\r\n", b"\n")).hexdigest()
@@ -171,6 +191,9 @@ evidence = {
     "mutation_categories": per_cat,
     "fusions": fusions,
     "healthy_vs_aml_check_on_tcga": gate,
+    **({"cohort_amlcg": AMLCG, "mutation_words_amlcg": {**amlcg_words, "genes": len(A32["mutation_genes"]), "rows": A32["mutation_words"]["all_rows"], "mutated": A32["mutation_words"]["all_real"],
+                                                       "pooled_auroc": A32["mutation_pooled_auroc"], "reliability": A32["reliability"], "per_gene": A32["mutations"]},
+        "healthy_vs_aml_check_on_amlcg": A32["gate"], "survival_on_amlcg": A33, "healthy_vs_aml_check_on_rnaseq_marrow": A34} if AMLCG else {}),
     **({"healthy_vs_aml_check_on_target": TARGET["gate"], "mutations_on_target": TARGET["mutations"]} if TARGET else {}),
 }
 json.dump(evidence, open(OUT_JSON, "w", encoding="utf-8"), indent=1, ensure_ascii=False); open(OUT_JSON, "a", encoding="utf-8").write("\n")
@@ -196,11 +219,21 @@ slim = {
 }
 if TARGET:
     slim["children"] = {"name": "TARGET-AML", "patients": TARGET["cohort"]["tumours"]}
+if AMLCG:
+    slim["external2"] = {"name": AMLCG["name"], "patients": AMLCG["patients"], "genes": len(A32["mutation_genes"])}
+    slim["mutationWords"]["external2"] = amlcg_words
+    for n, f in fusions.items():
+        slim["fusions"][n]["amlcg"] = record(f["amlcg"]) if f.get("amlcg") else None
+    # the engine reads this file (survival and the healthy-vs-AML check quote it); it is also what the tests pin to the evidence record
+    amlcg_file = {"schema": 1, "generated": evidence["generated"], "cohort": {k: AMLCG[k] for k in ("name", "patients", "source", "median_age_years")},
+                  "survival": {"model": A33["model"], "n": A33["n"], "deaths": A33["deaths"], "arms": A33["arms"], "gain_over_age_eln": A33["gain_over_age_eln"], "auc": A33["auc"], "groups": A33["groups"]},
+                  "healthy_vs_aml_check": {"aml_in_amlcg": A32["gate"], "rnaseq_marrow": {k: A34[k] for k in ("model", "zones", "sample_types", "cohorts", "healthy_marrow", "cd34_normal_progenitors", "aml_marrow", "non_aml_disease_marrow")}}}
+    json.dump(amlcg_file, open(OUT_AMLCG, "w", encoding="utf-8"), indent=1, ensure_ascii=False); open(OUT_AMLCG, "a", encoding="utf-8").write("\n")
 head = ("// GENERATED by scripts/accuracy_audit/make_evidence.py from deliverables/accuracy_evidence.json. Do not edit by hand:\n"
         "// test/validation.test.mjs fails when this file, that record or the shipped models disagree, so a retrained model cannot ship\n"
         "// with the old measurements.\n"
         "// What the report quotes next to its words. mutationWords covers the mutations whose displayed likelihood was not tuned on TCGA-LAML\n"
-        "// (all but 8), so its TCGA-LAML column is an independent test. Fusion counts are TCGA-LAML at the signatures' own cut-offs.\n")
+        "// (all but 8), so its TCGA-LAML column is an independent test; AMLCG (external2) is new to all of them. Fusion counts are TCGA-LAML at the signatures' own cut-offs.\n")
 open(OUT_JS, "w", encoding="utf-8").write(head + "export const VALIDATION = " + json.dumps(slim, indent=2) + ";\n")
 print("wrote", OUT_JSON, "and", OUT_JS)
 for k, v in mutation_words.items():

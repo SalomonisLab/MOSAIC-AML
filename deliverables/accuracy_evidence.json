@@ -1002,7 +1002,8 @@
     "real": 1
    },
    "auroc": 0.9701,
-   "target": null
+   "target": null,
+   "amlcg": null
   },
   "inv16": {
    "label": "CBFB::MYH11 (inv(16))",
@@ -1061,6 +1062,41 @@
     "unlikely": {
      "rows": 1328,
      "real": 11
+    }
+   },
+   "amlcg": {
+    "patients": 238,
+    "positives": 7,
+    "found": 7,
+    "missed": 0,
+    "false_alarms": 1,
+    "true_negatives": 230,
+    "recall": 1.0,
+    "recall_ci": [
+     0.6457,
+     1.0
+    ],
+    "precision": 0.875,
+    "precision_ci": [
+     0.5291,
+     0.9776
+    ],
+    "specificity": 0.9957,
+    "accuracy": 0.9958,
+    "accuracy_if_never_present": 0.9706,
+    "balanced_accuracy": 0.9978,
+    "auroc": 0.9981,
+    "likely": {
+     "rows": 8,
+     "real": 7
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 230,
+     "real": 0
     }
    }
   },
@@ -1122,6 +1158,41 @@
      "rows": 1274,
      "real": 6
     }
+   },
+   "amlcg": {
+    "patients": 238,
+    "positives": 7,
+    "found": 7,
+    "missed": 0,
+    "false_alarms": 0,
+    "true_negatives": 231,
+    "recall": 1.0,
+    "recall_ci": [
+     0.6457,
+     1.0
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+     0.6457,
+     1.0
+    ],
+    "specificity": 1.0,
+    "accuracy": 1.0,
+    "accuracy_if_never_present": 0.9706,
+    "balanced_accuracy": 1.0,
+    "auroc": 1.0,
+    "likely": {
+     "rows": 7,
+     "real": 7
+    },
+    "possible": {
+     "rows": 1,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 230,
+     "real": 0
+    }
    }
   },
   "kmt2a": {
@@ -1181,6 +1252,41 @@
     "unlikely": {
      "rows": 1165,
      "real": 36
+    }
+   },
+   "amlcg": {
+    "patients": 238,
+    "positives": 13,
+    "found": 12,
+    "missed": 1,
+    "false_alarms": 1,
+    "true_negatives": 224,
+    "recall": 0.9231,
+    "recall_ci": [
+     0.6669,
+     0.9863
+    ],
+    "precision": 0.9231,
+    "precision_ci": [
+     0.6669,
+     0.9863
+    ],
+    "specificity": 0.9956,
+    "accuracy": 0.9916,
+    "accuracy_if_never_present": 0.9454,
+    "balanced_accuracy": 0.9593,
+    "auroc": 0.9993,
+    "likely": {
+     "rows": 13,
+     "real": 12
+    },
+    "possible": {
+     "rows": 8,
+     "real": 1
+    },
+    "unlikely": {
+     "rows": 217,
+     "real": 0
     }
    }
   },
@@ -1242,6 +1348,38 @@
      "rows": 1424,
      "real": 85
     }
+   },
+   "amlcg": {
+    "patients": 233,
+    "positives": 37,
+    "found": 0,
+    "missed": 37,
+    "false_alarms": 0,
+    "true_negatives": 196,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0941
+    ],
+    "precision": 0.0,
+    "precision_ci": null,
+    "specificity": 1.0,
+    "accuracy": 0.8412,
+    "accuracy_if_never_present": 0.8412,
+    "balanced_accuracy": 0.5,
+    "auroc": 0.9035,
+    "likely": {
+     "rows": 6,
+     "real": 6
+    },
+    "possible": {
+     "rows": 10,
+     "real": 8
+    },
+    "unlikely": {
+     "rows": 217,
+     "real": 23
+    }
    }
   }
  },
@@ -1250,6 +1388,968 @@
   "not_excluded": 151,
   "p_diseased_min": 0.9815,
   "p_diseased_median": 0.9998
+ },
+ "cohort_amlcg": {
+  "name": "AMLCG",
+  "patients": 246,
+  "source": "Bamopoulos et al. 2020, PMID 32358566, GEO GSE146173",
+  "median_age_years": 58.0,
+  "how": "Gene counts and the cohort's own labels (cytogenetics class, 20 mutation flags, overall survival, ELN 2017) from GEO; scored by the shipped models as they are. The probability counted is the one the report displays (the predictor's calibrated probability after desktop/engine/calibration.json); a mutation row is a gene flag of the cohort, scored by the highest probability among that gene's model categories. Fusion labels are the cohort's cytogenetics classes (no APL: the trials excluded it); patients without a karyotype, and del(5q) or monosomy 5 patients for the complex signature, are left out."
+ },
+ "mutation_words_amlcg": {
+  "likely": {
+   "rows": 53,
+   "mutated": 48
+  },
+  "possible": {
+   "rows": 406,
+   "mutated": 210
+  },
+  "unlikely": {
+   "rows": 3231,
+   "mutated": 222
+  },
+  "genes": 15,
+  "rows": 3690,
+  "mutated": 480,
+  "pooled_auroc": 0.856,
+  "reliability": [
+   {
+    "lo": 0,
+    "hi": 0.05,
+    "rows": 2061,
+    "mean_shown": 0.014,
+    "real": 61
+   },
+   {
+    "lo": 0.05,
+    "hi": 0.2,
+    "rows": 1170,
+    "mean_shown": 0.106,
+    "real": 161
+   },
+   {
+    "lo": 0.2,
+    "hi": 0.5,
+    "rows": 406,
+    "mean_shown": 0.311,
+    "real": 210
+   },
+   {
+    "lo": 0.5,
+    "hi": 0.8,
+    "rows": 44,
+    "mean_shown": 0.598,
+    "real": 39
+   },
+   {
+    "lo": 0.8,
+    "hi": 1.0,
+    "rows": 9,
+    "mean_shown": 0.883,
+    "real": 9
+   }
+  ],
+  "per_gene": {
+   "NPM1": {
+    "categories": [
+     "NPM1_exon12_frameshift"
+    ],
+    "patients": 246,
+    "carriers": 82,
+    "likely": {
+     "rows": 6,
+     "real": 6
+    },
+    "possible": {
+     "rows": 69,
+     "real": 65
+    },
+    "unlikely": {
+     "rows": 171,
+     "real": 11
+    },
+    "present": {
+     "found": 11,
+     "false": 0
+    },
+    "calibrated_on_tcga": true,
+    "auroc": 0.993,
+    "auroc_ci95": [
+     0.986,
+     0.998
+    ]
+   },
+   "FLT3_ITD": {
+    "categories": [
+     "FLT3_ITD"
+    ],
+    "patients": 246,
+    "carriers": 49,
+    "likely": {
+     "rows": 4,
+     "real": 3
+    },
+    "possible": {
+     "rows": 19,
+     "real": 18
+    },
+    "unlikely": {
+     "rows": 223,
+     "real": 28
+    },
+    "present": {
+     "found": 4,
+     "false": 1
+    },
+    "calibrated_on_tcga": true,
+    "auroc": 0.871,
+    "auroc_ci95": [
+     0.801,
+     0.928
+    ]
+   },
+   "FLT3_TKD": {
+    "categories": [
+     "FLT3_TKD_D835/I836"
+    ],
+    "patients": 246,
+    "carriers": 22,
+    "likely": {
+     "rows": 2,
+     "real": 1
+    },
+    "possible": {
+     "rows": 106,
+     "real": 18
+    },
+    "unlikely": {
+     "rows": 138,
+     "real": 3
+    },
+    "present": {
+     "found": 20,
+     "false": 178
+    },
+    "calibrated_on_tcga": false,
+    "auroc": 0.759,
+    "auroc_ci95": [
+     0.643,
+     0.863
+    ]
+   },
+   "IDH1": {
+    "categories": [
+     "IDH1_R132"
+    ],
+    "patients": 246,
+    "carriers": 19,
+    "likely": {
+     "rows": 2,
+     "real": 2
+    },
+    "possible": {
+     "rows": 18,
+     "real": 6
+    },
+    "unlikely": {
+     "rows": 226,
+     "real": 11
+    },
+    "present": {
+     "found": 8,
+     "false": 14
+    },
+    "calibrated_on_tcga": true,
+    "auroc": 0.852,
+    "auroc_ci95": [
+     0.768,
+     0.93
+    ]
+   },
+   "IDH2": {
+    "categories": [
+     "IDH2_R140",
+     "IDH2_R172"
+    ],
+    "patients": 246,
+    "carriers": 31,
+    "likely": {
+     "rows": 0,
+     "real": 0
+    },
+    "possible": {
+     "rows": 9,
+     "real": 7
+    },
+    "unlikely": {
+     "rows": 237,
+     "real": 24
+    },
+    "present": {
+     "found": 7,
+     "false": 3
+    },
+    "calibrated_on_tcga": false,
+    "auroc": 0.837,
+    "auroc_ci95": [
+     0.751,
+     0.919
+    ]
+   },
+   "DNMT3A": {
+    "categories": [
+     "DNMT3A_R882",
+     "DNMT3A_nonR882"
+    ],
+    "patients": 246,
+    "carriers": 78,
+    "likely": {
+     "rows": 2,
+     "real": 2
+    },
+    "possible": {
+     "rows": 16,
+     "real": 13
+    },
+    "unlikely": {
+     "rows": 228,
+     "real": 63
+    },
+    "present": {
+     "found": 52,
+     "false": 51
+    },
+    "calibrated_on_tcga": false,
+    "auroc": 0.801,
+    "auroc_ci95": [
+     0.743,
+     0.862
+    ]
+   },
+   "RUNX1": {
+    "categories": [
+     "RUNX1_LOF"
+    ],
+    "patients": 246,
+    "carriers": 48,
+    "likely": {
+     "rows": 9,
+     "real": 8
+    },
+    "possible": {
+     "rows": 11,
+     "real": 8
+    },
+    "unlikely": {
+     "rows": 226,
+     "real": 32
+    },
+    "present": {
+     "found": 11,
+     "false": 2
+    },
+    "calibrated_on_tcga": false,
+    "auroc": 0.916,
+    "auroc_ci95": [
+     0.871,
+     0.953
+    ]
+   },
+   "TET2": {
+    "categories": [
+     "TET2"
+    ],
+    "patients": 246,
+    "carriers": 41,
+    "likely": {
+     "rows": 7,
+     "real": 7
+    },
+    "possible": {
+     "rows": 36,
+     "real": 21
+    },
+    "unlikely": {
+     "rows": 203,
+     "real": 13
+    },
+    "present": {
+     "found": 16,
+     "false": 0
+    },
+    "calibrated_on_tcga": true,
+    "auroc": 0.879,
+    "auroc_ci95": [
+     0.807,
+     0.939
+    ]
+   },
+   "ASXL1": {
+    "categories": [
+     "ASXL1"
+    ],
+    "patients": 246,
+    "carriers": 34,
+    "likely": {
+     "rows": 4,
+     "real": 3
+    },
+    "possible": {
+     "rows": 32,
+     "real": 20
+    },
+    "unlikely": {
+     "rows": 210,
+     "real": 11
+    },
+    "present": {
+     "found": 22,
+     "false": 9
+    },
+    "calibrated_on_tcga": true,
+    "auroc": 0.916,
+    "auroc_ci95": [
+     0.845,
+     0.966
+    ]
+   },
+   "EZH2": {
+    "categories": [
+     "EZH2"
+    ],
+    "patients": 246,
+    "carriers": 4,
+    "likely": {
+     "rows": 0,
+     "real": 0
+    },
+    "possible": {
+     "rows": 1,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 245,
+     "real": 4
+    },
+    "present": {
+     "found": 1,
+     "false": 4
+    },
+    "calibrated_on_tcga": false
+   },
+   "TP53": {
+    "categories": [
+     "TP53_hotspot_DBD",
+     "TP53_LOF/splice/frameshift"
+    ],
+    "patients": 246,
+    "carriers": 19,
+    "likely": {
+     "rows": 11,
+     "real": 10
+    },
+    "possible": {
+     "rows": 49,
+     "real": 5
+    },
+    "unlikely": {
+     "rows": 186,
+     "real": 4
+    },
+    "present": {
+     "found": 13,
+     "false": 29
+    },
+    "calibrated_on_tcga": false,
+    "auroc": 0.853,
+    "auroc_ci95": [
+     0.71,
+     0.965
+    ]
+   },
+   "SRSF2": {
+    "categories": [
+     "SRSF2"
+    ],
+    "patients": 246,
+    "carriers": 26,
+    "likely": {
+     "rows": 5,
+     "real": 5
+    },
+    "possible": {
+     "rows": 30,
+     "real": 20
+    },
+    "unlikely": {
+     "rows": 211,
+     "real": 1
+    },
+    "present": {
+     "found": 16,
+     "false": 0
+    },
+    "calibrated_on_tcga": true,
+    "auroc": 0.989,
+    "auroc_ci95": [
+     0.978,
+     0.997
+    ]
+   },
+   "CEBPA": {
+    "categories": [
+     "CEBPA_bZIP",
+     "CEBPA_Nterminal_frameshift/nonsense",
+     "CEBPA_biallelic_or_double"
+    ],
+    "patients": 246,
+    "carriers": 9,
+    "likely": {
+     "rows": 0,
+     "real": 0
+    },
+    "possible": {
+     "rows": 8,
+     "real": 7
+    },
+    "unlikely": {
+     "rows": 238,
+     "real": 2
+    },
+    "present": {
+     "found": 7,
+     "false": 1
+    },
+    "calibrated_on_tcga": false
+   },
+   "U2AF1": {
+    "categories": [
+     "U2AF1_S34",
+     "U2AF1_Q157/R156"
+    ],
+    "patients": 246,
+    "carriers": 11,
+    "likely": {
+     "rows": 1,
+     "real": 1
+    },
+    "possible": {
+     "rows": 1,
+     "real": 1
+    },
+    "unlikely": {
+     "rows": 244,
+     "real": 9
+    },
+    "present": {
+     "found": 2,
+     "false": 0
+    },
+    "calibrated_on_tcga": false,
+    "auroc": 0.787,
+    "auroc_ci95": [
+     0.608,
+     0.938
+    ]
+   },
+   "U2AF1_S34F": {
+    "categories": [
+     "U2AF1_S34"
+    ],
+    "patients": 246,
+    "carriers": 6,
+    "likely": {
+     "rows": 1,
+     "real": 1
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 245,
+     "real": 5
+    },
+    "present": {
+     "found": 1,
+     "false": 0
+    },
+    "calibrated_on_tcga": false
+   },
+   "SF3B1": {
+    "categories": [
+     "SF3B1_K700",
+     "SF3B1_K666"
+    ],
+    "patients": 246,
+    "carriers": 7,
+    "likely": {
+     "rows": 0,
+     "real": 0
+    },
+    "possible": {
+     "rows": 1,
+     "real": 1
+    },
+    "unlikely": {
+     "rows": 245,
+     "real": 6
+    },
+    "present": {
+     "found": 0,
+     "false": 0
+    },
+    "calibrated_on_tcga": false
+   },
+   "SF3B1_K700E": {
+    "categories": [
+     "SF3B1_K700"
+    ],
+    "patients": 246,
+    "carriers": 3,
+    "likely": {
+     "rows": 0,
+     "real": 0
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 246,
+     "real": 3
+    },
+    "present": {
+     "found": 0,
+     "false": 0
+    },
+    "calibrated_on_tcga": false
+   }
+  }
+ },
+ "healthy_vs_aml_check_on_amlcg": {
+  "calls": {
+   "control": 1,
+   "indeterminate": 2,
+   "not_excluded": 243
+  },
+  "aml_not_excluded": 243,
+  "patients": 246,
+  "not_excluded_ci": [
+   0.9648,
+   0.9958
+  ]
+ },
+ "survival_on_amlcg": {
+  "n": 246,
+  "deaths": 149,
+  "median_age": 58.0,
+  "arms": {
+   "molecular": {
+    "c_index": 0.6354,
+    "ci95": [
+     0.5896,
+     0.6787
+    ]
+   },
+   "full": {
+    "c_index": 0.6609,
+    "ci95": [
+     0.6126,
+     0.7055
+    ]
+   },
+   "deployed_no_tx": {
+    "c_index": 0.6624,
+    "ci95": [
+     0.6141,
+     0.7065
+    ]
+   },
+   "age_eln": {
+    "c_index": 0.6598,
+    "ci95": [
+     0.6153,
+     0.7046
+    ]
+   },
+   "clin": {
+    "c_index": 0.6459,
+    "ci95": [
+     0.601,
+     0.6915
+    ]
+   },
+   "age_alone": {
+    "c_index": 0.6241,
+    "ci95": [
+     0.5731,
+     0.671
+    ]
+   },
+   "eln_alone": {
+    "c_index": 0.6132,
+    "ci95": [
+     0.5701,
+     0.6587
+    ]
+   }
+  },
+  "gain_over_age_eln": {
+   "molecular": {
+    "delta_c": -0.0244,
+    "ci95": [
+     -0.063,
+     0.0158
+    ]
+   },
+   "full": {
+    "delta_c": 0.0011,
+    "ci95": [
+     -0.0215,
+     0.0238
+    ]
+   },
+   "deployed_no_tx": {
+    "delta_c": 0.0026,
+    "ci95": [
+     -0.0188,
+     0.0255
+    ]
+   },
+   "clin": {
+    "delta_c": -0.0139,
+    "ci95": [
+     -0.0341,
+     0.0065
+    ]
+   }
+  },
+  "genes_matched_min": 14237,
+  "horizons_years": [
+   1.0,
+   2.0,
+   5.0
+  ],
+  "model": {
+   "pipeline/survival_model.pkl": "737c2c1cf4eeafe70ebf83cc5d87f5cbb93f644712a8a70515269b5128b8975c",
+   "pipeline/bulk_mutation_predictor.pkl": "78576fb637e6d872069be88859d284c355623eb605c26ec7d4b85f844f1bfe45"
+  },
+  "without_amlcg1999": {
+   "n": 205,
+   "deaths": 114,
+   "arms": {
+    "molecular": {
+     "c_index": 0.6115,
+     "ci95": [
+      0.5565,
+      0.6651
+     ]
+    },
+    "full": {
+     "c_index": 0.6353,
+     "ci95": [
+      0.5835,
+      0.6899
+     ]
+    },
+    "deployed_no_tx": {
+     "c_index": 0.6376,
+     "ci95": [
+      0.5862,
+      0.6905
+     ]
+    },
+    "age_eln": {
+     "c_index": 0.638,
+     "ci95": [
+      0.5872,
+      0.6933
+     ]
+    },
+    "clin": {
+     "c_index": 0.6227,
+     "ci95": [
+      0.5742,
+      0.6762
+     ]
+    },
+    "age_alone": {
+     "c_index": 0.5973,
+     "ci95": [
+      0.5476,
+      0.6498
+     ]
+    },
+    "eln_alone": {
+     "c_index": 0.6082,
+     "ci95": [
+      0.5608,
+      0.6584
+     ]
+    }
+   }
+  },
+  "auc": {
+   "molecular": {
+    "1y": {
+     "auroc": 0.6825,
+     "deaths_by_then": 88,
+     "patients": 241
+    },
+    "2y": {
+     "auroc": 0.7058,
+     "deaths_by_then": 123,
+     "patients": 238
+    },
+    "5y": {
+     "auroc": 0.7282,
+     "deaths_by_then": 149,
+     "patients": 169
+    }
+   },
+   "deployed_no_tx": {
+    "1y": {
+     "auroc": 0.7281,
+     "deaths_by_then": 88,
+     "patients": 241
+    },
+    "2y": {
+     "auroc": 0.7302,
+     "deaths_by_then": 123,
+     "patients": 238
+    },
+    "5y": {
+     "auroc": 0.747,
+     "deaths_by_then": 149,
+     "patients": 169
+    }
+   },
+   "age_eln": {
+    "1y": {
+     "auroc": 0.7366,
+     "deaths_by_then": 88,
+     "patients": 241
+    },
+    "2y": {
+     "auroc": 0.7146,
+     "deaths_by_then": 123,
+     "patients": 238
+    },
+    "5y": {
+     "auroc": 0.7644,
+     "deaths_by_then": 149,
+     "patients": 169
+    }
+   }
+  },
+  "groups": {
+   "with": {
+    "arm": [
+     "deployed_no_tx"
+    ],
+    "low": {
+     "patients": 66,
+     "deaths": 21,
+     "1y": {
+      "stated": 0.768,
+      "observed_km": 0.846
+     },
+     "2y": {
+      "stated": 0.645,
+      "observed_km": 0.768
+     },
+     "5y": {
+      "stated": 0.539,
+      "observed_km": 0.653
+     }
+    },
+    "intermediate": {
+     "patients": 113,
+     "deaths": 71,
+     "1y": {
+      "stated": 0.595,
+      "observed_km": 0.67
+     },
+     "2y": {
+      "stated": 0.425,
+      "observed_km": 0.478
+     },
+     "5y": {
+      "stated": 0.3,
+      "observed_km": 0.314
+     }
+    },
+    "high": {
+     "patients": 67,
+     "deaths": 57,
+     "1y": {
+      "stated": 0.366,
+      "observed_km": 0.379
+     },
+     "2y": {
+      "stated": 0.192,
+      "observed_km": 0.243
+     },
+     "5y": {
+      "stated": 0.099,
+      "observed_km": 0.131
+     }
+    }
+   },
+   "without": {
+    "arm": [
+     "molecular"
+    ],
+    "low": {
+     "patients": 66,
+     "deaths": 28,
+     "1y": {
+      "stated": 0.695,
+      "observed_km": 0.801
+     },
+     "2y": {
+      "stated": 0.569,
+      "observed_km": 0.709
+     },
+     "5y": {
+      "stated": 0.465,
+      "observed_km": 0.539
+     }
+    },
+    "intermediate": {
+     "patients": 111,
+     "deaths": 65,
+     "1y": {
+      "stated": 0.598,
+      "observed_km": 0.672
+     },
+     "2y": {
+      "stated": 0.451,
+      "observed_km": 0.492
+     },
+     "5y": {
+      "stated": 0.34,
+      "observed_km": 0.36
+     }
+    },
+    "high": {
+     "patients": 69,
+     "deaths": 56,
+     "1y": {
+      "stated": 0.428,
+      "observed_km": 0.427
+     },
+     "2y": {
+      "stated": 0.271,
+      "observed_km": 0.28
+     },
+     "5y": {
+      "stated": 0.173,
+      "observed_km": 0.171
+     }
+    }
+   }
+  },
+  "agreement_of_risk_group_with_eln": null
+ },
+ "healthy_vs_aml_check_on_rnaseq_marrow": {
+  "model": {
+   "pipeline/bulk_control_gate.pkl": "2f58f7eedbcefc3dcdadc7f76c9ce4fc6a40c30347b8f9eadc0512048b200f27"
+  },
+  "zones": {
+   "control_below": 0.35,
+   "called_aml_from": 0.65
+  },
+  "cohorts": {
+   "AMLCG": {
+    "AML_diagnosis": {
+     "n": 246,
+     "control": 1,
+     "indeterminate": 2,
+     "not_excluded": 243
+    }
+   },
+   "GSE249547": {
+    "CMML": {
+     "n": 226,
+     "control": 0,
+     "indeterminate": 1,
+     "not_excluded": 225
+    },
+    "healthy": {
+     "n": 64,
+     "control": 0,
+     "indeterminate": 2,
+     "not_excluded": 62
+    }
+   },
+   "GSE264117": {
+    "MDS": {
+     "n": 460,
+     "control": 62,
+     "indeterminate": 49,
+     "not_excluded": 349
+    },
+    "healthy": {
+     "n": 19,
+     "control": 0,
+     "indeterminate": 3,
+     "not_excluded": 16
+    }
+   },
+   "GSE327386": {
+    "AML_diagnosis": {
+     "n": 38,
+     "control": 0,
+     "indeterminate": 0,
+     "not_excluded": 38
+    },
+    "AML_relapse": {
+     "n": 45,
+     "control": 1,
+     "indeterminate": 0,
+     "not_excluded": 44
+    },
+    "CD34_normal": {
+     "n": 8,
+     "control": 0,
+     "indeterminate": 0,
+     "not_excluded": 8
+    }
+   }
+  },
+  "sample_types": {
+   "AMLCG": "bone marrow or peripheral blood mononuclear cells (the submitter does not say which)",
+   "GSE249547": "bone marrow aspirate",
+   "GSE264117": "bone marrow mononuclear cells",
+   "GSE327386": "bone marrow for the AML samples; its 8 normal controls are CD34+ normal bone marrow cells (series summary), sorted progenitors and not whole marrow"
+  },
+  "healthy_marrow": {
+   "n": 83,
+   "control": 0,
+   "indeterminate": 5,
+   "not_excluded": 78
+  },
+  "cd34_normal_progenitors": {
+   "n": 8,
+   "control": 0,
+   "indeterminate": 0,
+   "not_excluded": 8
+  },
+  "aml_marrow": {
+   "n": 329,
+   "control": 2,
+   "indeterminate": 2,
+   "not_excluded": 325
+  },
+  "non_aml_disease_marrow": {
+   "n": 686,
+   "control": 62,
+   "indeterminate": 50,
+   "not_excluded": 574
+  }
  },
  "healthy_vs_aml_check_on_target": {
   "tumours": 1546,

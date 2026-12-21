@@ -429,6 +429,35 @@ test("B6: the gate card shows the external validation, labels the internal AUROC
   assert.match(bare, /\(internal only\)/);
 });
 
+test("v0.2.11: the check card says what the healthy-vs-AML check did on RNA-seq bone marrow, in counts, and says nothing when the report has none", async () => {
+  const rn = { n_healthy: 83, healthy_control: 0, healthy_indeterminate: 5, healthy_not_excluded: 78, n_aml: 329, aml_not_excluded: 325, healthy_cohorts: ["a", "b"] };
+  assert.deepEqual(R.gateExternalOf({ external_rnaseq: rn }).rnaseq, { nHealthy: 83, healthyControl: 0, healthyIndeterminate: 5, healthyNotExcluded: 78, nAml: 329, amlNotExcluded: 325, nCohorts: 2 });
+  const gate = { call: "not_excluded", p_diseased: 0.9, cv_auc: 0.99, external_gse114868_auroc: 0.933, external_gse114868_healthy_specificity: 0.55, external_gse114868_false_aml_rate: 0.2, external_rnaseq: rn };
+  const card = text(await render("Evidence", { report: v2({ control_gate: gate }) }));
+  assert.match(card, /On RNA-seq bone marrow \(2 public cohorts of healthy marrow, never used to fit or tune it\): of 83 healthy marrows 0 were called healthy \(5 indeterminate, 78 AML not excluded\); of 329 AML samples 325 were AML not excluded\. So for RNA-seq, "AML not excluded" does not show that a marrow is leukaemic\./);
+  assert.match(card, /External check \(GSE114868/, "the microarray figures stay beside it");
+  // a report without the figures (an older one, or the file missing): no RNA-seq sentence and no invented numbers
+  for (const odd of [undefined, null, {}, { n_healthy: "x", healthy_control: 0 }, { n_healthy: 83 }]) {
+    assert.equal(R.gateExternalOf({ external_rnaseq: odd }).rnaseq, null, JSON.stringify(odd));
+  }
+  assert.doesNotMatch(text(await render("Evidence", { report: v2({ control_gate: { call: "not_excluded", p_diseased: 0.9, cv_auc: 0.99 } }) })), /RNA-seq bone marrow/);
+  // counts that are missing are left out of the sentence, not printed as 0
+  const part = text(await render("Evidence", { report: v2({ control_gate: { ...gate, external_rnaseq: { n_healthy: 83, healthy_control: 0 } } }) }));
+  assert.match(part, /of 83 healthy marrows 0 were called healthy\. So for RNA-seq/);
+  assert.doesNotMatch(part, /indeterminate, |of undefined|NaN|null/);
+});
+
+test("v0.2.11: the survival line quotes AMLCG beside TCGA-LAML, with what age + ELN alone scored, and only when the report carries it", async () => {
+  const mk = (ext) => modelReport({ survival: { available: true, risk_group: "high", survival_probability: { "1y": 0.4, "2y": 0.2, "5y": 0.05 }, arm_note: "arm", model_accuracy: { c_index_holdout: 0.7, c_index_cv: 0.68, n_train: 400, external_validation: ext } } });
+  const page = text(await render("Survival", { report: mk({ c_index: 0.73, n: 150, amlcg: { cohort: "AMLCG", n: 246, deaths: 149, c_index: 0.662, age_eln_c_index: 0.66 } }) }));
+  assert.match(page, /external TCGA-LAML C-index 0\.730 \(n=150\); AMLCG \(n=246, 149 deaths\) C-index 0\.662, age \+ ELN alone 0\.660\./);
+  const none = text(await render("Survival", { report: mk({ c_index: 0.73, n: 150 }) }));
+  assert.match(none, /external TCGA-LAML C-index 0\.730 \(n=150\)\./);
+  assert.doesNotMatch(none, /AMLCG/);
+  const bad = text(await render("Survival", { report: mk({ c_index: 0.73, n: 150, amlcg: { n: 246, deaths: 149, c_index: "x" } }) }));
+  assert.doesNotMatch(bad, /AMLCG/);
+});
+
 test("B13: a gate that did not run is said in the Summary, and layer failures are one sentence with the raw text folded away", async () => {
   const trace = "Traceback (most recent call last):\n  File \"C:\\Users\\me\\mosaic\\gate.py\", line 12, in score\nValueError: shapes (3,) and (4,) not aligned";
   const rep = modelReport({ control_gate: { available: false, reason: trace }, drug_response: { available: false, reason: "KeyError: 'bundle'" },
@@ -1223,7 +1252,7 @@ test("Fusion screen: rows read in words, never 'absent' beside 51% or 'present' 
   // the capped signature says why in its hover text, with the measured shares from the evidence file
   const FV = (await import("../src/lib/validation.js")).VALIDATION.fusions.complex_or_del7;
   const alarmsOf = (c) => `${c.false_alarms} false alarm${c.false_alarms === 1 ? "" : "s"}`;
-  assert.ok(markup.includes(`It is never rated above possible: it is only partly visible in expression (TCGA-LAML: found ${FV.tcga.found} of ${FV.tcga.positives}, ${alarmsOf(FV.tcga)}; TARGET-AML: found ${FV.target.found} of ${FV.target.positives}, ${alarmsOf(FV.target)}).`));
+  assert.ok(markup.includes(`It is never rated above possible: it is only partly visible in expression (TCGA-LAML: found ${FV.tcga.found} of ${FV.tcga.positives}, ${alarmsOf(FV.tcga)}; TARGET-AML: found ${FV.target.found} of ${FV.target.positives}, ${alarmsOf(FV.target)}; AMLCG: found ${FV.amlcg.found} of ${FV.amlcg.positives}, ${alarmsOf(FV.amlcg)}).`));
   assert.equal(markup.split("It is never rated above possible").length - 1, 1);                // and only on that one row
   // drawn like its word: possible is a weak row, not a call, even when an older report says "present" for it
   assert.match(markup, /<tr class="weak-present"><td><b>Complex karyotype/);
@@ -1251,6 +1280,12 @@ test("Fusion screen: each signature quotes what it did on TCGA-LAML; the single-
   assert.match(page, /TARGET-AML: found 249 of 315, 36 false alarms/);                           // KMT2A
   assert.match(page, /TARGET-AML: found 34 of 119, 36 false alarms/);                           // complex karyotype: under a third of its cases found
   assert.match(page, /PML::RARA \(t\(15;17\) APL\)[^]*?TCGA-LAML: found 14 of 15, 0 false alarms TARGET-AML: no cases/);   // APL: TARGET-AML excluded it
+  // the third cohort (AMLCG: 246 adults, public GEO series GSE146173) was never seen by any signature; it has no APL, and the complex-karyotype signature found none of its 37 at its cut-off
+  assert.match(page, /AMLCG: found 7 of 7, 1 false alarm(?!s)/);                                    // inv(16)
+  assert.match(page, /AMLCG: found 7 of 7, 0 false alarms/);                                        // t(8;21)
+  assert.match(page, /AMLCG: found 12 of 13, 1 false alarm(?!s)/);                                  // KMT2A
+  assert.match(page, /AMLCG: found 0 of 37, 0 false alarms/);                                       // complex karyotype: none of 37 found
+  assert.match(page, /PML::RARA \(t\(15;17\) APL\)[^]*?TCGA-LAML: found 14 of 15, 0 false alarms TARGET-AML: no cases AMLCG: no cases/);   // APL: no cases in either of the two later cohorts
   const sc = text(await render("Mutations", { report: fusionReport(rows, { experimental_unvalidated_on_scrna: true }), showAll: true }));
   assert.doesNotMatch(sc, /TCGA-LAML/);
 });
@@ -1264,7 +1299,9 @@ test("Fusion screen: a line's hover says how many of the flagged patients were r
   // children, complex karyotype: 70 flagged, 34 right; "no" for everyone would be right for 92.0% (the signature itself is right for 91.9%)
   assert.ok(markup.includes("it found 34 of the 119 who have it and raised 36 false alarms among the 1375 who do not; 34 of the 70 it flagged really had it. A model that always answered no would be right for 92.0% of these patients and find none of the cases."));
   // the capped signature's reason carries the same baseline
-  assert.ok(markup.includes("Answering no for everyone would already be right for 87% of TCGA-LAML patients and 92% of TARGET-AML patients, and would find none of the cases."));
+  assert.ok(markup.includes("Answering no for everyone would already be right for 87% of TCGA-LAML patients, 92% of TARGET-AML patients and 84% of AMLCG patients, and would find none of the cases."));
+  // adults never seen by any signature (AMLCG), inv(16): 8 flagged, 7 right; "no" for everyone would be right for 231 of 238
+  assert.ok(markup.includes("Checked on 238 AMLCG patients, a cohort no signature was built on: it found 7 of the 7 who have it and raised 1 false alarm among the 231 who do not; 7 of the 8 it flagged really had it. A model that always answered no would be right for 97.1% of these patients and find none of the cases."));
   // a cohort with no cases is not given a baseline
   assert.doesNotMatch(markup, /TARGET-AML patients with a copy[^<]*PML/);
 });
@@ -1279,23 +1316,26 @@ test("Mutations: a table says how often each word was right, from the measured r
   const share = (t) => `${Math.round((100 * t.mutated) / t.rows)}% (${t.mutated.toLocaleString("en-US")} of ${t.rows.toLocaleString("en-US")})`;
   assert.match(page, /Mutation really there, BeatAML cross-validation/);
   assert.match(page, /Mutation really there, TCGA-LAML \(independent\)/);
+  assert.match(page, /Mutation really there, AMLCG \(independent, 15 genes\)/);
   for (const w of ["likely", "possible", "unlikely"]) {
     assert.ok(page.includes(share(W.cv[w])), `${w} cv ${share(W.cv[w])}`);
     assert.ok(page.includes(share(W.external[w])), `${w} external ${share(W.external[w])}`);
+    assert.ok(page.includes(share(W.external2[w])), `${w} AMLCG ${share(W.external2[w])}`);
   }
   assert.match(page, /not a promise for new data/);
   // what each word catches: the share of all real mutations that got it, and what a model that always said "no mutation" would score
   const real = (tag) => ["likely", "possible", "unlikely"].reduce((n, w) => n + W[tag][w].mutated, 0);
   const rowsOf = (tag) => ["likely", "possible", "unlikely"].reduce((n, w) => n + W[tag][w].rows, 0);
-  for (const tag of ["cv", "external"]) for (const w of ["likely", "possible", "unlikely"]) {
+  for (const tag of ["cv", "external", "external2"]) for (const w of ["likely", "possible", "unlikely"]) {
     const t = W[tag][w];
     assert.ok(page.includes(`holds ${Math.round((100 * t.mutated) / real(tag))}% (${t.mutated.toLocaleString("en-US")} of ${real(tag).toLocaleString("en-US")}) of all real mutations`), `${tag} ${w} catch share`);
   }
   const never = (tag) => `${(100 * (1 - real(tag) / rowsOf(tag))).toFixed(1)}%`;
-  assert.ok(page.includes(`a model that always answered no would be right for ${never("cv")} of the BeatAML cross-validation rows and ${never("external")} of the TCGA-LAML rows and find none of the real mutations`));
+  assert.ok(page.includes(`a model that always answered no would be right for ${never("cv")} of the BeatAML cross-validation rows, ${never("external")} of the TCGA-LAML rows and ${never("external2")} of the AMLCG rows (one row per patient and gene, scored by the highest likelihood among the gene's categories) and find none of the real mutations`));
   assert.ok(real("cv") > 0 && real("external") > 0 && parseFloat(never("cv")) > 90, "the baseline is the reason the catch share is printed: nearly every row is a no");
   // the "likely" row is the one a reader leans on: it must not read as near-certain, in either cohort
   assert.ok(W.cv.likely.mutated / W.cv.likely.rows < 0.9 && W.external.likely.mutated / W.external.likely.rows < 0.7);
+  assert.ok(W.external2.likely.mutated / W.external2.likely.rows < 0.95, "even in the cohort where likely did best it is not near-certain");
   // no table without calibrated likelihoods (an old report), or for rows that did not come from the bulk-trained caller
   assert.doesNotMatch(text(await render("Mutations", { report: v2({ mutation_predictions: [srow("FLT3_ITD", 0.91)] }) })), /Mutation really there/);
   assert.doesNotMatch(text(await render("Mutations", { report: v2({ calibration: { method: "oof_platt" }, mutation_predictions: [srow("FLT3_ITD", 0.91, { source: "cohort adapter (32266596)" })] }) })), /Mutation really there/);

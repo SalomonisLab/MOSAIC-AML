@@ -1,0 +1,805 @@
+{
+ "cohort": {
+  "name": "AMLCG (adults, GEO GSE146173)",
+  "patients": 246,
+  "source": "Bamopoulos et al. 2020, PMID 32358566"
+ },
+ "mutations": {
+  "NPM1": {
+   "categories": [
+    "NPM1_exon12_frameshift"
+   ],
+   "patients": 246,
+   "carriers": 82,
+   "likely": {
+    "rows": 6,
+    "real": 6
+   },
+   "possible": {
+    "rows": 69,
+    "real": 65
+   },
+   "unlikely": {
+    "rows": 171,
+    "real": 11
+   },
+   "present": {
+    "found": 11,
+    "false": 0
+   },
+   "calibrated_on_tcga": true,
+   "auroc": 0.993,
+   "auroc_ci95": [
+    0.986,
+    0.998
+   ]
+  },
+  "FLT3_ITD": {
+   "categories": [
+    "FLT3_ITD"
+   ],
+   "patients": 246,
+   "carriers": 49,
+   "likely": {
+    "rows": 4,
+    "real": 3
+   },
+   "possible": {
+    "rows": 19,
+    "real": 18
+   },
+   "unlikely": {
+    "rows": 223,
+    "real": 28
+   },
+   "present": {
+    "found": 4,
+    "false": 1
+   },
+   "calibrated_on_tcga": true,
+   "auroc": 0.871,
+   "auroc_ci95": [
+    0.801,
+    0.928
+   ]
+  },
+  "FLT3_TKD": {
+   "categories": [
+    "FLT3_TKD_D835/I836"
+   ],
+   "patients": 246,
+   "carriers": 22,
+   "likely": {
+    "rows": 2,
+    "real": 1
+   },
+   "possible": {
+    "rows": 106,
+    "real": 18
+   },
+   "unlikely": {
+    "rows": 138,
+    "real": 3
+   },
+   "present": {
+    "found": 20,
+    "false": 178
+   },
+   "calibrated_on_tcga": false,
+   "auroc": 0.759,
+   "auroc_ci95": [
+    0.643,
+    0.863
+   ]
+  },
+  "IDH1": {
+   "categories": [
+    "IDH1_R132"
+   ],
+   "patients": 246,
+   "carriers": 19,
+   "likely": {
+    "rows": 2,
+    "real": 2
+   },
+   "possible": {
+    "rows": 18,
+    "real": 6
+   },
+   "unlikely": {
+    "rows": 226,
+    "real": 11
+   },
+   "present": {
+    "found": 8,
+    "false": 14
+   },
+   "calibrated_on_tcga": true,
+   "auroc": 0.852,
+   "auroc_ci95": [
+    0.768,
+    0.93
+   ]
+  },
+  "IDH2": {
+   "categories": [
+    "IDH2_R140",
+    "IDH2_R172"
+   ],
+   "patients": 246,
+   "carriers": 31,
+   "likely": {
+    "rows": 0,
+    "real": 0
+   },
+   "possible": {
+    "rows": 9,
+    "real": 7
+   },
+   "unlikely": {
+    "rows": 237,
+    "real": 24
+   },
+   "present": {
+    "found": 7,
+    "false": 3
+   },
+   "calibrated_on_tcga": false,
+   "auroc": 0.837,
+   "auroc_ci95": [
+    0.751,
+    0.919
+   ]
+  },
+  "DNMT3A": {
+   "categories": [
+    "DNMT3A_R882",
+    "DNMT3A_nonR882"
+   ],
+   "patients": 246,
+   "carriers": 78,
+   "likely": {
+    "rows": 2,
+    "real": 2
+   },
+   "possible": {
+    "rows": 16,
+    "real": 13
+   },
+   "unlikely": {
+    "rows": 228,
+    "real": 63
+   },
+   "present": {
+    "found": 52,
+    "false": 51
+   },
+   "calibrated_on_tcga": false,
+   "auroc": 0.801,
+   "auroc_ci95": [
+    0.743,
+    0.862
+   ]
+  },
+  "RUNX1": {
+   "categories": [
+    "RUNX1_LOF"
+   ],
+   "patients": 246,
+   "carriers": 48,
+   "likely": {
+    "rows": 9,
+    "real": 8
+   },
+   "possible": {
+    "rows": 11,
+    "real": 8
+   },
+   "unlikely": {
+    "rows": 226,
+    "real": 32
+   },
+   "present": {
+    "found": 11,
+    "false": 2
+   },
+   "calibrated_on_tcga": false,
+   "auroc": 0.916,
+   "auroc_ci95": [
+    0.871,
+    0.953
+   ]
+  },
+  "TET2": {
+   "categories": [
+    "TET2"
+   ],
+   "patients": 246,
+   "carriers": 41,
+   "likely": {
+    "rows": 7,
+    "real": 7
+   },
+   "possible": {
+    "rows": 36,
+    "real": 21
+   },
+   "unlikely": {
+    "rows": 203,
+    "real": 13
+   },
+   "present": {
+    "found": 16,
+    "false": 0
+   },
+   "calibrated_on_tcga": true,
+   "auroc": 0.879,
+   "auroc_ci95": [
+    0.807,
+    0.939
+   ]
+  },
+  "ASXL1": {
+   "categories": [
+    "ASXL1"
+   ],
+   "patients": 246,
+   "carriers": 34,
+   "likely": {
+    "rows": 4,
+    "real": 3
+   },
+   "possible": {
+    "rows": 32,
+    "real": 20
+   },
+   "unlikely": {
+    "rows": 210,
+    "real": 11
+   },
+   "present": {
+    "found": 22,
+    "false": 9
+   },
+   "calibrated_on_tcga": true,
+   "auroc": 0.916,
+   "auroc_ci95": [
+    0.845,
+    0.966
+   ]
+  },
+  "EZH2": {
+   "categories": [
+    "EZH2"
+   ],
+   "patients": 246,
+   "carriers": 4,
+   "likely": {
+    "rows": 0,
+    "real": 0
+   },
+   "possible": {
+    "rows": 1,
+    "real": 0
+   },
+   "unlikely": {
+    "rows": 245,
+    "real": 4
+   },
+   "present": {
+    "found": 1,
+    "false": 4
+   },
+   "calibrated_on_tcga": false
+  },
+  "TP53": {
+   "categories": [
+    "TP53_hotspot_DBD",
+    "TP53_LOF/splice/frameshift"
+   ],
+   "patients": 246,
+   "carriers": 19,
+   "likely": {
+    "rows": 11,
+    "real": 10
+   },
+   "possible": {
+    "rows": 49,
+    "real": 5
+   },
+   "unlikely": {
+    "rows": 186,
+    "real": 4
+   },
+   "present": {
+    "found": 13,
+    "false": 29
+   },
+   "calibrated_on_tcga": false,
+   "auroc": 0.853,
+   "auroc_ci95": [
+    0.71,
+    0.965
+   ]
+  },
+  "SRSF2": {
+   "categories": [
+    "SRSF2"
+   ],
+   "patients": 246,
+   "carriers": 26,
+   "likely": {
+    "rows": 5,
+    "real": 5
+   },
+   "possible": {
+    "rows": 30,
+    "real": 20
+   },
+   "unlikely": {
+    "rows": 211,
+    "real": 1
+   },
+   "present": {
+    "found": 16,
+    "false": 0
+   },
+   "calibrated_on_tcga": true,
+   "auroc": 0.989,
+   "auroc_ci95": [
+    0.978,
+    0.997
+   ]
+  },
+  "CEBPA": {
+   "categories": [
+    "CEBPA_bZIP",
+    "CEBPA_Nterminal_frameshift/nonsense",
+    "CEBPA_biallelic_or_double"
+   ],
+   "patients": 246,
+   "carriers": 9,
+   "likely": {
+    "rows": 0,
+    "real": 0
+   },
+   "possible": {
+    "rows": 8,
+    "real": 7
+   },
+   "unlikely": {
+    "rows": 238,
+    "real": 2
+   },
+   "present": {
+    "found": 7,
+    "false": 1
+   },
+   "calibrated_on_tcga": false
+  },
+  "U2AF1": {
+   "categories": [
+    "U2AF1_S34",
+    "U2AF1_Q157/R156"
+   ],
+   "patients": 246,
+   "carriers": 11,
+   "likely": {
+    "rows": 1,
+    "real": 1
+   },
+   "possible": {
+    "rows": 1,
+    "real": 1
+   },
+   "unlikely": {
+    "rows": 244,
+    "real": 9
+   },
+   "present": {
+    "found": 2,
+    "false": 0
+   },
+   "calibrated_on_tcga": false,
+   "auroc": 0.787,
+   "auroc_ci95": [
+    0.608,
+    0.938
+   ]
+  },
+  "U2AF1_S34F": {
+   "categories": [
+    "U2AF1_S34"
+   ],
+   "patients": 246,
+   "carriers": 6,
+   "likely": {
+    "rows": 1,
+    "real": 1
+   },
+   "possible": {
+    "rows": 0,
+    "real": 0
+   },
+   "unlikely": {
+    "rows": 245,
+    "real": 5
+   },
+   "present": {
+    "found": 1,
+    "false": 0
+   },
+   "calibrated_on_tcga": false
+  },
+  "SF3B1": {
+   "categories": [
+    "SF3B1_K700",
+    "SF3B1_K666"
+   ],
+   "patients": 246,
+   "carriers": 7,
+   "likely": {
+    "rows": 0,
+    "real": 0
+   },
+   "possible": {
+    "rows": 1,
+    "real": 1
+   },
+   "unlikely": {
+    "rows": 245,
+    "real": 6
+   },
+   "present": {
+    "found": 0,
+    "false": 0
+   },
+   "calibrated_on_tcga": false
+  },
+  "SF3B1_K700E": {
+   "categories": [
+    "SF3B1_K700"
+   ],
+   "patients": 246,
+   "carriers": 3,
+   "likely": {
+    "rows": 0,
+    "real": 0
+   },
+   "possible": {
+    "rows": 0,
+    "real": 0
+   },
+   "unlikely": {
+    "rows": 246,
+    "real": 3
+   },
+   "present": {
+    "found": 0,
+    "false": 0
+   },
+   "calibrated_on_tcga": false
+  }
+ },
+ "mutation_words": {
+  "likely": {
+   "real": 48,
+   "rows": 53
+  },
+  "possible": {
+   "real": 210,
+   "rows": 406
+  },
+  "unlikely": {
+   "real": 222,
+   "rows": 3231
+  },
+  "all_real": 480,
+  "all_rows": 3690
+ },
+ "mutation_genes": [
+  "NPM1",
+  "FLT3_ITD",
+  "FLT3_TKD",
+  "IDH1",
+  "IDH2",
+  "DNMT3A",
+  "RUNX1",
+  "TET2",
+  "ASXL1",
+  "EZH2",
+  "TP53",
+  "SRSF2",
+  "CEBPA",
+  "U2AF1",
+  "SF3B1"
+ ],
+ "mutation_pooled_auroc": 0.856,
+ "reliability": [
+  {
+   "lo": 0,
+   "hi": 0.05,
+   "rows": 2061,
+   "mean_shown": 0.014,
+   "real": 61
+  },
+  {
+   "lo": 0.05,
+   "hi": 0.2,
+   "rows": 1170,
+   "mean_shown": 0.106,
+   "real": 161
+  },
+  {
+   "lo": 0.2,
+   "hi": 0.5,
+   "rows": 406,
+   "mean_shown": 0.311,
+   "real": 210
+  },
+  {
+   "lo": 0.5,
+   "hi": 0.8,
+   "rows": 44,
+   "mean_shown": 0.598,
+   "real": 39
+  },
+  {
+   "lo": 0.8,
+   "hi": 1.0,
+   "rows": 9,
+   "mean_shown": 0.883,
+   "real": 9
+  }
+ ],
+ "zones": {
+  "NPM1": {
+   "in_tp": 0,
+   "in_calls": 0,
+   "in_prec": null,
+   "in_cut": null,
+   "in_lb": null,
+   "in_recall": 0.0
+  },
+  "FLT3_ITD": {
+   "in_tp": 0,
+   "in_calls": 0,
+   "in_prec": null,
+   "in_cut": null,
+   "in_lb": null,
+   "in_recall": 0.0
+  },
+  "FLT3_TKD": {
+   "in_tp": 0,
+   "in_calls": 0,
+   "in_prec": null,
+   "in_cut": null,
+   "in_lb": null,
+   "in_recall": 0.0
+  },
+  "IDH1": {
+   "in_tp": 0,
+   "in_calls": 0,
+   "in_prec": null,
+   "in_cut": null,
+   "in_lb": null,
+   "in_recall": 0.0
+  },
+  "IDH2": {
+   "in_tp": 0,
+   "in_calls": 0,
+   "in_prec": null,
+   "in_cut": null,
+   "in_lb": null,
+   "in_recall": 0.0
+  },
+  "DNMT3A": {
+   "in_tp": 0,
+   "in_calls": 0,
+   "in_prec": null,
+   "in_cut": null,
+   "in_lb": null,
+   "in_recall": 0.0
+  },
+  "RUNX1": {
+   "in_tp": 0,
+   "in_calls": 0,
+   "in_prec": null,
+   "in_cut": null,
+   "in_lb": null,
+   "in_recall": 0.0
+  },
+  "TET2": {
+   "in_tp": 0,
+   "in_calls": 0,
+   "in_prec": null,
+   "in_cut": null,
+   "in_lb": null,
+   "in_recall": 0.0
+  },
+  "ASXL1": {
+   "in_tp": 0,
+   "in_calls": 0,
+   "in_prec": null,
+   "in_cut": null,
+   "in_lb": null,
+   "in_recall": 0.0
+  },
+  "TP53": {
+   "in_tp": 0,
+   "in_calls": 0,
+   "in_prec": null,
+   "in_cut": null,
+   "in_lb": null,
+   "in_recall": 0.0
+  },
+  "SRSF2": {
+   "in_tp": 0,
+   "in_calls": 0,
+   "in_prec": null,
+   "in_cut": null,
+   "in_lb": null,
+   "in_recall": 0.0
+  },
+  "U2AF1": {
+   "in_tp": 0,
+   "in_calls": 0,
+   "in_prec": null,
+   "in_cut": null,
+   "in_lb": null,
+   "in_recall": 0.0
+  }
+ },
+ "fusions": {
+  "inv16": {
+   "patients": 238,
+   "positives": 7,
+   "found": 7,
+   "missed": 0,
+   "false_alarms": 1,
+   "true_negatives": 230,
+   "recall": 1.0,
+   "recall_ci": [
+    0.6457,
+    1.0
+   ],
+   "precision": 0.875,
+   "precision_ci": [
+    0.5291,
+    0.9776
+   ],
+   "specificity": 0.9957,
+   "accuracy": 0.9958,
+   "accuracy_if_never_present": 0.9706,
+   "balanced_accuracy": 0.9978,
+   "auroc": 0.9981,
+   "likely": {
+    "rows": 8,
+    "real": 7
+   },
+   "possible": {
+    "rows": 0,
+    "real": 0
+   },
+   "unlikely": {
+    "rows": 230,
+    "real": 0
+   }
+  },
+  "t8_21": {
+   "patients": 238,
+   "positives": 7,
+   "found": 7,
+   "missed": 0,
+   "false_alarms": 0,
+   "true_negatives": 231,
+   "recall": 1.0,
+   "recall_ci": [
+    0.6457,
+    1.0
+   ],
+   "precision": 1.0,
+   "precision_ci": [
+    0.6457,
+    1.0
+   ],
+   "specificity": 1.0,
+   "accuracy": 1.0,
+   "accuracy_if_never_present": 0.9706,
+   "balanced_accuracy": 1.0,
+   "auroc": 1.0,
+   "likely": {
+    "rows": 7,
+    "real": 7
+   },
+   "possible": {
+    "rows": 1,
+    "real": 0
+   },
+   "unlikely": {
+    "rows": 230,
+    "real": 0
+   }
+  },
+  "kmt2a": {
+   "patients": 238,
+   "positives": 13,
+   "found": 12,
+   "missed": 1,
+   "false_alarms": 1,
+   "true_negatives": 224,
+   "recall": 0.9231,
+   "recall_ci": [
+    0.6669,
+    0.9863
+   ],
+   "precision": 0.9231,
+   "precision_ci": [
+    0.6669,
+    0.9863
+   ],
+   "specificity": 0.9956,
+   "accuracy": 0.9916,
+   "accuracy_if_never_present": 0.9454,
+   "balanced_accuracy": 0.9593,
+   "auroc": 0.9993,
+   "likely": {
+    "rows": 13,
+    "real": 12
+   },
+   "possible": {
+    "rows": 8,
+    "real": 1
+   },
+   "unlikely": {
+    "rows": 217,
+    "real": 0
+   }
+  },
+  "complex_or_del7": {
+   "patients": 233,
+   "positives": 37,
+   "found": 0,
+   "missed": 37,
+   "false_alarms": 0,
+   "true_negatives": 196,
+   "recall": 0.0,
+   "recall_ci": [
+    0.0,
+    0.0941
+   ],
+   "precision": 0.0,
+   "precision_ci": null,
+   "specificity": 1.0,
+   "accuracy": 0.8412,
+   "accuracy_if_never_present": 0.8412,
+   "balanced_accuracy": 0.5,
+   "auroc": 0.9035,
+   "likely": {
+    "rows": 6,
+    "real": 6
+   },
+   "possible": {
+    "rows": 10,
+    "real": 8
+   },
+   "unlikely": {
+    "rows": 217,
+    "real": 23
+   }
+  }
+ },
+ "gate": {
+  "calls": {
+   "control": 1,
+   "indeterminate": 2,
+   "not_excluded": 243
+  },
+  "aml_not_excluded": 243,
+  "patients": 246,
+  "not_excluded_ci": [
+   0.9648,
+   0.9958
+  ]
+ }
+}

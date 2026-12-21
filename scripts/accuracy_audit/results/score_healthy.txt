@@ -1,0 +1,15 @@
+The shipped healthy-vs-AML check on marrows that trained nothing (zones as in the app: control p < 0.35, AML not excluded otherwise).
+
+cohort     label              n | control  indeterminate not excluded   | median p
+AMLCG      AML_diagnosis    246 |   1    0%   2    1%      243   99%      | 0.98
+GSE249547  CMML             226 |   0    0%   1    0%      225  100%      | 0.98
+GSE249547  healthy           64 |   0    0%   2    3%       62   97%      | 0.88
+GSE264117  MDS              460 |  62   13%  49   11%      349   76%      | 0.91
+GSE264117  healthy           19 |   0    0%   3   16%       16   84%      | 0.77
+GSE327386  AML_diagnosis     38 |   0    0%   0    0%       38  100%      | 1.00
+GSE327386  AML_relapse       45 |   1    2%   0    0%       44   98%      | 1.00
+GSE327386  CD34_normal        8 |   0    0%   0    0%        8  100%      | 1.00
+
+all 83 healthy marrows: control 0 (0.0%), indeterminate 5, not excluded 78
+the 8 CD34+ normal marrow cell samples of GSE327386 (sorted progenitors, not whole marrow, so not counted as healthy marrow): control 0, indeterminate 0, not excluded 8
+all 329 AML samples (AMLCG: bone marrow or blood, not told apart by its submitter; GSE327386: bone marrow): not excluded 325 (98.8%), indeterminate 2, control 2

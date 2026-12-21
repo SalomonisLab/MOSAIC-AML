@@ -1,0 +1,46 @@
+A. the shipped recipe: BeatAML AML against 19 BeatAML healthy marrows, read on every healthy cohort
+A   (trained on 671 AML, 19 not-AML: BA_healthy_MNC)
+   GSE249547_healthy          n=  64: control  29.7%  indeterminate  43.8%  called AML  26.6%   median p 0.45
+   GSE264117_healthy          n=  19: control  84.2%  indeterminate  15.8%  called AML   0.0%   median p 0.22
+   GSE249547_CMML             n= 226: control   7.1%  indeterminate  19.9%  called AML  73.0%   median p 0.84
+   GSE264117_MDS              n= 460: control  43.7%  indeterminate  17.6%  called AML  38.7%   median p 0.46
+   TARGET_normal              n= 355: control  12.7%  indeterminate  14.9%  called AML  72.4%   median p 0.84
+   GSE327386_CD34_normal      n=   8: control   0.0%  indeterminate  12.5%  called AML  87.5%   median p 0.98
+   AMLCG_aml                  n= 246: AML not excluded  93.1%   (control 17)
+   TCGA_aml                   n= 151: AML not excluded 100.0%   (control 0)
+   FIMM_aml                   n= 163: AML not excluded  97.5%   (control 4)
+   TARGET_aml                 n=1545: AML not excluded  98.8%   (control 19)
+   GSE327386_AML_diagnosis    n=  38: AML not excluded 100.0%   (control 0)
+   GSE327386_AML_relapse      n=  45: AML not excluded  93.3%   (control 3)
+   AUROC, GSE249547_healthy against: AMLCG 0.818; TCGA 0.999; FIMM 0.964; TARGET 0.973; GSE327386_AML_diagnosis 0.972; GSE327386_AML_relapse 0.914
+   AUROC, GSE264117_healthy against: AMLCG 0.953; TCGA 1.000; FIMM 0.980; TARGET 0.991; GSE327386_AML_diagnosis 0.999; GSE327386_AML_relapse 0.954
+
+B. leave one healthy cohort out: train on BeatAML + the other healthy cohort
+B, held out GSE249547_healthy   (trained on 671 AML, 38 not-AML: BA_healthy_MNC, GSE264117_healthy)
+   GSE249547_healthy          n=  64: control  64.1%  indeterminate  32.8%  called AML   3.1%   median p 0.23
+   GSE249547_CMML             n= 226: control  36.7%  indeterminate  29.6%  called AML  33.6%   median p 0.49
+   GSE264117_MDS              n= 460: control  59.6%  indeterminate  14.1%  called AML  26.3%   median p 0.22
+   TARGET_normal              n= 355: control  32.7%  indeterminate  28.5%  called AML  38.9%   median p 0.53
+   GSE327386_CD34_normal      n=   8: control  12.5%  indeterminate   0.0%  called AML  87.5%   median p 0.94
+   AMLCG_aml                  n= 246: AML not excluded  97.6%   (control 6)
+   TCGA_aml                   n= 151: AML not excluded 100.0%   (control 0)
+   FIMM_aml                   n= 163: AML not excluded  96.9%   (control 5)
+   TARGET_aml                 n=1545: AML not excluded  97.7%   (control 36)
+   GSE327386_AML_diagnosis    n=  38: AML not excluded 100.0%   (control 0)
+   GSE327386_AML_relapse      n=  45: AML not excluded  95.6%   (control 2)
+   AUROC, GSE249547_healthy against: AMLCG 0.977; TCGA 1.000; FIMM 0.977; TARGET 0.979; GSE327386_AML_diagnosis 0.997; GSE327386_AML_relapse 0.941
+
+B, held out GSE264117_healthy   (trained on 671 AML, 83 not-AML: BA_healthy_MNC, GSE249547_healthy)
+   GSE264117_healthy          n=  19: control 100.0%  indeterminate   0.0%  called AML   0.0%   median p 0.03
+   GSE249547_CMML             n= 226: control  77.4%  indeterminate  13.7%  called AML   8.8%   median p 0.14
+   GSE264117_MDS              n= 460: control  68.7%  indeterminate   9.8%  called AML  21.5%   median p 0.11
+   TARGET_normal              n= 355: control  72.7%  indeterminate   8.5%  called AML  18.9%   median p 0.13
+   GSE327386_CD34_normal      n=   8: control  12.5%  indeterminate  12.5%  called AML  75.0%   median p 0.87
+   AMLCG_aml                  n= 246: AML not excluded  80.5%   (control 48)
+   TCGA_aml                   n= 151: AML not excluded 100.0%   (control 0)
+   FIMM_aml                   n= 163: AML not excluded  96.3%   (control 6)
+   TARGET_aml                 n=1545: AML not excluded  93.5%   (control 100)
+   GSE327386_AML_diagnosis    n=  38: AML not excluded  92.1%   (control 3)
+   GSE327386_AML_relapse      n=  45: AML not excluded  84.4%   (control 7)
+   AUROC, GSE264117_healthy against: AMLCG 0.994; TCGA 1.000; FIMM 0.997; TARGET 0.994; GSE327386_AML_diagnosis 1.000; GSE327386_AML_relapse 0.956
+
