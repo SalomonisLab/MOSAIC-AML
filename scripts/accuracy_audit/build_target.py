@@ -83,6 +83,36 @@ def yes(v):
     return 1.0 if s in ("yes", "y", "positive") else 0.0 if s in ("no", "n", "negative") else np.nan
 
 
+def clinical_labels(c):
+    """One child's clinical row -> (age in years, [t15_17, inv16, t8_21, kmt2a, complex_or_del7], {gene: mutated}); NaN = not known."""
+    age = float(c["Age at Diagnosis in Days"]) / 365.25 if pd.notna(c["Age at Diagnosis in Days"]) else np.nan
+    iscn = str(c["ISCN"]) if pd.notna(c["ISCN"]) else ""
+    code = str(c["Primary Cytogenetic Code"])
+    inv16, t821, mll = yes(c["inv(16)"]), yes(c["t(8;21)"]), yes(c["MLL"])
+    if code == "inv(16)": inv16 = 1.0
+    if code == "t(8;21)": t821 = 1.0
+    # KMT2A rearranged (11q23): TARGET's MLL column, its four 11q23 translocation columns, the primary code, or "11q23" in the karyotype
+    # (the shipped training label also reads "11q23"). A bare t(x;11) is not enough: NUP98 rearrangements sit at 11p15.
+    kmt = mll
+    q23 = [yes(c[k]) for k in ("t(6;11)(q27;q23)", "t(9;11)(p22;q23)", "t(10;11)(p11.2;q23)", "t(11:19)(q23:p13.1)")]
+    if code == "MLL" or any(v == 1.0 for v in q23) or "11Q23" in iscn.upper(): kmt = 1.0
+    has_kar, d7, comp = KL.parse_iscn_complex_or_del7(iscn)
+    # a class-defining recurrent abnormality (the programme's own columns, its primary code, its free-text "other" code, or the karyotype string)
+    cls = bool(inv16 == 1.0 or t821 == 1.0 or kmt == 1.0 or yes(c["t(6;9)"]) == 1.0 or code in ("inv(16)", "t(8;21)", "MLL", "t(15;17)")
+               or KL.class_defining(iscn) or KL.class_defining(c["Cytogenetic Code Other"]))
+    if has_kar:
+        cd7 = KL.complex_or_del7(True, d7, comp, cls)
+    else:                                                       # no karyotype string: use TARGET's own abnormality columns
+        m7, d7q, cx = yes(c["monosomy 7"]), yes(c["del7q"]), str(c["Cytogenetic Complexity"])
+        cxn = 7.0 if (cx.startswith(">") or cx.lower().startswith("more")) else (float(cx) if re.match(r"^\d+(\.0)?$", cx) else np.nan)
+        known = not (np.isnan(m7) and np.isnan(d7q) and np.isnan(cxn))
+        cd7 = KL.complex_or_del7(True, False, bool((m7 == 1) or (d7q == 1) or (cxn >= 3)), cls) if known else np.nan
+    cd7 = np.nan if cd7 is None else cd7
+    genes_ = dict(FLT3_ITD=yes(c["FLT3/ITD positive?"]), NPM1=yes(c["NPM mutation"]), WT1=yes(c["WT1 mutation"]),
+                  CEBPA=yes(c["CEBPA mutation"]), KIT_exon17=yes(c["c-Kit Mutation Exon 17"]), FLT3_point=yes(c["FLT3 PM"]))
+    return age, [np.nan, inv16, t821, kmt, cd7], genes_
+
+
 if __name__ == "__main__":
     t0 = time.time()
     ensure_clinical()
@@ -121,33 +151,9 @@ if __name__ == "__main__":
     for i, r in sel.iterrows():
         if r.kind != "tumour":
             continue
-        c = cl.loc[r.case]
-        age[i] = float(c["Age at Diagnosis in Days"]) / 365.25 if pd.notna(c["Age at Diagnosis in Days"]) else np.nan
-        iscn = str(c["ISCN"]) if pd.notna(c["ISCN"]) else ""
-        code = str(c["Primary Cytogenetic Code"])
-        inv16, t821, mll = yes(c["inv(16)"]), yes(c["t(8;21)"]), yes(c["MLL"])
-        if code == "inv(16)": inv16 = 1.0
-        if code == "t(8;21)": t821 = 1.0
-        # KMT2A rearranged (11q23): TARGET's MLL column, its four 11q23 translocation columns, the primary code, or "11q23" in the karyotype
-        # (the shipped training label also reads "11q23"). A bare t(x;11) is not enough: NUP98 rearrangements sit at 11p15.
-        kmt = mll
-        q23 = [yes(c[k]) for k in ("t(6;11)(q27;q23)", "t(9;11)(p22;q23)", "t(10;11)(p11.2;q23)", "t(11:19)(q23:p13.1)")]
-        if code == "MLL" or any(v == 1.0 for v in q23) or "11Q23" in iscn.upper(): kmt = 1.0
-        has_kar, d7, comp = KL.parse_iscn_complex_or_del7(iscn)
-        # a class-defining recurrent abnormality (the programme's own columns, its primary code, its free-text "other" code, or the karyotype string)
-        cls = bool(inv16 == 1.0 or t821 == 1.0 or kmt == 1.0 or yes(c["t(6;9)"]) == 1.0 or code in ("inv(16)", "t(8;21)", "MLL", "t(15;17)")
-                   or KL.class_defining(iscn) or KL.class_defining(c["Cytogenetic Code Other"]))
-        if has_kar:
-            cd7 = KL.complex_or_del7(True, d7, comp, cls)
-        else:                                                       # no karyotype string: use TARGET's own abnormality columns
-            m7, d7q, cx = yes(c["monosomy 7"]), yes(c["del7q"]), str(c["Cytogenetic Complexity"])
-            cxn = 7.0 if (cx.startswith(">") or cx.lower().startswith("more")) else (float(cx) if re.match(r"^\d+(\.0)?$", cx) else np.nan)
-            known = not (np.isnan(m7) and np.isnan(d7q) and np.isnan(cxn))
-            cd7 = KL.complex_or_del7(True, False, bool((m7 == 1) or (d7q == 1) or (cxn >= 3)), cls) if known else np.nan
-        cd7 = np.nan if cd7 is None else cd7
-        fus[i] = [np.nan, inv16, t821, kmt, cd7]
-        gene_labels["FLT3_ITD"][i] = yes(c["FLT3/ITD positive?"]); gene_labels["NPM1"][i] = yes(c["NPM mutation"]); gene_labels["WT1"][i] = yes(c["WT1 mutation"])
-        gene_labels["CEBPA"][i] = yes(c["CEBPA mutation"]); gene_labels["KIT_exon17"][i] = yes(c["c-Kit Mutation Exon 17"]); gene_labels["FLT3_point"][i] = yes(c["FLT3 PM"])
+        age[i], fus[i], g = clinical_labels(cl.loc[r.case])
+        for k, v in g.items():
+            gene_labels[k][i] = v
     np.savez_compressed(os.path.join(D, "target.npz"), X=X, cases=sel.case.values.astype(str), kind=sel.kind.values.astype(str), sample=sel["sample"].values.astype(str),
                         fus=fus, fus_names=np.array(names), age=age, genes=np.array(genes), **{"lab_" + k: v for k, v in gene_labels.items()})
     t = sel.kind.values == "tumour"

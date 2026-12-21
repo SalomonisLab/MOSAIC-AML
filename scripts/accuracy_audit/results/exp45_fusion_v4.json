@@ -1,0 +1,1309 @@
+{
+ "cut_off_rule": "per copy: the calibrated out-of-fold probability of its training rows that maximizes min(recall, precision)",
+ "signatures": {
+  "t15_17": {
+   "tests": {
+    "Leucegene": {
+     "v3": {
+      "cases": 30,
+      "without": 658,
+      "found": 29,
+      "missed": 1,
+      "false_alarms": 0,
+      "true_negatives": 658,
+      "recall": 0.9667,
+      "recall_ci": [
+       0.8333,
+       0.9941
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+       0.883,
+       1.0
+      ],
+      "balanced_accuracy": 0.9833,
+      "cut_off": 0.2349,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML",
+       "TARGET-AML"
+      ],
+      "training_oof_min": 0.9118,
+      "at_shipped_cut": {
+       "cases": 30,
+       "without": 658,
+       "found": 29,
+       "missed": 1,
+       "false_alarms": 0,
+       "true_negatives": 658,
+       "recall": 0.9667,
+       "recall_ci": [
+        0.8333,
+        0.9941
+       ],
+       "precision": 1.0,
+       "precision_ci": [
+        0.883,
+        1.0
+       ],
+       "balanced_accuracy": 0.9833
+      }
+     },
+     "v4": {
+      "cases": 30,
+      "without": 658,
+      "found": 29,
+      "missed": 1,
+      "false_alarms": 0,
+      "true_negatives": 658,
+      "recall": 0.9667,
+      "recall_ci": [
+       0.8333,
+       0.9941
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+       0.883,
+       1.0
+      ],
+      "balanced_accuracy": 0.9833,
+      "cut_off": 0.2349,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML",
+       "TARGET-AML"
+      ],
+      "training_oof_min": 0.9118,
+      "at_shipped_cut": {
+       "cases": 30,
+       "without": 658,
+       "found": 29,
+       "missed": 1,
+       "false_alarms": 0,
+       "true_negatives": 658,
+       "recall": 0.9667,
+       "recall_ci": [
+        0.8333,
+        0.9941
+       ],
+       "precision": 1.0,
+       "precision_ci": [
+        0.883,
+        1.0
+       ],
+       "balanced_accuracy": 0.9833
+      }
+     }
+    },
+    "TCGA-LAML": {
+     "v3": {
+      "cases": 15,
+      "without": 136,
+      "found": 14,
+      "missed": 1,
+      "false_alarms": 0,
+      "true_negatives": 136,
+      "recall": 0.9333,
+      "recall_ci": [
+       0.7018,
+       0.9881
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+       0.7847,
+       1.0
+      ],
+      "balanced_accuracy": 0.9667,
+      "cut_off": 0.3279,
+      "training": [
+       "BeatAML",
+       "TARGET-AML"
+      ],
+      "training_oof_min": 0.8947,
+      "at_shipped_cut": {
+       "cases": 15,
+       "without": 136,
+       "found": 14,
+       "missed": 1,
+       "false_alarms": 0,
+       "true_negatives": 136,
+       "recall": 0.9333,
+       "recall_ci": [
+        0.7018,
+        0.9881
+       ],
+       "precision": 1.0,
+       "precision_ci": [
+        0.7847,
+        1.0
+       ],
+       "balanced_accuracy": 0.9667
+      }
+     },
+     "v4": {
+      "cases": 15,
+      "without": 136,
+      "found": 14,
+      "missed": 1,
+      "false_alarms": 0,
+      "true_negatives": 136,
+      "recall": 0.9333,
+      "recall_ci": [
+       0.7018,
+       0.9881
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+       0.7847,
+       1.0
+      ],
+      "balanced_accuracy": 0.9667,
+      "cut_off": 0.0684,
+      "training": [
+       "BeatAML",
+       "TARGET-AML",
+       "Leucegene"
+      ],
+      "training_oof_min": 0.9592,
+      "at_shipped_cut": {
+       "cases": 15,
+       "without": 136,
+       "found": 14,
+       "missed": 1,
+       "false_alarms": 0,
+       "true_negatives": 136,
+       "recall": 0.9333,
+       "recall_ci": [
+        0.7018,
+        0.9881
+       ],
+       "precision": 1.0,
+       "precision_ci": [
+        0.7847,
+        1.0
+       ],
+       "balanced_accuracy": 0.9667
+      }
+     }
+    }
+   },
+   "passes_the_plan_rule": false
+  },
+  "inv16": {
+   "tests": {
+    "TARGET-AML": {
+     "v3": {
+      "cases": 168,
+      "without": 1324,
+      "found": 156,
+      "missed": 12,
+      "false_alarms": 5,
+      "true_negatives": 1319,
+      "recall": 0.9286,
+      "recall_ci": [
+       0.8793,
+       0.9587
+      ],
+      "precision": 0.9689,
+      "precision_ci": [
+       0.9294,
+       0.9867
+      ],
+      "balanced_accuracy": 0.9624,
+      "cut_off": 0.3406,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML"
+      ],
+      "training_oof_min": 1.0,
+      "at_shipped_cut": {
+       "cases": 168,
+       "without": 1324,
+       "found": 154,
+       "missed": 14,
+       "false_alarms": 4,
+       "true_negatives": 1320,
+       "recall": 0.9167,
+       "recall_ci": [
+        0.865,
+        0.9497
+       ],
+       "precision": 0.9747,
+       "precision_ci": [
+        0.9367,
+        0.9901
+       ],
+       "balanced_accuracy": 0.9568
+      }
+     },
+     "v4": {
+      "cases": 168,
+      "without": 1324,
+      "found": 157,
+      "missed": 11,
+      "false_alarms": 6,
+      "true_negatives": 1318,
+      "recall": 0.9345,
+      "recall_ci": [
+       0.8866,
+       0.963
+      ],
+      "precision": 0.9632,
+      "precision_ci": [
+       0.922,
+       0.983
+      ],
+      "balanced_accuracy": 0.965,
+      "cut_off": 0.2008,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML",
+       "Leucegene"
+      ],
+      "training_oof_min": 0.988,
+      "at_shipped_cut": {
+       "cases": 168,
+       "without": 1324,
+       "found": 155,
+       "missed": 13,
+       "false_alarms": 4,
+       "true_negatives": 1320,
+       "recall": 0.9226,
+       "recall_ci": [
+        0.8721,
+        0.9542
+       ],
+       "precision": 0.9748,
+       "precision_ci": [
+        0.9371,
+        0.9902
+       ],
+       "balanced_accuracy": 0.9598
+      }
+     }
+    },
+    "Leucegene": {
+     "v3": {
+      "cases": 32,
+      "without": 656,
+      "found": 32,
+      "missed": 0,
+      "false_alarms": 0,
+      "true_negatives": 656,
+      "recall": 1.0,
+      "recall_ci": [
+       0.8928,
+       1.0
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+       0.8928,
+       1.0
+      ],
+      "balanced_accuracy": 1.0,
+      "cut_off": 0.2717,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML",
+       "TARGET-AML"
+      ],
+      "training_oof_min": 0.9773,
+      "at_shipped_cut": {
+       "cases": 32,
+       "without": 656,
+       "found": 32,
+       "missed": 0,
+       "false_alarms": 0,
+       "true_negatives": 656,
+       "recall": 1.0,
+       "recall_ci": [
+        0.8928,
+        1.0
+       ],
+       "precision": 1.0,
+       "precision_ci": [
+        0.8928,
+        1.0
+       ],
+       "balanced_accuracy": 1.0
+      }
+     },
+     "v4": {
+      "cases": 32,
+      "without": 656,
+      "found": 32,
+      "missed": 0,
+      "false_alarms": 0,
+      "true_negatives": 656,
+      "recall": 1.0,
+      "recall_ci": [
+       0.8928,
+       1.0
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+       0.8928,
+       1.0
+      ],
+      "balanced_accuracy": 1.0,
+      "cut_off": 0.2717,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML",
+       "TARGET-AML"
+      ],
+      "training_oof_min": 0.9773,
+      "at_shipped_cut": {
+       "cases": 32,
+       "without": 656,
+       "found": 32,
+       "missed": 0,
+       "false_alarms": 0,
+       "true_negatives": 656,
+       "recall": 1.0,
+       "recall_ci": [
+        0.8928,
+        1.0
+       ],
+       "precision": 1.0,
+       "precision_ci": [
+        0.8928,
+        1.0
+       ],
+       "balanced_accuracy": 1.0
+      }
+     }
+    },
+    "TCGA-LAML": {
+     "v3": {
+      "cases": 10,
+      "without": 141,
+      "found": 10,
+      "missed": 0,
+      "false_alarms": 0,
+      "true_negatives": 141,
+      "recall": 1.0,
+      "recall_ci": [
+       0.7225,
+       1.0
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+       0.7225,
+       1.0
+      ],
+      "balanced_accuracy": 1.0,
+      "cut_off": 0.2236,
+      "training": [
+       "BeatAML",
+       "TARGET-AML"
+      ],
+      "training_oof_min": 0.9762,
+      "at_shipped_cut": {
+       "cases": 10,
+       "without": 141,
+       "found": 10,
+       "missed": 0,
+       "false_alarms": 0,
+       "true_negatives": 141,
+       "recall": 1.0,
+       "recall_ci": [
+        0.7225,
+        1.0
+       ],
+       "precision": 1.0,
+       "precision_ci": [
+        0.7225,
+        1.0
+       ],
+       "balanced_accuracy": 1.0
+      }
+     },
+     "v4": {
+      "cases": 10,
+      "without": 141,
+      "found": 10,
+      "missed": 0,
+      "false_alarms": 0,
+      "true_negatives": 141,
+      "recall": 1.0,
+      "recall_ci": [
+       0.7225,
+       1.0
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+       0.7225,
+       1.0
+      ],
+      "balanced_accuracy": 1.0,
+      "cut_off": 0.2933,
+      "training": [
+       "BeatAML",
+       "TARGET-AML",
+       "Leucegene"
+      ],
+      "training_oof_min": 0.9793,
+      "at_shipped_cut": {
+       "cases": 10,
+       "without": 141,
+       "found": 10,
+       "missed": 0,
+       "false_alarms": 0,
+       "true_negatives": 141,
+       "recall": 1.0,
+       "recall_ci": [
+        0.7225,
+        1.0
+       ],
+       "precision": 1.0,
+       "precision_ci": [
+        0.7225,
+        1.0
+       ],
+       "balanced_accuracy": 1.0
+      }
+     }
+    }
+   },
+   "passes_the_plan_rule": false
+  },
+  "t8_21": {
+   "tests": {
+    "TARGET-AML": {
+     "v3": {
+      "cases": 211,
+      "without": 1281,
+      "found": 205,
+      "missed": 6,
+      "false_alarms": 14,
+      "true_negatives": 1267,
+      "recall": 0.9716,
+      "recall_ci": [
+       0.9394,
+       0.9869
+      ],
+      "precision": 0.9361,
+      "precision_ci": [
+       0.8956,
+       0.9615
+      ],
+      "balanced_accuracy": 0.9803,
+      "cut_off": 0.1672,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML"
+      ],
+      "training_oof_min": 0.8636,
+      "at_shipped_cut": {
+       "cases": 211,
+       "without": 1281,
+       "found": 196,
+       "missed": 15,
+       "false_alarms": 8,
+       "true_negatives": 1273,
+       "recall": 0.9289,
+       "recall_ci": [
+        0.886,
+        0.9564
+       ],
+       "precision": 0.9608,
+       "precision_ci": [
+        0.9245,
+        0.98
+       ],
+       "balanced_accuracy": 0.9613
+      }
+     },
+     "v4": {
+      "cases": 211,
+      "without": 1281,
+      "found": 206,
+      "missed": 5,
+      "false_alarms": 16,
+      "true_negatives": 1265,
+      "recall": 0.9763,
+      "recall_ci": [
+       0.9457,
+       0.9898
+      ],
+      "precision": 0.9279,
+      "precision_ci": [
+       0.8861,
+       0.9552
+      ],
+      "balanced_accuracy": 0.9819,
+      "cut_off": 0.1332,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML",
+       "Leucegene"
+      ],
+      "training_oof_min": 0.9286,
+      "at_shipped_cut": {
+       "cases": 211,
+       "without": 1281,
+       "found": 201,
+       "missed": 10,
+       "false_alarms": 10,
+       "true_negatives": 1271,
+       "recall": 0.9526,
+       "recall_ci": [
+        0.915,
+        0.9741
+       ],
+       "precision": 0.9526,
+       "precision_ci": [
+        0.915,
+        0.9741
+       ],
+       "balanced_accuracy": 0.9724
+      }
+     }
+    },
+    "Leucegene": {
+     "v3": {
+      "cases": 20,
+      "without": 668,
+      "found": 20,
+      "missed": 0,
+      "false_alarms": 1,
+      "true_negatives": 667,
+      "recall": 1.0,
+      "recall_ci": [
+       0.8389,
+       1.0
+      ],
+      "precision": 0.9524,
+      "precision_ci": [
+       0.7733,
+       0.9915
+      ],
+      "balanced_accuracy": 0.9993,
+      "cut_off": 0.1926,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML",
+       "TARGET-AML"
+      ],
+      "training_oof_min": 0.9658,
+      "at_shipped_cut": {
+       "cases": 20,
+       "without": 668,
+       "found": 20,
+       "missed": 0,
+       "false_alarms": 1,
+       "true_negatives": 667,
+       "recall": 1.0,
+       "recall_ci": [
+        0.8389,
+        1.0
+       ],
+       "precision": 0.9524,
+       "precision_ci": [
+        0.7733,
+        0.9915
+       ],
+       "balanced_accuracy": 0.9993
+      }
+     },
+     "v4": {
+      "cases": 20,
+      "without": 668,
+      "found": 20,
+      "missed": 0,
+      "false_alarms": 1,
+      "true_negatives": 667,
+      "recall": 1.0,
+      "recall_ci": [
+       0.8389,
+       1.0
+      ],
+      "precision": 0.9524,
+      "precision_ci": [
+       0.7733,
+       0.9915
+      ],
+      "balanced_accuracy": 0.9993,
+      "cut_off": 0.1926,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML",
+       "TARGET-AML"
+      ],
+      "training_oof_min": 0.9658,
+      "at_shipped_cut": {
+       "cases": 20,
+       "without": 668,
+       "found": 20,
+       "missed": 0,
+       "false_alarms": 1,
+       "true_negatives": 667,
+       "recall": 1.0,
+       "recall_ci": [
+        0.8389,
+        1.0
+       ],
+       "precision": 0.9524,
+       "precision_ci": [
+        0.7733,
+        0.9915
+       ],
+       "balanced_accuracy": 0.9993
+      }
+     }
+    },
+    "TCGA-LAML": {
+     "v3": {
+      "cases": 7,
+      "without": 144,
+      "found": 7,
+      "missed": 0,
+      "false_alarms": 0,
+      "true_negatives": 144,
+      "recall": 1.0,
+      "recall_ci": [
+       0.6457,
+       1.0
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+       0.6457,
+       1.0
+      ],
+      "balanced_accuracy": 1.0,
+      "cut_off": 0.3957,
+      "training": [
+       "BeatAML",
+       "TARGET-AML"
+      ],
+      "training_oof_min": 0.969,
+      "at_shipped_cut": {
+       "cases": 7,
+       "without": 144,
+       "found": 7,
+       "missed": 0,
+       "false_alarms": 0,
+       "true_negatives": 144,
+       "recall": 1.0,
+       "recall_ci": [
+        0.6457,
+        1.0
+       ],
+       "precision": 1.0,
+       "precision_ci": [
+        0.6457,
+        1.0
+       ],
+       "balanced_accuracy": 1.0
+      }
+     },
+     "v4": {
+      "cases": 7,
+      "without": 144,
+      "found": 7,
+      "missed": 0,
+      "false_alarms": 0,
+      "true_negatives": 144,
+      "recall": 1.0,
+      "recall_ci": [
+       0.6457,
+       1.0
+      ],
+      "precision": 1.0,
+      "precision_ci": [
+       0.6457,
+       1.0
+      ],
+      "balanced_accuracy": 1.0,
+      "cut_off": 0.4321,
+      "training": [
+       "BeatAML",
+       "TARGET-AML",
+       "Leucegene"
+      ],
+      "training_oof_min": 0.9715,
+      "at_shipped_cut": {
+       "cases": 7,
+       "without": 144,
+       "found": 7,
+       "missed": 0,
+       "false_alarms": 0,
+       "true_negatives": 144,
+       "recall": 1.0,
+       "recall_ci": [
+        0.6457,
+        1.0
+       ],
+       "precision": 1.0,
+       "precision_ci": [
+        0.6457,
+        1.0
+       ],
+       "balanced_accuracy": 1.0
+      }
+     }
+    }
+   },
+   "passes_the_plan_rule": false
+  },
+  "kmt2a": {
+   "tests": {
+    "TARGET-AML": {
+     "v3": {
+      "cases": 315,
+      "without": 1177,
+      "found": 275,
+      "missed": 40,
+      "false_alarms": 47,
+      "true_negatives": 1130,
+      "recall": 0.873,
+      "recall_ci": [
+       0.8317,
+       0.9053
+      ],
+      "precision": 0.854,
+      "precision_ci": [
+       0.8113,
+       0.8884
+      ],
+      "balanced_accuracy": 0.9165,
+      "cut_off": 0.2149,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML"
+      ],
+      "training_oof_min": 0.8824,
+      "at_shipped_cut": {
+       "cases": 315,
+       "without": 1177,
+       "found": 249,
+       "missed": 66,
+       "false_alarms": 36,
+       "true_negatives": 1141,
+       "recall": 0.7905,
+       "recall_ci": [
+        0.7422,
+        0.8318
+       ],
+       "precision": 0.8737,
+       "precision_ci": [
+        0.8301,
+        0.9073
+       ],
+       "balanced_accuracy": 0.8799
+      }
+     },
+     "v4": {
+      "cases": 315,
+      "without": 1177,
+      "found": 294,
+      "missed": 21,
+      "false_alarms": 65,
+      "true_negatives": 1112,
+      "recall": 0.9333,
+      "recall_ci": [
+       0.9002,
+       0.956
+      ],
+      "precision": 0.8189,
+      "precision_ci": [
+       0.7758,
+       0.8553
+      ],
+      "balanced_accuracy": 0.9391,
+      "cut_off": 0.1824,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML",
+       "Leucegene"
+      ],
+      "training_oof_min": 0.9126,
+      "at_shipped_cut": {
+       "cases": 315,
+       "without": 1177,
+       "found": 276,
+       "missed": 39,
+       "false_alarms": 44,
+       "true_negatives": 1133,
+       "recall": 0.8762,
+       "recall_ci": [
+        0.8352,
+        0.9081
+       ],
+       "precision": 0.8625,
+       "precision_ci": [
+        0.8204,
+        0.896
+       ],
+       "balanced_accuracy": 0.9194
+      }
+     }
+    },
+    "Leucegene": {
+     "v3": {
+      "cases": 49,
+      "without": 639,
+      "found": 43,
+      "missed": 6,
+      "false_alarms": 1,
+      "true_negatives": 638,
+      "recall": 0.8776,
+      "recall_ci": [
+       0.7576,
+       0.9427
+      ],
+      "precision": 0.9773,
+      "precision_ci": [
+       0.8819,
+       0.996
+      ],
+      "balanced_accuracy": 0.938,
+      "cut_off": 0.4456,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML",
+       "TARGET-AML"
+      ],
+      "training_oof_min": 0.8825,
+      "at_shipped_cut": {
+       "cases": 49,
+       "without": 639,
+       "found": 43,
+       "missed": 6,
+       "false_alarms": 1,
+       "true_negatives": 638,
+       "recall": 0.8776,
+       "recall_ci": [
+        0.7576,
+        0.9427
+       ],
+       "precision": 0.9773,
+       "precision_ci": [
+        0.8819,
+        0.996
+       ],
+       "balanced_accuracy": 0.938
+      }
+     },
+     "v4": {
+      "cases": 49,
+      "without": 639,
+      "found": 43,
+      "missed": 6,
+      "false_alarms": 1,
+      "true_negatives": 638,
+      "recall": 0.8776,
+      "recall_ci": [
+       0.7576,
+       0.9427
+      ],
+      "precision": 0.9773,
+      "precision_ci": [
+       0.8819,
+       0.996
+      ],
+      "balanced_accuracy": 0.938,
+      "cut_off": 0.4456,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML",
+       "TARGET-AML"
+      ],
+      "training_oof_min": 0.8825,
+      "at_shipped_cut": {
+       "cases": 49,
+       "without": 639,
+       "found": 43,
+       "missed": 6,
+       "false_alarms": 1,
+       "true_negatives": 638,
+       "recall": 0.8776,
+       "recall_ci": [
+        0.7576,
+        0.9427
+       ],
+       "precision": 0.9773,
+       "precision_ci": [
+        0.8819,
+        0.996
+       ],
+       "balanced_accuracy": 0.938
+      }
+     }
+    },
+    "TCGA-LAML": {
+     "v3": {
+      "cases": 9,
+      "without": 142,
+      "found": 7,
+      "missed": 2,
+      "false_alarms": 2,
+      "true_negatives": 140,
+      "recall": 0.7778,
+      "recall_ci": [
+       0.4526,
+       0.9368
+      ],
+      "precision": 0.7778,
+      "precision_ci": [
+       0.4526,
+       0.9368
+      ],
+      "balanced_accuracy": 0.8818,
+      "cut_off": 0.4959,
+      "training": [
+       "BeatAML",
+       "TARGET-AML"
+      ],
+      "training_oof_min": 0.8852,
+      "at_shipped_cut": {
+       "cases": 9,
+       "without": 142,
+       "found": 7,
+       "missed": 2,
+       "false_alarms": 2,
+       "true_negatives": 140,
+       "recall": 0.7778,
+       "recall_ci": [
+        0.4526,
+        0.9368
+       ],
+       "precision": 0.7778,
+       "precision_ci": [
+        0.4526,
+        0.9368
+       ],
+       "balanced_accuracy": 0.8818
+      }
+     },
+     "v4": {
+      "cases": 9,
+      "without": 142,
+      "found": 8,
+      "missed": 1,
+      "false_alarms": 2,
+      "true_negatives": 140,
+      "recall": 0.8889,
+      "recall_ci": [
+       0.565,
+       0.9801
+      ],
+      "precision": 0.8,
+      "precision_ci": [
+       0.4902,
+       0.9433
+      ],
+      "balanced_accuracy": 0.9374,
+      "cut_off": 0.4557,
+      "training": [
+       "BeatAML",
+       "TARGET-AML",
+       "Leucegene"
+      ],
+      "training_oof_min": 0.8894,
+      "at_shipped_cut": {
+       "cases": 9,
+       "without": 142,
+       "found": 8,
+       "missed": 1,
+       "false_alarms": 2,
+       "true_negatives": 140,
+       "recall": 0.8889,
+       "recall_ci": [
+        0.565,
+        0.9801
+       ],
+       "precision": 0.8,
+       "precision_ci": [
+        0.4902,
+        0.9433
+       ],
+       "balanced_accuracy": 0.9374
+      }
+     }
+    }
+   },
+   "passes_the_plan_rule": false
+  },
+  "complex_or_del7": {
+   "tests": {
+    "TARGET-AML": {
+     "v3": {
+      "cases": 119,
+      "without": 1375,
+      "found": 15,
+      "missed": 104,
+      "false_alarms": 10,
+      "true_negatives": 1365,
+      "recall": 0.1261,
+      "recall_ci": [
+       0.0779,
+       0.1976
+      ],
+      "precision": 0.6,
+      "precision_ci": [
+       0.4074,
+       0.766
+      ],
+      "balanced_accuracy": 0.5594,
+      "cut_off": 0.3341,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML"
+      ],
+      "training_oof_min": 0.6486,
+      "at_shipped_cut": {
+       "cases": 119,
+       "without": 1375,
+       "found": 34,
+       "missed": 85,
+       "false_alarms": 36,
+       "true_negatives": 1339,
+       "recall": 0.2857,
+       "recall_ci": [
+        0.2122,
+        0.3726
+       ],
+       "precision": 0.4857,
+       "precision_ci": [
+        0.3725,
+        0.6005
+       ],
+       "balanced_accuracy": 0.6298
+      }
+     },
+     "v4": {
+      "cases": 119,
+      "without": 1375,
+      "found": 39,
+      "missed": 80,
+      "false_alarms": 27,
+      "true_negatives": 1348,
+      "recall": 0.3277,
+      "recall_ci": [
+       0.2499,
+       0.4163
+      ],
+      "precision": 0.5909,
+      "precision_ci": [
+       0.4705,
+       0.7013
+      ],
+      "balanced_accuracy": 0.654,
+      "cut_off": 0.34,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML",
+       "Leucegene"
+      ],
+      "training_oof_min": 0.7186,
+      "at_shipped_cut": {
+       "cases": 119,
+       "without": 1375,
+       "found": 65,
+       "missed": 54,
+       "false_alarms": 73,
+       "true_negatives": 1302,
+       "recall": 0.5462,
+       "recall_ci": [
+        0.4567,
+        0.6328
+       ],
+       "precision": 0.471,
+       "precision_ci": [
+        0.3896,
+        0.554
+       ],
+       "balanced_accuracy": 0.7466
+      }
+     }
+    },
+    "Leucegene": {
+     "v3": {
+      "cases": 120,
+      "without": 562,
+      "found": 82,
+      "missed": 38,
+      "false_alarms": 20,
+      "true_negatives": 542,
+      "recall": 0.6833,
+      "recall_ci": [
+       0.5955,
+       0.7598
+      ],
+      "precision": 0.8039,
+      "precision_ci": [
+       0.7165,
+       0.8693
+      ],
+      "balanced_accuracy": 0.8239,
+      "cut_off": 0.3415,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML",
+       "TARGET-AML"
+      ],
+      "training_oof_min": 0.625,
+      "at_shipped_cut": {
+       "cases": 120,
+       "without": 562,
+       "found": 97,
+       "missed": 23,
+       "false_alarms": 40,
+       "true_negatives": 522,
+       "recall": 0.8083,
+       "recall_ci": [
+        0.7288,
+        0.8688
+       ],
+       "precision": 0.708,
+       "precision_ci": [
+        0.6271,
+        0.7777
+       ],
+       "balanced_accuracy": 0.8686
+      }
+     },
+     "v4": {
+      "cases": 120,
+      "without": 562,
+      "found": 82,
+      "missed": 38,
+      "false_alarms": 20,
+      "true_negatives": 542,
+      "recall": 0.6833,
+      "recall_ci": [
+       0.5955,
+       0.7598
+      ],
+      "precision": 0.8039,
+      "precision_ci": [
+       0.7165,
+       0.8693
+      ],
+      "balanced_accuracy": 0.8239,
+      "cut_off": 0.3415,
+      "training": [
+       "BeatAML",
+       "TCGA-LAML",
+       "TARGET-AML"
+      ],
+      "training_oof_min": 0.625,
+      "at_shipped_cut": {
+       "cases": 120,
+       "without": 562,
+       "found": 97,
+       "missed": 23,
+       "false_alarms": 40,
+       "true_negatives": 522,
+       "recall": 0.8083,
+       "recall_ci": [
+        0.7288,
+        0.8688
+       ],
+       "precision": 0.708,
+       "precision_ci": [
+        0.6271,
+        0.7777
+       ],
+       "balanced_accuracy": 0.8686
+      }
+     }
+    },
+    "TCGA-LAML": {
+     "v3": {
+      "cases": 19,
+      "without": 132,
+      "found": 17,
+      "missed": 2,
+      "false_alarms": 9,
+      "true_negatives": 123,
+      "recall": 0.8947,
+      "recall_ci": [
+       0.6861,
+       0.9706
+      ],
+      "precision": 0.6538,
+      "precision_ci": [
+       0.4622,
+       0.8059
+      ],
+      "balanced_accuracy": 0.9133,
+      "cut_off": 0.3353,
+      "training": [
+       "BeatAML",
+       "TARGET-AML"
+      ],
+      "training_oof_min": 0.6244,
+      "at_shipped_cut": {
+       "cases": 19,
+       "without": 132,
+       "found": 17,
+       "missed": 2,
+       "false_alarms": 14,
+       "true_negatives": 118,
+       "recall": 0.8947,
+       "recall_ci": [
+        0.6861,
+        0.9706
+       ],
+       "precision": 0.5484,
+       "precision_ci": [
+        0.3777,
+        0.7084
+       ],
+       "balanced_accuracy": 0.8943
+      }
+     },
+     "v4": {
+      "cases": 19,
+      "without": 132,
+      "found": 16,
+      "missed": 3,
+      "false_alarms": 8,
+      "true_negatives": 124,
+      "recall": 0.8421,
+      "recall_ci": [
+       0.6243,
+       0.9448
+      ],
+      "precision": 0.6667,
+      "precision_ci": [
+       0.4671,
+       0.8203
+      ],
+      "balanced_accuracy": 0.8907,
+      "cut_off": 0.308,
+      "training": [
+       "BeatAML",
+       "TARGET-AML",
+       "Leucegene"
+      ],
+      "training_oof_min": 0.6647,
+      "at_shipped_cut": {
+       "cases": 19,
+       "without": 132,
+       "found": 17,
+       "missed": 2,
+       "false_alarms": 10,
+       "true_negatives": 122,
+       "recall": 0.8947,
+       "recall_ci": [
+        0.6861,
+        0.9706
+       ],
+       "precision": 0.6296,
+       "precision_ci": [
+        0.4423,
+        0.7847
+       ],
+       "balanced_accuracy": 0.9095
+      }
+     }
+    }
+   },
+   "passes_the_plan_rule": false
+  }
+ }
+}
