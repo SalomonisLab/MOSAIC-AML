@@ -3,7 +3,8 @@
 What the patient's own RNA reads add to the mutation likelihoods. The app (`pipeline/amlmm/modalities/rna_reads.py`, with the BAM reader
 `bam_reader.py`, standard library only) counts, in a coordinate-sorted, indexed BAM:
 
-- the hotspot substitutions of 23 mutation categories (94 sites; 18 of them are also rated by the expression model), at the sites of `pipeline/rna_reads_catalogue.json`;
+- the hotspot substitutions of 23 mutation categories and one in-frame deletion, FLT3 I836del (107 sites: 94 that BeatAML's exome table carries, 12 more that two or more patients of public cohorts carry, and the deletion;
+  18 of the 23 categories are also rated by the expression model), at the sites of `pipeline/rna_reads_catalogue.json` (v0.2.9; see "Public alleles, the FLT3 I836 deletion and the carrier gate" below);
 - the NPM1 exon 12 four-base insertion;
 - an FLT3 internal tandem duplication (soft-clipped reads that repeat the transcript);
 - truncating changes (nonsense, frameshift, splice site) in 25 loss-of-function genes that no population database lists (gnomAD v4 allele
@@ -34,20 +35,20 @@ used for the 41 categories that have a read source, an expression rating and at 
 cross-validated score (an earlier version did that and was optimistic, as an independent audit showed). The grade limits were picked among five pairs
 on this cohort (they move the count of real mutations rated likely by about 2% at most), and the donor folds move the counts by a few rows
 (`donor_fold_seeds`, `grade_sensitivity` in the record). The hotspot catalogue was read off the same exome table, so a carrier of a site no other donor
-has (39 of the 94 sites; counted by donor, not by specimen) counts as not found.
+has counts as not found, unless two or more patients of public cohorts carry it too (27 of the 39 sites that only one BeatAML donor carries are hidden from that donor, the other 12 are not; counted by donor, not by specimen).
 
 | 17,994 rows, 962 real mutations | expression alone | with RNA reads |
 |---|---|---|
-| real mutations rated likely | 368 (38%) | 751 (78%) |
+| real mutations rated likely | 368 (38%) | 767 (80%) |
 | rated likely that are real | 77% | 89% |
-| real mutations rated unlikely | 440 (46%) | 147 (15%) |
+| real mutations rated unlikely | 440 (46%) | 134 (14%) |
 | rated likely that are not mutated | 108 | 93 |
-| accuracy at 50% (always answering no: 94.7%) | 96.1% | 98.3% |
-| log-loss | 0.1305 | 0.0611 |
-| per-category AUROC, mean (median), 39 categories | 0.820 (0.829) | 0.954 (0.976) |
+| accuracy at 50% (always answering no: 94.7%) | 96.1% | 98.4% |
+| log-loss | 0.1305 | 0.0579 |
+| per-category AUROC, mean (median), 39 categories | 0.820 (0.829) | 0.960 (0.988) |
 
-Over all 50 categories of the panel on the same specimens (6 have no read source): likely holds 74% of the real mutations (38% from expression alone),
-19% are rated unlikely (46%), 88% of the likely ratings are real (77%). On the 18 hotspot categories alone: 89% (29%), 8% (52%), 93% (72%). The AUROC is computed
+Over all 50 categories of the panel on the same specimens (6 have no read source): likely holds 76% of the real mutations (38% from expression alone),
+17% are rated unlikely (46%), 88% of the likely ratings are real (77%). On the 18 hotspot categories alone: 93% (29%), 5% (52%), 93.5% (72%). The AUROC is computed
 for the 39 of the 41 categories with reads that have at least 5 carriers and 5 non-carriers.
 The two categories the expression model abstains on that have the scan (CBL and SMC1A, 7 real mutations each) are counted as rated unlikely in these figures; the app shows them as not rated.
 
@@ -60,13 +61,13 @@ What each kind of evidence finds, against the exome labels (BeatAML, rows with e
 
 | evidence | real mutations found (strong, weak) | false findings (strong, weak) |
 |---|---|---|
-| hotspot sites (18 categories rated by the expression model) | 331 of 370 (89%; 306, 25) | 34 in 6,926 (0.5%; 6, 28) |
+| hotspot sites (18 categories rated by the expression model) | 343 of 370 (93%; 317, 26) | 37 in 6,926 (0.5%; 8, 29) |
 | NPM1 four-base insertion | 86 of 86 (85, 1) | 9 in 322 (2.8%; 7, 2) |
 | FLT3 tandem duplication | 93 of 105 (89%; 86, 7) | 18 in 338 (5.3%; 10, 8) |
 | truncating changes in 25 genes | 246 of 367 (67%; 213, 33; missense changes are scanned for separately, next row) | 72 in 7,705 (0.9%; 32, 40) |
-| missense or in-frame changes in 22 categories (v0.2.8) | 113 of 394 (29%); 77 of them (20%) in a category where nothing else was found | 194 in 8,072 (2.4%); 189 with nothing else found |
+| missense or in-frame changes in 22 categories (v0.2.8) | 110 of 394 (28%); 74 of them (19%) in a category where nothing else was found | 194 in 8,072 (2.4%); 189 with nothing else found |
 
-A strong finding was a real mutation 93% of the time (690 of 745), a weak one 46% (66 of 144); in TCGA-LAML 89% (59 of 66) and 60% (15 of 25).
+A strong finding was a real mutation 92% of the time (701 of 758), a weak one 46% (67 of 146); in TCGA-LAML 89% (59 of 66) and 60% (15 of 25).
 Some false findings are real mutations the exome missed: all 9 NPM1 and all 18 FLT3 false findings are insertions or duplications when the reads are
 read one by one, and in an earlier check of the hotspot findings against the clinical panel as a second truth (269 specimens, 4,751 rows) 10 were wrong
 (precision 96.7%). The BAM reader gives the same base counts as `samtools mpileup -q20 -Q20 -B` at all but 1 of 4,477 positions on 60 BeatAML BAMs
@@ -143,40 +144,40 @@ and a test puts random rows through both. The window of 3 bases is a choice: win
 Each state has its own ratio, fitted like the others (donor-grouped, shrunk toward the pooled ratio of the same state with a prior of 6, a floor of 0.003 on the share of rows without
 the mutation in a state and a cap of 0.97 on the share of carriers found). A finding never lowers a likelihood, no finding never raises one (and lowers it on the validated profile only, as before),
 and two findings are worth at least as much as either alone: without that last rule the floor, which is the same for a rare pair as for a common single finding, put 40 of the 44 pair ratios
-below one of their parts. A missense or in-frame change alone was right for 77 of 266 findings (29%, about 6 times the 4.7% of rows that are real mutations and 17 times the 1.7% of rows with no truncating finding), so a likelihood it raises is shown
+below one of their parts. A missense or in-frame change alone was right for 74 of 263 findings (28%, about 6 times the 4.7% of rows that are real mutations and 17 times the 1.7% of rows with no truncating finding), so a likelihood it raises is shown
 as at most 39%: under the 50% where the word *likely* starts, and under the 40% at which a treatment suggestion starts (`MIN_THERAPY_CAL_PROB` in `amlmm/therapy.py`; a test keeps the ceiling below it). Where expression alone already gave more it is not lowered.
 The ceiling is a choice, not a fit. The first version had 49%, and the audit found that above the treatment gate (61 rows reached it at the first fit, 69 with the final rules). A cap understates the rows held at it: the 67 rows at 39% were right 51% of the time, and the 264 rows raised by a missense change alone were right 29% of the time against a stated mean of 26% (audit). At 0.30, 0.39, 0.45 and 0.49 the BeatAML counts of real mutations rated
-likely, possible and unlikely are the same, and at 0.65 or more 24 more real mutations and 27 more non-mutated rows are rated likely (`ceiling_sensitivity` in the record).
+likely, possible and unlikely are the same, and at 0.65 or more 21 more real mutations and 27 more non-mutated rows are rated likely (`ceiling_sensitivity` in the record).
 
 BeatAML, the same 450 specimens, 17,994 rows and 962 real mutations, donor-grouped cross-fit (a row's ratios never saw its donor):
 
-| | expression alone | reads without the scan (v0.2.7) | reads with the scan (v0.2.8) |
+| | expression alone | reads without the scan | reads with the scan |
 |---|---|---|---|
-| real mutations rated likely | 368 (38%) | 743 (77%) | 751 (78%) |
-| rated likely that are real | 77% | 89.0% | 89.0% |
-| real mutations rated unlikely | 440 (46%) | 186 (19%) | 147 (15%) |
-| real mutations rated possible or likely | 54% | 81% | 85% |
+| real mutations rated likely | 368 (38%) | 758 (79%) | 767 (80%) |
+| rated likely that are real | 77% | 89.2% | 89.2% |
+| real mutations rated unlikely | 440 (46%) | 174 (18%) | 134 (14%) |
+| real mutations rated possible or likely | 54% | 82% | 86% |
 | rated likely that are not mutated | 108 | 92 | 93 |
-| accuracy at 50% (always answering no: 94.7%) | 96.1% | 98.3% | 98.3% |
-| log-loss | 0.1305 | 0.0676 | 0.0611 |
-| per-category AUROC, mean (median), 39 categories | 0.820 (0.829) | 0.931 (0.952) | 0.954 (0.976) |
+| accuracy at 50% (always answering no: 94.7%) | 96.1% | 98.4% | 98.4% |
+| log-loss | 0.1305 | 0.0643 | 0.0579 |
+| per-category AUROC, mean (median), 39 categories | 0.820 (0.829) | 0.938 (0.975) | 0.960 (0.988) |
 
-The reads without the scan are 743 and 186 here, not the 747 and 182 that v0.2.6 and v0.2.7 first reported: the audit of v0.2.8 found that four hotspot sites carried by several specimens of one donor were not hidden from that donor (see below). Counting donors also moved the pooled hotspot ratios that every hotspot category is shrunk toward: 17 categories without a scan moved, the negative ratio of 13 of them by +1% to +18% (IDH2_R172 0.045 to 0.054), their positive ratios by 1.4% at most and their AUROC by 0.002 at most, and TP53's DNA-binding category went from a strong ratio of 121 to 87 and a negative ratio of 0.33 to 0.51 (audit).
-Over five donor-fold seeds the real mutations rated likely are 745 to 751 with the scan (739 to 743 without it), those rated unlikely 142 to 147 (182 to 186) and the non-mutated rows rated likely 91 to 98
-(88 to 96). How sure is the difference the scan makes? A donor bootstrap (2,000 draws of whole donors, the same draws for both fits) and 30 donor-fold seeds, `scan_effect` in the record:
+The reads without the scan are 758 and 174 here, with the sites and the cross-validation of v0.2.9 (next section). They were 747 and 182 when v0.2.6 and v0.2.7 first reported them and 743 and 186 once the audit of v0.2.8 had found that four hotspot sites carried by several specimens of one donor were not hidden from that donor (see below). Counting donors also moved the pooled hotspot ratios that every hotspot category is shrunk toward: 17 categories without a scan moved, the negative ratio of 13 of them by +1% to +18% (IDH2_R172 0.045 to 0.054), their positive ratios by 1.4% at most and their AUROC by 0.002 at most, and TP53's DNA-binding category went from a strong ratio of 121 to 87 and a negative ratio of 0.33 to 0.51 (audit).
+Over five donor-fold seeds the real mutations rated likely are 760 to 767 with the scan (753 to 758 without it), those rated unlikely 130 to 135 (171 to 174) and the non-mutated rows rated likely 92 to 101
+(91 to 99). How sure is the difference the scan makes? A donor bootstrap (2,000 draws of whole donors, the same draws for both fits) and 30 donor-fold seeds, `scan_effect` in the record:
 
 | scan minus no scan | seed 0 (95% range over donors) | 30 seeds: mean (range) |
 |---|---|---|
-| real mutations rated likely | +8 (+1 to +16) | +9.1 (+6 to +12) |
-| real mutations rated unlikely | -39 (-52 to -26) | -40 (-44 to -36) |
+| real mutations rated likely | +9 (+2 to +17) | +9.5 (+6 to +12) |
+| real mutations rated unlikely | -40 (-54 to -27) | -39 (-43 to -37) |
 | rated likely that are not mutated | +1 (-6 to +8) | +2.0 (0 to +4) |
-| log-loss | -0.0065 (-0.0090 to -0.0042) | -0.0068 (lower in all 30 seeds) |
+| log-loss | -0.0064 (-0.0089 to -0.0041) | -0.0067 (lower in all 30 seeds) |
 
-With the scan the share of real mutations rated likely is 78.1% (95% range 74.9 to 81.0), the share of likely ratings that are real 89.0% (86.8 to 91.1) and the share of real mutations rated unlikely 15.3% (12.8 to 17.9).
-So the scan clearly lowers the real mutations rated unlikely and the log-loss; it moves the real mutations rated likely up by a few rows (mostly it moves real mutations from unlikely to possible: possible or better 81% to 85%, likely 77% to 78%),
+With the scan the share of real mutations rated likely is 79.7% (95% range 76.7 to 82.5), the share of likely ratings that are real 89.2% (87.1 to 91.2) and the share of real mutations rated unlikely 13.9% (11.6 to 16.5).
+So the scan clearly lowers the real mutations rated unlikely and the log-loss; it moves the real mutations rated likely up by a few rows (mostly it moves real mutations from unlikely to possible: possible or better 82% to 86%, likely 79% to 80%),
 and the extra non-mutated row rated likely cannot be told from no change. Precision does not move.
-The largest gains are in the categories that are mostly missense: DNMT3A outside R882 has 7 of 38 rated unlikely (expression alone 31, without the scan 20) and AUROC 0.91 (0.66, 0.83), the TP53 hotspot category 1 of 29 (9, 9) and
-0.98 (0.87, 0.90), SMC3 3 of 8 (8, 8) and AUROC 0.93 (0.80, 0.78). Of the 21 scanned categories whose AUROC can be computed it is higher than without the scan in 13, by up to 0.18, lower in 7 (NF1 0.916 to 0.906, the other six by 0.004 or less: ASXL1, BCORL1, PHF6, STAG2,
+The largest gains are in the categories that are mostly missense: DNMT3A outside R882 has 7 of 38 rated unlikely (expression alone 31, without the scan 20) and AUROC 0.91 (0.66, 0.83), the TP53 hotspot category 1 of 29 (9, 8) and
+0.98 (0.87, 0.91), SMC3 3 of 8 (8, 8) and AUROC 0.93 (0.80, 0.78). Of the 21 scanned categories whose AUROC can be computed it is higher than without the scan in 13, by up to 0.18, lower in 7 (NF1 0.957 to 0.931, the other six by 0.004 or less: ASXL1, BCORL1, PHF6, STAG2,
 SUZ12 and the truncating category of TP53) and the same in 1 (BCOR). The non-mutated rows rated likely rise by one in five categories and fall by one or two in three others, for one more in all (93 against 92).
 
 Not established. (1) One cohort, one aligner and one read length (BeatAML, hg38, STAR, 100-base paired reads); the scan is not run on an hg19 BAM (TopHat alignments) and TCGA-LAML has no scan numbers. The catalogue of hotspot sites, the cohort filter (the changes seen in 1% or more of the 510 BeatAML specimens, which include the 450 measured)
@@ -194,10 +195,68 @@ distinguishable from no change). (5) No test protected the leak-freeness of the 
 Also: a ceiling that left a likelihood where it was still counted as a change, and the evidence collector now says how many files it left out.
 Then a second independent audit of the fixed version (head 23df6fe) reproduced every number again (the shipped files rebuilt byte for byte, 31 substitution counts and 6 indel counts recounted with samtools) and found no critical or high problem. Fixed after it: the cross-validation scored each row without its site, so 24 rows counted one change seen twice as two (no printed figure moves; the 30-seed mean of the likely gain goes from +9.13 to +9.10); TP53's DNA-binding category said it searched in-frame changes and searches missense changes only; tests now cover the hiding rule as the fit applies it, the donor folds, the bootstrap and the seed loop of `scan_effect`, the direction of the AUROC, the message of the evidence collector, chromosome X in `same_event` and the ceiling against the treatment gate (of the audit's 53 extra changes to the code 26 passed the earlier tests, 2 (one of them cannot change any result) pass these); the text now says what counting donors did to the other categories, that the window of 3 bases and the cohort filter are choices and that the rows held at the cap were right more often than stated, and no longer claims an AlphaMissense result that the repository cannot show.
 
+## Public alleles, the FLT3 I836 deletion and the carrier gate (v0.2.9)
+
+The catalogue of hotspot sites was read off BeatAML's exome table, so it held only the alleles BeatAML's patients happen to carry: it lacked NRAS G12V and G13C, IDH2 R140G and TP53 C141Y, and alleles of five categories that the expression model has no row for
+(PTPN11 E76K, the commonest, with 14 public patients, and E76A, E76G, A72P, A72D and D61V; KRAS Q61H; FLT3 N676K). Three changes; none changes how a finding is graded or shown.
+
+1. **Public alleles.** `provenance/build_public_alleles.py` counts, in the public mutation calls of four cohorts that did not use BeatAML (TARGET-AML in two releases, St. Jude paediatric AML 2024 and WashU myeloid neoplasms 2016, through cBioPortal),
+   the patients who carry each substitution or in-frame change of the hotspot categories (`data/public_alleles.tsv`: coordinates and counts, no identifier). A substitution that 2 or more of them share and that BeatAML's table does not have joins the catalogue:
+   12 substitutions carried by 2 to 14 patients each (PTPN11 E76K, E76A, E76G, A72P, A72D and D61V; KRAS Q61H; FLT3 N676K; NRAS G12V and G13C; IDH2 R140G; TP53 C141Y).
+   **Only 4 of the 12 can change a likelihood** (NRAS G12V and G13C, IDH2 R140G and TP53 C141Y, 2 or 3 patients each). The other 8 are in the five categories that the expression model has no row for (PTPN11 E76, D61 and A72, KRAS Q61, FLT3 N676), which have no ratios
+   (the reads refine a rating and do not create one), so a finding there is counted and stored in the evidence file but no row of the report carries it; the 10 BeatAML sites of those categories were already in that position. In the 510 BeatAML specimens 26 have a positive finding in these
+   five categories, 3 of them at one of the new alleles (PTPN11 E76K in 2, FLT3 N676K in 1). Showing such a finding as a plain sentence of the report is not built. TCGA-LAML is left out on purpose: it is the one other cohort with RNA alignments and labels,
+   so its patients must not choose the sites it is then checked on.
+2. **The FLT3 I836 deletion.** I836del (CATG to C at chr13:28018497) is the commonest in-frame deletion of a hotspot category (7 BeatAML donors, 9 public patients) and the first hotspot that is not a substitution (`provenance/build_hotspot_deletions.py`, `data/hotspot_deletions.tsv`).
+   A read counts when it carries a deletion of 3 bases that starts at most 3 bases either side of the catalogued place (an aligner may put the same deletion a few bases either way; `rule.hotspot_deletion`), against the reads that span the place, with the thresholds and the grade of the substitutions
+   (3 reads and 5% of the reads; strong from 10 reads and 15%). It is searched in hg38 alignments only (a TopHat alignment cannot carry a deletion of 3 bases). The other deletion that was tried, SRSF2 P95_R102del, leaves no deletion event in any of the 510 BAMs although BeatAML specimens carry it
+   (STAR probably writes it as a shifted splice junction), so it is not scanned. **The thresholds are the substitutions', not calibrated for a deletion**: a 3-base deletion has almost no sequencing noise, so a strong finding could start lower (a specimen with the deletion in
+   235 of 2,782 reads, 8.5%, is graded weak), and the share of 5% sits in the only gap that matters in BeatAML (a non-carrier at 4.8%, 98 of 2,054 reads, and a carrier at 8.5%; any cut-off from 4.8% to 8.5% gives the same table). Of the 3,299 deletion fragments in the window in the 510 BAMs,
+   99.5% start at the anchor itself (STAR left-aligns the deletion), so the window of 3 bases changes no call; recurrent 3-base deletions just outside it (21 fragments 8 bases before the anchor, in a TKD carrier, and 16 fragments 5 before) are not counted.
+   A positive finding counts in any hg38 alignment whatever the aligner (only the absence of a finding needs the validated STAR profile), so a deletion read in the BAM of another aligner would move a likelihood on a representation of the deletion that nobody has looked at.
+3. **The carrier gate and public support: mostly the measurement.** The cross-validation needed 2 training carriers of a category in a fold to rate the category there, which left NF1 (5 carriers) and KRAS G13 unrated in some folds; the final fit, which the app uses, rates every category with 3 or more carriers
+   (SETBP1 stays unrated: 4 of its carriers are labelled and the reads cover the gene in 1 of them). The cross-validation now rates it in every fold, with the pooled ratios where its own are not available, as the app does (NF1's AUROC without the scan 0.916 before, 0.957 now). And a site that only one BeatAML donor carries was hidden from that donor, because the catalogue
+   could have been built from that donor alone; if 2 or more public patients carry the same allele the catalogue would hold it without that donor, so it is not hidden any more (12 of the 39 such sites; 27 stay hidden). The ratios the app uses are fitted the same way, so they move too: of the +7.3 and -3.8 that public support gives in the table below, the ratios account for +0.3 and +0.2 (ratios fitted with the sites visible, rows counted as before) and the rows counted as found for +7.0 and -4.0.
+   Not a little in every category: the shipped ratios of 39 of the 41 categories differ from v0.2.8's in some figure (the six-state ratios of the 22 categories with the scan by 0.3 to 22%), and the negative-read ratio (what a covered site with no finding does to the odds,
+   on the validated profile) changed in 14 categories and **fell by 1.4 to 6 times in nine hotspot categories** (carriers in brackets): FLT3 TKD 0.182 to 0.0305 (6.0 times; 31), KRAS G12 0.103 to 0.0302 (3.4 times; 10), NRAS G13 0.0716 to 0.0302 (2.4 times; 17), NRAS G12 0.0593 to 0.0305 (1.9 times; 22),
+   and by 1.4 times IDH2 R172 0.0535 to 0.0372 (6), KIT D816 0.046 to 0.032 (8), SF3B1 K700 and U2AF1 Q157/R156 0.0494 to 0.0344 (7 each) and KRAS G13 0.0716 to 0.0499 (3). More of their carriers show a finding than before (strong findings in FLT3 TKD 73% to 85% of the carriers, in KRAS G12 68% to 76%).
+   A specimen with 30% from expression and no finding at KRAS G12 has 1.3% now (4.2% before). In FLT3 TKD all 31 carriers show a finding, which puts the share found at the cap of 97% (the lower 95% bound of 31 of 31 is about 89%): 0.0305 is the optimistic end,
+   and an allele of that category that the catalogue does not hold is judged by it.
+
+What each step does to the BeatAML cross-validation (450 specimens, 962 real mutations, scan on, shipped grade; seed 0, in brackets the mean of 30 donor-fold seeds; `ablation_v029.py`; the first row is v0.2.8 as shipped, its code read from a checkout of it):
+
+| | real mutations rated likely | real mutations rated unlikely | not-mutated rows rated likely | log-loss |
+|---|---|---|---|---|
+| v0.2.8 as shipped | 751 (747.8) | 147 (142.8) | 93 (93.5) | 0.0611 |
+| + the carrier gate | 753 (749.2) | 144 (140.7) | 93 (93.7) | 0.0606 |
+| + public support of single-donor sites | 760 (756.4) | 139 (136.9) | 93 (93.7) | 0.0590 |
+| + the 12 alleles and I836del (v0.2.9) | 767 (762.0) | 134 (131.9) | 93 (95.3) | 0.0579 |
+
+Paired over the 30 seeds (mean; range): the carrier gate +1.3 (0 to +5) real mutations rated likely, -2.1 (-6 to 0) rated unlikely, log-loss -0.0003 (lower in 24 seeds); public support +7.3 (+6 to +8), -3.8 (-5 to -2), -0.0016 (lower in all 30);
+the new evidence +5.5 (+4 to +8), -5.0 (-6 to -3), non-mutated rows rated likely +1.7 (0 to +3), log-loss -0.0010 (lower in all 30); the three together +14.1 (+11 to +19), -10.8 (-15 to -7), +1.8 (0 to +3), -0.0030 (lower in all 30).
+A donor bootstrap (2,000 draws of whole donors, seed 0) puts the three together at +16 (+8 to +24) real mutations rated likely, -13 (-20 to -7) rated unlikely, 0 (-4 to +4) non-mutated rows rated likely and -0.0032 (-0.0049 to -0.0015) in log-loss, the new evidence alone at +7 (+2 to +12), -5 (-10 to -1), 0 (-4 to +4) and -0.0011 (-0.0022 to 0).
+
+**Only the third step adds evidence, and all of it is the deletion.** The first two make the cross-validation closer to what the app does, and move the measured numbers by about +8.6 and -5.9 without changing one finding; they do change the ratios that weigh the findings (item 3 above). The change in the evidence is the last row: about 5 more real mutations rated likely, 5 fewer rated unlikely,
+and 1 or 2 more non-mutated rows rated likely. Where it sits: FLT3 TKD 24 to 31 real mutations rated likely and 6 to 0 rated unlikely (seed 0, with the two other steps), with 2 more non-mutated rows rated likely, which are 2 rows that the exome calls not mutated and whose reads show I836del in 33 reads (31%) and 43 reads (17%):
+possibly exome gaps, counted as false alarms here. The new evidence turns 8 rows from no finding into a positive one, 5 real mutations (all I836del) and 3 rows the exome calls not mutated (2 I836del, 1 NRAS G12V of 9 reads at 13%).
+The 12 public alleles themselves are not measured by BeatAML: by construction no BeatAML exome call carries them, so BeatAML can show their cost (1 extra finding, the NRAS one) and not their benefit, which is for patients whose alleles BeatAML did not happen to carry.
+TCGA-LAML, which did not choose the alleles, has the same status in every row of the 18 scored categories (PTPN11 D61 gains one finding and is not scored there) and the same counts as before (68 of 90 rated likely, 6 real mutations rated unlikely, 22 false likely): nothing is lost there and nothing is found. The 18 hotspot categories in BeatAML:
+real mutations rated likely 93% (89% before), rated unlikely 5% (8%), precision 93.5% (93%), non-mutated rows rated likely 24 (24).
+
+Not established. (1) The gain of the alleles is not measured in any cohort that has RNA alignments and labels. (2) The public cohorts are mostly children (TARGET-AML, St. Jude), and their calls are those the studies publish, not recalled; the minimum of 2 patients is a choice, not a fit. (3) The deletion is searched in hg38 alignments only, and it was chosen from BeatAML's exome table (7 donors) like every hotspot site that two or more donors carry, so its gain in BeatAML is in-sample for the choice of the site; the 9 public patients are the independent support.
+(4) The 3 rows with a new finding that the exome calls not mutated are counted as false alarms; if some are real, the precision is higher than stated: of the 8 specimens with a clear deletion signal 3 are labelled not mutated, and only 5 of the 7 donors that carry I836del in the exome table have a BAM,
+so the exome labels probably miss some carriers (then the strong false-positive rate of FLT3 TKD is partly label misses; if the labels were swapped, the reverse; the data do not say which).
+(5) The 12 alleles add nothing that BeatAML can show and 8 of them cannot change a likelihood (item 1); what the cross-validation shows as new evidence is the deletion alone, 5 labelled carriers, chosen from BeatAML's own exome table. (6) The deletion's thresholds are the substitutions' (item 2), and no aligner or cohort other than BeatAML's STAR run has been looked at.
+(7) Two choices of the measurement move the result by about 4 real mutations each. The minimum of 2 public patients: at 3 the mean of the 30 seeds is 757.5 real mutations rated likely instead of 762.0, at 5 it is 755.6, at 1 it is 763.3 (5 of the 12 sites un-hidden by public support have exactly 2 patients).
+The carrier gate counts the carriers of a category over all its rows, the held-out fold included, as the app does (the ratios of a row never saw its own label, so it is not leakage): with a strict gate of 3 carriers in the training rows of the fold the mean is 757.8, the gate's own +1.3 and -2.1 disappear,
+and ETV6, KRAS G13, NF1 and SUZ12 are unrated in some folds. (8) The nine categories whose negative-read ratio fell (item 3) rest on 3 to 31 carriers each; a less extreme floor for the categories with fewer than about 40 carriers was not tried.
+
 ## Rebuilding it
 
 0. Once, from public inputs: `python provenance/build_hotspot_sites.py --chain hg19ToHg38.over.chain.gz` writes `data/hotspot_sites.tsv`, the substitutions of the hotspot categories in the BeatAML exome table lifted to hg38,
    with the number of donors and the number of RNA specimens that carry each (the fit hides a site only one donor carries from that donor, so it needs the donor count: `fit_rates.py` refuses a table without the `specimens` column).
+   `python provenance/build_public_alleles.py --chain hg19ToHg38.over.chain.gz --cache <folder>` writes `data/public_alleles.tsv` (the public cBioPortal calls; counts and coordinates only) and `python provenance/build_hotspot_deletions.py --chain hg19ToHg38.over.chain.gz`
+   writes `data/hotspot_deletions.tsv`; `build_catalogue.py` and `fit_rates.py` read both.
 1. `python build_catalogue.py ../../pipeline/rna_reads_catalogue.json` (inputs in `data/`: the hotspot sites of the BeatAML exome table, GENCODE
    canonical transcripts of the 25 genes and their sequence, gnomAD v4 allele frequencies inside those exons).
 2. Count the evidence in every BAM of a cohort: `python ../../pipeline/amlmm/modalities/rna_reads.py <bam> out.json`, or on a cluster

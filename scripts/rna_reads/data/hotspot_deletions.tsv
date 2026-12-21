@@ -1,0 +1,3 @@
+category	name	chrom_hg38	pos_hg38	ref_hg38	alt_hg38	chrom_hg19	pos_hg19	ref_hg19	alt_hg19	donors	specimens	public_patients
+FLT3_TKD_D835/I836	I836del	chr13	28018497	CATG	C	chr13	28592634	CATG	C	7	7	9
+SRSF2	P95_R102del	chr17	76736853	CGGCGGCTGTGGTGTGAGTCCGGGG	C	chr17	74732935	CGGCGGCTGTGGTGTGAGTCCGGGG	C	9	9	1

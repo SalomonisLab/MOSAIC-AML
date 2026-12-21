@@ -140,6 +140,86 @@ class HotspotTests(_Base):
         self.assertEqual(self.evidence(sources=("hotspot",))["categories"]["HOT_A"]["status"], "positive")
 
 
+class DeletionHotspotTests(_Base):
+    """A deletion hotspot (FLT3 I836del in the shipped catalogue) counts the reads whose deletion of the catalogued length starts right after a base of the window around its anchor,
+    as a share of the reads over the anchor, with the thresholds of a substitution."""
+    ANCHOR = 1002000                                                                           # the base before the deleted bases (VCF style); CATG>C deletes 3 bases
+
+    def setUp(self):
+        super().setUp()
+        self.cat["rule"]["hotspot_deletion"] = {"shift_before": 3, "shift_after": 3}
+        self.cat["hotspots"].append({"category": "HOT_D", "kind": "deletion", "name": "X1del", "hg38": ["chr2", self.ANCHOR, "CATG", "C"], "donors": 5, "public": 9})
+
+    def deleted(self, prefix, n, after=0, length=3, total=80):
+        """n reads of `total` bases that start 39 bases before the anchor, with `length` bases deleted right after the base `after` bases past the anchor."""
+        left = 40 + after
+        return [read("%s%d" % (prefix, i), 1, self.ANCHOR - 39, "%dM%dD%dM" % (left, length, total - left), "A" * total, PAIRED if i % 2 else PAIRED_REV) for i in range(n)]
+
+    def plain(self, prefix, n):
+        return cover(prefix, 1, self.ANCHOR - 39, 80, n)
+
+    def entry(self, reads):
+        self.write(reads)
+        return self.evidence(sources=("hotspot",))["categories"]["HOT_D"]
+
+    def test_reads_with_the_deletion_are_a_positive_finding_with_their_share_of_the_reads(self):
+        e = self.entry(self.deleted("d", 30) + self.plain("w", 60))
+        self.assertEqual((e["status"], e["alt_reads"], e["depth"]), ("positive", 30, 90))
+        self.assertAlmostEqual(e["vaf"], 30 / 90.0, places=3)
+        self.assertEqual(e["site"], "chr2:1002000 X1del")
+
+    def test_a_deletion_the_aligner_places_a_few_bases_either_way_still_counts_one_too_far_does_not(self):
+        for after in (-3, -2, 2, 3):
+            self.assertEqual(self.entry(self.deleted("d", 30, after=after) + self.plain("w", 60))["alt_reads"], 30, "shifted by %d" % after)
+        self.assertEqual(self.entry(self.deleted("d", 30, after=7) + self.plain("w", 60))["alt_reads"], 30)        # the window runs to 7 bases past the anchor: the 4 bases of CATG and 3 more
+        self.assertEqual(self.entry(self.deleted("d", 30, after=8) + self.plain("w", 60))["alt_reads"], 0)
+        self.assertEqual(self.entry(self.deleted("d", 30, after=-5) + self.plain("w", 60))["alt_reads"], 0)
+        self.assertEqual(self.entry(self.deleted("d", 30, after=-4) + self.plain("w", 60))["alt_reads"], 0)        # the window starts 3 bases before the anchor, so 4 before is out
+
+    def test_a_deletion_that_covers_the_anchor_is_over_the_anchor_for_the_share(self):
+        e = self.entry(self.deleted("d", 30, after=-2) + self.plain("w", 60))        # the anchor base is deleted in these 30 reads: it is still a read over the anchor
+        self.assertEqual((e["alt_reads"], e["depth"]), (30, 60))
+        self.assertAlmostEqual(e["vaf"], 30 / 90.0, places=3)
+
+    def test_deletions_of_another_length_do_not_count(self):
+        self.assertEqual(self.entry(self.deleted("d", 30, length=2) + self.plain("w", 60))["alt_reads"], 0)
+        self.assertEqual(self.entry(self.deleted("d", 30, length=6) + self.plain("w", 60))["alt_reads"], 0)
+
+    def test_the_length_that_counts_is_the_length_the_catalogue_gives_for_the_deletion(self):
+        self.cat["hotspots"][-1] = {"category": "HOT_D", "kind": "deletion", "name": "X2del", "hg38": ["chr2", self.ANCHOR, "CATGCAT", "C"], "donors": 1, "public": 2}          # 6 bases deleted
+        self.assertEqual(self.entry(self.deleted("d", 30, length=6) + self.plain("w", 60))["alt_reads"], 30)
+        self.assertEqual(self.entry(self.deleted("d", 30, length=3) + self.plain("w", 60))["alt_reads"], 0)         # the 3 bases of I836del are not this deletion
+        self.assertEqual(self.entry(self.deleted("d", 30, length=9) + self.plain("w", 60))["alt_reads"], 0)
+
+    def test_a_share_never_passes_one_even_when_reads_with_the_deletion_do_not_cover_the_anchor(self):
+        beside = [read("b%d" % i, 1, self.ANCHOR + 2, "4M3D76M", "A" * 80, PAIRED if i % 2 else PAIRED_REV) for i in range(30)]       # the deletion starts 5 bases past the anchor: in the window, not over the anchor
+        e = self.entry(beside + self.plain("w", 10))
+        self.assertEqual((e["status"], e["alt_reads"], e["depth"], e["vaf"]), ("positive", 30, 10, 1.0))                  # 30 reads against 10 over the anchor: the share is 1, not 3
+
+    def test_two_reads_or_a_tiny_share_or_thin_coverage_are_not_a_finding(self):
+        self.assertEqual(self.entry(self.deleted("d", 2) + self.plain("w", 60))["status"], "negative")
+        self.assertEqual(self.entry(self.deleted("d", 4) + self.plain("w", 120))["status"], "negative")            # 4 of 124 is 3.2 percent
+        self.assertEqual(self.entry(self.deleted("d", 2) + self.plain("w", 8))["status"], "negative")             # 2 of 10 is a large share, but two reads are too few
+        self.assertEqual(self.entry(self.deleted("d", 3) + self.plain("w", 57))["status"], "positive")            # three reads and 5.0 percent are enough
+        self.assertEqual(self.entry(self.deleted("d", 3) + self.plain("w", 58))["status"], "negative")            # 3 of 61 is 4.9 percent
+        self.assertEqual(self.entry(self.plain("w", 6))["status"], "low_coverage")
+
+    def test_the_site_shown_for_the_category_is_the_one_the_reads_show_best(self):
+        self.cat["hotspots"].append({"category": "HOT_D", "kind": "snv", "hg38": ["chr2", self.ANCHOR + 20, "A", "T"], "donors": 1, "public": 0})
+        snv = lambda n: [read("s%d" % i, 1, self.ANCHOR - 39, "80M", "A" * 59 + "T" + "A" * 20, PAIRED if i % 2 else PAIRED_REV) for i in range(n)]
+        e = self.entry(self.deleted("d", 30) + snv(5) + self.plain("w", 60))
+        self.assertEqual((e["site"], e["alt_reads"]), ("chr2:1002000 X1del", 30))
+        e = self.entry(self.deleted("d", 5) + snv(30) + self.plain("w", 60))
+        self.assertEqual((e["site"], e["alt_reads"]), ("chr2:1002020 A>T", 30))
+
+    def test_the_deletion_is_not_looked_for_in_an_hg19_alignment(self):
+        self.write(self.deleted("d", 30) + self.plain("w", 60) + cover("m", 1, 1000061, 80, 30, edits={1000100: "T"}), header=HEADER19, refs=REFS19)
+        ev = self.evidence(sources=("hotspot",))
+        self.assertEqual(ev["profile"]["build"], "hg19")
+        self.assertNotIn("HOT_D", ev["categories"])
+        self.assertEqual(ev["categories"]["HOT_A"]["status"], "positive")
+
+
 class ProfileTests(_Base):
     def test_a_bam_from_another_aligner_gets_hotspots_only(self):
         self.write(cover("m", 1, 1000061, 80, 30, edits={1000100: "T"}) + cover("w", 1, 1000061, 80, 60, edits={1000100: "C"}), header=HEADER_HISAT)
@@ -1361,6 +1441,85 @@ class FitScanTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 FR.singleton_sites(old)
 
+    def test_a_site_one_donor_carries_stays_visible_when_two_public_patients_share_it(self):
+        head = "category\tchrom_hg38\tpos_hg38\tref_hg38\talt_hg38\tchrom_hg19\tpos_hg19\tref_hg19\talt_hg19\tdonors\tspecimens\n"
+        pub_head = "kind\tcategory\tchrom_hg38\tpos_hg38\tref_hg38\talt_hg38\tchrom_hg19\tpos_hg19\tref_hg19\talt_hg19\tprotein\tpatients\tstudies\n"
+        with tempfile.TemporaryDirectory() as d:
+            sites = os.path.join(d, "hotspot_sites.tsv")
+            with open(sites, "w", newline="") as fh:
+                fh.write(head + "".join("KRAS_G12\tchr12\t%d\tC\tT\tchr12\t%d\tC\tT\t%d\t%d\n" % (pos, pos - 1000, donors, donors) for pos, donors in
+                                       ((100, 1), (200, 1), (300, 1), (400, 2), (500, 1))))
+            pub = os.path.join(d, "public_alleles.tsv")
+            with open(pub, "w", newline="") as fh:
+                fh.write(pub_head + "snv\tKRAS_G12\tchr12\t100\tC\tT\tchr12\t-900\tC\tT\tG12D\t2\taml_stjude_2024\n"            # two public patients: the site is in the catalogue without the donor
+                         + "snv\tKRAS_G12\tchr12\t200\tC\tT\tchr12\t-800\tC\tT\tG12D\t1\taml_stjude_2024\n"                  # one is not enough
+                         + "snv\tKRAS_G12\tchr12\t500\tC\tT\tchr12\t-500\tC\tT\tG12D\t5\taml_target_gdc,aml_stjude_2024\n"
+                         + "indel\tFLT3_TKD_D835/I836\t\t\t\t\t\t\t\t\tI836del\t9\taml_target_gdc\n")                              # an indel has no site
+            self.assertEqual(FR.public_support(pub), {"chr12:100 C>T": 2, "chr12:200 C>T": 1, "chr12:500 C>T": 5})
+            self.assertEqual(FR.singleton_sites(sites, pub), {"chr12:200 C>T", "chr12:300 C>T"})                                 # one donor, fewer than two public patients
+            self.assertEqual(FR.singleton_sites(sites, os.path.join(d, "none.tsv")), {"chr12:100 C>T", "chr12:200 C>T", "chr12:300 C>T", "chr12:500 C>T"})   # no public table: none is supported
+
+    def test_a_category_the_final_fit_rates_is_rated_in_every_fold_also_where_fewer_than_two_carriers_are_left_to_learn_from(self):
+        donors = {"THREE": ["D0", "D0", "D1"], "TWO": ["D2", "D3"]}                  # D0 is one donor with two carrier specimens: its fold has one carrier of THREE left
+        rows = []
+        for cat, carriers in donors.items():
+            for i in range(300):
+                y = 1 if i < len(carriers) else 0
+                rows.append({"cat": cat, "sid": "%s%d" % (cat, i), "donor": carriers[i] if y else "N%d" % i, "p": 0.1 if y else 0.05, "y": y, "source": "hotspot",
+                             "status": "positive" if y else "negative", "abstained": False, "alt": 12, "vaf": 0.3, "ms": None, "site": None})
+        FR.set_states(rows, FR.GRADE)
+        FR.cross_fit(rows, FR.GRADE, seed=0)
+        three, two = [r for r in rows if r["cat"] == "THREE"], [r for r in rows if r["cat"] == "TWO"]
+        self.assertTrue(all(r["rate"] is not None for r in three))                  # three carriers: rated, as the final fit rates it
+        self.assertTrue(all(r["rate"] is None for r in two))                        # two carriers: not rated, in the final fit either
+        held = [r for r in three if r["donor"] == "D0"]
+        self.assertEqual(len(held), 2)
+        self.assertEqual(len({r["fold"] for r in held}), 1)                         # both carriers of D0 are in one fold: its training rows hold one carrier of THREE at most
+        for r in three:
+            self.assertGreaterEqual(r["rate"]["lr_positive_strong"], 1.0)
+            self.assertLessEqual(r["rate"]["lr_negative"], 1.0)
+
+    FOUND = {"status": "positive", "alt_reads": 8, "depth": 50, "vaf": 0.16, "kind": "missense", "site": "chr1:5 A>C missense A2D"}                # a result of the missense scan: a change
+    NONE = {"status": "negative"}                                                                                                                 # ... no change
+    LOW = {"status": "low_coverage"}                                                                                                              # ... too few reads to say
+
+    def gate_cohort(self, carriers):
+        """Rows of made-up categories of the de novo source. `carriers` is {category: [(status of the category's own evidence, result of the scan), ...]}, one row per carrier; then 300
+        covered non-carriers of each category, every one with a scan result."""
+        rows = []
+        for cat, spec in carriers.items():
+            for i in range(len(spec) + 300):
+                y = 1 if i < len(spec) else 0
+                status, ms = spec[i] if y else ("negative", self.NONE)
+                rows.append({"cat": cat, "sid": "%s%d" % (cat, i), "donor": "%s-D%d" % (cat, i), "p": 0.1 if y else 0.05, "y": y, "source": "denovo", "status": status, "abstained": False,
+                             "alt": 12 if status == "positive" else 0, "vaf": 0.3 if status == "positive" else 0.0, "ms": ms, "site": None})
+        return rows
+
+    def test_a_category_is_rated_from_three_carriers_with_their_own_evidence_covered_and_gets_six_states_from_three_with_a_scan_result(self):
+        T = self.gate_cohort({"EXACT3": [("positive", self.FOUND)] * 3,                                                 # 3 carriers, 3 with a scan result: both
+                              "TWO": [("positive", self.FOUND)] * 2,                                                    # 2 carriers: neither
+                              "LOWCOV": [("positive", self.FOUND)] + [("low_coverage", self.LOW)] * 3,                  # 4 labelled carriers, 1 covered: neither (SETBP1 in BeatAML)
+                              "FEWSCAN": [("positive", self.FOUND)] * 2 + [("positive", self.LOW)] * 2})                # 4 covered carriers, 2 with a scan result: ratios, no six states
+        FR.set_states(T, FR.GRADE)
+        self.assertEqual(FR.rated_categories(T), {"EXACT3", "FEWSCAN"})
+        self.assertEqual(FR.rated6_categories(T), {"EXACT3"})
+        FR.cross_fit(T, FR.GRADE, seed=0)
+        rows = lambda cat: [r for r in T if r["cat"] == cat]
+        for cat in ("EXACT3", "FEWSCAN"):
+            self.assertTrue(all(r["rate"] is not None for r in rows(cat)), cat)                                        # rated in every fold, whichever fold a carrier is held out in
+        for cat in ("TWO", "LOWCOV"):
+            self.assertTrue(all(r["rate"] is None for r in rows(cat)), cat)
+        self.assertTrue(all("missense" in r["rate"] for r in rows("EXACT3")))
+        self.assertTrue(all("missense" not in r["rate"] for r in rows("FEWSCAN")))
+
+    def test_the_public_patients_of_a_site_are_not_added_up_over_the_rows_of_the_table_that_name_it(self):
+        pub_head = "kind\tcategory\tchrom_hg38\tpos_hg38\tref_hg38\talt_hg38\tchrom_hg19\tpos_hg19\tref_hg19\talt_hg19\tprotein\tpatients\tstudies\n"
+        with tempfile.TemporaryDirectory() as d:
+            pub = os.path.join(d, "public_alleles.tsv")
+            with open(pub, "w", newline="") as fh:
+                fh.write(pub_head + "snv\tNRAS_G12\tchr1\t100\tC\tT\tchr1\t-900\tC\tT\tG12D\t2\ts1\n" + "snv\tKRAS_G12\tchr1\t100\tC\tT\tchr1\t-900\tC\tT\tG12D\t2\ts1\n")
+            self.assertEqual(FR.public_support(pub), {"chr1:100 C>T": 2})                                               # the same two patients named under two categories: two, not four
+
     def test_the_scan_columns_of_the_evidence_table_are_read(self):
         ix = {h: i for i, h in enumerate("specimen category source status alt_reads depth vaf gene_depth validated_profile build site ms_status ms_alt_reads ms_depth ms_vaf ms_kind ms_site".split())}
         row = ["S1", "C", "denovo", "negative", "0", "", "0.0", "200", "1", "hg38", "", "positive", "12", "60", "0.2", "missense", "chr1:5 A>C missense A2D"]
@@ -1384,13 +1543,28 @@ class ShippedFilesTests(unittest.TestCase):
         if not self.have:
             self.skipTest("the catalogue and rates files are not built yet")
 
-    def test_every_hotspot_site_has_both_builds_and_a_category(self):
+    def test_every_hotspot_site_has_a_category_a_substitution_has_both_builds_and_a_deletion_is_an_anchored_in_frame_allele_of_hg38(self):
+        kinds = {}
         for s in self.cat["hotspots"]:
+            kinds.setdefault(s["kind"], []).append(s)
             self.assertEqual(len(s["hg38"]), 4)
-            self.assertEqual(len(s["hg19"]), 4)
             self.assertTrue(s["category"])
-            self.assertEqual(len(s["hg38"][2]), 1)
-            self.assertEqual(len(s["hg38"][3]), 1)
+            self.assertGreaterEqual(s["donors"], 0)
+            self.assertGreaterEqual(s["public"], 0)
+            self.assertGreater(s["donors"] + s["public"], 0)                           # every site was seen in at least one patient
+            if s["kind"] == "snv":
+                self.assertEqual(len(s["hg19"]), 4)                                    # the app reads hg19 files too
+                self.assertEqual([len(x) for x in (s["hg38"][2], s["hg38"][3], s["hg19"][2], s["hg19"][3])], [1, 1, 1, 1])
+            else:
+                ref, alt = s["hg38"][2], s["hg38"][3]
+                self.assertNotIn("hg19", s)                                            # the deletion is looked for in hg38 files only
+                self.assertEqual(len(alt), 1)                                          # VCF style: the base before the deleted bases
+                self.assertEqual((len(ref) - 1) % 3, 0)                                # in frame
+                self.assertEqual(ref[0], alt)
+                self.assertTrue(s["name"])
+        self.assertEqual(set(kinds), {"snv", "deletion"})
+        self.assertEqual([(s["category"], s["name"]) for s in kinds["deletion"]], [("FLT3_TKD_D835/I836", "I836del")])
+        self.assertEqual(self.cat["rule"]["hotspot_deletion"], {"shift_before": 3, "shift_after": 3})
 
     def test_the_gene_models_translate_to_whole_codons_with_no_premature_stop(self):
         """GENCODE's coding exons end before the stop codon, so a model is right when it reads in frame from the start codon and never meets a stop.
@@ -1450,12 +1624,35 @@ class ShippedFilesTests(unittest.TestCase):
         path = os.path.join(HERE, "..", "scripts", "rna_reads", "data", "hotspot_sites.tsv")
         with open(path, newline="", encoding="utf-8") as fh:
             rows = list(csv.DictReader(fh, delimiter="\t"))
-        self.assertEqual(len(rows), len(self.cat["hotspots"]))
         self.assertTrue(all(1 <= int(r["donors"]) <= int(r["specimens"]) for r in rows))
         self.assertEqual({(r["category"], r["pos_hg38"], r["alt_hg38"]) for r in rows if r["donors"] == "1" and int(r["specimens"]) > 1},       # one donor, several specimens
                          {("KRAS_G13", "25245348", "G"), ("TP53_hotspot_DBD", "7673773", "A"), ("TP53_hotspot_DBD", "7673823", "A"), ("TP53_hotspot_DBD", "7674230", "T")})
-        by_site = {(s["category"], s["hg38"][1], s["hg38"][3]): s["donors"] for s in self.cat["hotspots"]}
-        self.assertEqual(by_site, {(r["category"], int(r["pos_hg38"]), r["alt_hg38"]): int(r["donors"]) for r in rows})
+        snv = [s for s in self.cat["hotspots"] if s["kind"] == "snv"]
+        seen = [s for s in snv if s["donors"] > 0]
+        self.assertEqual(len(rows), len(seen))                                                                                                    # one catalogue site for each row of the BeatAML table
+        self.assertEqual({(s["category"], s["hg38"][1], s["hg38"][3]): s["donors"] for s in seen},
+                         {(r["category"], int(r["pos_hg38"]), r["alt_hg38"]): int(r["donors"]) for r in rows})
+        # the public cohorts: counts of patients per allele, no identifiers
+        with open(os.path.join(HERE, "..", "scripts", "rna_reads", "data", "public_alleles.tsv"), newline="", encoding="utf-8") as fh:
+            pub = [r for r in csv.DictReader(fh, delimiter="\t")]
+        self.assertTrue(all(r["kind"] in ("snv", "indel") for r in pub))
+        self.assertEqual(set(pub[0]), {"kind", "category", "chrom_hg38", "pos_hg38", "ref_hg38", "alt_hg38", "chrom_hg19", "pos_hg19", "ref_hg19", "alt_hg19", "protein", "patients", "studies"})
+        counts = {(r["category"], r["chrom_hg38"], int(r["pos_hg38"]), r["ref_hg38"], r["alt_hg38"]): int(r["patients"]) for r in pub if r["kind"] == "snv"}
+        self.assertTrue(all(n >= 1 for n in counts.values()))
+        by_key = {(s["category"], s["hg38"][0], s["hg38"][1], s["hg38"][2], s["hg38"][3]): s for s in snv}
+        self.assertEqual({k: s["public"] for k, s in by_key.items()}, {k: counts.get(k, 0) for k in by_key})                                     # the public count of every site
+        added = {k for k, s in by_key.items() if s["donors"] == 0}
+        self.assertEqual(added, {k for k, n in counts.items() if n >= 2 and k not in {(r["category"], r["chrom_hg38"], int(r["pos_hg38"]), r["ref_hg38"], r["alt_hg38"]) for r in rows}})
+        self.assertEqual(len(added), 12)
+        self.assertIn(("PTPN11_E76", "chr12", 112450406, "G", "A"), added)                                                                      # PTPN11 E76K: 14 public patients, no BeatAML exome call
+        self.assertIn(("TP53_hotspot_DBD", "chr17", 7675190, "C", "T"), added)                                                                  # TP53 C141Y: two public patients
+        # the deletion hotspots
+        with open(os.path.join(HERE, "..", "scripts", "rna_reads", "data", "hotspot_deletions.tsv"), newline="", encoding="utf-8") as fh:
+            dels = list(csv.DictReader(fh, delimiter="\t"))
+        deletions = [s for s in self.cat["hotspots"] if s["kind"] == "deletion"]
+        self.assertEqual([(d["category"], d["name"], int(d["donors"]), int(d["public_patients"])) for d in dels if d["name"] == "I836del"], [("FLT3_TKD_D835/I836", "I836del", 7, 9)])
+        self.assertEqual([(s["category"], s["name"], tuple(s["hg38"]), s["donors"], s["public"]) for s in deletions],
+                         [(d["category"], d["name"], (d["chrom_hg38"], int(d["pos_hg38"]), d["ref_hg38"], d["alt_hg38"]), int(d["donors"]), int(d["public_patients"])) for d in dels if d["name"] == "I836del"])
 
     def test_the_missense_scan_covers_the_loss_of_function_categories_and_its_ratios_are_ordered(self):
         spec = self.cat["denovo"]["missense"]["categories"]
@@ -1582,6 +1779,244 @@ class SiteTableTests(unittest.TestCase):
         self.assertEqual(list(found), [("NRAS_G12", "9", 100, "G", "A")])
         rows, _ = self.M.site_table(found, self.Lifter(), {})
         self.assertEqual(rows[0][:9], ("NRAS_G12", "chr9", 4900, "C", "T", "chr9", 100, "G", "A"))
+
+
+class PublicSourcesTests(unittest.TestCase):
+    """The alleles that public AML cohorts add to the catalogue (provenance/build_public_alleles.py), the in-frame deletions (provenance/build_hotspot_deletions.py) and how
+    build_catalogue.py puts them together with the BeatAML sites."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        folder = os.path.join(HERE, "..", "scripts", "rna_reads", "provenance")
+        cls.M = {}
+        for name in ("build_public_alleles", "build_hotspot_deletions"):
+            spec = importlib.util.spec_from_file_location(name, os.path.join(folder, name + ".py"))
+            cls.M[name] = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.M[name])
+        cls.PA, cls.HD = cls.M["build_public_alleles"], cls.M["build_hotspot_deletions"]
+        sys.path.insert(0, os.path.join(HERE, "..", "scripts", "rna_reads"))
+        import build_catalogue
+        cls.BC = build_catalogue
+
+    class Lifter(object):
+        """hg19 to hg38: 1,000 bases further on the plus strand, a made-up chromosome 9 on the minus strand, one base that does not lift."""
+        def lift(self, chrom, pos):
+            c = str(chrom) if str(chrom).startswith("chr") else "chr" + str(chrom)
+            if int(pos) == 1:
+                return None
+            return (c, 5000 - int(pos), "-") if c == "chr9" else (c, int(pos) + 1000, "+")
+
+    def call(self, gene, protein, patient, study="s1", build="GRCh37", chrom="chr12", pos=100, ref="C", alt="T", mutation_type="Missense_Mutation", variant_type="SNP"):
+        return {"gene": gene, "study": study, "patient": patient, "build": build, "chrom": chrom, "pos": pos, "ref": ref, "alt": alt, "protein": protein, "type": mutation_type,
+                "variant_type": variant_type}
+
+    CATEGORIES = {"PTPN11_E76", "KRAS_Q61", "FLT3_TKD_D835/I836"}
+
+    def test_a_substitution_is_counted_in_patients_across_studies_and_lifted_to_hg38(self):
+        rows = [self.call("PTPN11", "E76K", "P1", "s1", pos=100), self.call("PTPN11", "E76K", "P2", "s2", pos=100), self.call("PTPN11", "E76K", "P1", "s2", pos=100)]   # P1 is in two studies
+        snv, indel, skipped = self.PA.alleles(rows, self.Lifter(), self.CATEGORIES)
+        self.assertEqual(list(snv), [("PTPN11_E76", "chr12", 1100, "C", "T")])
+        e = snv[("PTPN11_E76", "chr12", 1100, "C", "T")]
+        self.assertEqual(e["patients"], {"P1", "P2"})                                                                  # a patient is counted once, in whichever study
+        self.assertEqual(e["studies"], {"s1", "s2"})
+        self.assertEqual(e["hg19"], ("chr12", 100, "C", "T"))
+        self.assertEqual(skipped, {})
+        snv, _, _ = self.PA.alleles([self.call("PTPN11", "E76K", "P3", build="GRCh38", chrom="chr12", pos=1100)], self.Lifter(), self.CATEGORIES)
+        self.assertEqual(snv[("PTPN11_E76", "chr12", 1100, "C", "T")]["hg19"], None)                                   # an hg38 call has no hg19 position of its own
+
+    def test_a_site_on_the_minus_strand_is_complemented(self):
+        snv, _, _ = self.PA.alleles([self.call("KRAS", "Q61H", "P1", chrom="chr9", pos=100, ref="A", alt="C")], self.Lifter(), self.CATEGORIES)
+        self.assertEqual(list(snv), [("KRAS_Q61", "chr9", 4900, "T", "G")])
+        self.assertEqual(snv[("KRAS_Q61", "chr9", 4900, "T", "G")]["hg19"], ("chr9", 100, "A", "C"))
+
+    def test_what_is_not_a_missense_substitution_or_in_frame_indel_of_a_hotspot_category_is_left_out_and_counted(self):
+        rows = [self.call("PTPN11", "", "P1"),                                                                         # no protein change
+                self.call("PTPN11", "E76*", "P1", mutation_type="Nonsense_Mutation"),
+                self.call("PTPN11", "E76K", "P1", variant_type="DNP", ref="CC", alt="TT"),                             # not a single-base substitution
+                self.call("TET2", "Q1234K", "P1"),                                                                    # a gene of no hotspot category
+                self.call("KRAS", "K117N", "P1"),                                                                     # a codon outside the categories
+                self.call("PTPN11", "E76K", "P1", pos=1),                                                              # does not lift
+                self.call("PTPN11", "E76K", "P1", build="GRCh36")]
+        snv, indel, skipped = self.PA.alleles(rows, self.Lifter(), self.CATEGORIES)
+        self.assertEqual((len(snv), len(indel)), (0, 0))
+        self.assertEqual(skipped, {"no protein change": 1, "not a missense substitution or an in-frame indel": 2, "not in a hotspot category": 2, "not lifted to hg38": 1, "other build GRCh36": 1})
+
+    def test_an_in_frame_indel_is_counted_by_its_protein_change_and_makes_no_site(self):
+        rows = [self.call("FLT3", "I836del", "P1", mutation_type="In_Frame_Del", variant_type="DEL"), self.call("FLT3", "I836del", "P2", "s2", mutation_type="In_Frame_Del", variant_type="DEL"),
+                self.call("FLT3", "I836del", "P2", "s1", mutation_type="In_Frame_Del", variant_type="DEL"),
+                self.call("FLT3", "I836_M837insG", "P3", mutation_type="In_Frame_Ins", variant_type="INS")]                         # an in-frame insertion is an indel too
+        snv, indel, skipped = self.PA.alleles(rows, self.Lifter(), self.CATEGORIES)
+        self.assertEqual(len(snv), 0)
+        self.assertEqual({k: len(v["patients"]) for k, v in indel.items()}, {("FLT3_TKD_D835/I836", "I836del"): 2, ("FLT3_TKD_D835/I836", "I836_M837insG"): 1})
+        self.assertEqual(skipped, {})
+
+    def test_the_table_has_counts_and_coordinates_and_no_patient_identifier(self):
+        rows = [self.call("PTPN11", "E76K", "PATIENT-A", "s1"), self.call("PTPN11", "E76K", "PATIENT-B", "s2"), self.call("PTPN11", "E76K", "PATIENT-A", "s2"),      # three calls, two patients
+                self.call("FLT3", "I836del", "PATIENT-C", "s1", mutation_type="In_Frame_Del", variant_type="DEL")]
+        snv, indel, _ = self.PA.alleles(rows, self.Lifter(), self.CATEGORIES)
+        table = self.PA.table(snv, indel)
+        self.assertEqual(table[0], ["indel", "FLT3_TKD_D835/I836", "", "", "", "", "", "", "", "", "I836del", 1, "s1"])                     # sorted by kind, then category
+        self.assertEqual(table[1], ["snv", "PTPN11_E76", "chr12", 1100, "C", "T", "chr12", 100, "C", "T", "E76K", 2, "s1,s2"])
+        self.assertFalse(any("PATIENT" in str(cell) for row in table for cell in row))
+        self.assertEqual(len(self.PA.HEAD), len(table[0]))
+
+    def test_an_in_frame_deletion_is_an_anchored_one_whose_length_is_a_multiple_of_three(self):
+        is_del = self.HD.is_deletion
+        self.assertTrue(is_del("CATG", "C"))
+        self.assertTrue(is_del("CGGCGGCTGTGGTGTGAGTCCGGGG", "C"))                                                      # SRSF2 P95_R102del: 24 bases
+        for ref, alt in (("CATGA", "C"), ("CAT", "C"), ("CATG", "T"), ("C", "C"), ("C", "T"), ("CATG", "CA"), ("CATG", "CATGCAT"), ("C*TG", "C"), ("", ""), (None, None)):
+            self.assertFalse(is_del(ref, alt), (ref, alt))
+
+    def test_deletions_are_collected_by_category_name_and_specimen_and_only_for_hotspot_categories_with_an_rna_specimen(self):
+        variants = [(["FLT3_TKD_D835/I836"], "I836del", "13", 100, "CATG", "C", "R1"), (["FLT3_TKD_D835/I836"], "I836del", "13", 100, "CATG", "C", "R2"),
+                    (["FLT3_TKD_D835/I836"], "I836del", "13", 100, "CATG", "C", "R1"),                                  # the same specimen again
+                    (["FLT3_TKD_D835/I836"], "I836del", "13", 100, "CATG", "C", None),                                  # no RNA specimen
+                    (["TET2"], "Q1del", "4", 50, "CATG", "C", "R3"),                                                    # not a hotspot category
+                    (["FLT3_TKD_D835/I836"], "D835Y", "13", 101, "C", "T", "R4"),                                       # a substitution
+                    ([], "I836del", "13", 100, "CATG", "C", "R5")]
+        found = self.HD.carriers(variants)
+        self.assertEqual(found, {("FLT3_TKD_D835/I836", "I836del", "13", 100, "CATG", "C"): {"R1", "R2"}})
+
+    def test_the_deletion_table_counts_donors_lifts_the_anchor_and_leaves_out_a_deletion_on_the_minus_strand(self):
+        found = {("FLT3_TKD_D835/I836", "I836del", "13", 100, "CATG", "C"): {"R1", "R2", "R3"},
+                 ("SRSF2", "P95_R102del", "chr9", 100, "CATG", "C"): {"R4"}}                                           # the made-up chain puts chromosome 9 on the minus strand
+        rows, unlifted = self.HD.deletion_table(found, self.Lifter(), {"R1": "P1", "R2": "P1", "R3": "P2"}, {("FLT3_TKD_D835/I836", "I836del"): 9})
+        self.assertEqual(unlifted, 1)
+        self.assertEqual(rows, [("FLT3_TKD_D835/I836", "I836del", "chr13", 1100, "CATG", "C", "chr13", 100, "CATG", "C", 2, 3, 9)])    # donors 2, specimens 3
+        self.assertEqual(self.HD.protein_name("p.I836del"), "I836del")
+        self.assertEqual(self.HD.protein_name(None), "")
+
+    def test_the_public_patients_of_a_deletion_are_those_of_its_row_of_the_allele_table_and_a_substitution_row_is_not_a_deletion(self):
+        head = "kind\tcategory\tchrom_hg38\tpos_hg38\tref_hg38\talt_hg38\tchrom_hg19\tpos_hg19\tref_hg19\talt_hg19\tprotein\tpatients\tstudies\n"
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "public_alleles.tsv")
+            with open(path, "w", newline="") as fh:
+                fh.write(head + "indel\tFLT3_TKD_D835/I836\t\t\t\t\t\t\t\t\tI836del\t9\taml_target_gdc\n" + "indel\tKRAS_G13\t\t\t\t\t\t\t\t\tG13dup\t2\taml_target_gdc\n"
+                         + "snv\tPTPN11_E76\tchr12\t900\tG\tA\tchr12\t800\tG\tA\tE76K\t14\ts1\n")
+            self.assertEqual(self.HD.public_counts(path), {("FLT3_TKD_D835/I836", "I836del"): 9, ("KRAS_G13", "G13dup"): 2})
+            self.assertEqual(self.HD.public_counts(os.path.join(d, "none.tsv")), {})                                    # no table: no public support
+
+    def test_the_catalogue_holds_the_beataml_sites_then_public_alleles_of_two_patients_then_the_deletion_hotspot(self):
+        BC = self.BC
+        site_head = "category\tchrom_hg38\tpos_hg38\tref_hg38\talt_hg38\tchrom_hg19\tpos_hg19\tref_hg19\talt_hg19\tdonors\tspecimens\n"
+        pub_head = "kind\tcategory\tchrom_hg38\tpos_hg38\tref_hg38\talt_hg38\tchrom_hg19\tpos_hg19\tref_hg19\talt_hg19\tprotein\tpatients\tstudies\n"
+        del_head = "\t".join(["category", "name", "chrom_hg38", "pos_hg38", "ref_hg38", "alt_hg38", "chrom_hg19", "pos_hg19", "ref_hg19", "alt_hg19", "donors", "specimens", "public_patients"]) + "\n"
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "hotspot_sites.tsv"), "w", newline="") as fh:
+                fh.write(site_head + "KRAS_Q61\tchr12\t300\tT\tA\tchr12\t200\tT\tA\t4\t5\n" + "U2AF1_S34\tchr21\t800\tG\tA\tchr21\t700\tG\tA\t1\t1\n")
+            with open(os.path.join(d, "public_alleles.tsv"), "w", newline="") as fh:
+                fh.write(pub_head
+                         + "snv\tKRAS_Q61\tchr12\t300\tT\tA\tchr12\t200\tT\tA\tQ61H\t3\ts1\n"                          # a BeatAML site that public patients carry too
+                         + "snv\tPTPN11_E76\tchr12\t900\tG\tA\tchr12\t800\tG\tA\tE76K\t14\ts1,s2\n"                   # public only, 14 patients: added
+                         + "snv\tPTPN11_E76\tchr12\t901\tA\tC\tchr12\t801\tA\tC\tE76A\t1\ts1\n"                       # one patient only: not added
+                         + "snv\tU2AF1_S34\tchr21\t850\tT\tC\t\t\t\t\tS34P\t2\ts1\n"                                 # public only, no hg19 position
+                         + "indel\tFLT3_TKD_D835/I836\t\t\t\t\t\t\t\t\tI836del\t9\ts1\n")
+            with open(os.path.join(d, "hotspot_deletions.tsv"), "w", newline="") as fh:
+                fh.write(del_head + "FLT3_TKD_D835/I836\tI836del\tchr13\t28018497\tCATG\tC\tchr13\t28592634\tCATG\tC\t7\t8\t9\n"
+                         + "SRSF2\tP95_R102del\tchr17\t76736853\tCGG\tC\tchr17\t74732935\tCGG\tC\t9\t9\t1\n")            # a deletion the catalogue does not scan
+            before = BC.DATA
+            BC.DATA = d
+            try:
+                sites = BC.hotspots()
+            finally:
+                BC.DATA = before
+        self.assertEqual(sites, [
+            {"category": "KRAS_Q61", "kind": "snv", "hg38": ["chr12", 300, "T", "A"], "hg19": ["chr12", 200, "T", "A"], "donors": 4, "public": 3},
+            {"category": "U2AF1_S34", "kind": "snv", "hg38": ["chr21", 800, "G", "A"], "hg19": ["chr21", 700, "G", "A"], "donors": 1, "public": 0, "min_mapq": 0},
+            {"category": "PTPN11_E76", "kind": "snv", "hg38": ["chr12", 900, "G", "A"], "hg19": ["chr12", 800, "G", "A"], "donors": 0, "public": 14},
+            {"category": "U2AF1_S34", "kind": "snv", "hg38": ["chr21", 850, "T", "C"], "donors": 0, "public": 2, "min_mapq": 0},
+            {"category": "FLT3_TKD_D835/I836", "kind": "deletion", "name": "I836del", "hg38": ["chr13", 28018497, "CATG", "C"], "donors": 7, "public": 9}])
+
+    def test_the_catalogue_looks_for_the_deletion_in_hg38_only_and_keeps_it_out_of_the_substitution_positions(self):
+        if not os.path.exists(R.CATALOGUE_PATH):
+            self.skipTest("the catalogue is not built yet")
+        cat = R.load_catalogue()
+        snv = [s for s in cat["hotspots"] if s["kind"] == "snv"]
+        self.assertEqual(cat["denovo"]["hot_positions"], sorted({"%s:%d" % (s["hg38"][0], s["hg38"][1]) for s in snv}))
+        self.assertEqual(cat["version"], 4)
+
+    # ---- the builders themselves, on the files the repository ships ---------------------------------------------------------------------------------------------------------
+    STUDIES = ("aml_target_2018_pub", "aml_target_gdc", "aml_stjude_2024", "mnm_washu_2016")
+    GENES = ("DNMT3A", "FLT3", "IDH1", "IDH2", "NRAS", "KRAS", "PTPN11", "SF3B1", "U2AF1", "KIT", "JAK2", "TP53", "SRSF2")
+
+    def answer(self, patient, sample, protein="E76K", pos=100):
+        """One mutation of cBioPortal's answer (SUMMARY projection) as build_public_alleles.calls() reads it; no patient id when `patient` is None."""
+        x = {"sampleId": sample, "ncbiBuild": "GRCh37", "chr": "12", "startPosition": pos, "referenceAllele": "C", "variantAllele": "T", "proteinChange": protein,
+             "mutationType": "Missense_Mutation", "variantType": "SNP"}
+        if patient:
+            x["patientId"] = patient
+        return x
+
+    def make_cache(self, folder, answers=None):
+        """The folder of raw answers that calls(folder, offline=True) reads: the answer of the gene endpoint for every gene and a list of mutations for every (study, gene)."""
+        for i, gene in enumerate(self.GENES):
+            with open(os.path.join(folder, "gene_%s.json" % gene), "w") as fh:
+                json.dump({"entrezGeneId": 100 + i}, fh)
+        for study in self.STUDIES:
+            for gene in self.GENES:
+                with open(os.path.join(folder, "%s__%s.json" % (study, gene)), "w") as fh:
+                    json.dump((answers or {}).get((study, gene), []), fh)
+
+    def test_every_gene_of_a_hotspot_category_is_read_in_the_four_cohorts_and_in_no_other_cohort(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.make_cache(d, {(s, g): [self.answer("%s/%s" % (s, g), "%s/%s-T" % (s, g), protein="X1Y")] for s in self.STUDIES for g in self.GENES})
+            rows = self.PA.calls(d, offline=True)
+        self.assertEqual({(r["study"], r["gene"]) for r in rows}, {(s, g) for s in self.STUDIES for g in self.GENES})
+        self.assertEqual(len(rows), len(self.STUDIES) * len(self.GENES))
+        self.assertNotIn("laml_tcga_pub", {r["study"] for r in rows})                                                   # TCGA-LAML checks the sites, so it must not choose them
+        self.assertLessEqual({c.split("_")[0] for c in self.PA.hotspot_categories()}, set(self.GENES))              # every gene that has a hotspot category is one of them
+
+    def test_a_call_keeps_the_fields_the_allele_table_is_made_from(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.make_cache(d, {("aml_stjude_2024", "KRAS"): [dict(self.answer("P7", "P7-T", protein="G12D", pos=25245350), ncbiBuild="GRCh38", chr="12")]})
+            rows = self.PA.calls(d, offline=True)
+        self.assertEqual(rows, [{"gene": "KRAS", "study": "aml_stjude_2024", "patient": "P7", "build": "GRCh38", "chrom": "chr12", "pos": 25245350, "ref": "C", "alt": "T",
+                                 "protein": "G12D", "type": "Missense_Mutation", "variant_type": "SNP"}])
+
+    def test_a_patient_with_two_samples_and_a_patient_in_two_cohorts_is_one_patient_and_a_call_without_a_patient_id_falls_back_to_its_sample(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.make_cache(d, {("aml_target_2018_pub", "PTPN11"): [self.answer("P1", "P1-a")], ("aml_target_gdc", "PTPN11"): [self.answer("P1", "P1-b")],            # the two TARGET releases share patients
+                                ("mnm_washu_2016", "PTPN11"): [self.answer("P2", "P2-diagnosis"), self.answer("P2", "P2-relapse"), self.answer(None, "S3")]})
+            rows = self.PA.calls(d, offline=True)
+        self.assertEqual(sorted(r["patient"] for r in rows), ["P1", "P1", "P2", "P2", "S3"])                            # never the sample of a patient that has an id
+        snv, _, _ = self.PA.alleles(rows, self.Lifter(), self.CATEGORIES)
+        self.assertEqual(snv[("PTPN11_E76", "chr12", 1100, "C", "T")]["patients"], {"P1", "P2", "S3"})
+
+    def test_an_answer_missing_from_the_cache_stops_an_offline_run_instead_of_asking_the_server(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(SystemExit):
+                self.PA.calls(d, offline=True)
+
+    def test_every_allele_seen_is_written_and_shows_its_commonest_protein_change_whatever_the_order_of_the_calls(self):
+        rows = [self.call("PTPN11", "E76K", "A", "s1"), self.call("PTPN11", "E76K", "B", "s1"), self.call("PTPN11", "E76Q", "C", "s2"),                 # one allele (1100 C>T) named E76K twice, E76Q once
+                self.call("PTPN11", "E76A", "D", "s3", pos=101, ref="A", alt="C"),                                                                  # an allele of one patient
+                self.call("PTPN11", "E76G", "E", "s1", pos=102, ref="A", alt="G"), self.call("PTPN11", "E76V", "F", "s2", pos=102, ref="A", alt="G")]   # named once each: the later name
+        tables = []
+        for order in (rows, rows[::-1]):
+            snv, _, _ = self.PA.alleles(order, self.Lifter(), self.CATEGORIES)
+            tables.append(self.PA.table(snv, {}))
+        self.assertEqual(tables[0], tables[1])
+        by_position = {row[3]: row for row in tables[0]}
+        self.assertEqual(by_position[1100][10:], ["E76K", 3, "s1,s2"])
+        self.assertEqual(by_position[1101][10:], ["E76A", 1, "s3"])                                                    # written: the consumers apply their own minimum of patients
+        self.assertEqual(by_position[1102][10:], ["E76V", 2, "s1,s2"])
+
+    def test_the_shipped_catalogue_is_what_build_catalogue_makes_of_the_data_files_and_the_deletion_stays_out_of_the_substitution_filters(self):
+        if not os.path.exists(R.CATALOGUE_PATH):
+            self.skipTest("the catalogue is not built yet")
+        built = json.loads(json.dumps(self.BC.build()))                                                                  # through json, as the file is written
+        with open(R.CATALOGUE_PATH, encoding="utf-8") as fh:
+            shipped = json.load(fh)
+        self.assertEqual(sorted(built), sorted(shipped))
+        for part in sorted(built):
+            self.assertEqual(built[part], shipped[part], "%s differs from the shipped file: run scripts/rna_reads/build_catalogue.py" % part)
+        self.assertEqual(built["version"], 4)
+        self.assertEqual(built["rule"]["hotspot_deletion"], {"shift_before": 3, "shift_after": 3})
+        deletions = [s for s in built["hotspots"] if s["kind"] == "deletion"]
+        self.assertEqual([(s["category"], s["name"], s["hg38"]) for s in deletions], [("FLT3_TKD_D835/I836", "I836del", ["chr13", 28018497, "CATG", "C"])])
+        self.assertEqual(sum(1 for s in built["hotspots"] if s["kind"] == "snv" and s["donors"] == 0), 12)                # the 12 alleles that only public patients carry
+        self.assertFalse({"%s:%d" % (s["hg38"][0], s["hg38"][1]) for s in deletions} & set(built["denovo"]["hot_positions"]))      # a deletion's anchor is not a substitution hotspot position
 
 
 if __name__ == "__main__":

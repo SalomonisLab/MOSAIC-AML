@@ -5,8 +5,8 @@
 export const READS_EVIDENCE = {
   "generated": "2026-12-21",
   "files": {
-    "pipeline/rna_reads_catalogue.json": "11d3b7d0eebaa7f9d0d87b5b4d642a1a118dd35284114e85ec6b141d358ac05e",
-    "pipeline/rna_reads_rates.json": "0af83580935002b56805c8046d3a211a9344f7aa9dd79fa14404bb7e166dd71b"
+    "pipeline/rna_reads_catalogue.json": "84165bad223efdc0f6e788bfbeac49333f9a1d7bd8d3c0403817ec4df39a156f",
+    "pipeline/rna_reads_rates.json": "2addb4e2a4680de264bc2602c7cf0d4c31e08b19f5ce8446d30d001832a90ea3"
   },
   "grade": {
     "alt_reads": 10,
@@ -38,16 +38,16 @@ export const READS_EVIDENCE = {
       "rows": 17994,
       "carriers": 962,
       "likely": {
-        "mutated": 751,
-        "rows": 844
+        "mutated": 767,
+        "rows": 860
       },
       "possible": {
-        "mutated": 64,
-        "rows": 202
+        "mutated": 61,
+        "rows": 200
       },
       "unlikely": {
-        "mutated": 147,
-        "rows": 16948
+        "mutated": 134,
+        "rows": 16934
       }
     },
     "hotspot": {
@@ -72,16 +72,16 @@ export const READS_EVIDENCE = {
         "rows": 7344,
         "carriers": 370,
         "likely": {
-          "mutated": 329,
-          "rows": 353
+          "mutated": 345,
+          "rows": 369
         },
         "possible": {
-          "mutated": 13,
-          "rows": 31
+          "mutated": 8,
+          "rows": 27
         },
         "unlikely": {
-          "mutated": 28,
-          "rows": 6960
+          "mutated": 17,
+          "rows": 6948
         }
       }
     },
@@ -108,48 +108,48 @@ export const READS_EVIDENCE = {
         "rows": 20485,
         "carriers": 1064,
         "likely": {
-          "mutated": 789,
-          "rows": 896
+          "mutated": 805,
+          "rows": 912
         },
         "possible": {
-          "mutated": 76,
-          "rows": 237
+          "mutated": 73,
+          "rows": 235
         },
         "unlikely": {
-          "mutated": 199,
-          "rows": 19352
+          "mutated": 186,
+          "rows": 19338
         }
       }
     },
     "findings": {
       "strong": {
-        "real": 690,
-        "not_mutated": 55
+        "real": 701,
+        "not_mutated": 57
       },
       "weak": {
-        "real": 66,
-        "not_mutated": 78
+        "real": 67,
+        "not_mutated": 79
       }
     },
     "donor_folds": {
       "likely_real": [
-        745,
-        751
+        760,
+        767
       ],
       "unlikely_real": [
-        142,
-        147
+        130,
+        135
       ],
       "false_likely": [
-        91,
-        98
+        92,
+        101
       ]
     },
     "missense": {
       "categories": 22,
       "ceiling": 0.39,
       "only": {
-        "real": 77,
+        "real": 74,
         "not_mutated": 189
       }
     }

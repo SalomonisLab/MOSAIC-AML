@@ -30,6 +30,7 @@ usage: python fit_rates.py --evidence out/beataml_evidence.tsv.gz --data <accura
 """
 import argparse
 import collections
+import csv
 import gzip
 import hashlib
 import json
@@ -46,6 +47,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "pipeline", "amlmm", "modalities"))
 import rna_reads as RR  # noqa: E402
+sys.path.insert(0, HERE)
+import build_catalogue as BC  # noqa: E402     (PUBLIC_MIN_PATIENTS: one definition for the catalogue and the fit)
 
 PRIOR = 6.0            # pseudo-carriers / pseudo-non-carriers pulling a category's rates toward the pooled rate of its kind of evidence
 FPR_FLOOR = 0.003      # a category is never trusted to have fewer false findings than 3 in 1,000 non-carriers (caps the positive ratio)
@@ -104,11 +107,25 @@ def read_evidence(path):
     return out
 
 
-def singleton_sites(path=os.path.join(HERE, "data", "hotspot_sites.tsv")):
-    """The hotspot sites ('chr:pos ref>alt', hg38) that exactly one BeatAML donor carries. The catalogue was read off the BeatAML exome table, so
-    a carrier of such a site is found only because the catalogue was built from them: leave that donor out and the site is not there. For a
-    fair measure of how many carriers the reads find, such a finding counts as no finding. The column `donors` must count donors, not RNA specimens (a donor
-    with two specimens is still one donor): the table has a `specimens` column beside it when it was built that way (provenance/build_hotspot_sites.py)."""
+def public_support(path=os.path.join(HERE, "data", "public_alleles.tsv")):
+    """{'chr:pos ref>alt' (hg38): patients} of the substitutions that patients of the public AML cohorts (not BeatAML) carry (provenance/build_public_alleles.py)."""
+    out = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8", newline="") as fh:
+            for r in csv.DictReader(fh, delimiter="\t"):
+                if r["kind"] == "snv":
+                    out["%s:%s %s>%s" % (r["chrom_hg38"], r["pos_hg38"], r["ref_hg38"], r["alt_hg38"])] = int(r["patients"])
+    return out
+
+
+def singleton_sites(path=os.path.join(HERE, "data", "hotspot_sites.tsv"), public_path=os.path.join(HERE, "data", "public_alleles.tsv")):
+    """The hotspot sites ('chr:pos ref>alt', hg38) that exactly one BeatAML donor carries and that fewer than BC.PUBLIC_MIN_PATIENTS patients of the public AML cohorts
+    share. The catalogue was read off the BeatAML exome table, so a carrier of such a site is found only because the catalogue was built from them: leave that donor out
+    and the site is not there. For a fair measure of how many carriers the reads find, such a finding counts as no finding. A site that public patients also carry would
+    be in the catalogue without that donor (build_catalogue.py adds such alleles whether or not BeatAML has them), so it is not hidden. The column `donors` must count
+    donors, not RNA specimens (a donor with two specimens is still one donor): the table has a `specimens` column beside it when it was built that way
+    (provenance/build_hotspot_sites.py)."""
+    public = public_support(public_path)
     out = set()
     with open(path, encoding="utf-8") as fh:
         head = fh.readline().rstrip("\n").split("\t")
@@ -118,7 +135,9 @@ def singleton_sites(path=os.path.join(HERE, "data", "hotspot_sites.tsv")):
         for line in fh:
             p = line.rstrip("\n").split("\t")
             if int(p[ix["donors"]]) == 1:
-                out.add("%s:%s %s>%s" % (p[ix["chrom_hg38"]], p[ix["pos_hg38"]], p[ix["ref_hg38"]], p[ix["alt_hg38"]]))
+                label = "%s:%s %s>%s" % (p[ix["chrom_hg38"]], p[ix["pos_hg38"]], p[ix["ref_hg38"]], p[ix["alt_hg38"]])
+                if public.get(label, 0) < BC.PUBLIC_MIN_PATIENTS:
+                    out.add(label)
     return out
 
 
@@ -326,6 +345,20 @@ def fold_assignment(T, seed):
         r["fold"] = fold_of[r["donor"]]
 
 
+def rated_categories(T):
+    """The categories the reads are used for: at least MIN_CARRIERS carriers among the specimens measured, which are the carriers whose own evidence is covered (a carrier
+    with low coverage says nothing). Every fold of the cross-validation and the final fit (main()) use this one rule."""
+    car = collections.Counter(r["cat"] for r in T if r["y"] and r["status"] != "low_coverage")
+    return {c for c in {r["cat"] for r in T} if car[c] >= MIN_CARRIERS}
+
+
+def rated6_categories(T):
+    """The categories that also get six-state ratios: at least MIN_CARRIERS carriers that have a result of the missense scan (`state6`, so the states must be set). Every
+    fold of the cross-validation and the final fit (main()) use this one rule."""
+    car6 = collections.Counter(r["cat"] for r in T if r["y"] and r.get("state6") is not None)
+    return {c for c in car6 if car6[c] >= MIN_CARRIERS}
+
+
 def cross_fit(T, g, seed=0, scan=True, ceiling=None):
     """Donor-grouped folds: each row's ratios come from rows of other donors only. Sets `rate` (the dict the app reads) on every row of a category that
     the reads are used for, None on the others. With `scan` a category that has the missense scan also gets its six-state ratios (`rate["missense"]`)."""
@@ -333,14 +366,17 @@ def cross_fit(T, g, seed=0, scan=True, ceiling=None):
     for r in T:
         r["rate"] = None
     fit_rows = [r for r in T if not r["abstained"]]
+    rated, rated6 = rated_categories(T), rated6_categories(T)                   # the categories the final fit gives ratios to, and six-state ratios to (main() uses the same two rules)
     for f in range(FOLDS):
         rates = rates_from([(r["cat"], r["source"], r["y"], r["state"]) for r in fit_rows if r["fold"] != f])
         rates6 = rates6_from([(r["cat"], r["y"], r["state6"]) for r in fit_rows if r["fold"] != f]) if scan else {}
         for r in T:
-            if r["fold"] == f and not r["abstained"] and r["cat"] in rates and rates[r["cat"]][2] >= MIN_CARRIERS - 1:
+            # A category that the final fit rates is rated in every fold, from the training folds' rows only: with fewer than two carriers there its ratios are the pooled
+            # ones (the shrinkage), as they are mostly for a category with 3 carriers in the app. Until v0.2.9 a fold with fewer than two training carriers gave no read evidence.
+            if r["fold"] == f and not r["abstained"] and r["cat"] in rates and r["cat"] in rated:
                 pc, pn, _n1, _n0 = rates[r["cat"]]
                 r["rate"] = rate_dict(ratios(pc, pn), r["source"], g)
-                if r["cat"] in rates6 and rates6[r["cat"]][2] >= MIN_CARRIERS - 1:
+                if r["cat"] in rates6 and r["cat"] in rated6:
                     r["rate"]["missense"] = missense_block(ratios6(*rates6[r["cat"]][:2]), ceiling)
 
 
@@ -591,7 +627,8 @@ def main():
     cats = sorted({r["cat"] for r in T})
     carriers = {c: sum(r["y"] for r in T if r["cat"] == c and r["status"] != "low_coverage") for c in cats}
     abstained = {c for c in cats if next(r["abstained"] for r in T if r["cat"] == c)}
-    few = {c for c in cats if c not in abstained and carriers[c] < MIN_CARRIERS}
+    rated = rated_categories(T)
+    few = {c for c in cats if c not in abstained and c not in rated}
     used = [c for c in cats if c not in abstained and c not in few]
 
     # the reported figures: seed 0 and the grade chosen; and how far the donor folds, the thresholds and grading itself move them
@@ -711,6 +748,7 @@ def main():
     fit_rows = [r for r in T if not r["abstained"]]
     final = rates_from([(r["cat"], r["source"], r["y"], r["state"]) for r in fit_rows])
     final6 = rates6_from([(r["cat"], r["y"], r["state6"]) for r in fit_rows])
+    rated6 = rated6_categories(T)                                           # the states were set by the last run_cv
     rates = {}
     for c in used:
         pc, pn, n1, n0 = final[c]
@@ -721,7 +759,7 @@ def main():
                     "sensitivity_strong": round(pc["strong"], 4), "sensitivity_weak": round(pc["weak"], 4),
                     "false_positive_rate_strong": round(pn["strong"], 5), "false_positive_rate_weak": round(pn["weak"], 5),
                     "carriers": int(n1), "non_carriers": int(n0)}
-        if c in final6 and final6[c][2] >= MIN_CARRIERS:
+        if c in final6 and c in rated6:
             pc6, pn6, n16, n06 = final6[c]
             rates[c]["missense"] = dict(missense_block({s: round(v, 4) for s, v in ratios6(pc6, pn6).items()}), carriers=int(n16), non_carriers=int(n06),
                                         sensitivity={s: round(pc6[s], 4) for s in STATES6}, false_positive_rate={s: round(pn6[s], 5) for s in STATES6})

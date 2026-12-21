@@ -2,6 +2,8 @@
 
 Inputs (all in scripts/rna_reads/data/, derived from public resources; see README.md there):
   hotspot_sites.tsv       the substitution sites of the hotspot categories (hg38 and hg19), from the BeatAML exome table
+  public_alleles.tsv      the substitutions of those categories that patients of public AML cohorts (not BeatAML) carry, with the number of patients (provenance/build_public_alleles.py)
+  hotspot_deletions.tsv   the in-frame deletions of those categories in the BeatAML exome table, with the public patient count (provenance/build_hotspot_deletions.py)
   gene_models_hg38.json   canonical transcript (GENCODE) exons and coding exons of the driver genes
   cds_seq.fa              GRCh38 sequence of every coding exon with 3 bases of flank on each side
   gnomad_cds_af.tsv.gz    gnomAD v4.0 genome allele frequencies inside those coding exons
@@ -57,11 +59,22 @@ def missense_categories():
 # U2AF1 sits next to its paralog U2AF1L5: reads of the real gene often map with quality 0
 MAPQ0_CATEGORIES = {"U2AF1_S34", "U2AF1_Q157/R156"}
 
+# A substitution that this many patients of the public AML cohorts (public_alleles.tsv) share is a hotspot allele whether or not a BeatAML donor carries it: the catalogue
+# holds it, and the cross-validation does not hide it from the one BeatAML donor that has it (the site would be in the catalogue without that donor).
+PUBLIC_MIN_PATIENTS = 2
+# The in-frame deletions of the hotspot categories that the catalogue scans, as (category, protein change). FLT3 I836del is common and seen in STAR alignments;
+# SRSF2 P95_R102del gave no deletion event in any of the 510 BeatAML BAMs (provenance/build_hotspot_deletions.py).
+DELETION_HOTSPOTS = {("FLT3_TKD_D835/I836", "I836del")}
+
 RULE = {
     "min_mapq": 20,
     "min_baseq": 20,
     "validated_profile": {"build": "hg38", "aligner": "star", "min_read_length": 75, "min_paired_fraction": 0.5},
     "hotspot": {"min_alt": 3, "min_vaf": 0.05, "min_depth": 8},
+    # a deletion hotspot counts the reads whose deletion of the catalogued length starts right after any base from `shift_before` bases before the anchor (the base
+    # before the deleted bases) to `shift_after` bases after the end of the reference allele (an aligner may place the same deletion a few bases either way); the
+    # reads at the anchor are the reads at the site; the same minimum reads, share of reads and depth as a substitution
+    "hotspot_deletion": {"shift_before": 3, "shift_after": 3},
     "npm1": {"min_alt": 3, "min_vaf": 0.01, "min_depth": 20},
     "itd": {"min_reads": 3, "min_fraction": 0.005, "min_depth": 30, "ignore_lengths": [73]},
     "denovo": {"min_alt": 3, "min_vaf": 0.10, "min_depth": 10, "both_strands": True, "splice_min_alt": 5, "splice_min_vaf": 0.20,
@@ -75,16 +88,53 @@ RULE = {
 }
 
 
+def public_alleles():
+    """{(category, chrom, pos, ref, alt) on hg38: {\"patients\": n, \"hg19\": [chrom, pos, ref, alt] or None}} for the substitutions of public_alleles.tsv."""
+    out = {}
+    path = os.path.join(DATA, "public_alleles.tsv")
+    if not os.path.exists(path):
+        return out
+    with open(path, newline="") as fh:
+        for r in csv.DictReader(fh, delimiter="\t"):
+            if r["kind"] != "snv":
+                continue
+            out[(r["category"], r["chrom_hg38"], int(r["pos_hg38"]), r["ref_hg38"], r["alt_hg38"])] = {
+                "patients": int(r["patients"]), "hg19": [r["chrom_hg19"], int(r["pos_hg19"]), r["ref_hg19"], r["alt_hg19"]] if r["pos_hg19"] else None}
+    return out
+
+
 def hotspots():
-    out = []
+    """The sites of the hotspot categories: the substitutions of the BeatAML exome table, then the substitutions that PUBLIC_MIN_PATIENTS or more public patients share and
+    BeatAML does not have (`donors` 0), then the deletions of DELETION_HOTSPOTS. `donors` counts BeatAML donors, `public` the patients of the public cohorts."""
+    public = public_alleles()
+    out, held = [], set()
     with open(os.path.join(DATA, "hotspot_sites.tsv"), newline="") as fh:
         for r in csv.DictReader(fh, delimiter="\t"):
+            key = (r["category"], r["chrom_hg38"], int(r["pos_hg38"]), r["ref_hg38"], r["alt_hg38"])
+            held.add(key)
             site = {"category": r["category"], "kind": "snv",
                     "hg38": [r["chrom_hg38"], int(r["pos_hg38"]), r["ref_hg38"], r["alt_hg38"]],
-                    "hg19": [r["chrom_hg19"], int(r["pos_hg19"]), r["ref_hg19"], r["alt_hg19"]], "donors": int(r["donors"])}
+                    "hg19": [r["chrom_hg19"], int(r["pos_hg19"]), r["ref_hg19"], r["alt_hg19"]], "donors": int(r["donors"]), "public": public.get(key, {}).get("patients", 0)}
             if r["category"] in MAPQ0_CATEGORIES:
                 site["min_mapq"] = 0
             out.append(site)
+    for key, e in sorted(public.items()):
+        if key in held or e["patients"] < PUBLIC_MIN_PATIENTS:
+            continue
+        cat, chrom, pos, ref, alt = key
+        site = {"category": cat, "kind": "snv", "hg38": [chrom, pos, ref, alt], "donors": 0, "public": e["patients"]}
+        if e["hg19"]:
+            site["hg19"] = e["hg19"]
+        if cat in MAPQ0_CATEGORIES:
+            site["min_mapq"] = 0
+        out.append(site)
+    path = os.path.join(DATA, "hotspot_deletions.tsv")
+    if os.path.exists(path):
+        with open(path, newline="") as fh:
+            for r in csv.DictReader(fh, delimiter="\t"):
+                if (r["category"], r["name"]) in DELETION_HOTSPOTS:       # hg38 only: a TopHat alignment (hg19) cannot carry a deletion of 3 or more bases
+                    out.append({"category": r["category"], "kind": "deletion", "name": r["name"],
+                                "hg38": [r["chrom_hg38"], int(r["pos_hg38"]), r["ref_hg38"], r["alt_hg38"]], "donors": int(r["donors"]), "public": int(r["public_patients"])})
     return out
 
 
@@ -99,13 +149,16 @@ def windows():
                 npm1 = (f[1], int(f[2]), int(f[3]))
             elif f[0].startswith("flt3x"):
                 flt3.append([int(f[2]), int(f[3]), f[4].upper()])
-    chrom = [r for r in open(os.path.join(DATA, "rna_windows_hg38.tsv")) if r.startswith("flt3x1")][0].split("\t")[1]
+    with open(os.path.join(DATA, "rna_windows_hg38.tsv")) as fh:
+        chrom = [r for r in fh if r.startswith("flt3x1")][0].split("\t")[1]
     return npm1, chrom, flt3
 
 
 def coding_sequences():
     seqs, name, buf = {}, None, []
-    for line in open(os.path.join(DATA, "cds_seq.fa")):
+    with open(os.path.join(DATA, "cds_seq.fa")) as fh:
+        lines = fh.read().split("\n")
+    for line in lines:
         line = line.rstrip("\n")
         if line.startswith(">"):
             if name:
@@ -123,7 +176,8 @@ def coding_sequences():
 
 
 def denovo_genes():
-    models = json.load(open(os.path.join(DATA, "gene_models_hg38.json")))
+    with open(os.path.join(DATA, "gene_models_hg38.json")) as fh:
+        models = json.load(fh)
     seqs = coding_sequences()
     genes = {}
     for g, cat in GENE_CATEGORY.items():
@@ -189,9 +243,9 @@ def cohort_blacklist():
 def build():
     npm1, fchrom, flt3 = windows()
     sites = hotspots()
-    hot = sorted({"%s:%d" % (s["hg38"][0], s["hg38"][1]) for s in sites})
+    hot = sorted({"%s:%d" % (s["hg38"][0], s["hg38"][1]) for s in sites if s["kind"] == "snv"})
     return {
-        "version": 3,
+        "version": 4,
         "description": "Sites, gene models and filters for counting mutation and fusion-junction evidence in RNA reads (BeatAML exome table, GENCODE "
                        "canonical transcripts, GRCh38, gnomAD v4.0 genomes). Built by scripts/rna_reads/build_catalogue.py.",
         "rule": RULE,

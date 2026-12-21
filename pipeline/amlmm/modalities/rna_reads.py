@@ -120,6 +120,8 @@ def read_profile(bam, catalogue):
 
 # ---- hotspot substitutions -----------------------------------------------------------------------------------------------
 def _hotspot_evidence(bam, catalogue, build):
+    """One entry per hotspot category: the site of the category that the reads show best (a substitution: the reads that show the alternative base; a deletion hotspot: the
+    reads whose deletion of the catalogued length starts right after a base of the window `rule.hotspot_deletion` around its anchor, as a share of the reads over the anchor)."""
     rule = catalogue["rule"]["hotspot"]
     q = catalogue["rule"]
     per_cat = {}
@@ -131,18 +133,31 @@ def _hotspot_evidence(bam, catalogue, build):
         if name is None:
             continue
         pos0 = int(coord[1]) - 1
-        pile = B.pileup(bam, name, pos0, pos0 + 1, min_mapq=site.get("min_mapq", q["min_mapq"]), min_baseq=q["min_baseq"])
+        deletion = site.get("kind") == "deletion"
+        if deletion:
+            span = q["hotspot_deletion"]
+            lo, hi = pos0 - span["shift_before"], pos0 + len(coord[2]) + span["shift_after"] + 1
+        else:
+            lo, hi = pos0, pos0 + 1
+        pile = B.pileup(bam, name, lo, hi, min_mapq=site.get("min_mapq", q["min_mapq"]), min_baseq=q["min_baseq"])
         sc = pile.get(pos0)
         cat = per_cat.setdefault(site["category"], {"depth": 0, "best": None})
         if sc is None:
             continue
         depth = sc.depth()
         cat["depth"] = max(cat["depth"], depth)
-        alt, ref = sc.count(coord[3]), sc.count(coord[2])
-        vaf = alt / float(alt + ref) if alt + ref else 0.0
+        if deletion:
+            alt = sum(s.deletion_reads(len(coord[2]) - len(coord[3])) for s in pile.values())
+            spanning = depth + sc.dels                        # the reads over the anchor: those that show its base and those that have it deleted (an aligner may put the deletion over it)
+            ref = max(spanning - alt, 0)
+            vaf = min(1.0, alt / float(spanning)) if spanning else 0.0
+            label = "%s:%d %s" % (coord[0], coord[1], site["name"])
+        else:
+            alt, ref = sc.count(coord[3]), sc.count(coord[2])
+            vaf = alt / float(alt + ref) if alt + ref else 0.0
+            label = "%s:%d %s>%s" % (coord[0], coord[1], coord[2], coord[3])
         called = alt >= rule["min_alt"] and vaf >= rule["min_vaf"]
-        cand = (1 if called else 0, alt, {"alt_reads": alt, "ref_reads": ref, "depth": depth, "vaf": round(vaf, 4),
-                                          "site": "%s:%d %s>%s" % (coord[0], coord[1], coord[2], coord[3]), "called": called})
+        cand = (1 if called else 0, alt, {"alt_reads": alt, "ref_reads": ref, "depth": depth, "vaf": round(vaf, 4), "site": label, "called": called})
         if cat["best"] is None or cand[:2] > cat["best"][:2]:
             cat["best"] = cand
     out = {}
