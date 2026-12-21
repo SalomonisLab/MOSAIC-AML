@@ -138,6 +138,12 @@ def nested_platt(score, y, groups, fallback, seed=0):
     return p
 
 
+def hidden_by_singleton(source, status, carrier, site, singletons):
+    """True when a finding counts as no finding in the cross-validation: a positive hotspot finding of a real carrier at a site that only one donor carries
+    (`singleton_sites`). A false finding of a non-carrier at such a site, and a finding of any other source, stay."""
+    return source == "hotspot" and status == "positive" and bool(carrier) and site in singletons
+
+
 def expression_table(data_dir, evidence):
     """One row per (category, specimen) of the BeatAML specimens that have a BAM and an out-of-fold expression score. Returns (rows, missing, skipped, models):
     rows - the categories that have read evidence: category, specimen, donor, p_expression, label, source, status, abstained, alt_reads, vaf, missense scan entry, site;
@@ -180,7 +186,7 @@ def expression_table(data_dir, evidence):
             ev = evidence.get((sid, c))
             if ev is not None:
                 status = ev[1]
-                if ev[0] == "hotspot" and status == "positive" and yi and ev[2] in unique_sites:
+                if hidden_by_singleton(ev[0], status, yi, ev[2], unique_sites):
                     status = "negative"                       # the catalogue holds this site only because this donor carries it
                 rows.append((c, sid, subj_of[sid], float(pi), int(yi), ev[0], status, abstained, ev[3], ev[4], ev[5], ev[2]))
     return rows, missing, skipped, models
@@ -346,7 +352,8 @@ def after(rows, validated=True):
         if rate is None or r["abstained"]:
             out.append(r["p"])
             continue
-        p, _llr = RR.combine_probability(r["p"], {"status": r["status"], "alt_reads": r["alt"], "vaf": r["vaf"]}, rate, validated, r.get("ms"))
+        entry = {"status": r["status"], "alt_reads": r["alt"], "vaf": r["vaf"], "site": r.get("site")}      # with the site: one change that the category's own finding and the scan both report counts once, as in the app
+        p, _llr = RR.combine_probability(r["p"], entry, rate, validated, r.get("ms"))
         out.append(p)
     return np.array(out)
 

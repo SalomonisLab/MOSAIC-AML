@@ -481,9 +481,15 @@ def same_event(site_a, site_b, bases=SAME_EVENT_BASES):
 
 
 def _scope_words(spec):
-    """What the scan of one category looks for, in the words of the report (so `describe` says only what was searched)."""
+    """What the scan of one category looks for, in the words of the report (so `describe` says only what was searched). A codon limit (`codons`) leaves out every change that
+    has no amino-acid position, in-frame insertions and deletions and stop-lost changes among them (`_missense_calls`), so with it only missense changes are searched."""
     kinds = spec.get("kinds") or MISSENSE_KINDS
-    words = "missense or in-frame change" if "missense" in kinds else "in-frame or stop-lost change"
+    if "missense" not in kinds:
+        words = "in-frame or stop-lost change"
+    elif "codons" in spec or kinds == ["missense"]:
+        words = "missense change"
+    else:
+        words = "missense or in-frame change"
     if "codons" in spec:
         words += " in codons %d to %d" % (spec["codons"][0], spec["codons"][1])
     if spec.get("exclude_codons"):

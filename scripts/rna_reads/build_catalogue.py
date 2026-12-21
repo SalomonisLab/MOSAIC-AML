@@ -50,7 +50,7 @@ def missense_categories():
     spec = {cat: {"gene": gene, "kinds": list(MISSENSE_KINDS)} for gene, cat in GENE_CATEGORY.items()}
     spec["DNMT3A_nonR882"]["exclude_codons"] = [882]
     spec["TP53_LOF/splice/frameshift"]["kinds"] = ["inframe_ins", "inframe_del", "stop_lost"]
-    spec["TP53_hotspot_DBD"] = {"gene": "TP53", "kinds": list(MISSENSE_KINDS), "codons": list(TP53_DBD)}
+    spec["TP53_hotspot_DBD"] = {"gene": "TP53", "kinds": ["missense"], "codons": list(TP53_DBD)}        # a codon limit leaves out the changes that have no amino-acid position
     return spec
 
 

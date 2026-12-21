@@ -248,15 +248,15 @@
    {
     "from": 0.8,
     "mean_predicted": 0.8935,
-    "rows": 154,
-    "share_mutated": 0.8636,
+    "rows": 155,
+    "share_mutated": 0.8645,
     "to": 0.95
    },
    {
     "from": 0.95,
     "mean_predicted": 0.9544,
-    "rows": 571,
-    "share_mutated": 0.9422,
+    "rows": 570,
+    "share_mutated": 0.9421,
     "to": 1.0
    }
   ],
@@ -389,7 +389,7 @@
      "mutated": 789,
      "rows": 896
     },
-    "log_loss": 0.06627,
+    "log_loss": 0.06628,
     "miss_unlikely": 0.187,
     "non_carriers": 19421,
     "possible": {
@@ -453,7 +453,7 @@
      "mutated": 247,
      "rows": 296
     },
-    "log_loss": 0.07505,
+    "log_loss": 0.07506,
     "miss_unlikely": 0.2618,
     "non_carriers": 9391,
     "possible": {
@@ -4567,7 +4567,7 @@
      "mutated": 43,
      "rows": 45
     },
-    "log_loss": 0.10445,
+    "log_loss": 0.10458,
     "miss_unlikely": 0.1373,
     "non_carriers": 357,
     "possible": {
@@ -5274,7 +5274,7 @@
    "false_likely": 93,
    "likely_real": 751,
    "likely_rows": 844,
-   "log_loss": 0.06131,
+   "log_loss": 0.06132,
    "unlikely_real": 147
   },
   {
@@ -5290,7 +5290,7 @@
    "false_likely": 93,
    "likely_real": 751,
    "likely_rows": 844,
-   "log_loss": 0.06097,
+   "log_loss": 0.06098,
    "unlikely_real": 147
   },
   {
@@ -5314,7 +5314,7 @@
    "false_likely": 120,
    "likely_real": 775,
    "likely_rows": 895,
-   "log_loss": 0.0611,
+   "log_loss": 0.06111,
    "unlikely_real": 147
   }
  ],
@@ -5344,14 +5344,14 @@
    "false_likely": 98,
    "likely_real": 746,
    "likely_rows": 844,
-   "log_loss": 0.06128,
+   "log_loss": 0.06129,
    "unlikely_real": 144
   },
   "4": {
    "false_likely": 91,
    "likely_real": 751,
    "likely_rows": 842,
-   "log_loss": 0.06093,
+   "log_loss": 0.06095,
    "unlikely_real": 143
   }
  },
@@ -5393,7 +5393,7 @@
   }
  },
  "files": {
-  "pipeline/rna_reads_catalogue.json": "f42694b650e707427c92889be9fb754b8d9b7a24afe0fa74080180330736409a",
+  "pipeline/rna_reads_catalogue.json": "11d3b7d0eebaa7f9d0d87b5b4d642a1a118dd35284114e85ec6b141d358ac05e",
   "pipeline/rna_reads_rates.json": "0af83580935002b56805c8046d3a211a9344f7aa9dd79fa14404bb7e166dd71b"
  },
  "findings_by_source": {
@@ -5947,28 +5947,28 @@
   },
   {
    "alt_reads": 10,
-   "false_likely": 98,
+   "false_likely": 97,
    "likely_real": 746,
-   "likely_rows": 844,
-   "log_loss": 0.06187,
+   "likely_rows": 843,
+   "log_loss": 0.06185,
    "share": 0.25,
    "unlikely_real": 143
   },
   {
    "alt_reads": 15,
-   "false_likely": 96,
+   "false_likely": 95,
    "likely_real": 739,
-   "likely_rows": 835,
-   "log_loss": 0.06163,
+   "likely_rows": 834,
+   "log_loss": 0.0616,
    "share": 0.2,
    "unlikely_real": 140
   },
   {
    "alt_reads": 20,
-   "false_likely": 94,
+   "false_likely": 93,
    "likely_real": 740,
-   "likely_rows": 834,
-   "log_loss": 0.06151,
+   "likely_rows": 833,
+   "log_loss": 0.06147,
    "share": 0.2,
    "unlikely_real": 138
   },
@@ -6287,15 +6287,15 @@
     },
     "likely_real": {
      "max": 12.0,
-     "mean": 9.13333,
+     "mean": 9.1,
      "min": 6.0,
      "seeds_above_zero": 30,
      "seeds_below_zero": 0
     },
     "log_loss": {
      "max": -0.00651,
-     "mean": -0.00675,
-     "min": -0.00702,
+     "mean": -0.00674,
+     "min": -0.00701,
      "seeds_above_zero": 0,
      "seeds_below_zero": 30
     },
