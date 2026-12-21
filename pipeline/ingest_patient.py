@@ -1630,7 +1630,7 @@ def main():
     ap.add_argument("--maf", default=None, help="optional somatic DNA variant file (.maf / .tsv)")
     ap.add_argument("--fusions", default=None, help="optional RNA-seq fusion TSV (Arriba or STAR-Fusion)")
     ap.add_argument("--bam", default=None, help="optional coordinate-sorted, indexed RNA-seq BAM of the same patient: the reads themselves are "
-                                                "checked for the hotspot mutations, the NPM1 insertion, FLT3-ITD, truncating variants and the exon junctions of the common AML fusions")
+                                                "checked for the hotspot mutations, the NPM1 insertion, FLT3-ITD, truncating, missense and in-frame variants and the exon junctions of the common AML fusions")
     ap.add_argument("--read-evidence", default=None, help="optional RNA-read evidence file already counted from a BAM (rna_reads.py), used instead of --bam")
     ap.add_argument("--eln", default=None, help="optional ELN risk label")
     ap.add_argument("--age", type=float, default=None, help="optional age at diagnosis (years), used by the survival layer")

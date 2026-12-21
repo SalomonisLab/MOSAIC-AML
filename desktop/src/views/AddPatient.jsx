@@ -146,7 +146,7 @@ export default function AddPatient({ onClose, onStarted }) {
                 {f.bam && <button type="button" className="btn ghost small" onClick={() => setF((x) => ({ ...x, bam: "", bamSame: false }))}>Clear</button>}
               </div>
               {f.bam && <code className="path" title={f.bam}>{f.bam.split(/[\\/]/).pop()}</code>}
-              <span className="muted small">The reads themselves are checked for hotspot mutations, the NPM1 insertion, FLT3-ITD, truncating variants and the exon junctions of the common AML fusions (inv(16), t(8;21), PML::RARA, KMT2A), and added to the expression result. Takes about a minute; nothing leaves this computer.</span>
+              <span className="muted small">The reads themselves are checked for hotspot mutations, the NPM1 insertion, FLT3-ITD, truncating, missense and in-frame variants and the exon junctions of the common AML fusions (inv(16), t(8;21), PML::RARA, KMT2A), and added to the expression result. Takes about a minute; nothing leaves this computer.</span>
               {f.bam && (
                 <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 4 }} data-bam-same>
                   <input type="checkbox" checked={Boolean(f.bamSame)} onChange={(e) => setF((x) => ({ ...x, bamSame: e.target.checked }))} />

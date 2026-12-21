@@ -43,6 +43,9 @@ test("reads evidence: the quoted numbers are the ones in the full record", () =>
   const f = Object.values(record.findings_by_source);
   const sum = (k) => f.reduce((n, x) => n + x[k], 0);
   assert.deepEqual(READS_EVIDENCE.beataml.findings, { strong: { real: sum("found_strong"), not_mutated: sum("false_strong") }, weak: { real: sum("found_weak"), not_mutated: sum("false_weak") } });
+  const ms = record.missense_scan;
+  assert.deepEqual(READS_EVIDENCE.beataml.missense, { categories: ms.categories, ceiling: record.settings.missense_only_ceiling,
+    only: { real: ms.carriers_found_only_by_the_scan, not_mutated: ms.non_carriers_found_only_by_the_scan } });
   const seeds = Object.values(record.donor_fold_seeds);
   for (const k of ["likely_real", "unlikely_real", "false_likely"]) assert.deepEqual(READS_EVIDENCE.beataml.donor_folds[k], [Math.min(...seeds.map((s) => s[k])), Math.max(...seeds.map((s) => s[k]))], k);
   assert.equal(READS_EVIDENCE.tcga.cases, record.tcga.cases);
@@ -101,6 +104,31 @@ test("reads evidence: every rate is a ratio the app can use", () => {
     assert.equal(r.strong_min_vaf, r.source === "itd" ? g.flt3_itd_strong_min_share : g.strong_min_share, cat);
   }
   for (const cat of Object.keys(rates.not_used)) assert.ok(!(cat in rates.categories), `${cat}: not both used and not used`);
+});
+
+test("missense scan: every ratio is one the app can use, a missense change alone stays below likely, and the record counts what the scan found", () => {
+  const ceiling = record.settings.missense_only_ceiling;
+  assert.ok(ceiling > 0 && ceiling < 0.5, "a missense or in-frame change alone is shown below the line the word likely starts at");
+  const scanned = Object.entries(rates.categories).filter(([, r]) => r.missense);
+  assert.ok(scanned.length >= 20, "the scan has ratios for the loss-of-function categories");
+  for (const [cat, r] of scanned) {
+    const lr = r.missense.lr;
+    assert.deepEqual(Object.keys(lr).sort(), ["M", "N", "Ts", "TsM", "Tw", "TwM"], cat);
+    assert.ok(lr.N <= 1 && ["Tw", "Ts", "M", "TwM", "TsM"].every((s) => lr[s] >= 1), `${cat}: a finding never lowers a likelihood and no finding never raises one`);
+    assert.ok(lr.TwM >= Math.max(lr.Tw, lr.M) && lr.TsM >= Math.max(lr.Ts, lr.M), `${cat}: two findings are worth at least as much as either alone`);
+    assert.equal(r.missense.ceiling, ceiling, cat);
+    for (const s of Object.keys(lr)) assert.ok(r.missense.false_positive_rate[s] >= 0.003 && r.missense.sensitivity[s] <= 0.97, `${cat} ${s}`);
+  }
+  const ms = record.missense_scan;
+  assert.ok(scanned.every(([c]) => record.categories[c].reads_used) && ms.categories >= scanned.length, "the ratios of the scan are for categories the reads are used in");
+  // what a missense or in-frame change alone is worth: right far more often than the base rate (it is evidence), but less than half the time (so it is held below likely)
+  const only = ms.carriers_found_only_by_the_scan / (ms.carriers_found_only_by_the_scan + ms.non_carriers_found_only_by_the_scan);
+  const base = ms.carriers / (ms.carriers + ms.non_carriers);
+  assert.ok(ms.carriers_found_only_by_the_scan > 0 && only > 3 * base, "a change the scan alone finds is real far more often than the base rate");
+  assert.ok(only < 0.5, "a change the scan alone finds is real less than half the time, which is why it is held below likely");
+  // the scan is measured against the same reads without it: a catch that rose, and a record that says what the no-scan run gave
+  assert.ok(record.beataml.reads.unlikely.mutated < record.beataml.reads_without_missense_scan.unlikely.mutated, "real mutations rated unlikely fell with the scan");
+  assert.ok(record.beataml.reads.log_loss < record.beataml.reads_without_missense_scan.log_loss, "log-loss fell with the scan");
 });
 
 test("fusion junction reads: the quoted numbers are the ones in the full record, and the reads never cost a case or add a false alarm", () => {
@@ -189,6 +217,8 @@ test("reads evidence: the Mutations section shows the measured table only when t
   assert.match(on, /no category was left out for looking worse/);
   const strong = (f) => `${Math.round((100 * f.real) / (f.real + f.not_mutated))}%`;
   assert.ok(on.includes(`(strong) was right for ${strong(READS_EVIDENCE.beataml.findings.strong)} of the BeatAML findings and ${strong(READS_EVIDENCE.tcga.findings.strong)} of the TCGA-LAML ones; any other finding (weak) for ${strong(READS_EVIDENCE.beataml.findings.weak)} and ${strong(READS_EVIDENCE.tcga.findings.weak)}`));
+  const m = READS_EVIDENCE.beataml.missense;
+  assert.ok(on.includes(`A missense or in-frame change on its own, with no truncating finding in the category, was right for ${strong(m.only)} of the BeatAML findings (${m.only.real} real, ${m.only.not_mutated} not mutated) and is shown as at most ${Math.round(100 * m.ceiling)}%.`));
   assert.match(on, /Like for like: TCGA-LAML can only be read at the hotspot sites\. On the \d+ hotspot categories alone, BeatAML reads rate \d+% of the real mutations likely \(expression alone \d+%\)/);
   assert.match(on, /On all 50 categories of the panel on the same specimens \(6 have no read evidence and stay as they were\)/);
   const off = text(await render({ report: rep(undefined) }));

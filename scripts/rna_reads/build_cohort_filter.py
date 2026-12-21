@@ -1,9 +1,10 @@
-"""Find the truncating candidates that recur across a cohort and write data/recurrent_candidates.tsv.
+"""Find the candidates (truncating, missense and in-frame) that recur across a cohort and write data/recurrent_candidates.tsv.
 
 A real somatic loss-of-function variant is rarely seen in more than a few specimens of a cohort at one exact position; a change that shows up
 in 1 percent or more of them (at 10 percent of reads or more) is an alignment artefact (splice-site mismatches are the commonest) or a
 polymorphism the population database does not list. The extractor is run on every BAM of the cohort with --candidates, and this script
-counts, for each candidate, the share of specimens that carry it.
+counts, for each candidate, the share of specimens that carry it. The same list is used for the missense and in-frame scan (v0.2.8), where it applies to
+every site with no exception for a hotspot (the hotspot categories are read at their own sites by another rule).
 
 usage: python build_cohort_filter.py <folder of per-BAM evidence json files> [fraction=0.01] [min vaf=0.10]
 """

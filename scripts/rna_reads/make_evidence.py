@@ -63,6 +63,11 @@ def main():
                     "donor_folds": {"likely_real": span(e["donor_fold_seeds"], "likely_real"), "unlikely_real": span(e["donor_fold_seeds"], "unlikely_real"),
                                     "false_likely": span(e["donor_fold_seeds"], "false_likely")}},
     }
+    ms = e.get("missense_scan")
+    if ms:
+        # the findings of the scan on its own: a missense or in-frame change in a category where nothing else was found (the state "M")
+        doc["beataml"]["missense"] = {"categories": ms["categories"], "ceiling": e["settings"]["missense_only_ceiling"],
+                                      "only": {"real": ms["carriers_found_only_by_the_scan"], "not_mutated": ms["non_carriers_found_only_by_the_scan"]}}
     if t:
         doc["tcga"] = {"name": "TCGA-LAML", "cases": t["cases"], "expression": slim(t["before"]), "reads": slim(t["after_positive_only"]),
                        "findings": {"strong": {"real": t["findings_by_grade"]["strong"]["real"], "not_mutated": t["findings_by_grade"]["strong"]["not_mutated"]},
