@@ -64,8 +64,9 @@ for m in MATRICES:
     n = len(rows["!Sample_title"])
     for i in range(n):
         ch = dict(c[i].split(":", 1) for c in chars if i < len(c) and ":" in c[i])
-        samples.append(dict(id=rows["!Sample_title"][i], gsm=rows["!Sample_geo_accession"][i], platform=rows["!Sample_platform_id"][i],
-                            tissue=ch.get("tissue", "").strip(), geo_strand=ch.get("strand orientation", "").strip()))
+        title = rows["!Sample_title"][i]
+        samples.append(dict(id=title.replace(" [re-analysis]", "").strip(), gsm=rows["!Sample_geo_accession"][i], platform=rows["!Sample_platform_id"][i],
+                            reanalysis=title.endswith("[re-analysis]"), tissue=ch.get("tissue", "").strip(), geo_strand=ch.get("strand orientation", "").strip()))
 assert len(samples) == len({s["id"] for s in samples}) == 691, "unexpected sample sheet: %d" % len(samples)
 
 # ---- per-specimen counts ----
@@ -161,7 +162,7 @@ for a, b in SAME:
     n_both = sum(s["cyto_group"] == a and b in s["group_table4"] for s in samples)
     print("   %-24s table S1 %3d, of which table 4 agrees %3d" % (a, n_a, n_both))
 
-clin = pd.DataFrame([{k: s[k] for k in ("id", "platform", "tissue", "geo_strand", "strand_used", "reverse_share", "reads_counted",
+clin = pd.DataFrame([{k: s[k] for k in ("id", "platform", "reanalysis", "tissue", "geo_strand", "strand_used", "reverse_share", "reads_counted",
                                           "cyto_group", "group_table4", "risk_table4", "mut_npm1", "mut_flt3itd", "mut_dnmt3a")} for s in samples])
 np.savez_compressed(os.path.join(HERE, "data", "leucegene.npz"), X=X.astype(np.float32), genes=np.array(shipped), cases=clin["id"].values.astype(str))
 clin.to_csv(os.path.join(HERE, "data", "leucegene_clin.csv"), index=False)
