@@ -1285,6 +1285,27 @@ def test_r10_the_smoke_script_builds_a_bulk_table_that_passes_the_input_check(tm
     assert q["status"] == "ok" and q["fail_cause"] is None and q["profile_correlation"] > 0.9, q
 
 
+def test_r17_a_fusion_call_the_rna_reads_support_says_so_and_still_asks_for_the_test():
+    """v0.2.7: RNA reads that join the two genes of a called fusion are evidence from sequencing, but not a clinical confirmation. The sentence under the
+    confirmatory test and the suspected-APL lead say where the call came from; a call with no read evidence reads exactly as it did."""
+    sys.path.insert(0, str(M.PIPELINE))
+    import ingest_patient as IP
+    plain = {"fusion": "t15_17", "label": "PML::RARA (t(15;17) APL)", "call": "present", "calibrated_probability": 0.9765}
+    reads = dict(plain, read_evidence={"status": "positive", "sentence": "98 RNA reads join RARA exon 2 to PML exon 4"})
+    assert IP._fusion_test_why(plain) == ("Bulk RNA fusion-signature caller predicts PML::RARA (t(15;17) APL) (98% calibrated likelihood; "
+                                          "predicted from expression, NOT sequenced \u2014 confirm by FISH/RT-PCR).")
+    why = IP._fusion_test_why(reads)
+    assert "98 RNA reads join RARA exon 2 to PML exon 4" in why and "not a clinical confirmation" in why, why
+    assert "NOT sequenced" not in why and "confirm by FISH/RT-PCR" in why, why
+    assert IP._apl_basis({"predictions": [plain]}) == "RNA signature"
+    assert IP._apl_basis({"predictions": [reads]}) == "RNA signature and RNA reads"
+    # reads that join another fusion's genes do not change what the APL call rests on; a no-finding record or a malformed value does not count
+    assert IP._apl_basis({"predictions": [dict(reads, fusion="inv16")]}) == "RNA signature"
+    for bad in ({"status": "none", "sentence": "no RNA read crosses a junction"}, "yes", None):
+        assert IP._apl_basis({"predictions": [dict(plain, read_evidence=bad)]}) == "RNA signature"
+    assert IP._apl_basis(None) == "RNA signature" and IP._apl_basis({"available": False}) == "RNA signature"
+
+
 if __name__ == "__main__":       # no pytest on this machine: a minimal runner with the same test functions
     import inspect, tempfile, traceback
     failed = 0

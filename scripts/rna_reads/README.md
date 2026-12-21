@@ -7,7 +7,9 @@ What the patient's own RNA reads add to the mutation likelihoods. The app (`pipe
 - the NPM1 exon 12 four-base insertion;
 - an FLT3 internal tandem duplication (soft-clipped reads that repeat the transcript);
 - truncating changes (nonsense, frameshift, splice site) in 25 loss-of-function genes that no population database lists (gnomAD v4 allele
-  frequency 0.001 or more is excluded, and so is any change seen in 1% or more of the BeatAML specimens, which is an alignment artefact).
+  frequency 0.001 or more is excluded, and so is any change seen in 1% or more of the BeatAML specimens, which is an alignment artefact);
+- reads across the exon junctions of the fusions the screen rates (v0.2.7): soft-clipped reads at the exons of 20 genes (CBFB, MYH11, RUNX1, RUNX1T1, PML, RARA and
+  KMT2A with 13 partners) that continue into an exon of the partner gene (GRCh38 only; see "Fusion junctions" below).
 
 Each category with a measured likelihood ratio (`pipeline/rna_reads_rates.json`) has its expression likelihood moved by the evidence. A positive
 finding is graded by its read support: *strong* when at least 10 reads show the change and they are at least 15% of the reads at the site (2% for
@@ -18,6 +20,10 @@ not align the NPM1 insertion at all). A likelihood the reads raise is shown as a
 time against the exome labels in BeatAML and 93% in TCGA-LAML). The reads refine a likelihood the expression model gives: a category it abstains on
 (CBL, SMC1A, FLT3 other TKD/JM) stays not rated. Nothing is fitted at run time. The BAM must be from the same specimen as the expression file; the
 app asks the person to confirm that and cannot check it.
+
+Fusion junctions are used differently, because the fusion screen already has a likelihood from expression and a read that crosses a junction can only
+show a fusion, not rule one out: a found junction multiplies the odds by the category's `lr_found` (252 to 316), up to the same 95% ceiling, and finding
+none changes nothing.
 
 ## What was measured (numbers: `deliverables/rna_reads_evidence.json`)
 
@@ -61,6 +67,50 @@ read one by one, and in an earlier check of the hotspot findings against the cli
 (precision 96.7%). The BAM reader gives the same base counts as `samtools mpileup -q20 -Q20 -B` at all but 1 of 4,477 positions on 60 BeatAML BAMs
 (`cluster/validate_reader.py`); an independent check of 44,220 positions in 6 BAMs found 30 that differ by one read.
 
+## Fusion junctions (v0.2.7)
+
+The fusion screen's four categories (inv(16), t(8;21), t(15;17) and the KMT2A rearrangements) have a likelihood from expression, the signature. A BAM adds a second,
+independent look: reads that cross the junction of the fusion. The scan uses `data/fusion_exons_hg38.tsv` (361 exons of the GENCODE v44 canonical transcripts of
+CBFB, MYH11, RUNX1, RUNX1T1, PML, RARA and KMT2A with MLLT3, AFF1, MLLT10, MLLT1, ELL, AFDN, MLLT6, SEPTIN9, MLLT11, TET1, ARHGEF12, GAS7 and EPS15; made by
+`make_fusion_exons.py`) and the rule in the catalogue (`rule.fusion`). A read counts for a junction (exon i of one gene joined to exon j of another) when it is
+soft-clipped by at least 8 bases within 5 bases of an exon boundary, contains the 20 bases centred on the joined junction (the alignment may sit 2 bases either side
+of it, so at least 8 bases lie on each side; either strand) and then agrees with the joined transcript over 150 bases with at most 2 mismatches. Reads are counted by
+fragment (distinct read names); a category is *found* when its best junction has at least 5 fragments. A finding multiplies the odds of the signature's likelihood
+by `lr_found` (`pipeline/rna_reads_rates.json`, `fusions`), up to the 95% ceiling (or the signature's own likelihood where that was higher). Reads that show no junction
+change nothing: the reads of a real fusion often do not cross the junction in the alignment, and the urgent PML::RARA call must never be lowered by missing reads. The
+same finding rates the mutation table's KMT2A fusion row, which has the label of the screen's KMT2A rearrangement.
+
+Numbers: `deliverables/rna_reads_evidence.json`, `fusions` (BeatAML, the 451 specimens with a label, a scan and the shipped recipe's own out-of-fold signature score; ratios
+cross-fitted by donor, 5 folds and 5 seeds; each category at the screen's own cut-off, 45% for PML::RARA and 50% for the others; always answering no scores 96.2%, 94.0%,
+97.1% and 94.2%):
+
+| | cases | signature alone: found, false alarms | with reads: found, false alarms | reads alone: found of cases, found in specimens without | log-loss, alone to with reads |
+|---|---|---|---|---|---|
+| PML::RARA | 17 | 15, 1 | 15, 1 | 15 of 17, 1 of 434 | 0.0342 to 0.0378 |
+| CBFB::MYH11 | 27 | 25, 0 | 25, 0 | 25 of 27, 0 of 424 | 0.0326 to 0.0293 |
+| RUNX1::RUNX1T1 | 13 | 9, 0 | 9, 0 | 9 of 13, 0 of 438 | 0.0567 to 0.0566 |
+| KMT2A | 26 | 24, 0 | 25, 0 | 25 of 26, 0 of 425 | 0.0362 to 0.0298 |
+
+The only count that moves is KMT2A (24 to 25 found). On the mutation table's KMT2A fusion row, found goes from 23 to 25 of 26, real mutations rated unlikely from 3 to 1,
+false alarms stay at 2, log-loss 0.0499 to 0.0325. The PML::RARA log-loss rises because one specimen the label does not call has a PML exon 6 to RARA exon 3 junction in
+25 fragments (the usual PML::RARA transcript) and a signature of 58%: probably a real APL the label lacks, counted as a false alarm for the signature and for the reads.
+The reads' value here is less accuracy than evidence: they name the junction and the partner, and they are a second look that does not depend on expression.
+
+Two checks decided the rule, before the ratios were fitted. (1) A first version (shifts of 3 bases, no whole-read check) made two false KMT2A findings, in specimens with no
+KMT2A rearrangement; one (108 fragments) was a PICALM::MLLT10 patient (karyotype t(10;11)(p13;q14)) whose reads at the start of MLLT10 exon 9 carry 9 to 67 clipped bases
+of PICALM sequence that share 7 bases with a KMT2A::MLLT10 junction. Shifts of 2 bases, and the whole-read check, each remove both. (2) With the whole-read check no junction
+is seen in 2 or more fragments in more than 1% of the 383 specimens whose clinical table lists no fusion (without it, 8 junctions with shifts of 2 and 13 with shifts of 3
+were, such as AFF1 exon 6 joined to KMT2A exon 12, in 81% of them), so the list of background junctions to ignore (`data/fusion_excluded_pairs.tsv`) is empty. Real junctions
+keep a median 94% of their fragments under the check (lowest 74%), and the four variants of the rule (shift 0 only; shifts of 2, with and without the check; shifts of 3 with
+it) find the same carriers: the rule was chosen on the false findings, not on the carriers found.
+
+Not established: one cohort, one aligner and read length (BeatAML, hg38, STAR, 100-base paired reads); TopHat alignments (TCGA-LAML) carry no soft-clipped reads at these
+junctions and the scan is not run on an hg19 BAM (the report says so). 13 to 27 carriers per category, so the 95% lower bounds of recall (Wilson) are 66%, 77%, 42% and
+81%. Of the 9 carriers the reads miss, 6 are in specimens that hold no leukaemia (remission marrow or under 20% blasts; the label is the diagnosis's, the RNA the specimen's):
+in the 398 specimens that hold leukaemia the reads find 15 of 15 PML::RARA, 25 of 25 CBFB::MYH11, 8 of 10 RUNX1::RUNX1T1 and 25 of 26 KMT2A. Only these four categories and the
+listed KMT2A partners are searched. An RNA read is not a clinical confirmation: a call the reads support still asks for FISH / RT-PCR, and the urgent APL alert is the same one the
+signature sets.
+
 ## Rebuilding it
 
 1. `python build_catalogue.py ../../pipeline/rna_reads_catalogue.json` (inputs in `data/`: the hotspot sites of the BeatAML exome table, GENCODE
@@ -75,5 +125,10 @@ read one by one, and in an earlier check of the hotspot findings against the cli
    ../accuracy_audit/data --tcga-evidence out/tcga_evidence.tsv.gz --tcga-truth data/tcga_truth.tsv --out-rates ../../pipeline/rna_reads_rates.json
    --out-evidence ../../deliverables/rna_reads_evidence.json`, then `python make_evidence.py` (the numbers the report quotes).
    `desktop/test/reads-evidence.test.mjs` fails when the catalogue or the rates change without these being run again.
+6. Fusion junctions: `python make_fusion_exons.py gencode.v44.basic.annotation.gtf.gz GRCh38.fa` (once; public inputs), `python ../accuracy_audit/exp31_fusion_oof_beataml.py`
+   (the signature's out-of-fold scores, once the audit data exist), the extraction of step 2 with all sources and `--candidates`, `python build_fusion_background.py <folder of json>
+   <id map | identity> <clinical.xlsx>` (rewrites `data/fusion_excluded_pairs.tsv`; run step 1 again if it changed), step 4, `fit_rates.py` and then
+   `python fit_fusion_rates.py --evidence <folder of json> --idmap <id map> --data ../accuracy_audit/data` (it adds the `fusions` section to the rates file and the record,
+   so it comes after `fit_rates.py`), and `make_evidence.py`.
 
 `out/` (the per-specimen evidence tables) is not committed.

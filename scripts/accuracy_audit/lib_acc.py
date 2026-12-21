@@ -3,7 +3,7 @@ import os, json, warnings
 import numpy as np
 warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
-D = os.path.join(HERE, "data")                      # cache of intermediate arrays (gitignored); every script writes and reads here
+D = os.environ.get("MOSAIC_AUDIT_DATA", os.path.join(HERE, "data"))   # cache of intermediate arrays (gitignored); every script writes and reads here
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 PIPELINE = os.path.join(REPO, "pipeline")           # the shipped models (*.pkl) and label rules (bulk_external.py)
 BEATAML_DIR = os.environ.get("MOSAIC_BEATAML_DIR", os.path.join(REPO, "data", "external", "beataml"))

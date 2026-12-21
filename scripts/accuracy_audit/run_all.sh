@@ -26,5 +26,6 @@ PY="${PYTHON:-python}"
                                 #   and the scores of TCGA-LAML and TARGET-AML from copies built without them -> data/fusion_v3_scores.npz
 "$PY" -I score_target.py        # TARGET-AML scored by the shipped mutation models and healthy-vs-AML check -> data/target_scores.npz
 "$PY" -I exp18_target.py        # -> data/target_eval.json (also printed): fusion signatures from the held-out scores
+"$PY" -I exp31_fusion_oof_beataml.py  # out-of-fold fusion scores of every BeatAML specimen -> data/fusion_v3_beataml_oof.npz (the baseline of the RNA-read junction evidence)
 "$PY" -I make_evidence.py       # -> deliverables/accuracy_evidence.json and desktop/src/lib/validation.js
 "$PY" -I make_figure.py         # -> deliverables/figures/Acc1_fusion_signatures.* and Acc2_mutation_words.*

@@ -48,6 +48,7 @@ next to the shipped ones (mean 0.8230 on both, largest difference 0.0005). Look 
 | `exp28_karyotype_counter.py` | the ISCN reader behind the complex-karyotype label (`pipeline/karyotype_labels.py`, 20 tests in `pipeline/test_karyotype_labels.py`) against TARGET-AML's own curated abnormality counts for 1,951 children, old reader and new |
 | `exp29_complex_config.py` | four settings of the complex head (C, class weights) in pooled out-of-fold scores and in the held-out copies |
 | `exp30_fusion_record_checks.py` | balanced accuracy with patient-bootstrap intervals and the recall and precision lower bounds the plan's rule uses; version 2 against version 3 on the corrected labels (reads the cached version 2 scores, below); the stated likelihood by band |
+| `exp31_fusion_oof_beataml.py` | the shipped fusion recipe (version 3) refitted in donor-grouped folds, so every one of the 671 BeatAML specimens gets a score from a model that never saw its donor -> `data/fusion_v3_beataml_oof.npz`; the baseline the RNA-read junction evidence is measured on top of (`scripts/rna_reads/fit_fusion_rates.py`) |
 | `exp1`..`exp12` | the experiments in the plan (`run_experiments.sh` lists them in order); `models_acc.py` holds the model families, `lib_acc.py` the shared helpers |
 | `results/` | what each experiment printed, kept so the plan's numbers can be checked without rerunning |
 

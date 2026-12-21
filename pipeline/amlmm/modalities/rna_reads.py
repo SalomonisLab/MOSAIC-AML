@@ -1,17 +1,19 @@
-"""Mutation evidence from the patient's own RNA-seq reads.
+"""Mutation and fusion evidence from the patient's own RNA-seq reads.
 
 The expression model (bulk_mutation_predictor) rates ~50 mutation categories from gene expression alone. When the patient's aligned
 RNA reads (a coordinate-sorted, indexed BAM) are available, the reads themselves can show the mutation: a hotspot substitution is
 seen in the reads that cover it, the NPM1 4-base insertion is an insertion in those reads, an FLT3 internal tandem duplication is a
 run of soft-clipped reads that repeat the transcript, and a truncating variant in a loss-of-function gene is a nonsense,
-frameshift or splice-site change that no population database lists.
+frameshift or splice-site change that no population database lists. A fusion shows as reads that join the two genes: a read soft-clipped at the
+end of one gene's exon whose clipped part is the start of the other gene's exon (inv(16), t(8;21), t(15;17) and the KMT2A rearrangements).
 
 This module counts that evidence (`extract_evidence`) and folds it into the expression probability (`combine_probability`,
 `apply_to_predictions`). It needs only the Python standard library (the BAM is read by `bam_reader`, which is checked against
 `samtools mpileup`). The catalogue of sites and gene models (`rna_reads_catalogue.json`) and the likelihood ratios
 (`rna_reads_rates.json`) are built from the BeatAML cohort by `scripts/rna_reads/`; nothing is fitted at run time.
 
-A positive finding is graded by its read support: a finding with many reads that are a large share of the reads at the site is
+A fusion finding (at least `found_min_fragments` fragments across one junction that is not background in the cohort) raises the fusion screen's
+likelihood and never lowers it. A mutation finding is graded by its read support: a finding with many reads that are a large share of the reads at the site is
 "strong", any other is "weak", and each grade has its own likelihood ratio, because they are right at very different rates. The reads
 refine a likelihood the expression model gives; they do not create one for a category the model abstains on.
 
@@ -29,7 +31,7 @@ try:
 except ImportError:                                       # run as a script from this folder
     import bam_reader as B
 
-SCHEMA = 1
+SCHEMA = 2
 PIPE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CATALOGUE_PATH = os.path.join(PIPE, "rna_reads_catalogue.json")
 RATES_PATH = os.path.join(PIPE, "rna_reads_rates.json")
@@ -450,17 +452,165 @@ def _prepare(catalogue):
     return catalogue
 
 
+# ---- fusion junctions ----------------------------------------------------------------------------------------------------
+def _revcomp(s):
+    return s.translate(_COMP)[::-1]
+
+
+class _Fusions(object):
+    """The junction sequences of the fusion categories, built once from the exons of the catalogue.
+
+    For every junction "A:i|B:j" (exon i of the 5' gene A spliced to exon j of the 3' gene B) the k bases centred on the junction of the two spliced
+    transcripts are listed, and the same bases shifted by each of the catalogue's shifts, on both strands. A read that is soft-clipped by at least
+    `min_clip` bases and contains one of them is a candidate; it crosses the junction when the whole read then agrees with the junction transcript
+    around it (at most `max_mismatches` different bases), which rules out a read that shares only a few bases with the junction."""
+
+    def __init__(self, cat):
+        f, rule = cat["fusions"], cat["rule"]["fusion"]
+        self.k = rule["k"]
+        self.half = self.k // 2
+        self.min_clip = rule["min_clip"]
+        self.found_min = rule["found_min_fragments"]
+        self.max_mismatch = rule.get("max_mismatches")                  # None: a k-mer match alone counts
+        self.span = rule.get("span", 150)                               # bases of each transcript kept either side of a junction to compare a read with
+        spliced = {}
+        for g, m in f["genes"].items():
+            seq, ends, n = [], [], 0
+            for _no, _start, _end, s in m["exons"]:
+                seq.append(s)
+                n += len(s)
+                ends.append(n)
+            spliced[g] = ("".join(seq), ends)
+        self.transcripts = {g: v[0] for g, v in spliced.items()}
+        excluded = set(f["excluded"])
+        self.labels, self.category, self.kmers, self.junctions = [], [], {}, []
+        for category, specs in f["categories"].items():
+            for spec in specs:
+                a, b = spec.split(">")
+                sa, ea = spliced[a]
+                sb, eb = spliced[b]
+                for i in range(len(ea)):                              # exon i + 1 of the 5' gene ends the transcript part kept
+                    for j in range(len(eb)):                          # the 3' gene continues with exon j + 1
+                        label = "%s:%d|%s:%d" % (a, i + 1, b, j + 1)
+                        cut_a = ea[i]
+                        cut_b = eb[j - 1] if j > 0 else 0
+                        if label in excluded or cut_a < self.half or len(sb) - cut_b < self.half:
+                            continue
+                        junction = sa[:cut_a] + sb[cut_b:]
+                        pid = len(self.labels)
+                        for shift in rule["shifts"]:
+                            c = cut_a + shift
+                            km = junction[c - self.half:c + self.half]
+                            if len(km) != self.k or "N" in km:
+                                continue
+                            for rev, s_ in ((False, km), (True, _revcomp(km))):
+                                hit = self.kmers.setdefault(s_, [])
+                                if not hit or hit[-1][0] != pid:
+                                    hit.append((pid, rev, shift))
+                        self.labels.append(label)
+                        self.category.append(category)
+                        self.junctions.append((a, cut_a, b, cut_b))
+        # the exon windows to read, with 5 bases of flank (the flank catches a read that ends just outside an exon)
+        self.windows = [(m["chrom"], max(1, s - 5), e + 5) for m in f["genes"].values() for _no, s, e, _seq in m["exons"]]
+
+
+def _agrees(fx, seq, p, pid, rev, shift):
+    """Does the whole read agree with the junction transcript around the k-mer found at index p (at most `max_mismatches` different bases)?"""
+    a, cut_a, b, cut_b = fx.junctions[pid]
+    left = fx.transcripts[a][max(0, cut_a - fx.span):cut_a]
+    local = left + fx.transcripts[b][cut_b:cut_b + fx.span]
+    if rev:                                                           # the read holds the reverse complement of the junction: compare its reverse complement
+        seq, p = _revcomp(seq), len(seq) - fx.k - p
+    off = len(left) + shift - fx.half - p                             # read[i] stands over local[off + i]
+    bad = 0
+    for i, base in enumerate(seq):
+        j = off + i
+        if 0 <= j < len(local) and base != local[j] and base != "N":
+            bad += 1
+            if bad > fx.max_mismatch:
+                return False
+    return True
+
+
+def _fusion_index(catalogue):
+    if "_fusion_index" not in catalogue:
+        catalogue["_fusion_index"] = _Fusions(catalogue)
+    return catalogue["_fusion_index"]
+
+
+def _fusion_pair_text(label):
+    a, b = label.split("|")
+    (ga, ea), (gb, eb) = a.split(":"), b.split(":")
+    return "%s exon %s to %s exon %s" % (ga, ea, gb, eb)
+
+
+def _fusion_evidence(bam, catalogue, keep_pairs=False):
+    """Count, for every fusion category, the reads that cross one of its junctions.
+
+    Reads that overlap an exon of one of the fusion genes, are soft-clipped by at least `min_clip` bases and contain a junction sequence are counted by
+    distinct fragment (read name): a pair of mates counts once. A category's finding is its best junction: {"status": "positive" when it has at least
+    `found_min_fragments` fragments, else "none", "pair", "fragments", "starts" (distinct alignment starts among them)}. Absence of junction reads says
+    little (reads of a fusion may not cross the junction in this alignment), so only a positive finding is used."""
+    fx = _fusion_index(catalogue)
+    support = {}                                                      # junction id -> {fragment name: alignment start}
+    seen = set()
+    clipped = 0
+    for chrom, lo, hi in fx.windows:
+        name = bam.resolve_name(chrom)
+        if name is None:
+            continue
+        for read in bam.fetch(name, lo - 1, hi):
+            if read.flag & B.DEFAULT_EXCLUDE or not read.cigar:
+                continue
+            key = (read.qname, read.flag & (B.FLAG_FIRST | B.FLAG_SECOND), read.pos)
+            if key in seen:
+                continue
+            seen.add(key)
+            first, last = read.cigar[0], read.cigar[-1]
+            if not ((first[0] == "S" and first[1] >= fx.min_clip) or (last[0] == "S" and last[1] >= fx.min_clip)):
+                continue
+            clipped += 1
+            seq = B.bases(read)
+            for p in range(len(seq) - fx.k + 1):
+                hit = fx.kmers.get(seq[p:p + fx.k])
+                if hit:
+                    for pid, rev, shift in hit:
+                        if read.qname in support.get(pid, ()):
+                            continue                                  # this fragment already counts for this junction
+                        if fx.max_mismatch is None or _agrees(fx, seq, p, pid, rev, shift):
+                            support.setdefault(pid, {})[read.qname] = read.pos
+    best = {}
+    for pid in sorted(support):                                       # ties go to the earlier junction, so the result does not depend on read order
+        n = len(support[pid])
+        cat = fx.category[pid]
+        if cat not in best or n > best[cat][0]:
+            best[cat] = (n, pid)
+    cats = {}
+    for cat in sorted(set(fx.category)):
+        n, pid = best.get(cat, (0, None))
+        entry = {"source": "fusion", "status": "positive" if n >= fx.found_min else "none", "pair": fx.labels[pid] if pid is not None else None,
+                 "fragments": n, "starts": len(set(support[pid].values())) if pid is not None else 0}
+        entry["site"] = _fusion_pair_text(entry["pair"]) if entry["pair"] else None
+        cats[cat] = entry
+    out = {"scanned": True, "clipped_reads": clipped, "categories": cats}
+    if keep_pairs:
+        out["pairs"] = {fx.labels[pid]: len(q) for pid, q in support.items()}
+    return out
+
+
 # ---- the whole extraction ------------------------------------------------------------------------------------------------
-def extract_evidence(bam_path, catalogue=None, index_path=None, sources=("hotspot", "npm1", "itd", "denovo"), progress=None, keep_candidates=False):
+def extract_evidence(bam_path, catalogue=None, index_path=None, sources=("hotspot", "npm1", "itd", "denovo", "fusion"), progress=None, keep_candidates=False):
     """Count the RNA-read evidence for every category of the catalogue in one BAM; returns a JSON-ready dict.
 
     {"schema", "catalogue_version", "profile": {...}, "categories": {category: {"source", "status": "positive"|"negative"|"low_coverage",
-    "alt_reads", "depth", "vaf", "site", ...}}, "notes": [...], "seconds"}. With `keep_candidates` the truncating candidates of every gene
-    (before the cohort filter) are returned too, which is how the cohort filter is built from a cohort."""
+    "alt_reads", "depth", "vaf", "site", ...}}, "fusions": {"scanned", "clipped_reads", "categories": {category: {"status": "positive"|"none",
+    "pair", "fragments", ...}}}, "notes": [...], "seconds"}. With `keep_candidates` the truncating candidates of every gene (before the cohort
+    filter) and the fragments of every junction pair are returned too, which is how the cohort filters are built from a cohort."""
     t0 = time.time()
     cat = _prepare(catalogue or load_catalogue())
     notes = []
     candidates = {}
+    fusion_out = {}
     say = progress or (lambda *_a: None)
     try:
         bam = B.BamFile(bam_path, index_path=index_path)
@@ -496,6 +646,14 @@ def extract_evidence(bam_path, catalogue=None, index_path=None, sources=("hotspo
                     steps.append(("truncating variants in loss-of-function genes", _dn))
                 else:
                     steps.append(("truncating variants in loss-of-function genes", lambda: _denovo_evidence(bam, cat)))
+        if "fusion" in sources:
+            if build != "hg38":
+                notes.append("The fusion-junction scan was not run: the exon positions it uses are GRCh38 and this BAM is %s." % build)
+            else:
+                def _fusions():
+                    fusion_out.update(_fusion_evidence(bam, cat, keep_pairs=keep_candidates))
+                    return {}
+                steps.append(("fusion junctions", _fusions))
         for k, (label, fn) in enumerate(steps):
             say(label, k / float(len(steps)))
             try:
@@ -505,6 +663,8 @@ def extract_evidence(bam_path, catalogue=None, index_path=None, sources=("hotspo
         say("done", 1.0)
     out = {"schema": SCHEMA, "catalogue_version": cat.get("version"), "profile": profile, "categories": evidence, "notes": notes,
            "seconds": round(time.time() - t0, 1)}
+    if fusion_out:
+        out["fusions"] = fusion_out
     if keep_candidates:
         out["denovo_candidates"] = candidates
     return out
@@ -586,6 +746,10 @@ def apply_to_predictions(preds, evidence, rates=None):
     changed, counted = 0, 0
     for r in preds or []:
         cat = r.get("mutation")
+        if cat in MUTATION_FUSION_ROWS:
+            n_counted, n_changed = _apply_fusion_row(r, evidence, rates, MUTATION_FUSION_ROWS[cat])
+            counted, changed = counted + n_counted, changed + n_changed
+            continue
         entry = (evidence.get("categories") or {}).get(cat)
         rate = cats.get(cat)
         p0 = r.get("calibrated_probability")
@@ -612,12 +776,109 @@ def apply_to_predictions(preds, evidence, rates=None):
     return {"validated_profile": validated, "categories_with_reads": counted, "probabilities_changed": changed}
 
 
+# ---- fusion junctions: combining them with the signature probability -----------------------------------------------------------
+# The mutation table's "KMT2A fusion" row has the label of the fusion screen's KMT2A rearrangement, so the junction reads of that category judge it too.
+MUTATION_FUSION_ROWS = {"KMT2A_fusion": "kmt2a"}
+
+
+def fusion_rate(rates, category):
+    return (((rates or {}).get("fusions") or {}).get("categories") or {}).get(category)
+
+
+def combine_fusion(p_signature, entry, rate):
+    """(probability, log likelihood ratio used) of a fusion category once its junction reads are taken into account.
+
+    Only a positive finding counts: it multiplies the odds by the category's `lr_found` (which is never below 1), and never raises a likelihood past
+    MAX_PROBABILITY (or lowers it). Reads that show no junction change nothing: the reads of a real fusion often do not cross the junction in the
+    alignment, so their absence is weak evidence, and an urgent call such as PML::RARA must not be lowered by it."""
+    if entry is None or rate is None or p_signature is None or entry.get("status") != "positive":
+        return p_signature, 0.0
+    llr = math.log(max(float(rate["lr_found"]), 1.0))
+    p = _sigmoid(_logit(p_signature) + llr)
+    return min(p, max(MAX_PROBABILITY, p_signature)), llr
+
+
+def describe_fusion(entry):
+    """One plain sentence about what the junction reads show, for the report."""
+    if entry.get("status") == "positive":
+        return "%d RNA reads join %s" % (entry["fragments"], entry.get("site") or "the two genes")
+    return "no RNA read crosses a junction of this fusion (this does not rule it out)"
+
+
+def _fusion_info(entry, llr):
+    return {"status": entry["status"], "source": "fusion", "alt_reads": entry["fragments"], "fragments": entry["fragments"], "starts": entry.get("starts"),
+            "pair": entry.get("pair"), "site": entry.get("site"), "log_likelihood_ratio": round(llr, 3), "sentence": describe_fusion(entry), "support": "strong"}
+
+
+def apply_to_fusions(result, evidence, thresholds, rates=None):
+    """Fold the junction reads into the fusion screen's records in place; returns a summary dict for the report.
+
+    `result` is what `bulk_fusion_gate_layer.predict_bulk_fusions` returns; `thresholds` maps a category to the screen's own call rule ({"threshold",
+    "urgent", "ceiling"}), so a record the reads raise is called by the same rule as before. A record that gets a finding keeps the signature's likelihood
+    in `expression_probability` and carries the finding in `read_evidence`."""
+    summary = {"scanned": False, "found": [], "probabilities_changed": 0}
+    fx = (evidence or {}).get("fusions")
+    if not result or not result.get("available") or not fx or not fx.get("scanned"):
+        return summary
+    rates = rates or load_rates()
+    summary["scanned"] = True
+    summary["clipped_reads"] = fx.get("clipped_reads")
+    for r in result.get("predictions") or []:
+        cat = r.get("fusion")
+        entry = (fx.get("categories") or {}).get(cat)
+        rate, p0 = fusion_rate(rates, cat), r.get("calibrated_probability")
+        if entry is None or rate is None or p0 is None:
+            continue
+        if entry["status"] == "positive":
+            summary["found"].append(cat)
+        p, llr = combine_fusion(p0, entry, rate)
+        if llr == 0.0:
+            continue
+        rule = (thresholds or {}).get(cat) or {}
+        called = p >= rule.get("threshold", LIKELY_AT) and not rule.get("ceiling")
+        r["read_evidence"] = _fusion_info(entry, llr)
+        r["expression_probability"] = p0
+        r["calibrated_probability"] = round(p, 4)
+        r["calibration_scope"] = "expression+reads"
+        r["expression_call"] = r.get("call")
+        r["call"] = "present" if called else "absent"
+        r["urgent_apl_screen"] = bool(called and rule.get("urgent"))
+        summary["probabilities_changed"] += 1
+    if summary["probabilities_changed"]:
+        preds = result.get("predictions") or []
+        preds.sort(key=lambda r: -(r.get("calibrated_probability") or 0.0))
+        result["called_fusions"] = [p["fusion"] for p in preds if p.get("call") == "present"]
+        result["suspected_apl"] = any(p.get("urgent_apl_screen") for p in preds)
+    return summary
+
+
+def _apply_fusion_row(r, evidence, rates, fusion_category):
+    """The mutation table's KMT2A fusion row: (counted, changed). Same fields as a mutation row that gets read evidence."""
+    fx = (evidence or {}).get("fusions")
+    entry = ((fx or {}).get("categories") or {}).get(fusion_category) if fx and fx.get("scanned") else None
+    rate, p0 = fusion_rate(rates, fusion_category), r.get("calibrated_probability")
+    if entry is None or rate is None or p0 is None:
+        return 0, 0
+    p, llr = combine_fusion(p0, entry, rate)
+    if llr == 0.0:
+        return 1, 0
+    info = _fusion_info(entry, llr)
+    r["read_evidence"] = info
+    r["expression_probability"] = p0
+    r["calibrated_probability"] = round(p, 4)
+    r["calibration_scope"] = "expression+reads"
+    r["calibration_basis"] = ("chance this is present, from expression and the patient's RNA reads: %s. Expression alone gave %.0f%%." % (info["sentence"], 100 * p0))
+    r["expression_call"] = r.get("call")
+    r["call"] = "present" if p >= LIKELY_AT else "absent"
+    return 1, 1
+
+
 if __name__ == "__main__":
     import sys
     if len(sys.argv) < 2:
-        print("usage: rna_reads.py <bam> [output.json] [--sources hotspot,npm1,itd,denovo]")
+        print("usage: rna_reads.py <bam> [output.json] [--sources hotspot,npm1,itd,denovo,fusion]")
         sys.exit(2)
-    src = ("hotspot", "npm1", "itd", "denovo")
+    src = ("hotspot", "npm1", "itd", "denovo", "fusion")
     if "--sources" in sys.argv:
         src = tuple(sys.argv[sys.argv.index("--sources") + 1].split(","))
     ev = extract_evidence(sys.argv[1], sources=src, progress=lambda *a: sys.stderr.write("%s %.0f%%\n" % (a[0], 100 * a[1])))

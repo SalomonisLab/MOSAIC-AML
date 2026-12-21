@@ -1071,7 +1071,7 @@ def _rna_read_evidence(args, run_dir):
                 raise RR.RnaReadsError("This evidence file was counted with catalogue version %s, but this version of the app uses %s, and the likelihoods are only valid for the "
                                        "catalogue they were measured on. Count the reads again with this version (rna_reads.py)." % (ev.get("catalogue_version"), want))
         else:
-            _status(run_dir, "running", "rna_reads", "counting mutation evidence in the RNA reads (about a minute)")
+            _status(run_dir, "running", "rna_reads", "counting mutation and fusion evidence in the RNA reads (about a minute)")
             ev = RR.extract_evidence(bam)
         try:
             os.makedirs(run_dir, exist_ok=True)
@@ -1084,6 +1084,43 @@ def _rna_read_evidence(args, run_dir):
         reason = str(exc) if isinstance(exc, RR.RnaReadsError) else "%s: %s" % (type(exc).__name__, exc)
         print("WARN RNA reads not used: %s" % reason, file=sys.stderr)
         return {"available": False, "reason": reason, "source": source}
+
+
+def _apply_fusion_reads(bulk_fusions, read_evidence, thresholds):
+    """Fold the junction reads of the patient's RNA reads into the fusion screen's records (a finding only ever raises a likelihood), in place, before the
+    screen's calls feed the alerts and the confirmatory tests. The reads never stop the screen: a problem is logged and the signature result stands."""
+    if not (read_evidence and read_evidence.get("available") and bulk_fusions and bulk_fusions.get("available")):
+        return
+    try:
+        from amlmm.modalities import rna_reads as _rr
+        bulk_fusions["rna_reads"] = _rr.apply_to_fusions(bulk_fusions, read_evidence["evidence"], thresholds, _rr.load_rates())
+    except Exception as exc:
+        print("WARN RNA-read fusion evidence skipped: %s" % exc, file=sys.stderr)
+
+
+def _fusion_reads_found(fp):
+    """The junction-read evidence of a fusion record when RNA reads join the two genes, else None."""
+    reads = fp.get("read_evidence") if isinstance(fp, dict) else None
+    return reads if isinstance(reads, dict) and reads.get("status") == "positive" else None
+
+
+def _fusion_test_why(fp):
+    """The sentence under a called fusion's confirmatory test: where the call came from. An RNA read is evidence from sequencing, but not a clinical
+    confirmation, so the test is still asked for."""
+    prob_pct = int(round((fp.get("calibrated_probability") or 0.0) * 100))
+    reads = _fusion_reads_found(fp)
+    if reads:
+        return (f"Bulk RNA fusion-signature caller predicts {fp.get('label')} ({prob_pct}% calibrated "
+                f"likelihood; from expression and the patient's RNA reads: {reads.get('sentence')}; "
+                "an RNA read is not a clinical confirmation — confirm by FISH/RT-PCR).")
+    return (f"Bulk RNA fusion-signature caller predicts {fp.get('label')} ({prob_pct}% calibrated "
+            "likelihood; predicted from expression, NOT sequenced — confirm by FISH/RT-PCR).")
+
+
+def _apl_basis(bulk_fusions):
+    """What a suspected-APL call rests on: the RNA signature, or the signature and RNA reads that join PML and RARA."""
+    rows = (bulk_fusions or {}).get("predictions") or []
+    return "RNA signature and RNA reads" if any(p.get("fusion") == "t15_17" and _fusion_reads_found(p) for p in rows) else "RNA signature"
 
 
 def genetic_result(present, unknown, eln):
@@ -1402,6 +1439,7 @@ def main_bulk(args, cfg, run_dir, sample_key):
                 else:
                     import bulk_fusion_gate_layer as BFG
                     bulk_fusions = BFG.predict_bulk_fusions(ser)
+                    _apply_fusion_reads(bulk_fusions, read_ev, BFG._FUSION_META)
             except Exception as _e:
                 print("WARN bulk fusion caller skipped: %s" % _e, file=sys.stderr)
                 bulk_fusions = {"available": False, "reason": "%s: %s" % (type(_e).__name__, _e)}
@@ -1418,12 +1456,10 @@ def main_bulk(args, cfg, run_dir, sample_key):
                     tname = fp.get("confirmatory_test") or f"{fp.get('label')} FISH"
                     if tname.lower() in existing_tests:
                         continue
-                    prob_pct = int(round((fp.get("calibrated_probability") or 0.0) * 100))
                     entry = {
                         "test": tname,
                         "priority": "confirm",
-                        "why": (f"Bulk RNA fusion-signature caller predicts {fp.get('label')} ({prob_pct}% calibrated "
-                                "likelihood; predicted from expression, NOT sequenced — confirm by FISH/RT-PCR)."),
+                        "why": _fusion_test_why(fp),
                     }
                     if fp.get("urgent_apl_screen"):
                         tests_list.insert(0, entry)
@@ -1478,12 +1514,13 @@ def main_bulk(args, cfg, run_dir, sample_key):
 
         is_apl_emergency = bool(seq_summary and seq_summary.get("emergency_apl")) or ("t15_17" in present)
         suspected_apl_rna = bool(bulk_fusions and bulk_fusions.get("suspected_apl")) and not is_apl_emergency
+        apl_basis = _apl_basis(bulk_fusions)
         if is_healthy_gated:
             lead_bulk = "Healthy / non-leukemic bone marrow (bulk biological control gate)"
         elif is_apl_emergency:
             lead_bulk = "APL — PML::RARA fusion detected (CLINICAL EMERGENCY: initiate ATRA immediately)"
         elif suspected_apl_rna:
-            lead_bulk = "Suspected APL (PML::RARA RNA signature) — confirm by SAME-DAY FISH / RT-PCR"
+            lead_bulk = "Suspected APL (PML::RARA %s) — confirm by SAME-DAY FISH / RT-PCR" % apl_basis
         elif present:
             lead_bulk = "confirmed drivers: " + ", ".join(sequenced_all[:5])
         elif bulk_fusions and bulk_fusions.get("called_fusions"):
@@ -1504,7 +1541,7 @@ def main_bulk(args, cfg, run_dir, sample_key):
             "leading_hypothesis": lead_bulk,
             "overall_confidence": ("control-gated (bulk biological healthy-marrow signature)" if is_healthy_gated
                                    else ("high (sequenced PML::RARA APL emergency)" if is_apl_emergency
-                                         else ("urgent confirmation needed (predicted PML::RARA RNA signature)" if suspected_apl_rna
+                                         else ("urgent confirmation needed (predicted PML::RARA %s)" % apl_basis if suspected_apl_rna
                                                else ("genetic-anchored (bulk RNA + sequencing)" if present
                                                      else ("unverified (the expression table is unusable; see the input check)"
                                                            if input_qc.get("degenerate")
@@ -1593,7 +1630,7 @@ def main():
     ap.add_argument("--maf", default=None, help="optional somatic DNA variant file (.maf / .tsv)")
     ap.add_argument("--fusions", default=None, help="optional RNA-seq fusion TSV (Arriba or STAR-Fusion)")
     ap.add_argument("--bam", default=None, help="optional coordinate-sorted, indexed RNA-seq BAM of the same patient: the reads themselves are "
-                                                "checked for the hotspot mutations, the NPM1 insertion, FLT3-ITD and truncating variants")
+                                                "checked for the hotspot mutations, the NPM1 insertion, FLT3-ITD, truncating variants and the exon junctions of the common AML fusions")
     ap.add_argument("--read-evidence", default=None, help="optional RNA-read evidence file already counted from a BAM (rna_reads.py), used instead of --bam")
     ap.add_argument("--eln", default=None, help="optional ELN risk label")
     ap.add_argument("--age", type=float, default=None, help="optional age at diagnosis (years), used by the survival layer")

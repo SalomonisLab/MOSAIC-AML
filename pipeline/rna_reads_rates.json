@@ -1,5 +1,5 @@
 {
- "catalogue_version": 1,
+ "catalogue_version": 2,
  "categories": {
   "ASXL1": {
    "auroc_expression_only": 0.829,
@@ -654,6 +654,79 @@
    "strong_min_vaf": 0.15
   }
  },
+ "fusions": {
+  "categories": {
+   "inv16": {
+    "auroc_signature": 0.985,
+    "auroc_with_reads": 0.985,
+    "carriers": 27,
+    "false_positive_rate": 0.003,
+    "found_carriers": 25,
+    "found_non_carriers": 0,
+    "label": "CBFB::MYH11 (inv(16))",
+    "lr_found": 306.56,
+    "non_carriers": 424,
+    "sensitivity": 0.9197
+   },
+   "kmt2a": {
+    "auroc_signature": 0.982,
+    "auroc_with_reads": 0.982,
+    "carriers": 26,
+    "false_positive_rate": 0.003,
+    "found_carriers": 25,
+    "found_non_carriers": 0,
+    "label": "KMT2A rearrangement",
+    "lr_found": 316.14,
+    "non_carriers": 425,
+    "sensitivity": 0.9484
+   },
+   "t15_17": {
+    "auroc_signature": 0.944,
+    "auroc_with_reads": 0.944,
+    "carriers": 17,
+    "false_positive_rate": 0.003,
+    "found_carriers": 15,
+    "found_non_carriers": 1,
+    "label": "PML::RARA (t(15;17))",
+    "lr_found": 294.919,
+    "non_carriers": 434,
+    "sensitivity": 0.8848
+   },
+   "t8_21": {
+    "auroc_signature": 0.879,
+    "auroc_with_reads": 0.879,
+    "carriers": 13,
+    "false_positive_rate": 0.003,
+    "found_carriers": 9,
+    "found_non_carriers": 0,
+    "label": "RUNX1::RUNX1T1 (t(8;21))",
+    "lr_found": 251.744,
+    "non_carriers": 438,
+    "sensitivity": 0.7552
+   }
+  },
+  "how": "Each ratio is (share of specimens with the fusion that have at least 5 fragments across one junction of it) / (share of specimens without it that do), shrunk toward the pooled share of the four categories (scripts/rna_reads/fit_fusion_rates.py). Only a finding multiplies the odds (by lr_found, never below 1); reads that show no junction change nothing. The mutation table's KMT2A fusion row uses the kmt2a ratio (same label).",
+  "settings": {
+   "false_positive_rate_floor": 0.003,
+   "folds": 5,
+   "found_min_fragments": 5,
+   "prior_strength": 6.0,
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "sensitivity_cap": 0.97,
+   "signature_cut_offs": {
+    "inv16": 0.5,
+    "kmt2a": 0.5,
+    "t15_17": 0.45,
+    "t8_21": 0.5
+   }
+  }
+ },
  "how": "Each ratio is (share of carriers with the finding) / (share of non-carriers with it), from the BeatAML specimens with an RNA BAM, shrunk toward the pooled rate of the same kind of evidence (scripts/rna_reads/fit_rates.py). A positive finding multiplies the odds by lr_positive_strong when at least strong_min_alt_reads reads show it and they are at least strong_min_vaf of the reads at the site, by lr_positive_weak otherwise; a covered position with no finding multiplies them by lr_negative, on the validated profile only. No category was chosen or dropped by its cross-validated score.",
  "not_used": {
   "CBL": "the expression model does not rate this category (cross-validated AUROC below 0.65), and the reads refine a rating but do not create one",
@@ -661,7 +734,7 @@
   "CEBPA_bZIP": "no read evidence is counted for this category",
   "CEBPA_biallelic_or_double": "no read evidence is counted for this category",
   "FLT3_other_TKD_or_JM": "the expression model does not rate this category (cross-validated AUROC below 0.65), and the reads refine a rating but do not create one",
-  "KMT2A_fusion": "no read evidence is counted for this category",
+  "KMT2A_fusion": "the reads of this row are the fusion-junction reads, fitted and measured under `fusions` (scripts/rna_reads/fit_fusion_rates.py), not here",
   "PTPN11_other": "no read evidence is counted for this category",
   "SETBP1": "fewer than 3 carriers among the specimens measured",
   "SMC1A": "the expression model does not rate this category (cross-validated AUROC below 0.65), and the reads refine a rating but do not create one"

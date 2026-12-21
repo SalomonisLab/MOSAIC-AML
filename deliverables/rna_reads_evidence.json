@@ -534,7 +534,7 @@
    }
   }
  },
- "catalogue_version": 1,
+ "catalogue_version": 2,
  "categories": {
   "ASXL1": {
    "abstained": false,
@@ -3701,8 +3701,8 @@
   }
  },
  "files": {
-  "pipeline/rna_reads_catalogue.json": "ef9f39ccd95c45d623e3d29dd54df4f848f0fb84ae1ebfcfbbbc1f04423f62b2",
-  "pipeline/rna_reads_rates.json": "734b49524884190375a54f8aab7b9e0e9d5ddf532a80bff22449954a511b7ffb"
+  "pipeline/rna_reads_catalogue.json": "0dd3287490ca4a1381991aa81f33615d23e4b98199375fc80388c366e54b34a7",
+  "pipeline/rna_reads_rates.json": "5d1235c4a96379f112634477dc18695e0fc1d643add72848292a4b9595bed7cb"
  },
  "findings_by_source": {
   "denovo": {
@@ -3741,6 +3741,497 @@
    "low_coverage_rows": 0,
    "non_carriers": 322
   }
+ },
+ "fusions": {
+  "categories": {
+   "inv16": {
+    "auroc_signature": 0.985,
+    "auroc_with_reads": 0.985,
+    "carriers": 27,
+    "false_positive_rate": 0.003,
+    "found_carriers": 25,
+    "found_non_carriers": 0,
+    "label": "CBFB::MYH11 (inv(16))",
+    "lr_found": 306.56,
+    "non_carriers": 424,
+    "sensitivity": 0.9197
+   },
+   "kmt2a": {
+    "auroc_signature": 0.982,
+    "auroc_with_reads": 0.982,
+    "carriers": 26,
+    "false_positive_rate": 0.003,
+    "found_carriers": 25,
+    "found_non_carriers": 0,
+    "label": "KMT2A rearrangement",
+    "lr_found": 316.14,
+    "non_carriers": 425,
+    "sensitivity": 0.9484
+   },
+   "t15_17": {
+    "auroc_signature": 0.944,
+    "auroc_with_reads": 0.944,
+    "carriers": 17,
+    "false_positive_rate": 0.003,
+    "found_carriers": 15,
+    "found_non_carriers": 1,
+    "label": "PML::RARA (t(15;17))",
+    "lr_found": 294.919,
+    "non_carriers": 434,
+    "sensitivity": 0.8848
+   },
+   "t8_21": {
+    "auroc_signature": 0.879,
+    "auroc_with_reads": 0.879,
+    "carriers": 13,
+    "false_positive_rate": 0.003,
+    "found_carriers": 9,
+    "found_non_carriers": 0,
+    "label": "RUNX1::RUNX1T1 (t(8;21))",
+    "lr_found": 251.744,
+    "non_carriers": 438,
+    "sensitivity": 0.7552
+   }
+  },
+  "cross_fit": {
+   "all": {
+    "inv16": {
+     "mean_auroc_with_reads": 0.9851502445842069,
+     "mean_log_loss_with_reads": 0.029323959008987592,
+     "reads_only": {
+      "found_carriers": 25,
+      "found_non_carriers": 0
+     },
+     "seed_ranges": {
+      "false_alarms": [
+       0,
+       0
+      ],
+      "found": [
+       25,
+       25
+      ],
+      "unlikely_real": [
+       2,
+       2
+      ]
+     },
+     "signature": {
+      "auroc": 0.9851502445842069,
+      "cases": 27,
+      "false_alarms": 0,
+      "found": 25,
+      "log_loss": 0.032598055790524376,
+      "missed": 2,
+      "n": 451,
+      "precision": 1.0,
+      "recall": 0.9259259259259259,
+      "unlikely_real": 2
+     },
+     "with_reads": {
+      "auroc": 0.9851502445842069,
+      "cases": 27,
+      "false_alarms": 0,
+      "found": 25,
+      "log_loss": 0.029323959008987596,
+      "missed": 2,
+      "n": 451,
+      "precision": 1.0,
+      "recall": 0.9259259259259259,
+      "unlikely_real": 2
+     }
+    },
+    "kmt2a": {
+     "mean_auroc_with_reads": 0.9817194570135745,
+     "mean_log_loss_with_reads": 0.02984347345468639,
+     "reads_only": {
+      "found_carriers": 25,
+      "found_non_carriers": 0
+     },
+     "seed_ranges": {
+      "false_alarms": [
+       0,
+       0
+      ],
+      "found": [
+       25,
+       25
+      ],
+      "unlikely_real": [
+       1,
+       1
+      ]
+     },
+     "signature": {
+      "auroc": 0.9816289592760181,
+      "cases": 26,
+      "false_alarms": 0,
+      "found": 24,
+      "log_loss": 0.03616654461463148,
+      "missed": 2,
+      "n": 451,
+      "precision": 1.0,
+      "recall": 0.9230769230769231,
+      "unlikely_real": 1
+     },
+     "with_reads": {
+      "auroc": 0.9817194570135745,
+      "cases": 26,
+      "false_alarms": 0,
+      "found": 25,
+      "log_loss": 0.02984347345468639,
+      "missed": 1,
+      "n": 451,
+      "precision": 1.0,
+      "recall": 0.9615384615384616,
+      "unlikely_real": 1
+     }
+    },
+    "t15_17": {
+     "mean_auroc_with_reads": 0.944090539441583,
+     "mean_log_loss_with_reads": 0.03782831543154456,
+     "reads_only": {
+      "found_carriers": 15,
+      "found_non_carriers": 1
+     },
+     "seed_ranges": {
+      "false_alarms": [
+       1,
+       1
+      ],
+      "found": [
+       15,
+       15
+      ],
+      "unlikely_real": [
+       2,
+       2
+      ]
+     },
+     "signature": {
+      "auroc": 0.9442938465708864,
+      "cases": 17,
+      "false_alarms": 1,
+      "found": 15,
+      "log_loss": 0.03417782124622466,
+      "missed": 2,
+      "n": 451,
+      "precision": 0.9375,
+      "recall": 0.8823529411764706,
+      "unlikely_real": 2
+     },
+     "with_reads": {
+      "auroc": 0.944090539441583,
+      "cases": 17,
+      "false_alarms": 1,
+      "found": 15,
+      "log_loss": 0.03782831543154456,
+      "missed": 2,
+      "n": 451,
+      "precision": 0.9375,
+      "recall": 0.8823529411764706,
+      "unlikely_real": 2
+     }
+    },
+    "t8_21": {
+     "mean_auroc_with_reads": 0.8791710572532491,
+     "mean_log_loss_with_reads": 0.05656783829017024,
+     "reads_only": {
+      "found_carriers": 9,
+      "found_non_carriers": 0
+     },
+     "seed_ranges": {
+      "false_alarms": [
+       0,
+       0
+      ],
+      "found": [
+       9,
+       9
+      ],
+      "unlikely_real": [
+       4,
+       4
+      ]
+     },
+     "signature": {
+      "auroc": 0.8791710572532491,
+      "cases": 13,
+      "false_alarms": 0,
+      "found": 9,
+      "log_loss": 0.0567446455336968,
+      "missed": 4,
+      "n": 451,
+      "precision": 1.0,
+      "recall": 0.6923076923076923,
+      "unlikely_real": 4
+     },
+     "with_reads": {
+      "auroc": 0.8791710572532491,
+      "cases": 13,
+      "false_alarms": 0,
+      "found": 9,
+      "log_loss": 0.05656783829017024,
+      "missed": 4,
+      "n": 451,
+      "precision": 1.0,
+      "recall": 0.6923076923076923,
+      "unlikely_real": 4
+     }
+    }
+   },
+   "eligible": {
+    "inv16": {
+     "mean_auroc_with_reads": 1.0,
+     "mean_log_loss_with_reads": 0.0030893143644811494,
+     "reads_only": {
+      "found_carriers": 25,
+      "found_non_carriers": 0
+     },
+     "seed_ranges": {
+      "false_alarms": [
+       0,
+       0
+      ],
+      "found": [
+       25,
+       25
+      ],
+      "unlikely_real": [
+       0,
+       0
+      ]
+     },
+     "signature": {
+      "auroc": 1.0,
+      "cases": 25,
+      "false_alarms": 0,
+      "found": 25,
+      "log_loss": 0.00679940895863464,
+      "missed": 0,
+      "n": 398,
+      "precision": 1.0,
+      "recall": 1.0,
+      "unlikely_real": 0
+     },
+     "with_reads": {
+      "auroc": 1.0,
+      "cases": 25,
+      "false_alarms": 0,
+      "found": 25,
+      "log_loss": 0.0030893143644811494,
+      "missed": 0,
+      "n": 398,
+      "precision": 1.0,
+      "recall": 1.0,
+      "unlikely_real": 0
+     }
+    },
+    "kmt2a": {
+     "mean_auroc_with_reads": 0.9836641852770885,
+     "mean_log_loss_with_reads": 0.029575147696760774,
+     "reads_only": {
+      "found_carriers": 25,
+      "found_non_carriers": 0
+     },
+     "seed_ranges": {
+      "false_alarms": [
+       0,
+       0
+      ],
+      "found": [
+       25,
+       25
+      ],
+      "unlikely_real": [
+       1,
+       1
+      ]
+     },
+     "signature": {
+      "auroc": 0.983560794044665,
+      "cases": 26,
+      "false_alarms": 0,
+      "found": 24,
+      "log_loss": 0.036740235870467396,
+      "missed": 2,
+      "n": 398,
+      "precision": 1.0,
+      "recall": 0.9230769230769231,
+      "unlikely_real": 1
+     },
+     "with_reads": {
+      "auroc": 0.9836641852770884,
+      "cases": 26,
+      "false_alarms": 0,
+      "found": 25,
+      "log_loss": 0.029575147696760774,
+      "missed": 1,
+      "n": 398,
+      "precision": 1.0,
+      "recall": 0.9615384615384616,
+      "unlikely_real": 1
+     }
+    },
+    "t15_17": {
+     "mean_auroc_with_reads": 0.9997389033942559,
+     "mean_log_loss_with_reads": 0.011760479749867247,
+     "reads_only": {
+      "found_carriers": 15,
+      "found_non_carriers": 1
+     },
+     "seed_ranges": {
+      "false_alarms": [
+       1,
+       1
+      ],
+      "found": [
+       15,
+       15
+      ],
+      "unlikely_real": [
+       0,
+       0
+      ]
+     },
+     "signature": {
+      "auroc": 1.0,
+      "cases": 15,
+      "false_alarms": 1,
+      "found": 15,
+      "log_loss": 0.007623864479567563,
+      "missed": 0,
+      "n": 398,
+      "precision": 0.9375,
+      "recall": 1.0,
+      "unlikely_real": 0
+     },
+     "with_reads": {
+      "auroc": 0.9997389033942559,
+      "cases": 15,
+      "false_alarms": 1,
+      "found": 15,
+      "log_loss": 0.011760479749867247,
+      "missed": 0,
+      "n": 398,
+      "precision": 0.9375,
+      "recall": 1.0,
+      "unlikely_real": 0
+     }
+    },
+    "t8_21": {
+     "mean_auroc_with_reads": 0.8592783505154639,
+     "mean_log_loss_with_reads": 0.0417673488483518,
+     "reads_only": {
+      "found_carriers": 8,
+      "found_non_carriers": 0
+     },
+     "seed_ranges": {
+      "false_alarms": [
+       0,
+       0
+      ],
+      "found": [
+       8,
+       8
+      ],
+      "unlikely_real": [
+       2,
+       2
+      ]
+     },
+     "signature": {
+      "auroc": 0.859278350515464,
+      "cases": 10,
+      "false_alarms": 0,
+      "found": 8,
+      "log_loss": 0.04195831871101274,
+      "missed": 2,
+      "n": 398,
+      "precision": 1.0,
+      "recall": 0.8,
+      "unlikely_real": 2
+     },
+     "with_reads": {
+      "auroc": 0.859278350515464,
+      "cases": 10,
+      "false_alarms": 0,
+      "found": 8,
+      "log_loss": 0.0417673488483518,
+      "missed": 2,
+      "n": 398,
+      "precision": 1.0,
+      "recall": 0.8,
+      "unlikely_real": 2
+     }
+    }
+   }
+  },
+  "eligible_specimens": 398,
+  "failed_bams": 0,
+  "generated": "2026-12-21",
+  "mutation_table_kmt2a_row": {
+   "expression_only": {
+    "auroc": 0.9733031674208145,
+    "cases": 26,
+    "false_alarms": 2,
+    "found": 23,
+    "log_loss": 0.049938586257544375,
+    "missed": 3,
+    "n": 451,
+    "precision": 0.92,
+    "recall": 0.8846153846153846,
+    "unlikely_real": 3
+   },
+   "seed_ranges": {
+    "false_alarms": [
+     2,
+     2
+    ],
+    "found": [
+     25,
+     25
+    ],
+    "unlikely_real": [
+     1,
+     1
+    ]
+   },
+   "with_reads": {
+    "auroc": 0.9832579185520363,
+    "cases": 26,
+    "false_alarms": 2,
+    "found": 25,
+    "log_loss": 0.03251110062836843,
+    "missed": 1,
+    "n": 451,
+    "precision": 0.9259259259259259,
+    "recall": 0.9615384615384616,
+    "unlikely_real": 1
+   }
+  },
+  "note": "BeatAML only; the signature scores are the shipped recipe's own out-of-fold scores, so reads are measured on top of an honest baseline.",
+  "settings": {
+   "false_positive_rate_floor": 0.003,
+   "folds": 5,
+   "found_min_fragments": 5,
+   "prior_strength": 6.0,
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "sensitivity_cap": 0.97,
+   "signature_cut_offs": {
+    "inv16": 0.5,
+    "kmt2a": 0.5,
+    "t15_17": 0.45,
+    "t8_21": 0.5
+   }
+  },
+  "specimens": 451
  },
  "generated": "2026-12-21",
  "grade_sensitivity": [
@@ -3806,7 +4297,7 @@
   "CEBPA_bZIP": "no read evidence is counted for this category",
   "CEBPA_biallelic_or_double": "no read evidence is counted for this category",
   "FLT3_other_TKD_or_JM": "the expression model does not rate this category (cross-validated AUROC below 0.65), and the reads refine a rating but do not create one",
-  "KMT2A_fusion": "no read evidence is counted for this category",
+  "KMT2A_fusion": "the reads of this row are the fusion-junction reads, fitted and measured under `fusions` (scripts/rna_reads/fit_fusion_rates.py), not here",
   "PTPN11_other": "no read evidence is counted for this category",
   "SETBP1": "fewer than 3 carriers among the specimens measured",
   "SMC1A": "the expression model does not rate this category (cross-validated AUROC below 0.65), and the reads refine a rating but do not create one"
