@@ -215,12 +215,12 @@ function FusionVerdict({ p }) {
   return <VerdictBadge v={v} title={`Likelihood ${pct(prob)}: of reference patients whose score was this high, about ${pct(prob)} truly had it.${cut}${cappedAtPossible(p) ? ` ${ceilingNote(p.fusion)}` : ""}`} />;
 }
 
-// Why a signature never reads "likely": how often its flagged rows were real in the cohorts it was checked on.
+// Why a signature never reads "likely": what it did on the cohorts it was checked on (the same counts as the Model accuracy column).
 function ceilingNote(fusion) {
   const ev = VALIDATION.fusions && VALIDATION.fusions[fusion];
   const cohorts = ev ? [[VALIDATION.external.name, ev.tcga], [(VALIDATION.children || {}).name, ev.target]] : [];
-  const parts = cohorts.filter(([, c]) => c && c.found + c.false_alarms > 0).map(([name, c]) => `${Math.round((100 * c.found) / (c.found + c.false_alarms))}% in ${name}`);
-  return `It is never rated above possible: it is only partly visible in expression${parts.length ? `, and the rows it flagged were real only ${parts.join(" and ")}` : ""}.`;
+  const parts = cohorts.filter(([, c]) => c && c.positives > 0).map(([name, c]) => `${name}: found ${c.found} of ${c.positives}, ${alarms(c.false_alarms)}`);
+  return `It is never rated above possible: it is only partly visible in expression${parts.length ? ` (${parts.join("; ")})` : ""}.`;
 }
 
 // The row is drawn from the word it carries (an older report may still say "present" for a signature that now tops out at "possible");
@@ -233,14 +233,15 @@ function fusionRowClass(p) {
 const alarms = (n) => `${n} false alarm${n === 1 ? "" : "s"}`;
 
 // What a fusion signature did on patients it was never built on: how many real cases it found and how many false alarms it raised.
-// Every cohort that has cases is listed (adults and children); a cohort with none says so rather than leaving a gap.
+// The shipped signatures were trained on both cohorts, so each cohort is scored by a copy built without it. Every cohort that has
+// cases is listed (adults and children); a cohort with none says so rather than leaving a gap.
 function FusionRecord({ ev }) {
   const V = VALIDATION;
   const cohorts = [[V.external.name, ev.tcga]].concat(V.children ? [[V.children.name, ev.target]] : []);
   return (
     <div className="small" data-fusion-evidence>
       {cohorts.map(([name, c]) => c
-        ? <div key={name} title={`Checked on ${c.patients} ${name} patients the signature was never built on: it found ${c.found} of the ${c.positives} who have it and raised ${alarms(c.false_alarms)} among the ${c.patients - c.positives} who do not.`}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
+        ? <div key={name} title={`Checked on ${c.patients} ${name} patients with a copy of the signature built without that cohort: it found ${c.found} of the ${c.positives} who have it and raised ${alarms(c.false_alarms)} among the ${c.patients - c.positives} who do not.`}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
         : <div key={name}>{name}: no cases</div>)}
     </div>
   );
@@ -350,7 +351,7 @@ export function Mutations({ report, showAll = false }) {
           </p>
           {fusionShown.length > 0 && (
           <table className="mut">
-            <thead><tr><th>Fusion / karyotype</th><th title="The likelihood to the right, in words: likely 50% or more, possible 20% to 50%, unlikely under 20%">Assessment</th><th>Likelihood</th><th title="AUROC, and how many real cases the signature found and how many false alarms it raised in adults (TCGA-LAML) and in children (TARGET-AML), cohorts it was never built on">Model accuracy</th><th>Confirmatory test</th></tr></thead>
+            <thead><tr><th>Fusion / karyotype</th><th title="The likelihood to the right, in words: likely 50% or more, possible 20% to 50%, unlikely under 20%">Assessment</th><th>Likelihood</th><th title="AUROC (FIMM: a cohort the signature was never built on; CV: cross-validated on the training cohorts), and how many real cases the signature found and how many false alarms it raised in adults (TCGA-LAML) and in children (TARGET-AML), each scored by a copy of the signature built without that cohort">Model accuracy</th><th>Confirmatory test</th></tr></thead>
             <tbody>
               {fusionShown.map((p) => {
                 const ev = fusionEvidence[p.fusion];

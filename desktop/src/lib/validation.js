@@ -4,10 +4,10 @@
 // What the report quotes next to its words. mutationWords covers the mutations whose displayed likelihood was not tuned on TCGA-LAML
 // (all but 8), so its TCGA-LAML column is an independent test. Fusion counts are TCGA-LAML at the signatures' own cut-offs.
 export const VALIDATION = {
-  "generated": "2026-12-20",
+  "generated": "2026-12-21",
   "models": {
     "pipeline/bulk_mutation_predictor.pkl": "78576fb637e6d872069be88859d284c355623eb605c26ec7d4b85f844f1bfe45",
-    "pipeline/bulk_fusion_caller.pkl": "1e89d44b6c4980a3014b2187cffa2d0f21408425a37867260cf2f54bf0fc16fd",
+    "pipeline/bulk_fusion_caller.pkl": "d2accf0551a8a0f70ccf34019af13450239336e549d44bb73bcda2864501b512",
     "desktop/engine/calibration.json": "1ae6e49752eff88e15e91253751dcd1f898b46524b1a29e9f0483c35c3157dc6"
   },
   "cv": {
@@ -44,7 +44,7 @@ export const VALIDATION = {
       },
       "unlikely": {
         "rows": 5567,
-        "mutated": 105
+        "mutated": 103
       }
     }
   },
@@ -66,9 +66,9 @@ export const VALIDATION = {
         "false_alarms": 0
       },
       "target": {
-        "patients": 1493,
+        "patients": 1492,
         "positives": 168,
-        "found": 157,
+        "found": 154,
         "false_alarms": 4
       }
     },
@@ -80,38 +80,38 @@ export const VALIDATION = {
         "false_alarms": 0
       },
       "target": {
-        "patients": 1493,
-        "positives": 212,
-        "found": 186,
-        "false_alarms": 10
+        "patients": 1492,
+        "positives": 211,
+        "found": 196,
+        "false_alarms": 8
       }
     },
     "kmt2a": {
       "tcga": {
         "patients": 151,
-        "positives": 10,
-        "found": 5,
+        "positives": 8,
+        "found": 7,
         "false_alarms": 2
       },
       "target": {
-        "patients": 1493,
+        "patients": 1492,
         "positives": 315,
-        "found": 217,
-        "false_alarms": 27
+        "found": 228,
+        "false_alarms": 32
       }
     },
     "complex_or_del7": {
       "tcga": {
         "patients": 151,
         "positives": 34,
-        "found": 31,
-        "false_alarms": 40
+        "found": 25,
+        "false_alarms": 4
       },
       "target": {
-        "patients": 1495,
-        "positives": 324,
-        "found": 263,
-        "false_alarms": 425
+        "patients": 1494,
+        "positives": 323,
+        "found": 143,
+        "false_alarms": 119
       }
     }
   },

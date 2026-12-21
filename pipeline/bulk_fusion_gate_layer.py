@@ -31,8 +31,8 @@ _FUSION_META = {
     "kmt2a": {"label": "KMT2A rearrangement (11q23)", "test": "KMT2A break-apart FISH / fusion RNA panel",
               "urgent": False, "threshold": 0.50},
     # "ceiling": the highest word the report may use for this signature. Complex karyotype / -7 / del(7q) is only partly visible in
-    # expression: its rows rated 50% or more were truly positive 44% of the time in TCGA-LAML adults (31 found, 40 false alarms) and 38% in
-    # TARGET-AML children (263 found, 425 false alarms), so it is never called and never rated above "possible"
+    # expression: scored by copies built without the cohort it found 25 of 34 TCGA-LAML adults (4 false alarms) and 143 of 323 TARGET-AML
+    # children (119 false alarms), so it is never called and never rated above "possible"
     # (scripts/accuracy_audit, deliverables/ACCURACY_PLAN.md).
     "complex_or_del7": {"label": "Complex karyotype / -7 / del(7q)", "test": "Conventional karyotype + chr7 FISH",
                         "urgent": False, "threshold": 0.55, "ceiling": "possible"},

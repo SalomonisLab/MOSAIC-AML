@@ -1194,7 +1194,7 @@ test("fusionVerdictOf uses the Mutations table's words and bands; the signature'
   assert.equal(R.fusionVerdictOf({ call: "absent" }).text, "absent");
 });
 
-test("fusionVerdictOf: complex karyotype / -7 never reads likely (44% and 38% of its flagged rows were real); the other signatures still can", () => {
+test("fusionVerdictOf: complex karyotype / -7 never reads likely; the other signatures still can", () => {
   const f = (fusion, p, extra = {}) => R.fusionVerdictOf({ fusion, call: "absent", calibrated_probability: p, ...extra });
   assert.deepEqual(f("complex_or_del7", 0.95), { level: "low", text: "possible" });          // capped: a report made before the engine wrote word_ceiling
   assert.deepEqual(f("complex_or_del7", 0.95, { word_ceiling: "possible" }), { level: "low", text: "possible" });
@@ -1222,8 +1222,8 @@ test("Fusion screen: rows read in words, never 'absent' beside 51% or 'present' 
   assert.match(markup, /The signature&#x27;s own screening call: flagged \(the APL screen is set sensitive on purpose/);
   // the capped signature says why in its hover text, with the measured shares from the evidence file
   const FV = (await import("../src/lib/validation.js")).VALIDATION.fusions.complex_or_del7;
-  const share = (c) => Math.round((100 * c.found) / (c.found + c.false_alarms));
-  assert.ok(markup.includes(`It is never rated above possible: it is only partly visible in expression, and the rows it flagged were real only ${share(FV.tcga)}% in TCGA-LAML and ${share(FV.target)}% in TARGET-AML.`));
+  const alarmsOf = (c) => `${c.false_alarms} false alarm${c.false_alarms === 1 ? "" : "s"}`;
+  assert.ok(markup.includes(`It is never rated above possible: it is only partly visible in expression (TCGA-LAML: found ${FV.tcga.found} of ${FV.tcga.positives}, ${alarmsOf(FV.tcga)}; TARGET-AML: found ${FV.target.found} of ${FV.target.positives}, ${alarmsOf(FV.target)}).`));
   assert.equal(markup.split("It is never rated above possible").length - 1, 1);                // and only on that one row
   // drawn like its word: possible is a weak row, not a call, even when an older report says "present" for it
   assert.match(markup, /<tr class="weak-present"><td><b>Complex karyotype/);
@@ -1243,13 +1243,13 @@ test("Fusion screen: each signature quotes what it did on TCGA-LAML; the single-
   assert.match(page, /TCGA-LAML: found 14 of 15, 0 false alarms/);                               // APL
   assert.match(page, /TCGA-LAML: found 10 of 10, 0 false alarms/);                               // inv(16)
   assert.match(page, /TCGA-LAML: found 7 of 7, 0 false alarms/);                                 // t(8;21)
-  assert.match(page, /TCGA-LAML: found 5 of 10, 2 false alarms/);                                // KMT2A: weak, and said so
-  assert.match(page, /TCGA-LAML: found 31 of 34, 40 false alarms/);                              // complex karyotype: many false alarms, said so
+  assert.match(page, /TCGA-LAML: found 7 of 8, 2 false alarms/);                                  // KMT2A: weak, and said so
+  assert.match(page, /TCGA-LAML: found 25 of 34, 4 false alarms/);                               // complex karyotype: a quarter of its cases missed, said so
   // the same signatures on children (TARGET-AML, 1,493 labelled): the larger test, with APL absent from that cohort
-  assert.match(page, /TARGET-AML: found 157 of 168, 4 false alarms/);                            // inv(16)
-  assert.match(page, /TARGET-AML: found 186 of 212, 10 false alarms/);                           // t(8;21)
-  assert.match(page, /TARGET-AML: found 217 of 315, 27 false alarms/);                           // KMT2A
-  assert.match(page, /TARGET-AML: found 263 of 324, 425 false alarms/);                          // complex karyotype
+  assert.match(page, /TARGET-AML: found 154 of 168, 4 false alarms/);                            // inv(16)
+  assert.match(page, /TARGET-AML: found 196 of 211, 8 false alarms/);                           // t(8;21)
+  assert.match(page, /TARGET-AML: found 228 of 315, 32 false alarms/);                           // KMT2A
+  assert.match(page, /TARGET-AML: found 143 of 323, 119 false alarms/);                         // complex karyotype: more than half its cases missed
   assert.match(page, /PML::RARA \(t\(15;17\) APL\)[^]*?TCGA-LAML: found 14 of 15, 0 false alarms TARGET-AML: no cases/);   // APL: TARGET-AML excluded it
   const sc = text(await render("Mutations", { report: fusionReport(rows, { experimental_unvalidated_on_scrna: true }), showAll: true }));
   assert.doesNotMatch(sc, /TCGA-LAML/);

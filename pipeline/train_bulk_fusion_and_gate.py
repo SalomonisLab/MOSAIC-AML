@@ -24,6 +24,10 @@
        - FIMM AML (163 primary AML vs 4 sorted healthy CD34+ BM RNA-seq controls)
 
 Both models use ONLY numpy/scipy/scikit-learn (zero DL runtime, <1 MB each).
+
+Since version 3 the fusion caller is built by scripts/accuracy_audit/train_fusion_pooled.py (BeatAML, TCGA-LAML and TARGET-AML together; same
+features, runtime and cut-offs). The fusion part of this file is the version 2 recipe (BeatAML only), kept for the record and for the gate, which is
+still built here: it refuses to overwrite a version 3 caller unless --overwrite-v3 is given.
 """
 from __future__ import annotations
 
@@ -441,6 +445,12 @@ def _load_gse114868(genes_sym: list[str]):
 
 def main():
     t0 = time.time()
+    if os.path.exists(OUT_FUSION) and "--overwrite-v3" not in __import__("sys").argv:
+        with open(OUT_FUSION, "rb") as _f:
+            _have = str(pickle.load(_f).get("version", ""))
+        if _have.startswith("3"):
+            raise SystemExit(f"{OUT_FUSION} is version {_have}, built by scripts/accuracy_audit/train_fusion_pooled.py. This script builds version 2 "
+                             "(BeatAML only) and would replace it; pass --overwrite-v3 to do that on purpose.")
     print("=== TRAINING BULK FUSION-SIGNATURE + eCNV CALLER (v2) & BULK HEALTHY-MARROW GATE ===", flush=True)
     X_ba, genes_ens, genes_sym, ba_samples, ba_subjects, ba_controls, cl_by_s = _load_beataml()
     X_fimm, fimm_cols, fimm_healthy, fimm_fus_df, fimm_ov = _load_fimm_external(genes_ens, genes_sym)
