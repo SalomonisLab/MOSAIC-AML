@@ -20,6 +20,18 @@ if (mode === "crash") {
   process.exit(1);
 } else if (mode === "silent-exit") {
   process.exit(0);
+} else if (/^flaky-\d+$/.test(String(mode))) {
+  // "flaky-N": the first N starts stop the way an unfinished install makes them stop (Python's standard library not copied yet),
+  // the next one works. The number of starts is kept in attempts.txt next to the run.
+  const f = pidFile("attempts.txt");
+  const n = (fs.existsSync(f) ? Number(fs.readFileSync(f, "utf8")) : 0) + 1;
+  fs.writeFileSync(f, String(n));
+  if (n <= Number(mode.slice(6))) {
+    process.stderr.write("Traceback (most recent call last):\n  File \"mosaic_engine.py\", line 3, in <module>\nModuleNotFoundError: No module named 'urllib'\n");
+    process.exit(1);
+  }
+  emit({ event: "progress", stage: "starting", message: "starting analysis", pct: 2 });
+  emit({ event: "done", run_dir: path.join(outRoot || "", "run") });
 } else if (mode === "hang" || mode === "hang-tree") {
   fs.writeFileSync(pidFile("pid.txt"), String(process.pid));
   if (mode === "hang-tree") {

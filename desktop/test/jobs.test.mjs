@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { runIngest, parseLines, WATCHDOG_MS } = require("../electron/jobs.js");
+const { runIngest, parseLines, WATCHDOG_MS, START_RETRY, MISSING_FILES } = require("../electron/jobs.js");
 
 const ENGINE = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "fake-engine.cjs");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -20,12 +20,12 @@ after(() => { for (const d of TEMP) fs.rmSync(d, { recursive: true, force: true 
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 // Runs the fake engine (node playing Python) through the real runIngest: a real child process, real pipes.
-function run(name, { job = {}, watchdogMs, python = { cmd: process.execPath, args: [] } } = {}) {
+function run(name, { job = {}, watchdogMs, python = { cmd: process.execPath, args: [] }, startRetry } = {}) {
   const outRoot = fs.mkdtempSync(path.join(os.tmpdir(), "jobs-")); TEMP.push(outRoot);
   const events = [];
   let handle;
   const finished = new Promise((resolve) => {
-    handle = runIngest({ python, engine: ENGINE, pipeline: "PIPE-DIR", outRoot, runId: "run", watchdogMs,
+    handle = runIngest({ python, engine: ENGINE, pipeline: "PIPE-DIR", outRoot, runId: "run", watchdogMs, startRetry,
                          job: { kind: "bulk", input: "in.tsv", name, ...job } },
                        (ev) => { events.push(ev); if (ev.event !== "progress") resolve(ev); });
   });
@@ -103,10 +103,68 @@ test("an engine that exits 0 without a result is a failure, not a success", asyn
 });
 
 test("a missing Python is reported as such", async () => {
-  const r = run("ok", { python: { cmd: path.join(os.tmpdir(), "no-such-python.exe"), args: [] } });
+  const r = run("ok", { python: { cmd: path.join(os.tmpdir(), "no-such-python.exe"), args: [] }, startRetry: { tries: 1, waitMs: 1 } });
   const end = await r.finished;
   assert.equal(end.event, "error");
   assert.match(end.message, /could not start Python/);
+});
+
+// ------------------------------------------------------------------------- an update that is still being installed
+// After an update the app can be open before the installer has copied the engine's last files: an analysis started then stopped
+// at once with "ModuleNotFoundError: No module named 'urllib'" (all eight re-runs, 17 seconds before the installer wrote that
+// folder; the same re-run worked a minute later). Such a stop is not the end of the job while there are attempts left.
+const attemptsOf = (r) => Number(fs.readFileSync(path.join(r.outRoot, "attempts.txt"), "utf8"));
+
+test("a job that stops for want of an engine file is started again, says why, and finishes once the files are there", async () => {
+  const r = run("flaky-2", { startRetry: { tries: 6, waitMs: 20 } });
+  const end = await within(r);
+  assert.equal(end.event, "done");
+  assert.equal(attemptsOf(r), 3, "two stops, then the working start");
+  const waiting = r.events.filter((e) => e.event === "progress" && /waiting for the update to finish installing/.test(e.message));
+  assert.deepEqual(waiting.map((e) => e.message), [
+    "waiting for the update to finish installing (attempt 2 of 6)", "waiting for the update to finish installing (attempt 3 of 6)"]);
+  assert.equal(terminal(r.events).length, 1, "the two stops were not reported as failures");
+});
+
+test("the defaults wait about two minutes, and the error class is a missing module or file, not any failure", () => {
+  assert.ok(START_RETRY.tries * START_RETRY.waitMs >= 100000 && START_RETRY.tries * START_RETRY.waitMs <= 180000);
+  for (const m of ["ModuleNotFoundError: No module named 'urllib'", "ImportError: DLL load failed while importing _multiarray_umath",
+                   "could not start Python (C:\\x\\python.exe): spawn C:\\x\\python.exe ENOENT", "python.exe: can't open file 'C:\\x\\mosaic_engine.py': [Errno 2]"]) {
+    assert.ok(MISSING_FILES.test(m), m);
+  }
+  for (const m of ["ValueError: boom", "input not found: x.tsv", "the analysis ended without a result", "MemoryError",
+                   "FileNotFoundError: [Errno 2] No such file or directory: 'in.tsv'"]) {
+    assert.ok(!MISSING_FILES.test(m), m);
+  }
+});
+
+test("a job that keeps stopping that way is given up on, with the engine's own words and what to do", async () => {
+  const r = run("flaky-99", { startRetry: { tries: 3, waitMs: 10 } });
+  const end = await within(r);
+  assert.equal(end.event, "error");
+  assert.match(end.message, /ModuleNotFoundError: No module named 'urllib'/);
+  assert.match(end.message, /wait a minute and run it again/);
+  assert.equal(attemptsOf(r), 3);
+  assert.equal(terminal(r.events).length, 1);
+});
+
+test("a crash that is not a missing file is not tried again", async () => {
+  const r = run("crash", { startRetry: { tries: 5, waitMs: 10 } });
+  const end = await within(r);
+  assert.equal(end.message, "ValueError: boom");
+  assert.ok(!r.events.some((e) => /waiting for the update/.test(e.message || "")), "no waiting message for a real error");
+});
+
+test("cancelling while the job waits for the next attempt ends it at once and starts nothing more", async () => {
+  const r = run("flaky-99", { startRetry: { tries: 50, waitMs: 5000 } });
+  await until(() => r.events.some((e) => /waiting for the update/.test(e.message || "")));
+  r.handle.kill();
+  const end = await within(r, 2000);
+  assert.equal(end.event, "error");
+  assert.match(end.message, /was cancelled/);
+  await sleep(250);
+  assert.equal(attemptsOf(r), 1, "no attempt after the cancel");
+  assert.equal(terminal(r.events).length, 1);
 });
 
 test("B22: WATCHDOG_MS is 60 minutes", () => {
