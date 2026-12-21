@@ -6,7 +6,7 @@ const api = window.mosaic;
 export default function AddPatient({ onClose, onStarted }) {
   const [f, setF] = useState({
     name: "", kind: "sc", input: "", bulkColumn: "", mutations: "", age: "", eln: "",
-    sex: "", wbc: "", blasts_bm: "", blasts_pb: "", induction: "", diseaseStage: "", vcf: "", maf: "", fusions: "", forceAml: false,
+    sex: "", wbc: "", blasts_bm: "", blasts_pb: "", induction: "", diseaseStage: "", vcf: "", maf: "", fusions: "", bam: "", forceAml: false,
   });
   const [bulkCols, setBulkCols] = useState([]);
   const [moreClin, setMoreClin] = useState(false);
@@ -91,7 +91,7 @@ export default function AddPatient({ onClose, onStarted }) {
         </div>
 
         <button type="button" className="btn ghost small" onClick={() => setMoreClin((v) => !v)}>
-          {moreClin ? "Hide extra clinical & sequencing details" : "More clinical & sequencing details (WBC, blasts, sex, VCF/fusions, --force-aml)…"}
+          {moreClin ? "Hide extra clinical & sequencing details" : "More clinical & sequencing details (WBC, blasts, sex, VCF/fusions, RNA reads, --force-aml)…"}
         </button>
 
         {moreClin && (
@@ -139,6 +139,14 @@ export default function AddPatient({ onClose, onStarted }) {
                 </div>
                 {f.fusions && <code className="path" title={f.fusions}>{f.fusions.split(/[\\/]/).pop()}</code>}
               </div>
+            </div>
+            <div className="field" data-bam-field><span>This patient's RNA-seq reads <em>(optional, .bam with its .bai index)</em></span>
+              <div className="pick">
+                <button type="button" className="btn small" onClick={async () => { const p = await api.pickInput("bam"); if (p) setF((x) => ({ ...x, bam: p })); }}><FileUp size={13} /> Choose BAM</button>
+                {f.bam && <button type="button" className="btn ghost small" onClick={() => setF((x) => ({ ...x, bam: "" }))}>Clear</button>}
+              </div>
+              {f.bam && <code className="path" title={f.bam}>{f.bam.split(/[\\/]/).pop()}</code>}
+              <span className="muted small">The reads themselves are checked for hotspot mutations, the NPM1 insertion, FLT3-ITD and truncating variants, and added to the expression result. Takes about a minute; nothing leaves this computer.</span>
             </div>
             <label className="field" style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 }}>
               <input type="checkbox" checked={Boolean(f.forceAml)} onChange={(e) => setF((x) => ({ ...x, forceAml: e.target.checked }))} />

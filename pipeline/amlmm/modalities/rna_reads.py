@@ -1,0 +1,598 @@
+"""Mutation evidence from the patient's own RNA-seq reads.
+
+The expression model (bulk_mutation_predictor) rates ~50 mutation categories from gene expression alone. When the patient's aligned
+RNA reads (a coordinate-sorted, indexed BAM) are available, the reads themselves can show the mutation: a hotspot substitution is
+seen in the reads that cover it, the NPM1 4-base insertion is an insertion in those reads, an FLT3 internal tandem duplication is a
+run of soft-clipped reads that repeat the transcript, and a truncating variant in a loss-of-function gene is a nonsense,
+frameshift or splice-site change that no population database lists.
+
+This module counts that evidence (`extract_evidence`) and folds it into the expression probability (`combine_probability`,
+`apply_to_predictions`). It needs only the Python standard library (the BAM is read by `bam_reader`, which is checked against
+`samtools mpileup`). The catalogue of sites and gene models (`rna_reads_catalogue.json`) and the likelihood ratios
+(`rna_reads_rates.json`) are built from the BeatAML cohort by `scripts/rna_reads/`; nothing is fitted at run time.
+
+Absence of reads counts as evidence against a mutation only for the profile it was measured on (hg38, STAR, 100 bp, paired); on
+any other profile only a positive finding changes a probability, because another aligner or read length can fail to show a
+mutation that is there (TopHat does not align the NPM1 insertion at all).
+"""
+import json
+import math
+import os
+import time
+
+try:
+    from . import bam_reader as B
+except ImportError:                                       # run as a script from this folder
+    import bam_reader as B
+
+SCHEMA = 1
+PIPE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+CATALOGUE_PATH = os.path.join(PIPE, "rna_reads_catalogue.json")
+RATES_PATH = os.path.join(PIPE, "rna_reads_rates.json")
+
+LIKELY_AT = 0.5
+# A likelihood the reads raise is shown as at most this. Against the exome labels the strongest read evidence was right 93-95% of the time
+# (BeatAML cross-validation; the exome misses some real mutations, so the true share is higher), and 81-94% of the time in TCGA-LAML.
+MAX_PROBABILITY = 0.95
+TRUNCATING = ("nonsense", "frameshift", "splice_site", "start_lost")
+_COMP = str.maketrans("ACGTN", "TGCAN")
+_CODON = {}
+for _i, _a in enumerate("TCAG"):
+    for _j, _b in enumerate("TCAG"):
+        for _k, _c in enumerate("TCAG"):
+            _CODON[_a + _b + _c] = "FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"[16 * _i + 4 * _j + _k]
+
+
+class RnaReadsError(Exception):
+    """The reads cannot be used (no index, a build that is not recognised, ...); the message is written for the person running the analysis."""
+
+
+# ---- catalogue and rates -------------------------------------------------------------------------------------------------
+_CACHE = {}
+
+
+def load_catalogue(path=None):
+    p = path or CATALOGUE_PATH
+    if p not in _CACHE:
+        with open(p, "r", encoding="utf-8") as fh:
+            _CACHE[p] = json.load(fh)
+    return _CACHE[p]
+
+
+def load_rates(path=None):
+    p = path or RATES_PATH
+    if p not in _CACHE:
+        with open(p, "r", encoding="utf-8") as fh:
+            _CACHE[p] = json.load(fh)
+    return _CACHE[p]
+
+
+# ---- the sequencing profile ----------------------------------------------------------------------------------------------
+def read_profile(bam, catalogue):
+    """What the reads were made and aligned with, and whether that is the profile the likelihood ratios were measured on."""
+    build, aligner = bam.build(), bam.aligner()
+    lengths, paired = [], 0
+    if build in ("hg38", "hg19"):
+        windows = [(site[build][0], int(site[build][1]) - 1, int(site[build][1])) for site in catalogue["hotspots"] if site.get(build)]
+        if build == "hg38":
+            windows += [(catalogue["npm1"]["chrom"], catalogue["npm1"]["window"][0] - 1, catalogue["npm1"]["window"][1]),
+                        (catalogue["flt3"]["chrom"], catalogue["flt3"]["window"][0] - 1, catalogue["flt3"]["window"][1])]
+            windows += [(m["chrom"], m["cds"][0][0] - 1, m["cds"][0][1]) for m in catalogue["denovo"]["genes"].values()]
+        for chrom, lo, hi in windows:
+            name = bam.resolve_name(chrom)
+            if name is None:
+                continue
+            for read in bam.fetch(name, lo, hi):
+                lengths.append(read.l_seq)
+                paired += 1 if read.flag & B.FLAG_PAIRED else 0
+            if len(lengths) >= 300:
+                break
+    lengths.sort()
+    median = lengths[len(lengths) // 2] if lengths else None
+    need = catalogue["rule"]["validated_profile"]
+    is_paired = bool(lengths and paired / float(len(lengths)) >= need["min_paired_fraction"])
+    validated = bool(build == need["build"] and aligner == need["aligner"] and median is not None and median >= need["min_read_length"] and is_paired)
+    return {"build": build, "aligner": aligner or None, "read_length": median, "paired": is_paired, "validated": validated,
+            "validated_profile": "%s, %s, reads of %d bases or more, paired" % (need["build"], need["aligner"].upper(), need["min_read_length"])}
+
+
+# ---- hotspot substitutions -----------------------------------------------------------------------------------------------
+def _hotspot_evidence(bam, catalogue, build):
+    rule = catalogue["rule"]["hotspot"]
+    q = catalogue["rule"]
+    per_cat = {}
+    for site in catalogue["hotspots"]:
+        coord = site.get(build)
+        if not coord:
+            continue
+        name = bam.resolve_name(coord[0])
+        if name is None:
+            continue
+        pos0 = int(coord[1]) - 1
+        pile = B.pileup(bam, name, pos0, pos0 + 1, min_mapq=site.get("min_mapq", q["min_mapq"]), min_baseq=q["min_baseq"])
+        sc = pile.get(pos0)
+        cat = per_cat.setdefault(site["category"], {"depth": 0, "best": None})
+        if sc is None:
+            continue
+        depth = sc.depth()
+        cat["depth"] = max(cat["depth"], depth)
+        alt, ref = sc.count(coord[3]), sc.count(coord[2])
+        vaf = alt / float(alt + ref) if alt + ref else 0.0
+        called = alt >= rule["min_alt"] and vaf >= rule["min_vaf"]
+        cand = (1 if called else 0, alt, {"alt_reads": alt, "ref_reads": ref, "depth": depth, "vaf": round(vaf, 4),
+                                          "site": "%s:%d %s>%s" % (coord[0], coord[1], coord[2], coord[3]), "called": called})
+        if cat["best"] is None or cand[:2] > cat["best"][:2]:
+            cat["best"] = cand
+    out = {}
+    for cat, v in per_cat.items():
+        best = v["best"][2] if v["best"] else {"alt_reads": 0, "ref_reads": 0, "depth": v["depth"], "vaf": 0.0, "site": None, "called": False}
+        status = "positive" if best["called"] else ("negative" if v["depth"] >= rule["min_depth"] else "low_coverage")
+        entry = {"source": "hotspot", "status": status, "alt_reads": best["alt_reads"], "depth": v["depth"], "vaf": best["vaf"], "site": best["site"]}
+        out[cat] = entry
+    return out
+
+
+# ---- NPM1 exon 12 insertion ----------------------------------------------------------------------------------------------
+def _npm1_evidence(bam, catalogue):
+    n = catalogue["npm1"]
+    rule = catalogue["rule"]["npm1"]
+    name = bam.resolve_name(n["chrom"])
+    if name is None:
+        return {}
+    lo, hi = n["anchors"]
+    pile = B.pileup(bam, name, lo - 1, hi, min_mapq=catalogue["rule"]["min_mapq"], min_baseq=catalogue["rule"]["min_baseq"])
+    ins = sum(sc.insertion_reads(n["insertion_length"]) for sc in pile.values())
+    depth = max([sc.depth() for sc in pile.values()] or [0])
+    vaf = ins / float(depth) if depth else 0.0
+    called = ins >= rule["min_alt"] and vaf >= rule["min_vaf"]
+    status = "positive" if called else ("negative" if depth >= rule["min_depth"] else "low_coverage")
+    return {n["category"]: {"source": "npm1", "status": status, "alt_reads": ins, "depth": depth, "vaf": round(vaf, 4),
+                            "site": "%s:%d-%d insertion of %d bases" % (n["chrom"], lo, hi, n["insertion_length"])}}
+
+
+# ---- FLT3 internal tandem duplication ------------------------------------------------------------------------------------
+class _Flt3(object):
+    """FLT3 exons joined into transcript coordinates, so a duplication that crosses an exon junction is recognised."""
+
+    def __init__(self, cat):
+        self.chrom = cat["chrom"]
+        self.exons = sorted((int(s), int(e), seq.upper()) for s, e, seq in cat["exons"])
+        self.cdna = "".join(x[2] for x in self.exons)
+        self.offsets, o = [], 0
+        for s, e, seq in self.exons:
+            self.offsets.append(o)
+            o += len(seq)
+        self.jm = tuple(cat["jm"])
+        self.window = tuple(cat["window"])
+        self.lo, self.hi = self.exons[0][0] - 5, self.exons[-1][1] + 5
+
+    def to_cdna(self, g):
+        """Transcript index of reference position g (1-based), or None when g is not in a listed exon."""
+        for k, (s, e, _seq) in enumerate(self.exons):
+            if s <= g <= e:
+                return self.offsets[k] + (g - s)
+        return None
+
+    def dup_len(self, clip, side, junction_c, k=16, step=3, maxfiller=24):
+        """Length of the tandem duplication (copy plus any filler bases) when the clipped bases repeat transcript sequence from before
+        the junction, else 0. A clip can begin with a few novel filler bases, so probes are tried from several offsets."""
+        n = len(clip)
+        if n < k:
+            return 0
+        if side == "R":                      # the clip follows the aligned part; junction_c = transcript index of the first clipped base
+            for s in range(0, min(maxfiller, n - k) + 1, step):
+                i = self.cdna.find(clip[s:s + k])
+                while i >= 0:
+                    if 3 <= junction_c - i <= 900:
+                        return junction_c - i + s
+                    i = self.cdna.find(clip[s:s + k], i + 1)
+        else:                                # the clip precedes the aligned part; junction_c = transcript index of the first aligned base
+            for s in range(0, min(maxfiller, n - k) + 1, step):
+                probe = clip[n - s - k:n - s]
+                i = self.cdna.find(probe)
+                while i >= 0:
+                    e = i + k - 1
+                    if 3 <= e - junction_c + 1 <= 900:
+                        return e - junction_c + 1 + s
+                    i = self.cdna.find(probe, i + 1)
+        return 0
+
+
+def _itd_evidence(bam, catalogue):
+    cat = catalogue["flt3"]
+    rule = catalogue["rule"]["itd"]
+    name = bam.resolve_name(cat["chrom"])
+    if name is None:
+        return {}
+    F = _Flt3(cat)
+    lengths = {}
+    depth = 0
+    seen = set()
+    for read in bam.fetch(name, F.window[0] - 1, F.window[1]):
+        if read.flag & (B.FLAG_UNMAPPED | B.FLAG_SECONDARY | B.FLAG_QCFAIL | B.FLAG_SUPPLEMENTARY) or read.mapq < catalogue["rule"]["min_mapq"] or not read.cigar:
+            continue
+        key = (read.qname, read.flag & B.FLAG_FIRST, read.flag & B.FLAG_SECOND, read.pos, tuple(read.cigar))
+        if key in seen:
+            continue
+        seen.add(key)
+        blocks, events, ref = [], [], read.pos + 1                 # 1-based inclusive blocks, like the SAM text the rule was written on
+        qpos = 0
+        for op, n in read.cigar:
+            if op in "M=X":
+                blocks.append((ref, ref + n - 1)); ref += n; qpos += n
+            elif op == "I":
+                events.append((ref - 1, n)); qpos += n
+            elif op in "DN":
+                ref += n
+            elif op == "S":
+                qpos += n
+        if not blocks:
+            continue
+        first_clip = read.cigar[0][1] if read.cigar[0][0] == "S" else 0
+        last_clip = read.cigar[-1][1] if read.cigar[-1][0] == "S" else 0
+        aln_start, aln_end = blocks[0][0], blocks[-1][1]
+        if not (aln_end >= F.lo and aln_start <= F.hi):
+            continue
+        hit = False
+        for p, n in events:
+            if F.jm[0] - 60 <= p <= F.jm[1] + 60 and n >= 6:
+                lengths[n] = lengths.get(n, 0) + 1
+                hit = True
+        if any(b0 <= F.jm[1] and b1 >= F.jm[0] for b0, b1 in blocks):
+            depth += 1
+        if hit:
+            continue
+        seq = None
+        if last_clip >= 12:
+            c0 = F.to_cdna(aln_end)
+            if c0 is not None:
+                seq = B.bases(read)
+                n = F.dup_len(seq[len(seq) - last_clip:], "R", c0 + 1)
+                if n:
+                    lengths[n] = lengths.get(n, 0) + 1
+                    continue
+        if first_clip >= 12:
+            c0 = F.to_cdna(aln_start)
+            if c0 is not None:
+                seq = seq or B.bases(read)
+                n = F.dup_len(seq[:first_clip], "L", c0)
+                if n:
+                    lengths[n] = lengths.get(n, 0) + 1
+    ignore = set(rule["ignore_lengths"])
+    usable = [(n, ln) for ln, n in lengths.items() if ln not in ignore]
+    top_n, top_len = max(usable) if usable else (0, None)
+    frac = top_n / float(depth) if depth else 0.0
+    called = top_n >= rule["min_reads"] and frac >= rule["min_fraction"]
+    status = "positive" if called else ("negative" if depth >= rule["min_depth"] else "low_coverage")
+    return {cat["category"]: {"source": "itd", "status": status, "alt_reads": top_n, "depth": depth, "vaf": round(frac, 4), "itd_length": top_len,
+                              "site": "%s:%d-%d tandem duplication" % (cat["chrom"], F.jm[0], F.jm[1])}}
+
+
+# ---- de novo truncating variants in loss-of-function genes ---------------------------------------------------------------
+class _Gene(object):
+    """Consequence of a substitution or small indel in the canonical transcript of one driver gene (hg38)."""
+
+    def __init__(self, name, model):
+        self.name = name
+        self.chrom = model["chrom"]
+        self.strand = model["strand"]
+        cds = [(int(s), int(e)) for s, e, _x in model["cds"]]
+        self.cds = cds
+        self.exons = sorted((int(s), int(e)) for s, e in model["exons"])
+        self.base = {}
+        for (s, e), (_s, _e, seq) in zip(cds, model["cds"]):          # the stored sequence runs from s - 3 to e + 3
+            for k, b in enumerate(seq.upper()):
+                self.base[s - 3 + k] = b
+        order = sorted(cds) if self.strand == "+" else sorted(cds)[::-1]
+        self.cds_pos, cdna, n = {}, [], 0
+        for s, e in order:
+            for g in (range(s, e + 1) if self.strand == "+" else range(e, s - 1, -1)):
+                self.cds_pos[g] = n
+                b = self.base[g]
+                cdna.append(b if self.strand == "+" else b.translate(_COMP))
+                n += 1
+        self.cdna = "".join(cdna)
+        self.splice = set()
+        for k, (s, e) in enumerate(self.exons):
+            if k > 0:
+                self.splice.update((s - 1, s - 2))
+            if k < len(self.exons) - 1:
+                self.splice.update((e + 1, e + 2))
+
+    def snv(self, pos, ref, alt):
+        """('missense'|'nonsense'|'synonymous'|'start_lost'|'stop_lost'|'splice_site'|'intron'|'refmismatch'|'utr', amino-acid change)"""
+        if pos in self.cds_pos:
+            idx = self.cds_pos[pos]
+            ci = idx // 3
+            c = self.cdna[3 * ci:3 * ci + 3]
+            if len(c) < 3:
+                return "utr", ""
+            a = alt if self.strand == "+" else alt.translate(_COMP)
+            r = ref if self.strand == "+" else ref.translate(_COMP)
+            if c[idx % 3] != r:
+                return "refmismatch", ""
+            c2 = c[:idx % 3] + a + c[idx % 3 + 1:]
+            aa1, aa2 = _CODON.get(c, "?"), _CODON.get(c2, "?")
+            if aa1 == aa2:
+                return "synonymous", ""
+            if aa2 == "*":
+                return "nonsense", "%s%d*" % (aa1, ci + 1)
+            if ci == 0:
+                return "start_lost", ""
+            if aa1 == "*":
+                return "stop_lost", ""
+            return "missense", "%s%d%s" % (aa1, ci + 1, aa2)
+        if pos in self.splice:
+            return "splice_site", ""
+        return "intron", ""
+
+    def indel(self, pos, length, is_ins):
+        """`pos` is the base before the insertion / before the deleted bases. Only the effect on the reading frame is judged."""
+        inside = (pos in self.cds_pos) or ((pos + 1) in self.cds_pos)
+        near_splice = any(p in self.splice for p in (pos, pos + 1, pos + 2 if not is_ins else pos + 1))
+        if not inside and not near_splice:
+            return "intron"
+        if near_splice and not inside:
+            return "splice_site"
+        return "frameshift" if length % 3 else ("inframe_ins" if is_ins else "inframe_del")
+
+
+def _denovo_candidates(bam, catalogue, only=None):
+    """{gene: ([candidates], mean depth over the coding bases)} - every truncating change with enough reads that the population database does not
+    list. A candidate is (reads, fraction, depth, key, description). The cohort filter (`_denovo_calls`) is applied afterwards, so the candidates
+    of a whole cohort can be used to find the changes that recur."""
+    dn = catalogue["denovo"]
+    rule = catalogue["rule"]["denovo"]
+    q = catalogue["rule"]
+    exclude = dn["exclude_set"]
+    out = {}
+    for gname, model in dn["genes"].items():
+        if only is not None and gname not in only:
+            continue
+        name = bam.resolve_name(model["chrom"])
+        if name is None:
+            continue
+        chrom = model["chrom"]
+        gene = _Gene(gname, model)
+        total_depth = 0
+        cds_len = sum(e - s + 1 for s, e in gene.cds)
+        cands = []
+        for (s, e) in gene.cds:
+            pile = B.pileup(bam, name, s - 4, e + 3, min_mapq=q["min_mapq"], min_baseq=q["min_baseq"])
+            for pos0, sc in pile.items():
+                pos = pos0 + 1
+                depth = sc.depth()
+                if s <= pos <= e:
+                    total_depth += depth
+                if depth < rule["min_depth"]:
+                    continue
+                ref = gene.base.get(pos)
+                if ref is not None:
+                    for b in "ACGT":
+                        if b == ref:
+                            continue
+                        n = sc.count(b)
+                        if n < rule["min_alt"]:
+                            continue
+                        vaf = n / float(depth)
+                        f, r = sc.strand(b)
+                        if vaf < rule["min_vaf"] or (rule["both_strands"] and (f < 1 or r < 1)):
+                            continue
+                        kind, aa = gene.snv(pos, ref, b)
+                        if kind not in TRUNCATING:
+                            continue
+                        if kind == "splice_site" and (n < rule["splice_min_alt"] or vaf < rule["splice_min_vaf"]):
+                            continue
+                        key = "snv:%s:%d:%s>%s" % (chrom, pos, ref, b)
+                        if key in exclude:
+                            continue
+                        cands.append((n, round(vaf, 4), depth, key, "%s:%d %s>%s %s%s" % (chrom, pos, ref, b, kind.replace("_", " "), (" " + aa) if aa else "")))
+                for seq, n in sc.ins.items():
+                    if n >= rule["min_alt"] and n / float(depth) >= rule["min_vaf"] and gene.indel(pos, len(seq), True) in TRUNCATING:
+                        cands.append((n, round(n / float(depth), 4), depth, "ins:%s:%d:%s" % (chrom, pos, seq), "%s:%d insertion of %d bases (frameshift)" % (chrom, pos, len(seq))))
+                for ln, n in sc.dels_after.items():
+                    if n >= rule["min_alt"] and n / float(depth) >= rule["min_vaf"] and gene.indel(pos, ln, False) in TRUNCATING:
+                        cands.append((n, round(n / float(depth), 4), depth, "del:%s:%d:%d" % (chrom, pos, ln), "%s:%d deletion of %d bases (frameshift)" % (chrom, pos, ln)))
+        out[gname] = (cands, total_depth / float(cds_len) if cds_len else 0.0)
+    return out
+
+
+def _denovo_calls(found, catalogue):
+    """Evidence per category from the candidates: a candidate that the cohort filter lists (a change seen in at least 1 percent of the
+    BeatAML specimens, i.e. an alignment artefact or an unlisted polymorphism) does not count unless it sits on a hotspot of the catalogue."""
+    dn = catalogue["denovo"]
+    rule = catalogue["rule"]["denovo"]
+    out = {}
+    for gname, (cands, mean_depth) in found.items():
+        chrom = dn["genes"][gname]["chrom"]
+        keep = []
+        for c in cands:
+            parts = c[3].split(":")
+            at = "%s:%s" % (parts[1], parts[2])
+            if c[3] in dn["blacklist_set"] and at not in dn["hot_set"]:
+                continue
+            keep.append(c)
+        cat = dn["categories"][gname]
+        if keep:
+            n, vaf, depth, _key, label = max(keep)
+            out[cat] = {"source": "denovo", "status": "positive", "alt_reads": n, "depth": depth, "vaf": vaf, "site": label, "gene_depth": round(mean_depth, 1)}
+        else:
+            out[cat] = {"source": "denovo", "status": "negative" if mean_depth >= rule["min_gene_depth"] else "low_coverage", "alt_reads": 0,
+                        "depth": None, "vaf": 0.0, "site": None, "gene_depth": round(mean_depth, 1)}
+    return out
+
+
+def _denovo_evidence(bam, catalogue, only=None):
+    return _denovo_calls(_denovo_candidates(bam, catalogue, only), catalogue)
+
+
+def _prepare(catalogue):
+    """Sets built once from the catalogue lists."""
+    dn = catalogue["denovo"]
+    if "exclude_set" not in dn:
+        dn["exclude_set"] = set(dn["exclude"])
+        dn["blacklist_set"] = set(dn["blacklist"])
+        dn["hot_set"] = set(dn["hot_positions"])
+    return catalogue
+
+
+# ---- the whole extraction ------------------------------------------------------------------------------------------------
+def extract_evidence(bam_path, catalogue=None, index_path=None, sources=("hotspot", "npm1", "itd", "denovo"), progress=None, keep_candidates=False):
+    """Count the RNA-read evidence for every category of the catalogue in one BAM; returns a JSON-ready dict.
+
+    {"schema", "catalogue_version", "profile": {...}, "categories": {category: {"source", "status": "positive"|"negative"|"low_coverage",
+    "alt_reads", "depth", "vaf", "site", ...}}, "notes": [...], "seconds"}. With `keep_candidates` the truncating candidates of every gene
+    (before the cohort filter) are returned too, which is how the cohort filter is built from a cohort."""
+    t0 = time.time()
+    cat = _prepare(catalogue or load_catalogue())
+    notes = []
+    candidates = {}
+    say = progress or (lambda *_a: None)
+    try:
+        bam = B.BamFile(bam_path, index_path=index_path)
+    except B.BamError as exc:
+        raise RnaReadsError("This file cannot be read as a BAM alignment file: %s. A CRAM file or an unsorted file is not supported." % exc)
+    with bam:
+        if not bam.has_index():
+            raise RnaReadsError("No index found next to the BAM (expected %s.bai). Create it with `samtools index` so the reads at a few hundred "
+                                "positions can be read without scanning the whole file." % os.path.basename(bam_path))
+        profile = read_profile(bam, cat)
+        build = profile["build"]
+        evidence = {}
+        if build not in ("hg38", "hg19"):
+            notes.append("The genome build was not recognised from the header (chromosome 1 length); no RNA-read evidence was counted.")
+            sources = ()
+        steps = []
+        if "hotspot" in sources:
+            steps.append(("hotspot substitutions", lambda: _hotspot_evidence(bam, cat, build)))
+        scans = [s_ for s_ in ("npm1", "itd", "denovo") if s_ in sources]
+        if scans and not (profile["validated"] and build == "hg38"):
+            notes.append("The NPM1 insertion, FLT3 duplication and gene scans were not run: they are defined on %s." % profile["validated_profile"])
+        elif scans:
+            if "npm1" in scans:
+                steps.append(("NPM1 insertion", lambda: _npm1_evidence(bam, cat)))
+            if "itd" in scans:
+                steps.append(("FLT3 tandem duplication", lambda: _itd_evidence(bam, cat)))
+            if "denovo" in scans:
+                if keep_candidates:
+                    def _dn():
+                        found = _denovo_candidates(bam, cat)
+                        candidates.update({g: {"mean_depth": round(v[1], 1), "candidates": [list(c) for c in v[0]]} for g, v in found.items()})
+                        return _denovo_calls(found, cat)
+                    steps.append(("truncating variants in loss-of-function genes", _dn))
+                else:
+                    steps.append(("truncating variants in loss-of-function genes", lambda: _denovo_evidence(bam, cat)))
+        for k, (label, fn) in enumerate(steps):
+            say(label, k / float(len(steps)))
+            try:
+                evidence.update(fn())
+            except Exception as exc:                    # one source failing must not lose the others
+                notes.append("%s could not be counted: %s" % (label, exc))
+        say("done", 1.0)
+    out = {"schema": SCHEMA, "catalogue_version": cat.get("version"), "profile": profile, "categories": evidence, "notes": notes,
+           "seconds": round(time.time() - t0, 1)}
+    if keep_candidates:
+        out["denovo_candidates"] = candidates
+    return out
+
+
+# ---- combining the reads with the expression probability ----------------------------------------------------------------------
+def _logit(p):
+    p = min(max(float(p), 1e-4), 1 - 1e-4)
+    return math.log(p / (1 - p))
+
+
+def _sigmoid(x):
+    return 1.0 / (1.0 + math.exp(-max(min(x, 30.0), -30.0)))
+
+
+def combine_probability(p_expression, entry, rate, validated, prevalence=None):
+    """(probability, log likelihood ratio used) after the reads are taken into account.
+
+    A positive finding multiplies the odds by the category's positive likelihood ratio. Absence of reads multiplies them by the negative
+    ratio, but only on the validated profile and only when the position was covered; a low-coverage category changes nothing. A category the
+    expression model cannot rate (`p_expression` None) starts from `prevalence`, the share of carriers in the training cohort. A positive finding
+    raises a likelihood to at most MAX_PROBABILITY (or leaves it where it was, when expression alone already gave more)."""
+    if entry is None or rate is None:
+        return p_expression, 0.0
+    status = entry.get("status")
+    if status == "positive":
+        llr = math.log(rate["lr_positive"])
+    elif status == "negative" and validated:
+        llr = math.log(rate["lr_negative"])
+    else:
+        return p_expression, 0.0
+    base = p_expression if p_expression is not None else prevalence
+    if base is None:
+        return p_expression, 0.0
+    p = _sigmoid(_logit(base) + llr)
+    if llr > 0:
+        p = min(p, max(MAX_PROBABILITY, base))         # evidence for a mutation never lowers a likelihood, and never raises it past the ceiling
+    return p, llr
+
+
+def describe(entry):
+    """One plain sentence about what the reads show, for the report."""
+    s = entry.get("status")
+    site = entry.get("site") or "the site"
+    if s == "positive":
+        return "%d of %s RNA reads show the change (%s, %.1f%%)" % (entry["alt_reads"], entry["depth"] if entry.get("depth") is not None else "?", site, 100.0 * (entry.get("vaf") or 0.0))
+    if s == "negative":
+        return "RNA reads cover the site (%s reads) and do not show the change" % (entry.get("depth") if entry.get("depth") is not None else "enough")
+    return "too few RNA reads cover the site to say"
+
+
+def apply_to_predictions(preds, evidence, rates=None, prevalence=None):
+    """Fold the read evidence into the mutation prediction records in place; returns a summary dict for the report.
+
+    `preds` are the records of `bulk_mutation_result` (key "mutation"); `prevalence` maps category -> carrier share in the training cohort
+    (used for a category the expression model abstains on). A record that gets read evidence keeps the expression-only likelihood in
+    `expression_probability` and carries the evidence in `read_evidence`."""
+    rates = rates or load_rates()
+    cats = rates["categories"]
+    validated = bool(evidence.get("profile", {}).get("validated"))
+    changed, counted = 0, 0
+    for r in preds or []:
+        cat = r.get("mutation")
+        entry = (evidence.get("categories") or {}).get(cat)
+        rate = cats.get(cat)
+        if entry is None or rate is None:
+            continue
+        counted += 1
+        p0 = r.get("calibrated_probability")
+        p, llr = combine_probability(p0, entry, rate, validated, (prevalence or {}).get(cat))
+        info = {"status": entry["status"], "source": entry["source"], "alt_reads": entry.get("alt_reads"), "depth": entry.get("depth"),
+                "vaf": entry.get("vaf"), "site": entry.get("site"), "log_likelihood_ratio": round(llr, 3), "sentence": describe(entry)}
+        if rate.get("auroc_with_reads") is not None:
+            info["auroc_with_reads"] = rate["auroc_with_reads"]       # cross-validated on BeatAML, for the category as a whole
+        r["read_evidence"] = info
+        if llr != 0.0 and p is not None:
+            r["expression_probability"] = p0
+            r["calibrated_probability"] = round(p, 4)
+            r["calibration_scope"] = "expression+reads"
+            r["calibration_basis"] = ("chance this is mutated, from expression and the patient's RNA reads: %s. Expression alone gave %s."
+                                      % (info["sentence"], ("%.0f%%" % (100 * p0)) if p0 is not None else "no rating"))
+            r["expression_call"] = r.get("call")
+            r["call"] = "present" if p >= LIKELY_AT else "absent"          # the same 50 percent the report's word "likely" starts at
+            if str(r.get("confidence", "")).startswith("abstain"):
+                r["expression_confidence"] = r["confidence"]
+                r["confidence"] = "ok"
+            changed += 1
+    return {"validated_profile": validated, "categories_with_reads": counted, "probabilities_changed": changed}
+
+
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) < 2:
+        print("usage: rna_reads.py <bam> [output.json] [--sources hotspot,npm1,itd,denovo]")
+        sys.exit(2)
+    src = ("hotspot", "npm1", "itd", "denovo")
+    if "--sources" in sys.argv:
+        src = tuple(sys.argv[sys.argv.index("--sources") + 1].split(","))
+    ev = extract_evidence(sys.argv[1], sources=src, progress=lambda *a: sys.stderr.write("%s %.0f%%\n" % (a[0], 100 * a[1])))
+    text = json.dumps(ev, indent=1)
+    if len(sys.argv) > 2 and not sys.argv[2].startswith("--"):
+        with open(sys.argv[2], "w") as fh:
+            fh.write(text)
+    else:
+        print(text)

@@ -1301,3 +1301,87 @@ test("Mutations: a table says how often each word was right, from the measured r
   assert.doesNotMatch(text(await render("Mutations", { report: v2({ calibration: { method: "oof_platt" }, mutation_predictions: [srow("FLT3_ITD", 0.91, { source: "cohort adapter (32266596)" })] }) })), /Mutation really there/);
   assert.doesNotMatch(text(await render("Mutations", { report: v2({ calibration: { method: "oof_platt" }, mutation_predictions: [srow("FLT3_ITD", 0.91, { source: "bulk_rna (BeatAML-trained, variant-level) re-referenced to cohort" })] }) })), /Mutation really there/);
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// v0.2.6: RNA-read evidence. A patient's own aligned reads can raise or lower a mutation's likelihood; the table says so.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const READ_SEEN = { status: "positive", log_likelihood_ratio: 2.1, sentence: "6 of 40 reads at DNMT3A R882 carry the change (15%)" };
+const READ_NOT = { status: "negative", log_likelihood_ratio: -1.2, sentence: "0 of 60 reads at KRAS G12 carry the change" };
+const READ_THIN = { status: "low_coverage", log_likelihood_ratio: 0, sentence: "only 4 reads cover the site; too few to say" };
+const readsReport = (rr, rows) => labelReport(rows || [
+  lrow("DNMT3A_R882", "present", 0.88, { expression_probability: 0.31, read_evidence: READ_SEEN, calibration_scope: "expression+reads" }),
+  lrow("KRAS_G12", "absent", 0.06, { expression_probability: 0.22, read_evidence: READ_NOT, calibration_scope: "expression+reads" }),
+  lrow("WT1", "absent", 0.25, { expression_probability: 0.25, read_evidence: READ_THIN }),
+  lrow("FLT3_ITD", "present", 0.7),
+], rr === undefined ? {} : { rna_reads: rr });
+
+test("v0.2.6: mutationRows carries the read evidence and the expression-only likelihood; a row with no reads has neither", () => {
+  const rows = R.mutationRows(readsReport());
+  const by = (c) => rows.find((r) => r.category === c);
+  assert.equal(by("DNMT3A_R882").reads.status, "positive");
+  assert.equal(by("DNMT3A_R882").expressionProbability, 0.31);
+  assert.equal(by("KRAS_G12").reads.status, "negative");
+  assert.equal(by("FLT3_ITD").reads, null);
+  assert.equal(by("FLT3_ITD").expressionProbability, null);
+  // a malformed value is ignored rather than shown
+  const odd = R.mutationRows(labelReport([lrow("TET2", "present", 0.6, { read_evidence: "yes", expression_probability: "x" })]));
+  assert.equal(odd[0].reads, null);
+  assert.equal(odd[0].expressionProbability, null);
+});
+
+test("v0.2.6: each row says whether the RNA reads show its mutation, and the hover gives the sentence and the expression-only likelihood", async () => {
+  const ui = await loadUi();
+  const markup = html(ui, ui.createElement(ui.Mutations, { report: readsReport({ available: true, profile: { validated: true }, categories_with_reads: 3, probabilities_changed: 2, notes: [] }), showAll: true }));
+  const page = text(markup);
+  assert.match(page, /DNMT3A reads show it/);
+  assert.match(page, /KRAS reads do not/);
+  assert.match(page, /WT1 reads too thin/);
+  assert.match(page, /Mutations predicted from expression and RNA reads/);
+  assert.match(markup, /6 of 40 reads at DNMT3A R882 carry the change \(15%\)\. Expression alone gave 31%\./);
+  assert.match(markup, /only 4 reads cover the site; too few to say\. Expression alone gave 25%\. This did not change the likelihood\./);
+  // FLT3 ITD had no read evidence: no chip on its row
+  assert.equal((markup.match(/data-reads-chip/g) || []).length, 3);
+});
+
+test("v0.2.6: the Summary says where the mutation lines came from when the RNA reads were used", () => {
+  const line = (extra, rows) => summaryFindings(modelReport({ mutation_predictions: rows, ...extra })).find((s) => /mutation|No mutation/i.test(s) && !/Midostaurin|remission|Survival/i.test(s));
+  const used = { rna_reads: { available: true, profile: { validated: true }, categories_with_reads: 5, probabilities_changed: 2 } };
+  assert.equal(line(used, [lrow("KRAS_G12", "present", 0.04)]), "No mutation reached 20% likelihood from expression and RNA reads.");
+  assert.equal(line(used, []), "No mutation was called from expression and RNA reads.");
+  assert.equal(line({}, [lrow("KRAS_G12", "present", 0.04)]), "No mutation reached 20% likelihood from expression.");
+  assert.equal(line({ rna_reads: { available: false, reason: "No index." } }, [lrow("KRAS_G12", "present", 0.04)]), "No mutation reached 20% likelihood from expression.");
+});
+
+test("v0.2.6: a report with no read evidence looks exactly as before: no chip, no note", async () => {
+  const ui = await loadUi();
+  const rep = labelReport([lrow("FLT3_ITD", "present", 0.91), lrow("KRAS_G12", "present", 0.04)]);
+  const markup = html(ui, ui.createElement(ui.Mutations, { report: rep, showAll: true }));
+  assert.doesNotMatch(markup, /data-reads-chip|data-reads-note/);
+  assert.doesNotMatch(text(markup), /RNA reads/);
+});
+
+test("v0.2.6: the note says how many likelihoods the reads changed, and whether absence of reads counts", async () => {
+  const good = text(await render("Mutations", { report: readsReport({ available: true, source: "patient.bam", profile: { validated: true, build: "hg38", aligner: "star" }, categories_with_reads: 12, probabilities_changed: 9, notes: [] }) }));
+  assert.match(good, /Mutations predicted from expression and RNA reads/);
+  assert.match(good, /RNA reads checked \(patient\.bam\): they changed 9 of the 12 likelihoods they can speak to\./);
+  assert.match(good, /A likelihood the reads raise is shown as at most 95%\. The Model accuracy column is for expression alone; the table at the end of this section shows what the reads add\./);
+  assert.match(good, /match the profile the method was measured on, so reads that do not show a mutation also lower its likelihood/);
+  const other = text(await render("Mutations", { report: readsReport({ available: true, source: "tcga.bam", profile: { validated: false, validated_profile: "hg38, STAR, 100-base paired reads" }, categories_with_reads: 5, probabilities_changed: 2, notes: ["Aligned to hg19, so only the hotspot sites were read."] }) }));
+  assert.match(other, /not on the profile the method was measured on \(hg38, STAR, 100-base paired reads\), so only reads that show a mutation raise a likelihood; reads that do not show one change nothing\./);
+  assert.match(other, /Aligned to hg19, so only the hotspot sites were read\./);
+  assert.doesNotMatch(other, /also lower its likelihood/);
+});
+
+test("v0.2.6: when the BAM could not be read the page says so plainly, shows the plain reason with no file path, and keeps the expression-only table", async () => {
+  const rep = readsReport({ available: false, reason: "The file C:\\Users\\Someone\\data\\p1.bam has no index (.bai) next to it, so it cannot be searched." }, [lrow("FLT3_ITD", "present", 0.7)]);
+  const markup = html(await loadUi(), (await loadUi()).createElement((await loadUi()).Mutations, { report: rep }));
+  const page = text(markup);
+  assert.match(markup, /data-reads-note/);
+  assert.match(page, /The RNA reads were not used\./);
+  assert.match(page, /has no index \(\.bai\) next to it/);
+  assert.match(page, /The likelihoods below are from expression alone\./);
+  assert.match(page, /Mutations predicted from expression(?! and)/);
+  assert.doesNotMatch(page, /C:\\Users\\Someone/);
+  assert.match(page, /FLT3 ITD likely .*70%/);
+});

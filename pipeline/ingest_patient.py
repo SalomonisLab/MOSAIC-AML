@@ -928,13 +928,16 @@ def _supplied_flags(categories, present_truth, supplied=None):
     return out
 
 
-def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None, age=None, supplied=None):
+def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None, age=None, supplied=None, read_evidence=None):
     """PRIMARY mutation caller: predict ~50 variant-level categories from a LINEAR gene-expression Series
     (a single-cell bulk-equivalent with ref='sc', or an uploaded bulk sample with ref='beataml').
     Returns (predictions_list, caller_meta, AgentResult) or (None, None, None) if the model isn't available.
 
     `supplied` is `_supplied_evidence(...)`: with it, a variant that says where it is marks only the category it falls in;
-    without it (a caller that has only a token list) a bare gene token marks every category of the gene."""
+    without it (a caller that has only a token list) a bare gene token marks every category of the gene.
+
+    `read_evidence` is `_rna_read_evidence(...)`: when the patient's RNA reads were counted, the evidence is folded into the likelihoods
+    here, right after the calibration and before anything downstream reads them."""
     if not os.path.exists(BULK_PKL):
         return None, None, None
     BP = BulkMutationPredictor.load(BULK_PKL)
@@ -959,6 +962,20 @@ def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None, age
         preds, cal_meta = _calu.calibrate_predictions(preds, _cal_doc)
     except Exception as _ce:
         print("WARN in-pipeline mutation calibration skipped: %s" % _ce, file=sys.stderr)
+    reads_meta = None
+    if read_evidence and read_evidence.get("available"):
+        try:
+            from amlmm.modalities import rna_reads as _rr
+            prevalence = {c: m["n_pos"] / float(m["n_total"]) for c, m in BP.models.items() if m.get("n_total")}
+            applied = _rr.apply_to_predictions(preds, read_evidence["evidence"], _rr.load_rates(), prevalence)
+            ev = read_evidence["evidence"]
+            reads_meta = {"available": True, "source": read_evidence.get("source"), "profile": ev.get("profile"), "notes": ev.get("notes") or [],
+                          "seconds": ev.get("seconds"), "catalogue_version": ev.get("catalogue_version"), **applied}
+        except Exception as _re:
+            print("WARN RNA-read evidence skipped: %s" % _re, file=sys.stderr)
+            reads_meta = {"available": False, "reason": "The RNA-read evidence could not be combined with the expression result: %s: %s" % (type(_re).__name__, _re)}
+    elif read_evidence:
+        reads_meta = {"available": False, "reason": read_evidence.get("reason"), "source": read_evidence.get("source")}
     n_called = sum(1 for p in preds if p["call"] == "present" and p["confidence"] == "ok")
     _inp = "uploaded bulk RNA" if ref != "sc" else "the sample's single-cell bulk-equivalent"
     caller_meta = {"mode": "bulk_variant_primary", "caller": "BulkMutationPredictor", "input": ref,
@@ -968,6 +985,8 @@ def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None, age
                            "(BeatAML-trained, rank-normalized cross-platform). Predicted, not sequenced: "
                            "high-confidence 'present' calls are leads to confirm by sequencing. Weak "
                            "categories (CV AUROC < 0.65) are marked abstain." % _inp}
+    if reads_meta is not None:
+        caller_meta["rna_reads"] = reads_meta
     if adapter_summary is not None:
         caller_meta["cohort_adapter"] = adapter_summary
         if BP.cohort_adapter is not None and adapter_summary.get("applied") is not False:
@@ -1027,6 +1046,38 @@ def bulk_mutation_result(expr_linear, present_truth, ref="sc", adapter=None, age
     res = AgentResult("bulk_mutation", "predictive", "honest_cv", "independent",
                       status="ok", evidence=ev, opinion=op)
     return preds, caller_meta, res
+
+
+def _rna_read_evidence(args, run_dir):
+    """The patient's RNA-read evidence: counted from `--bam`, or loaded from `--read-evidence` (a file written by rna_reads.py, e.g. on a
+    cluster). None when no reads were given; {"available": False, "reason": ...} when they could not be used, so the analysis still
+    completes and the report says why; otherwise {"available": True, "evidence": {...}, "source": file name}."""
+    bam, ev_path = getattr(args, "bam", None), getattr(args, "read_evidence", None)
+    if not (bam or ev_path):
+        return None
+    source = _source_name(bam or ev_path)
+    try:
+        from amlmm.modalities import rna_reads as RR
+        if ev_path:
+            with open(ev_path, "r", encoding="utf-8") as fh:
+                ev = json.load(fh)
+            if not isinstance(ev, dict) or ev.get("schema") != RR.SCHEMA or not isinstance(ev.get("categories"), dict) or not isinstance(ev.get("profile"), dict):
+                raise RR.RnaReadsError("This is not an RNA-read evidence file written by this version (schema %s expected)." % RR.SCHEMA)
+        else:
+            _status(run_dir, "running", "rna_reads", "counting mutation evidence in the RNA reads (about a minute)")
+            ev = RR.extract_evidence(bam)
+        try:
+            os.makedirs(run_dir, exist_ok=True)
+            with open(os.path.join(run_dir, "rna_read_evidence.json"), "w", encoding="utf-8") as fh:
+                json.dump(ev, fh, separators=(",", ":"))
+        except OSError:
+            pass
+        return {"available": True, "evidence": ev, "source": source}
+    except Exception as exc:                          # the analysis goes on without the reads
+        from amlmm.modalities import rna_reads as RR2
+        reason = str(exc) if isinstance(exc, RR2.RnaReadsError) else "%s: %s" % (type(exc).__name__, exc)
+        print("WARN RNA reads not used: %s" % reason, file=sys.stderr)
+        return {"available": False, "reason": reason, "source": source}
 
 
 def genetic_result(present, unknown, eln):
@@ -1315,10 +1366,12 @@ def main_bulk(args, cfg, run_dir, sample_key):
             drug_summary = {"available": False, "gated": True, "reason": gate_reason}
             survival = {"available": False, "gated": True, "reason": gate_reason}
         else:
+            read_ev = _rna_read_evidence(args, run_dir)
             _status(run_dir, "running", "mutation_calling", "predicting drivers + fusion signatures from bulk RNA (primary)")
             mut_preds, mut_caller, _ = bulk_mutation_result(ser, sequenced_all, ref=args.bulk_ref,
                                                             adapter=args.cohort_adapter, age=args.age,
-                                                            supplied=_supplied_evidence(manual_raw_tokens, seq_summary))
+                                                            supplied=_supplied_evidence(manual_raw_tokens, seq_summary),
+                                                            read_evidence=read_ev)
             if mut_preds is None:
                 raise RuntimeError("bulk mutation predictor not found (pipeline/bulk_mutation_predictor.pkl)")
             top_present = [p["mutation"] for p in mut_preds
@@ -1479,6 +1532,7 @@ def main_bulk(args, cfg, run_dir, sample_key):
             "panel": bulk_panel_entries,
             "sequencing_ingest": seq_summary,
             "mutation_predictions": mut_preds, "mutation_caller": mut_caller,
+            "rna_reads": (mut_caller or {}).get("rna_reads"),     # what the patient's RNA reads added (None: no BAM given)
             "bulk_fusion_predictions": bulk_fusions,
             "treatment_panel": panels.get("treatments"),           # therapy hypotheses (research decision support)
             "tests_panel": panels.get("tests"),                    # what to sequence/order to close the loop
@@ -1532,6 +1586,9 @@ def main():
     ap.add_argument("--vcf", default=None, help="optional somatic DNA variant file (.vcf / .vcf.gz)")
     ap.add_argument("--maf", default=None, help="optional somatic DNA variant file (.maf / .tsv)")
     ap.add_argument("--fusions", default=None, help="optional RNA-seq fusion TSV (Arriba or STAR-Fusion)")
+    ap.add_argument("--bam", default=None, help="optional coordinate-sorted, indexed RNA-seq BAM of the same patient: the reads themselves are "
+                                                "checked for the hotspot mutations, the NPM1 insertion, FLT3-ITD and truncating variants")
+    ap.add_argument("--read-evidence", default=None, help="optional RNA-read evidence file already counted from a BAM (rna_reads.py), used instead of --bam")
     ap.add_argument("--eln", default=None, help="optional ELN risk label")
     ap.add_argument("--age", type=float, default=None, help="optional age at diagnosis (years), used by the survival layer")
     ap.add_argument("--sex", default=None, help="optional sex (Male/Female), used by the survival layer")
@@ -1707,7 +1764,8 @@ def main():
             try:
                 mut_preds, mut_caller, mut_res = bulk_mutation_result(pb_equiv, sequenced_all, ref="sc",
                                                                       adapter=args.cohort_adapter, age=args.age,
-                                                                      supplied=_supplied_evidence(manual_raw_tokens, seq_summary))
+                                                                      supplied=_supplied_evidence(manual_raw_tokens, seq_summary),
+                                                                      read_evidence=_rna_read_evidence(args, run_dir))
             except Exception as _e:
                 print("WARN bulk mutation caller skipped: %s" % _e, file=sys.stderr)
             # Always build sequenced therapy/test panels even if expression mutation caller fails (Round 7 M8)
@@ -1835,6 +1893,7 @@ def main():
             "sequencing_ingest": seq_summary,
             "mutation_predictions": mut_preds,        # PRIMARY variant-level mutation caller (bulk-equivalent)
             "mutation_caller": mut_caller,
+            "rna_reads": (mut_caller or {}).get("rna_reads"),     # what the patient's RNA reads added (None: no BAM given)
             "bulk_fusion_predictions": bulk_fusions_sc,
             "treatment_panel": (panels or {}).get("treatments"),   # therapy hypotheses (research decision support)
             "tests_panel": (panels or {}).get("tests"),            # what to sequence/order to close the loop

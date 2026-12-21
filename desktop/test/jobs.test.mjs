@@ -79,6 +79,15 @@ test("free-text values that start with a hyphen reach the engine as --flag=value
   assert.ok(argvOf(dash.events).includes("--name=-1"));
 });
 
+test("the patient's RNA-read file reaches the engine as --bam=path, also when it starts with a hyphen, and is left out when there is none", async () => {
+  const withBam = run("ok", { job: { bam: "-reads/P1.bam" } });
+  await withBam.finished;
+  assert.ok(argvOf(withBam.events).includes("--bam=-reads/P1.bam"));
+  const without = run("ok");
+  await without.finished;
+  assert.ok(!argvOf(without.events).some((a) => a.startsWith("--bam")));
+});
+
 test("a crash ends the job once, with the last line the engine wrote to stderr", async () => {
   const r = run("crash");
   const end = await r.finished;

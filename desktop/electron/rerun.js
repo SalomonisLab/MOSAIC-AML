@@ -6,7 +6,7 @@ const { cleanVersion, compareVersions } = require("./version");
 const { summaryFromReport } = require("./store");
 
 // Every file a patient's analysis reads. A re-run needs all of them to still be where they were.
-const INPUT_KEYS = ["input", "vcf", "maf", "fusions"];
+const INPUT_KEYS = ["input", "vcf", "maf", "fusions", "bam"];
 
 // patients: store.list() entries (each has state and analyzedWith). A patient is offered a re-run when its result is finished
 // and was made by an older version, or by a version that was never recorded. One made by this version or a newer one is left

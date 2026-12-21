@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { CheckCircle2, CircleAlert, FlaskConical, Info, AlertTriangle } from "lucide-react";
 import { mutationRows, summaryLines, remission, drugsOf, drugCautions, survivalCurve, compositionOf, compositionUnavailableOf, referenceMismatchOf, consensusOf, sequencingOf, isUnusedVariant, UNUSED_LABEL, NOT_ASSESSED_LABEL, bulkFusionsOf, fusionVerdictOf, cappedAtPossible, LIKELY_AT, POSSIBLE_AT, urgentConfirmOf, inputQcOf, gateExternalOf, describeFailure, baseName, stripPaths, pct, num, splitCategory } from "../lib/report.js";
 import { VALIDATION } from "../lib/validation.js";
+import { READS_EVIDENCE } from "../lib/readsEvidence.js";
 import { LikelihoodBar, SurvivalChart, FractionBars } from "../components/Charts.jsx";
 import { ReportBanners } from "../components/ReportMeta.jsx";
 
@@ -199,6 +200,37 @@ function Verdict({ r }) {
   return <VerdictBadge v={v} title={title} />;
 }
 
+// The row's RNA-read evidence: seen, not seen, or too thin to say. The hover text is the sentence the engine wrote, and what expression alone said.
+function ReadsChip({ r }) {
+  const e = r.reads;
+  if (!e) return null;
+  const text = e.status === "positive" ? "reads show it" : e.status === "negative" ? "reads do not" : "reads too thin";
+  const alone = r.expressionProbability !== null ? ` Expression alone gave ${pct(r.expressionProbability)}.` : "";
+  const unchanged = e.log_likelihood_ratio === 0 ? " This did not change the likelihood." : "";
+  return <span className={`chip ${e.status === "positive" ? "ok" : (e.status === "low_coverage" ? "warn" : "")}`} data-reads-chip title={`${stripPaths(String(e.sentence || ""))}.${alone}${unchanged}`}>{text}</span>;
+}
+
+// One line above the Mutations table: were the patient's RNA reads used, on what profile, and what did they change.
+export function ReadsNote({ report }) {
+  const rr = report && report.rna_reads;
+  if (!rr || typeof rr !== "object") return null;
+  if (!rr.available) {
+    return <div className="warn-box" role="alert" data-reads-note><AlertTriangle size={15} /><span><b>The RNA reads were not used.</b> {stripPaths(String(rr.reason || "They could not be read."))} The likelihoods below are from expression alone.</span></div>;
+  }
+  const p = rr.profile || {};
+  const changed = num(rr.probabilities_changed) ?? 0, n = num(rr.categories_with_reads) ?? 0;
+  return (
+    <p className="muted small" data-reads-note>
+      <b>RNA reads checked</b>{rr.source ? ` (${stripPaths(String(rr.source))})` : ""}: they changed {changed} of the {n} likelihoods they can speak to.
+      {p.validated
+        ? " These reads match the profile the method was measured on, so reads that do not show a mutation also lower its likelihood."
+        : ` These reads are not on the profile the method was measured on (${p.validated_profile || "hg38, STAR, 100-base paired reads"}), so only reads that show a mutation raise a likelihood; reads that do not show one change nothing.`}
+      {(Array.isArray(rr.notes) ? rr.notes : []).map((t, i) => <span key={i}> {stripPaths(String(t))}</span>)}
+      {" "}A likelihood the reads raise is shown as at most 95%. The Model accuracy column is for expression alone; the table at the end of this section shows what the reads add.
+    </p>
+  );
+}
+
 function VerdictBadge({ v, title }) {
   if (v.level === "medium") return <span className="call yes" title={title}><CheckCircle2 size={14} /> {v.text}</span>;
   if (v.level === "low") return <span className="call weak" title={title}><CircleAlert size={14} /> {v.text}</span>;
@@ -301,6 +333,50 @@ export function WordAccuracy() {
   );
 }
 
+// What the RNA reads add, measured: the same words on the BeatAML specimens that have an RNA BAM (cross-validated) and on TCGA-LAML (a cohort
+// with another aligner and shorter reads, where only a finding that shows a mutation counts), expression alone beside expression with reads.
+export function ReadsAccuracy() {
+  const E = READS_EVIDENCE;
+  const WORDS = ["likely", "possible", "unlikely"];
+  const cohorts = [E.beataml, E.tcga].filter(Boolean);
+  const unit = (c) => (c.specimens ? `${c.specimens.toLocaleString("en-US")} specimens` : `${c.cases.toLocaleString("en-US")} patients`);
+  const never = (w) => `${(100 * (1 - w.carriers / w.rows)).toFixed(1)}%`;
+  const falseLikely = (w) => w.likely.rows - w.likely.mutated;
+  const cell = (key, w, word) => {
+    const t = w[word];
+    return (
+      <td key={key}>
+        {outOf(t.mutated, t.rows)}
+        <div className="muted small" title={`${w.carriers.toLocaleString("en-US")} real mutations among these rows; this word was given to ${t.mutated.toLocaleString("en-US")} of them`}>holds {outOf(t.mutated, w.carriers)} of all real mutations</div>
+      </td>
+    );
+  };
+  return (
+    <div className="word-accuracy" data-reads-accuracy>
+      <table className="mut">
+        <thead>
+          <tr><th rowSpan={2}>Rated</th>{cohorts.map((c) => <th key={c.name} colSpan={2}>Mutation really there, {c.name} ({unit(c)}{c === E.tcga ? ", independent; positive findings only" : ""})</th>)}</tr>
+          <tr>{cohorts.map((c) => [<th key={`${c.name}-e`}>expression alone</th>, <th key={`${c.name}-r`}>with RNA reads</th>])}</tr>
+        </thead>
+        <tbody>
+          {WORDS.map((word) => (
+            <tr key={word}>
+              <td><b>{word}</b> <span className="muted small">{BAND_TEXT[word]}</span></td>
+              {cohorts.map((c) => [cell(`${c.name}-e`, c.expression, word), cell(`${c.name}-r`, c.reads, word)])}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted small" data-reads-baseline>
+        Rows rated likely that were not mutated: {cohorts.map((c) => `${c.name} ${falseLikely(c.expression)} with expression alone, ${falseLikely(c.reads)} with reads`).join("; ")}.
+        A model that always answered no would be right for {cohorts.map((c) => `${never(c.expression)} of the ${c.name} rows`).join(" and ")} and find none of the real mutations.
+        The reads are used for {E.beataml.categories_with_reads} of the {E.beataml.categories} categories checked, only where no measured number of that category got worse.
+        Measured on past data, not a promise for new data; a mutation that the patient's reads do not show can still be there.
+      </p>
+    </div>
+  );
+}
+
 export function Mutations({ report, showAll = false }) {
   const [all, setAll] = useState(false);
   const [allFusions, setAllFusions] = useState(false);
@@ -323,7 +399,7 @@ export function Mutations({ report, showAll = false }) {
   const noRows = describeFailure(callerReason, callerReason ? "The mutation caller did not run for this sample." : "No mutation predictions in this report.");
   return (
     <section className="card">
-      <h2>Mutations predicted from expression</h2>
+      <h2>{report.rna_reads && report.rna_reads.available ? "Mutations predicted from expression and RNA reads" : "Mutations predicted from expression"}</h2>
       <p className="muted small">{cal
         ? (cal.method === "hybrid_external_plus_oof_platt"
           ? "Likelihood = chance the gene is mutated. Externally validated categories use TCGA-LAML + 32266596 Platt calibration (showing Ext. AUROC); categories without external carriers use BeatAML2 internal CV Platt (marked internal only). Every call needs sequencing before it guides treatment."
@@ -332,6 +408,7 @@ export function Mutations({ report, showAll = false }) {
             : "Likelihood = chance the gene is mutated, calibrated on external cohorts (TCGA-LAML + 32266596). Every call needs sequencing before it guides treatment.")
         : "This report has no calibrated likelihoods (it was made before calibration was added); the score shown is the model's rank against its reference cohort, not a chance. Run the patient again to get likelihoods."}
         {cal && ` The Assessment column puts that likelihood in words: likely 50% or more, possible 20% to 50%, unlikely under 20%. A model too weak to rate is marked not rated.${showAll ? "" : " Rows under 20% are hidden until you press Show all."}`}</p>
+      <ReadsNote report={report} />
       {mismatch && (
         <div className="warn-box" role="alert">
           <AlertTriangle size={15} />
@@ -344,7 +421,7 @@ export function Mutations({ report, showAll = false }) {
           <tbody>
             {shown.map((r) => (
               <tr key={r.category} className={r.verdict.level === "medium" || r.verdict.level === "flag" ? "present" : (r.verdict.level === "low" ? "weak-present" : "")}>
-                <td><b>{r.gene}</b>{r.supplied && <span className="chip seq" title="You entered this mutation as sequenced">sequenced</span>}</td>
+                <td><b>{r.gene}</b>{r.supplied && <span className="chip seq" title="You entered this mutation as sequenced">sequenced</span>}<ReadsChip r={r} /></td>
                 <td className="muted">{r.variant}</td>
                 <td><Verdict r={r} /></td>
                 <td><LikelihoodBar value={r.calibrated} label={r.basis || ""} /> {r.calibrated == null && r.present && <span className="muted small" title={r.basis || ""}>(score {pct(r.score)})</span>}</td>
@@ -356,6 +433,7 @@ export function Mutations({ report, showAll = false }) {
                       : num(r.cvAuroc ?? r.auroc) !== null
                         ? <>CV {(r.cvAuroc ?? r.auroc).toFixed(2)} <span className="chip" title="No external cohort validation yet">internal only</span></>
                         : "–"}
+                  {r.reads && r.reads.status !== "low_coverage" && r.readsAuroc !== null && <span className="chip" title="Cross-validated on BeatAML specimens with RNA reads (the same category, reads and expression together)">with reads CV {r.readsAuroc.toFixed(2)}</span>}
                   {r.weak && <span className="chip warn" title={r.confidence || ""}>abstain</span>}
                 </td>
               </tr>))}
@@ -363,6 +441,7 @@ export function Mutations({ report, showAll = false }) {
         </table>)}
       {!showAll && rows.length > shown.length && <button className="btn ghost small" onClick={() => setAll(true)}>Show all {rows.length} categories</button>}
       {showWordAccuracy && <WordAccuracy />}
+      {report.rna_reads && report.rna_reads.available && <ReadsAccuracy />}
       {bf && bf.predictions.length > 0 && (
         <>
           <h3 style={{ marginTop: 16 }}>

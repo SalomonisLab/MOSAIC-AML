@@ -75,6 +75,7 @@ export function MetaLine({ meta, report, whenLabel, when }) {
       {meta.vcf ? ` · VCF ${baseName(meta.vcf)}` : ""}
       {meta.maf ? ` · MAF ${baseName(meta.maf)}` : ""}
       {meta.fusions ? ` · fusions ${baseName(meta.fusions)}` : ""}
+      {meta.bam ? ` · RNA reads ${baseName(meta.bam)}` : ""}
       {meta.forceAml ? " · control gate overridden (--force-aml)" : ""}</div>
   );
 }

@@ -138,6 +138,7 @@ const KINDS = {
   scdir: { title: "Choose a 10x folder", filters: [], props: ["openDirectory"] },
   vcf: { title: "Choose somatic DNA variants (.vcf, .vcf.gz, or .maf)", filters: [{ name: "Variant file", extensions: ["vcf", "gz", "maf", "tsv"] }], props: ["openFile"] },
   fusions: { title: "Choose RNA fusions TSV (Arriba or STAR-Fusion)", filters: [{ name: "Fusion TSV", extensions: ["tsv", "txt"] }], props: ["openFile"] },
+  bam: { title: "Choose the patient's RNA-seq alignment (a sorted .bam with its .bai index next to it)", filters: [{ name: "BAM alignment", extensions: ["bam"] }], props: ["openFile"] },
 };
 
 function optionalNum(v, label, min, max) {
@@ -167,16 +168,24 @@ function registerIpc() {
     const vcfPath = f.vcf ? String(f.vcf).trim() : null;
     const mafPath = f.maf ? String(f.maf).trim() : null;
     const fusPath = f.fusions ? String(f.fusions).trim() : null;
+    const bamPath = f.bam ? String(f.bam).trim() : null;
     if (vcfPath && !fs.existsSync(vcfPath)) throw new Error("Selected VCF/MAF file does not exist.");
     if (mafPath && !fs.existsSync(mafPath)) throw new Error("Selected MAF file does not exist.");
     if (fusPath && !fs.existsSync(fusPath)) throw new Error("Selected fusion TSV does not exist.");
+    if (bamPath) {
+      if (!fs.existsSync(bamPath)) throw new Error("Selected RNA-seq BAM does not exist.");
+      if (!/\.bam$/i.test(bamPath)) throw new Error("The RNA-seq alignment must be a .bam file (a CRAM file is not supported).");
+      if (!fs.existsSync(bamPath + ".bai") && !fs.existsSync(bamPath.replace(/\.bam$/i, ".bai"))) {
+        throw new Error("The BAM needs its index file (.bai) next to it. Create it with `samtools index`; the reads at a few hundred positions are then read without scanning the whole file.");
+      }
+    }
     const isMaf = vcfPath && /\.(maf|tsv)(\.gz)?$/i.test(vcfPath);
     const meta = store.create({
       name, kind: f.kind, input: f.input, bulkColumn: f.bulkColumn ? String(f.bulkColumn).trim() : null,
       mutations: String(f.mutations || "").trim(), age, eln: f.eln || null,
       sex: f.sex || null, wbc, blasts_bm, blasts_pb, induction: f.induction || null,
       diseaseStage: f.diseaseStage ? String(f.diseaseStage).trim() : null,
-      vcf: isMaf ? null : vcfPath, maf: mafPath || (isMaf ? vcfPath : null), fusions: fusPath,
+      vcf: isMaf ? null : vcfPath, maf: mafPath || (isMaf ? vcfPath : null), fusions: fusPath, bam: bamPath,
       forceAml: Boolean(f.forceAml),
     });
     startJob(meta);
