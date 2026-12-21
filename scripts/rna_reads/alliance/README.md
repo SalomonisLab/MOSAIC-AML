@@ -1,0 +1,46 @@
+# Does the NPM1 insertion counter work on a cohort it has never seen? (pre-registered test)
+
+Written and committed **before any sample of this cohort was aligned or counted**. Nothing below may be changed after the results are seen; a change made
+for a technical failure is written down here with its reason before the scoring run.
+
+## Question
+
+The app counts the NPM1 exon 12 four-base insertion in a patient's RNA reads. On BeatAML (where the counter was developed and its grades were chosen) it
+found 86 of 86 carriers. Does it find NPM1 mutations, checked against DNA sequencing, in a cohort that no part of the app has seen?
+
+## Cohort and truth
+
+GEO **GSE137851** (CALGB/Alliance trials; younger adults with cytogenetically normal AML; Papaioannou et al., Nat Commun 2019), total RNA-seq, open raw
+reads in SRA (PRJNA573666). Every patient sample whose series record says NPM1 *mutant* or *wild-type*: **361** (222 mutant, 139 wild-type).
+NPM1 status comes from DNA: targeted amplicon sequencing (the same authors' methods, Haematologica 2022, doi:10.3324/haematol.2021.266643).
+No model, cut-off or experiment of this app has used the cohort; only its public series record was read before this file was written.
+
+## One thing that differs from how the app runs
+
+The reads are **50 bases** long. The app runs its NPM1 scan only on reads of 75 bases or more, so on these BAMs the app as shipped would skip it.
+This test therefore calls the app's own counting function (`rna_reads._npm1_evidence`) directly, unchanged. A pass would justify letting the app run the
+scan on 50-base reads; a failure leaves the app as it is. 50 bases is the harder case for finding an insertion.
+
+## Fixed beforehand
+
+* **Alignment:** NCBI's copy of each run -> `fasterq-dump` -> STAR 2.7.5c on the GDC's GRCh38.d1.vd1 + GENCODE v36 index, with the GDC's two-pass
+  settings (the command line in the BeatAML BAM headers; `align_one.sh`), sorted and indexed with samtools.
+* **Counter:** `pipeline/amlmm/modalities/rna_reads.py` and `bam_reader.py`, catalogue version 4, as released in v0.2.11 (commit d499518), unchanged.
+  NPM1 rule: *found* when at least 3 reads with mapping quality 20 or more carry a 4-base insertion at the exon 12 anchors and they are at least 1% of the
+  reads there. *Strong*: at least 10 such reads and 15%.
+* **Primary endpoint:** recall and precision of *found* against DNA *mutant*, with 95% Wilson intervals. **Pass** (the plan's rule, ACCURACY_PLAN.md
+  section 6): the lower bound of both is 0.90 or more. Always answering "mutant" is shown beside it (precision 61.5%), as is always "wild-type".
+* **Secondary:** the same table for *strong* findings only; the number of samples with fewer than 20 reads at the site; what the app as shipped does with
+  these BAMs.
+* **Samples that fail** to download or align twice are listed and left out. If more than 5% fail, the failures are examined before anything is scored.
+* **One analysis**, by `score.py`, after every sample has been processed. The cluster jobs read a list without the labels (`jobs.tsv`), in random order;
+  labels are joined only by `score.py`. Checks of the pipeline on the first samples use the alignment logs only.
+
+## What a pass would not show
+
+One cohort from one trial group, adults under 60 with a normal karyotype, one library type. BeatAML agrees (86 of 86) but is the cohort the counter was
+developed on, so it is not a second untouched cohort.
+
+## Files
+
+`sample_sheet.py` (public metadata -> `samples.tsv`, `jobs.tsv`), `align_one.sh`, `extract_one.py`, `worker.sh` (cluster), `score.py`.
