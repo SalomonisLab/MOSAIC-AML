@@ -5,12 +5,12 @@ signature            n   pos | found false | recall (95% CI)   precision (95% CI
 t15_17           no labelled cases
 inv16             1492   168 |   154     4 | 92% (86-95%)      97% (94-99%)       0.988 |   154 / 158    (97% )        | 0.989
 t8_21             1492   211 |   196     8 | 93% (89-96%)      96% (92-98%)       0.985 |   196 / 204    (96% )        | 0.988
-kmt2a             1492   315 |   228    32 | 72% (67-77%)      88% (83-91%)       0.920 |   228 / 260    (88% )        | 0.967
-complex_or_del7   1494   323 |   143   119 | 44% (39-50%)      55% (49-60%)       0.800 |   152 / 296    (51% )        | 0.803
+kmt2a             1492   315 |   249    36 | 79% (74-83%)      87% (83-91%)       0.932 |   249 / 285    (87% )        | 0.960
+complex_or_del7   1494   119 |    34    36 | 29% (21-37%)      49% (37-60%)       0.919 |     2 / 7      (29% )        | 0.857
    inv16            balanced accuracy 0.957 | accuracy 0.988 vs 0.887 if it always said no | unlikely rows that were real: 11 of 1328
    t8_21            balanced accuracy 0.961 | accuracy 0.985 vs 0.859 if it always said no | unlikely rows that were real: 6 of 1274
-   kmt2a            balanced accuracy 0.848 | accuracy 0.920 vs 0.789 if it always said no | unlikely rows that were real: 46 of 1178
-   complex_or_del7  balanced accuracy 0.671 | accuracy 0.800 vs 0.784 if it always said no | unlikely rows that were real: 70 of 877
+   kmt2a            balanced accuracy 0.880 | accuracy 0.932 vs 0.789 if it always said no | unlikely rows that were real: 36 of 1165
+   complex_or_del7  balanced accuracy 0.630 | accuracy 0.919 vs 0.920 if it always said no | unlikely rows that were real: 85 of 1424
 
 HEALTHY-VS-AML CHECK: primary marrows (AML) vs 'bone marrow normal' (remission marrow of treated children; not healthy donors)
   AML marrows:     {'not_excluded': 1543, 'indeterminate': 3, 'control': 0} -> AML not excluded 100%

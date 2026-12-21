@@ -25,7 +25,10 @@ from round2_lib import NAMES, T
 from lib_acc import REPO, PIPELINE, D
 
 CONFIG = {"t15_17": (0.02, "balanced"), "inv16": (0.02, "balanced"), "t8_21": (0.02, "balanced"), "kmt2a": (0.02, "balanced"), "complex_or_del7": (0.008, None)}
-CUT = {"t15_17": 0.45, "inv16": 0.50, "t8_21": 0.50, "kmt2a": 0.50, "complex_or_del7": 0.55}
+# The cut-off each signature is counted at. The complex signature is never called by the report (it has a word ceiling), so its old call cut-off of 0.55 meant
+# nothing to a user; it is counted where the report first rates it, 20% ("possible"), a band fixed before this cohort was looked at. Its numbers at 50%
+# ("likely") are printed beside it in the plan.
+CUT = {"t15_17": 0.45, "inv16": 0.50, "t8_21": 0.50, "kmt2a": 0.50, "complex_or_del7": 0.20}
 TRAIN = ["BeatAML", "TCGA-LAML", "TARGET-AML"]
 NOT_FROM = {"t15_17": {"TARGET-AML"}}                   # a cohort that cannot contain the disease is not used for that signature (see above)
 VERSION = "3.0-pooled-rank-probit-ecNV"
@@ -69,14 +72,23 @@ def predict(m, panel, pre_te):
     return expit(m["platt_a"] * dec + m["platt_b"])
 
 
-def external_fimm(m, panel, pre_fimm, cat, y):
-    """Zero-refit test on FIMM, as v2 reported it."""
-    p = predict(m, panel, pre_fimm); ok = np.isfinite(y); res = {"n": int(ok.sum()), "n_pos": int(y[ok].sum())}
-    if len(np.unique(y[ok])) == 2:
-        res.update(auroc=round(float(roc_auc_score(y[ok], p[ok])), 4), auprc=round(float(average_precision_score(y[ok], p[ok])), 4), brier=round(float(brier_score_loss(y[ok].astype(int), p[ok])), 4))
+def external_fimm(m, panel, pre_fimm, cat, y, ids):
+    """Zero-refit test on FIMM, as v2 reported it, but per patient. FIMM's 163 AML columns are specimens of 130 patients (AML_025_01, AML_025_03 ...);
+    counting specimens as patients made 3 t(8;21) patients look like 5 and 17 complex-karyotype patients look like 23. A patient's score is the mean of
+    their specimens' scores (their labels are the same); the AUROC over specimens is kept beside it."""
+    p = predict(m, panel, pre_fimm); ok = np.isfinite(y)
+    pid = np.array(["_".join(str(i).split("_")[:2]) for i in ids])
+    patients = sorted(set(pid[ok]))
+    pp = np.array([p[ok & (pid == u)].mean() for u in patients]); yy = np.array([y[ok & (pid == u)].max() for u in patients])
+    res = {"n": int(len(patients)), "n_pos": int(yy.sum()), "n_specimens": int(ok.sum()), "n_pos_specimens": int(y[ok].sum()),
+           "unit": "patients: the mean score of a patient's specimens"}
+    if len(np.unique(yy)) == 2:
+        res.update(auroc=round(float(roc_auc_score(yy, pp)), 4), auprc=round(float(average_precision_score(yy, pp)), 4), brier=round(float(brier_score_loss(yy.astype(int), pp)), 4),
+                   auroc_specimens=round(float(roc_auc_score(y[ok], p[ok])), 4))
     else:
-        thr = CUT[cat]; fp = int((p[ok] >= thr).sum())
-        res.update(fpr_at_threshold=round(fp / max(ok.sum(), 1), 4), n_false_positives=fp, specificity_at_threshold=round(1 - fp / max(ok.sum(), 1), 4), max_prob=round(float(p[ok].max()), 4), mean_prob=round(float(p[ok].mean()), 4))
+        thr = CUT[cat]; fp = int((pp >= thr).sum()); fps = int((p[ok] >= thr).sum())
+        res.update(fpr_at_threshold=round(fp / max(len(patients), 1), 4), n_false_positives=fp, specificity_at_threshold=round(1 - fp / max(len(patients), 1), 4),
+                   n_false_positives_specimens=fps, max_prob=round(float(pp.max()), 4), mean_prob=round(float(pp.mean()), 4))
     return res
 
 
@@ -114,7 +126,7 @@ if __name__ == "__main__":
         m = train(cs, pre, panel, TRAIN, j, elig); y = m["y"]
         pc = expit(m["platt_a"] * m["oof"] + m["platt_b"])
         m["cv_auroc"] = round(float(roc_auc_score(y, m["oof"])), 4); m["cv_auprc"] = round(float(average_precision_score(y, m["oof"])), 4); m["cv_brier"] = round(float(brier_score_loss(y, pc)), 4)
-        m["external_fimm"] = external_fimm(m, panel, fimm_pre, n, cs["FIMM"]["fus"][:, j])
+        m["external_fimm"] = external_fimm(m, panel, fimm_pre, n, cs["FIMM"]["fus"][:, j], cs["FIMM"]["ids"])
         models[n] = m
         by = {c: R.metrics(y[m["cohort"] == c], pc[m["cohort"] == c], CUT[n]) for c in TRAIN if (m["cohort"] == c).any() and y[m["cohort"] == c].sum() > 0}
         print("final %-16s rows %4d (cases %3d) | pooled out-of-fold AUROC %.4f | FIMM external %s | out-of-fold at the cut-off: %s" % (

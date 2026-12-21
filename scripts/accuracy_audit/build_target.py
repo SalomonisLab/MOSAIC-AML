@@ -4,7 +4,8 @@ never kept), then writes data/target.npz. Safe to stop and rerun: every parsed f
 
 Labels come from TARGET's own clinical supplement (cytogenetics and molecular testing), not from the expression data:
   inv16, t8_21   the 'inv(16)' and 't(8;21)' columns          kmt2a   the 'MLL' column, the primary cytogenetic code, or 11q23 in the karyotype
-  complex_or_del7  the shipped karyotype parser on the ISCN string (3+ abnormalities in one clone, or -7 / del(7))
+  complex_or_del7  the karyotype reader (pipeline/karyotype_labels.py) on the ISCN string: 3+ abnormalities in the most advanced clone, or -7 / del(7q),
+                   not for a karyotype with a class-defining recurrent abnormality (t(8;21), inv(16), 11q23 ...; ELN 2022)
   FLT3-ITD, NPM1, WT1, CEBPA, KIT exon 17, FLT3 point mutation   the clinical columns (gene level; TARGET does not give the variant)
   t15_17         none: TARGET-AML excluded APL, so there is nothing to test the APL signature on here."""
 import os, sys, io, re, json, time, glob, collections
@@ -14,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from lib_acc import PIPELINE, D, TARGET_DIR
 sys.path.insert(0, PIPELINE)
 import numpy as np, pandas as pd
-from train_bulk_fusion_and_gate import _parse_iscn_complex_or_del7
+import karyotype_labels as KL
 
 API = "https://api.gdc.cancer.gov/"
 CACHE = os.path.join(TARGET_DIR, "parsed"); CLIN = os.path.join(TARGET_DIR, "clinical")
@@ -132,14 +133,18 @@ if __name__ == "__main__":
         kmt = mll
         q23 = [yes(c[k]) for k in ("t(6;11)(q27;q23)", "t(9;11)(p22;q23)", "t(10;11)(p11.2;q23)", "t(11:19)(q23:p13.1)")]
         if code == "MLL" or any(v == 1.0 for v in q23) or "11Q23" in iscn.upper(): kmt = 1.0
-        has_kar, d7, comp = _parse_iscn_complex_or_del7(iscn)
+        has_kar, d7, comp = KL.parse_iscn_complex_or_del7(iscn)
+        # a class-defining recurrent abnormality (the programme's own columns, its primary code, its free-text "other" code, or the karyotype string)
+        cls = bool(inv16 == 1.0 or t821 == 1.0 or kmt == 1.0 or yes(c["t(6;9)"]) == 1.0 or code in ("inv(16)", "t(8;21)", "MLL", "t(15;17)")
+                   or KL.class_defining(iscn) or KL.class_defining(c["Cytogenetic Code Other"]))
         if has_kar:
-            cd7 = float(int(d7 or comp))
+            cd7 = KL.complex_or_del7(True, d7, comp, cls)
         else:                                                       # no karyotype string: use TARGET's own abnormality columns
             m7, d7q, cx = yes(c["monosomy 7"]), yes(c["del7q"]), str(c["Cytogenetic Complexity"])
-            cxn = 7.0 if cx.startswith(">") else (float(cx) if re.match(r"^\d+(\.0)?$", cx) else np.nan)
+            cxn = 7.0 if (cx.startswith(">") or cx.lower().startswith("more")) else (float(cx) if re.match(r"^\d+(\.0)?$", cx) else np.nan)
             known = not (np.isnan(m7) and np.isnan(d7q) and np.isnan(cxn))
-            cd7 = float(int((m7 == 1) or (d7q == 1) or (cxn >= 3))) if known else np.nan
+            cd7 = KL.complex_or_del7(True, False, bool((m7 == 1) or (d7q == 1) or (cxn >= 3)), cls) if known else np.nan
+        cd7 = np.nan if cd7 is None else cd7
         fus[i] = [np.nan, inv16, t821, kmt, cd7]
         gene_labels["FLT3_ITD"][i] = yes(c["FLT3/ITD positive?"]); gene_labels["NPM1"][i] = yes(c["NPM mutation"]); gene_labels["WT1"][i] = yes(c["WT1 mutation"])
         gene_labels["CEBPA"][i] = yes(c["CEBPA mutation"]); gene_labels["KIT_exon17"][i] = yes(c["c-Kit Mutation Exon 17"]); gene_labels["FLT3_point"][i] = yes(c["FLT3 PM"])

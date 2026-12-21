@@ -5,7 +5,7 @@ sys.path.insert(0, PIPELINE)
 import numpy as np, pandas as pd
 t0 = time.time()
 import bulk_external as BE
-from train_bulk_fusion_and_gate import _parse_iscn_complex_or_del7
+import karyotype_labels as KL
 print("imports ok %.1fs" % (time.time() - t0))
 T = TCGA_DIR                                       # GDC STAR files + cBioPortal JSON (see README), or MOSAIC_TCGA_DIR
 shipped = json.load(open(os.path.join(HERE, "data", "shipped_model.json"))); genes = shipped["genes"]; gidx = {g: i for i, g in enumerate(genes)}
@@ -69,15 +69,19 @@ for case, n in cebpa.items():
     if n >= 2: L.loc[case, "CEBPA_biallelic_or_double"] = 1.0
 
 # ---- cytogenetics -> fusion signatures + KMT2A_fusion ----
-def _kmt2a_in_karyotype(kar):
-    """An 11q23 abnormality in an ISCN karyotype (upper case). The first version of this rule accepted any t(x;11) and any "(q23)", so a 12q23 deletion
-    and a t(10;11)(q26;q13) (11q13, not KMT2A) were labelled positive; the breakpoint has to be on chromosome 11 and in q22~q23."""
-    if re.search(r"11Q23|MLL|KMT2A", kar): return True
-    for m in re.finditer(r"T\((\d+);11\)\(([^;)]*);([^)]*)\)", kar):          # t(a;11)(x;y): y is the breakpoint on chromosome 11
-        if re.search(r"Q2[23]", m.group(3)): return True
-    for m in re.finditer(r"T\(11;(\d+)\)\(([^;)]*);([^)]*)\)", kar):          # t(11;a)(x;y): x is the breakpoint on chromosome 11
-        if re.search(r"Q2[23]", m.group(2)): return True
-    return bool(re.search(r"(?:DEL|INS|ADD|DER|DUP|INV)\(11\)\([^)]*Q2[23]", kar))      # the band on chromosome 11 itself
+def _kmt2a(kar, other, inf):
+    """KMT2A (11q23) rearranged. TCGA-LAML's own sequencing-based list of inferred genomic rearrangements (INFERRED_GENOMIC_REARRANGEMENT) names the
+    partner bands, so a translocation with chromosome 11 in it decides (t(10;11)(p12;q23) is KMT2A::MLLT10, t(10;11)(p12;q14) is PICALM::MLLT10);
+    where it names none, an explicit translocation in the clinical karyotype or in the free-text field counts, or the words MLL / KMT2A / 11q23.
+    A deletion, addition or derivative of 11q23 alone no longer counts: it is not a rearrangement of KMT2A by itself. The first version accepted any
+    t(x;11) and any "(q23)" (a 12q23 deletion, a t(10;11)(q26;q13)); the second read only the karyotype, which missed the cryptic cases the sequencing
+    found (AB-2842, AB-2857, AB-2985, AB-3005) and kept t(10;11)(q22~23) where the sequencing says q14 (AB-2849)."""
+    t = KL.kmt2a_translocation(inf)
+    if t is not None:
+        return t
+    if KL.kmt2a_translocation(kar) or KL.kmt2a_translocation(other):
+        return True
+    return bool(re.search(r"11Q23|MLL|KMT2A", kar + " " + other + " " + inf))
 
 
 fus = pd.DataFrame(np.nan, index=cases, columns=["t15_17", "inv16", "t8_21", "kmt2a", "complex_or_del7"])
@@ -93,11 +97,15 @@ for case in cases:
     apl = ("T(15;17)" in kar) or ("T(15;17)" in cat_type) or fab.endswith("M3") or ("PML-RAR POSITIVE" in mol) or ("T(15;17)" in other)
     inv16 = ("INV(16)" in kar) or ("T(16;16)" in kar) or ("INV(16)" in cat_type)
     t821 = ("T(8;21)" in kar) or ("T(8;21)" in cat_type)
-    kmt = _kmt2a_in_karyotype(kar) or bool(re.search(r"T\(\d+;11\)|T\(11;\d+\)|11Q23", other)) or ("MLL" in str(sam.get(case, {}).get("INFERRED_GENOMIC_REARRANGEMENT", "")).upper()) or ("KMT2A" in str(sam.get(case, {}).get("INFERRED_GENOMIC_REARRANGEMENT", "")).upper())
-    has_kar, d7, comp = _parse_iscn_complex_or_del7(kar)
+    inf = str(sam.get(case, {}).get("INFERRED_GENOMIC_REARRANGEMENT", "")).upper()
+    kmt = _kmt2a(kar, other, inf)
+    has_kar, d7, comp = KL.parse_iscn_complex_or_del7(kar)
     cplx_type = "COMPLEX" in cat_type or "DEL(7Q)" in cat_type or "-7" in cat_type
     known = bool(kar.strip()) or bool(cat_type.strip() and "NOT AVAILABLE" not in cat_type)
-    fus.loc[case] = [float(apl), float(inv16), float(t821), float(kmt), (float(int(d7 or comp or cplx_type)) if known else np.nan)]
+    # a class-defining recurrent abnormality (seen in the karyotype, the sequencing-inferred list or the cohort's own flags) is not "complex" in the ELN sense
+    cls = bool(apl or inv16 or t821 or kmt or KL.class_defining(kar) or KL.class_defining(inf) or KL.class_defining(cat_type) or KL.class_defining(other))
+    cd7 = KL.complex_or_del7(known, d7, bool(comp or cplx_type), cls)
+    fus.loc[case] = [float(apl), float(inv16), float(t821), float(kmt), np.nan if cd7 is None else cd7]
     L.loc[case, "KMT2A_fusion"] = float(kmt)
 print("fusion label counts (of %d):" % len(cases), {c: int(fus[c].sum()) for c in fus.columns}, "complex known n=%d" % int(fus["complex_or_del7"].notna().sum()))
 

@@ -16,6 +16,8 @@ score_tcga_fusion_gate.py, (build_target.py, score_target.py, build_ext.py, trai
 import os, sys, json, hashlib, datetime, importlib.util
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedGroupKFold
 from lib_acc import D, REPO, PIPELINE, auroc, fusion_heldout
 
 LIKELY, POSSIBLE = 0.5, 0.2
@@ -35,6 +37,27 @@ cats = [str(c) for c in ts["cats"]]; tcats = [str(c) for c in tc["cats"]]
 TCGA_N = int(len(ts["cases"])); BA_N = int(len(np.load(os.path.join(D, "ba.npz"), allow_pickle=True)["samples"]))
 sig = lambda x: 1 / (1 + np.exp(-np.clip(x, -20, 20)))
 SRC = "bulk_rna (BeatAML-trained, rank_z)"
+BA = np.load(os.path.join(D, "ba.npz"), allow_pickle=True); BA_SUBJECTS = np.array([str(x) for x in BA["subjects"]])
+BA_DONORS = int(len(set(BA_SUBJECTS)))
+
+
+def nested_probabilities(ob, yb, groups, fallback, seed=0):
+    """The probability the app shows for a BeatAML cross-validation row, with the calibration curve fitted WITHOUT that row's donor.
+
+    The shipped Platt curve is fitted on every out-of-fold score and then used to tier the same scores, so the share of "likely" rows that were right
+    came out about 3 points too high (the audit's nested check: 70.6%, not 74%). Here the out-of-fold rows are split into 5 folds grouped by donor; the
+    curve applied to a fold is fitted on the other four (same form as the shipped one: scores standardised, logistic fit, a slope above 0). Where a fold
+    cannot fit one (too few carriers) the shipped probability is kept for those rows."""
+    z = (ob - ob.mean()) / ob.std(); p = fallback.copy()
+    if yb.sum() < 10 or len(set(groups[yb == 1])) < 5:
+        return p
+    for tr, te in StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=seed).split(z, yb, groups):
+        if len(set(yb[tr])) < 2:
+            continue
+        lr = LogisticRegression(C=1e6, max_iter=1000).fit(z[tr].reshape(-1, 1), yb[tr])
+        if lr.coef_[0, 0] > 0:
+            p[te] = lr.predict_proba(z[te].reshape(-1, 1))[:, 1]
+    return p
 
 
 def displayed(cat, q, p_oof):
@@ -52,6 +75,8 @@ for c in cats:
     o = oof[c + "__oof"]; y = oof[c + "__y"]; ok = ~np.isnan(o); ob = o[ok]; yb = y[ok].astype(int)
     srt = np.sort(ob); q = np.searchsorted(srt, ob, side="right") / len(srt)
     p_oof = sig(pl["a"] * (ob - ob.mean()) / ob.std() + pl["b"]) if pl and pl.get("a", 0) > 0 else np.full(len(ob), np.nan)
+    if pl and pl.get("a", 0) > 0:
+        p_oof = nested_probabilities(ob, yb, BA_SUBJECTS[oof[c + "__idx"][ok]], p_oof)       # the cross-validation column: calibrated without the row's own donor
     k = tcats.index(c); j = cats.index(c); ty = tc["L"][:, k]; tok = ~np.isnan(ty); tyv = ty[tok].astype(int)
     for tag, qq, pp, yy, dec in (("cv", q, p_oof, yb, ob), ("external", ts["PC"][tok, j].astype(float), ts["CAL"][tok, j].astype(float), tyv, ts["D"][tok, j].astype(float))):
         disp = np.full(len(yy), np.nan); scope = None
@@ -128,8 +153,9 @@ evidence = {
     "models": {**{"pipeline/" + f: sha(f) for f in ("bulk_mutation_predictor.pkl", "bulk_fusion_caller.pkl")},
                "desktop/engine/calibration.json": sha_text(os.path.join(REPO, "desktop", "engine", "calibration.json"))},
     "cohorts": {
-        "cv": {"name": "BeatAML 2.0 cross-validation", "patients": BA_N,
-               "how": "5-fold, grouped by donor, no shuffle: every patient is scored by a model trained without them; the recipe reproduces the shipped per-category AUROCs of the mutation models to within 0.0005"},
+        "cv": {"name": "BeatAML 2.0 cross-validation", "specimens": BA_N, "donors": BA_DONORS, "unit": "specimens (one per row; %d donors, some with several specimens)" % BA_DONORS,
+               "how": "5-fold, grouped by donor, no shuffle: every specimen is scored by a model trained without its donor; the recipe reproduces the shipped per-category AUROCs of the mutation models to within 0.0005. "
+                      "The probability a cross-validation row is given is calibrated by a curve fitted without that row's donor (5 donor-grouped folds of the out-of-fold scores), because the shipped curve is fitted on the same scores"},
         "external": {"name": "TCGA-LAML", "patients": TCGA_N,
                      "how": "GDC STAR unstranded counts scored by the shipped models; mutations from cBioPortal (laml_tcga_pub), FLT3-ITD from long juxtamembrane insertions, fusion signatures from cytogenetics text. No mutation model was fitted to these patients, except the 2-parameter calibration of the categories listed under calibrated_with_tcga; the fusion signatures are scored by copies built without this cohort (see fusion_caller)"},
     },
@@ -150,13 +176,23 @@ evidence = {
 json.dump(evidence, open(OUT_JSON, "w", encoding="utf-8"), indent=1, ensure_ascii=False); open(OUT_JSON, "a", encoding="utf-8").write("\n")
 
 # ---- the module the report reads: only what it quotes ----
+def record(c):
+    """One cohort's record of one signature: at its own cut-off, and at the two words the report uses (rated likely; rated possible or more), the real
+    cases caught and the patients without it flagged, and what a model that always said "no" would score (plain accuracy, catching none)."""
+    lk, ps = c["likely"], c["possible"]
+    n, pos = c["patients"], c["positives"]
+    return {"patients": n, "positives": pos, "found": c["found"], "false_alarms": c["false_alarms"],
+            "rated_likely": {"real": lk["real"], "false": lk["rows"] - lk["real"]},
+            "rated_possible_or_more": {"real": lk["real"] + ps["real"], "false": (lk["rows"] + ps["rows"]) - (lk["real"] + ps["real"])},
+            "accuracy_if_never_present": round(1 - pos / n, 4)}
+
+
 slim = {
     "generated": evidence["generated"], "models": evidence["models"],
-    "cv": {"name": "BeatAML cross-validation", "patients": BA_N}, "external": {"name": "TCGA-LAML", "patients": TCGA_N},
+    "cv": {"name": "BeatAML cross-validation", "specimens": BA_N, "donors": BA_DONORS}, "external": {"name": "TCGA-LAML", "patients": TCGA_N},
     "mutationWords": {tag: {k: {"rows": mutation_words["calibrated_without_tcga"][tag][k]["rows"], "mutated": mutation_words["calibrated_without_tcga"][tag][k]["mutated"]}
                             for k in ("likely", "possible", "unlikely")} for tag in ("cv", "external")},
-    "fusions": {n: {"tcga": {k: f[k] for k in ("patients", "positives", "found", "false_alarms")},
-                    "target": ({k: f["target"][k] for k in ("patients", "positives", "found", "false_alarms")} if f.get("target") else None)} for n, f in fusions.items()},
+    "fusions": {n: {"tcga": record(f), "target": record(f["target"]) if f.get("target") else None} for n, f in fusions.items()},
 }
 if TARGET:
     slim["children"] = {"name": "TARGET-AML", "patients": TARGET["cohort"]["tumours"]}

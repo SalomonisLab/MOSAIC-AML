@@ -1,11 +1,11 @@
 MUTATION MODELS: AUROC on TCGA-LAML for each category with 3 or more carriers
-  raw counts             27 categories | mean AUROC 0.8460 | median 0.8644 | at least 0.90: 10
-  TPM                    27 categories | mean AUROC 0.8457 | median 0.8836 | at least 0.90: 11
-  FPKM                   27 categories | mean AUROC 0.8456 | median 0.8836 | at least 0.90: 11
-  counts / gene length   27 categories | mean AUROC 0.8453 | median 0.8822 | at least 0.90: 11
+  raw counts             27 categories | mean AUROC 0.8444 | median 0.8644 | at least 0.90: 10
+  TPM                    27 categories | mean AUROC 0.8444 | median 0.8836 | at least 0.90: 11
+  FPKM                   27 categories | mean AUROC 0.8444 | median 0.8836 | at least 0.90: 11
+  counts / gene length   27 categories | mean AUROC 0.8440 | median 0.8822 | at least 0.90: 11
 
 FUSION SIGNATURES AND HEALTHY-VS-AML CHECK: found of real cases, false alarms, AUROC (at the shipped cut-offs)
   (the shipped fusion caller, version 3, was trained on TCGA-LAML: these counts are in-sample and show only that the unit changes nothing; the held-out counts are in the evidence record)
-  raw counts | t15_17 15 of 15, 0 false, AUROC 1.000 | inv16 10 of 10, 0 false, AUROC 1.000 | t8_21 7 of 7, 0 false, AUROC 1.000 | kmt2a 8 of 8, 0 false, AUROC 1.000 | complex_or_del7 33 of 34, 0 false, AUROC 1.000 | check: {'not_excluded': 151}
-  TPM        | t15_17 15 of 15, 0 false, AUROC 1.000 | inv16 10 of 10, 0 false, AUROC 1.000 | t8_21 7 of 7, 0 false, AUROC 1.000 | kmt2a 8 of 8, 0 false, AUROC 1.000 | complex_or_del7 33 of 34, 1 false, AUROC 0.999 | check: {'not_excluded': 151}
-  FPKM       | t15_17 15 of 15, 0 false, AUROC 1.000 | inv16 10 of 10, 0 false, AUROC 1.000 | t8_21 7 of 7, 0 false, AUROC 1.000 | kmt2a 8 of 8, 0 false, AUROC 1.000 | complex_or_del7 33 of 34, 1 false, AUROC 0.999 | check: {'not_excluded': 151}
+  raw counts | t15_17 15 of 15, 0 false, AUROC 1.000 | inv16 10 of 10, 0 false, AUROC 1.000 | t8_21 7 of 7, 0 false, AUROC 1.000 | kmt2a 9 of 9, 0 false, AUROC 1.000 | complex_or_del7 19 of 19, 6 false, AUROC 1.000 | check: {'not_excluded': 151}
+  TPM        | t15_17 15 of 15, 0 false, AUROC 1.000 | inv16 10 of 10, 0 false, AUROC 1.000 | t8_21 7 of 7, 0 false, AUROC 1.000 | kmt2a 9 of 9, 0 false, AUROC 1.000 | complex_or_del7 19 of 19, 7 false, AUROC 1.000 | check: {'not_excluded': 151}
+  FPKM       | t15_17 15 of 15, 0 false, AUROC 1.000 | inv16 10 of 10, 0 false, AUROC 1.000 | t8_21 7 of 7, 0 false, AUROC 1.000 | kmt2a 9 of 9, 0 false, AUROC 1.000 | complex_or_del7 19 of 19, 7 false, AUROC 1.000 | check: {'not_excluded': 151}

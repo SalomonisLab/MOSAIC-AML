@@ -98,7 +98,7 @@ def run_gates() -> list[str]:
         ("inv16", 0.95, 0.98),
         ("t8_21", 0.78, 0.98),
         ("kmt2a", 0.94, 0.95),
-        ("complex_or_del7", 0.86, 0.84),     # CV floor 0.88 -> 0.86 with version 3: its cross-validation now includes TARGET-AML, where this signature is hardest (0.80)
+        ("complex_or_del7", 0.90, 0.78),     # relabelled by the ELN definition (pipeline/karyotype_labels.py): pooled out-of-fold AUROC 0.924 (floor 0.90; 0.879 on the first label); FIMM per patient 0.809 (floor 0.78; 0.868 per specimen on the first label)
     ]:
         row = fcats.get(cat) or {}
         _require_min(errs, f"bulk_fusion {cat} CV AUROC", row.get("cv_auroc"), min_cv)

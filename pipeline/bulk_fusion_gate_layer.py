@@ -30,12 +30,13 @@ _FUSION_META = {
               "urgent": False, "threshold": 0.50},
     "kmt2a": {"label": "KMT2A rearrangement (11q23)", "test": "KMT2A break-apart FISH / fusion RNA panel",
               "urgent": False, "threshold": 0.50},
-    # "ceiling": the highest word the report may use for this signature. Complex karyotype / -7 / del(7q) is only partly visible in
-    # expression: scored by copies built without the cohort it found 25 of 34 TCGA-LAML adults (4 false alarms) and 143 of 323 TARGET-AML
-    # children (119 false alarms), so it is never called and never rated above "possible"
+    # "ceiling": the highest word the report may use for this signature. Complex karyotype / -7 / del(7q) (ELN 2022: three or more abnormalities
+    # without a class-defining one, -7, del(7q)) is only partly visible in expression: scored by copies built without the cohort, rated "possible" or
+    # more it found 17 of 19 TCGA-LAML adults (14 false alarms among 132) and 34 of 119 TARGET-AML children (36 among 1,375); rated "likely" it found
+    # 15 of 19 and 2 of 119. It is never called and never rated above "possible"; its threshold is the 20% at which the report first rates it
     # (scripts/accuracy_audit, deliverables/ACCURACY_PLAN.md).
     "complex_or_del7": {"label": "Complex karyotype / -7 / del(7q)", "test": "Conventional karyotype + chr7 FISH",
-                        "urgent": False, "threshold": 0.55, "ceiling": "possible"},
+                        "urgent": False, "threshold": 0.20, "ceiling": "possible"},
 }
 
 

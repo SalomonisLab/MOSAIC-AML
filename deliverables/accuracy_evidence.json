@@ -4,14 +4,16 @@
  "reproduce": "scripts/accuracy_audit/README.md",
  "models": {
   "pipeline/bulk_mutation_predictor.pkl": "78576fb637e6d872069be88859d284c355623eb605c26ec7d4b85f844f1bfe45",
-  "pipeline/bulk_fusion_caller.pkl": "d2accf0551a8a0f70ccf34019af13450239336e549d44bb73bcda2864501b512",
+  "pipeline/bulk_fusion_caller.pkl": "dcba9cd8f3954f08631dbaba471a01068caea8e18ba59490512c08603609240a",
   "desktop/engine/calibration.json": "1ae6e49752eff88e15e91253751dcd1f898b46524b1a29e9f0483c35c3157dc6"
  },
  "cohorts": {
   "cv": {
    "name": "BeatAML 2.0 cross-validation",
-   "patients": 671,
-   "how": "5-fold, grouped by donor, no shuffle: every patient is scored by a model trained without them; the recipe reproduces the shipped per-category AUROCs of the mutation models to within 0.0005"
+   "specimens": 671,
+   "donors": 613,
+   "unit": "specimens (one per row; 613 donors, some with several specimens)",
+   "how": "5-fold, grouped by donor, no shuffle: every specimen is scored by a model trained without its donor; the recipe reproduces the shipped per-category AUROCs of the mutation models to within 0.0005. The probability a cross-validation row is given is calibrated by a curve fitted without that row's donor (5 donor-grouped folds of the out-of-fold scores), because the shipped curve is fitted on the same scores"
   },
   "external": {
    "name": "TCGA-LAML",
@@ -36,7 +38,7 @@
    "inv16": 0.5,
    "t8_21": 0.5,
    "kmt2a": 0.5,
-   "complex_or_del7": 0.55
+   "complex_or_del7": 0.2
   },
   "how": "The shipped caller was trained on the three cohorts together, so its own scores of TCGA-LAML and TARGET-AML would be in-sample. Each of those two cohorts is scored here by a copy built on the other cohorts only (leave-one-cohort-out; train_fusion_pooled.py). FIMM was never used in training and is tested with no refit."
  },
@@ -54,51 +56,51 @@
     "rows": 29015,
     "mutated": 1600,
     "likely": {
-     "rows": 749,
-     "mutated": 603,
-     "mean_stated_likelihood": 0.757
+     "rows": 769,
+     "mutated": 605,
+     "mean_stated_likelihood": 0.7539
     },
     "possible": {
-     "rows": 1151,
-     "mutated": 324,
-     "mean_stated_likelihood": 0.3149
+     "rows": 1145,
+     "mutated": 314,
+     "mean_stated_likelihood": 0.3129
     },
     "unlikely": {
-     "rows": 27115,
-     "mutated": 673,
-     "mean_stated_likelihood": 0.0279
+     "rows": 27101,
+     "mutated": 681,
+     "mean_stated_likelihood": 0.0277
     },
-    "true_mutations_rated_likely": 603,
-    "true_mutations_rated_possible_or_better": 927,
+    "true_mutations_rated_likely": 605,
+    "true_mutations_rated_possible_or_better": 919,
     "at_likely": {
-     "true_pos": 603,
-     "false_pos": 146,
-     "false_neg": 997,
-     "true_neg": 27269,
-     "accuracy": 0.9606,
-     "sensitivity": 0.3769,
-     "specificity": 0.9947,
-     "balanced_accuracy": 0.6858
+     "true_pos": 605,
+     "false_pos": 164,
+     "false_neg": 995,
+     "true_neg": 27251,
+     "accuracy": 0.9601,
+     "sensitivity": 0.3781,
+     "specificity": 0.994,
+     "balanced_accuracy": 0.6861
     },
     "at_possible_or_better": {
-     "true_pos": 927,
-     "false_pos": 973,
-     "false_neg": 673,
-     "true_neg": 26442,
-     "accuracy": 0.9433,
-     "sensitivity": 0.5794,
-     "specificity": 0.9645,
-     "balanced_accuracy": 0.7719
+     "true_pos": 919,
+     "false_pos": 995,
+     "false_neg": 681,
+     "true_neg": 26420,
+     "accuracy": 0.9422,
+     "sensitivity": 0.5744,
+     "specificity": 0.9637,
+     "balanced_accuracy": 0.769
     },
     "accuracy_if_never_a_mutation": 0.9449
    },
    "external": {
     "categories": 47,
     "rows": 7097,
-    "mutated": 284,
+    "mutated": 285,
     "likely": {
      "rows": 114,
-     "mutated": 70,
+     "mutated": 71,
      "mean_stated_likelihood": 0.7119
     },
     "possible": {
@@ -111,29 +113,29 @@
      "mutated": 128,
      "mean_stated_likelihood": 0.0269
     },
-    "true_mutations_rated_likely": 70,
-    "true_mutations_rated_possible_or_better": 156,
+    "true_mutations_rated_likely": 71,
+    "true_mutations_rated_possible_or_better": 157,
     "at_likely": {
-     "true_pos": 70,
-     "false_pos": 44,
+     "true_pos": 71,
+     "false_pos": 43,
      "false_neg": 214,
      "true_neg": 6769,
-     "accuracy": 0.9636,
-     "sensitivity": 0.2465,
-     "specificity": 0.9935,
-     "balanced_accuracy": 0.62
+     "accuracy": 0.9638,
+     "sensitivity": 0.2491,
+     "specificity": 0.9937,
+     "balanced_accuracy": 0.6214
     },
     "at_possible_or_better": {
-     "true_pos": 156,
-     "false_pos": 294,
+     "true_pos": 157,
+     "false_pos": 293,
      "false_neg": 128,
      "true_neg": 6519,
-     "accuracy": 0.9405,
-     "sensitivity": 0.5493,
-     "specificity": 0.9568,
-     "balanced_accuracy": 0.7531
+     "accuracy": 0.9407,
+     "sensitivity": 0.5509,
+     "specificity": 0.957,
+     "balanced_accuracy": 0.7539
     },
-    "accuracy_if_never_a_mutation": 0.96
+    "accuracy_if_never_a_mutation": 0.9598
    }
   },
   "calibrated_without_tcga": {
@@ -142,51 +144,51 @@
     "rows": 24041,
     "mutated": 959,
     "likely": {
-     "rows": 319,
-     "mutated": 236,
-     "mean_stated_likelihood": 0.7524
+     "rows": 339,
+     "mutated": 238,
+     "mean_stated_likelihood": 0.7457
     },
     "possible": {
-     "rows": 525,
-     "mutated": 175,
-     "mean_stated_likelihood": 0.3129
+     "rows": 519,
+     "mutated": 165,
+     "mean_stated_likelihood": 0.3083
     },
     "unlikely": {
-     "rows": 23197,
-     "mutated": 548,
-     "mean_stated_likelihood": 0.0239
+     "rows": 23183,
+     "mutated": 556,
+     "mean_stated_likelihood": 0.0237
     },
-    "true_mutations_rated_likely": 236,
-    "true_mutations_rated_possible_or_better": 411,
+    "true_mutations_rated_likely": 238,
+    "true_mutations_rated_possible_or_better": 403,
     "at_likely": {
-     "true_pos": 236,
-     "false_pos": 83,
-     "false_neg": 723,
-     "true_neg": 22999,
-     "accuracy": 0.9665,
-     "sensitivity": 0.2461,
-     "specificity": 0.9964,
-     "balanced_accuracy": 0.6212
+     "true_pos": 238,
+     "false_pos": 101,
+     "false_neg": 721,
+     "true_neg": 22981,
+     "accuracy": 0.9658,
+     "sensitivity": 0.2482,
+     "specificity": 0.9956,
+     "balanced_accuracy": 0.6219
     },
     "at_possible_or_better": {
-     "true_pos": 411,
-     "false_pos": 433,
-     "false_neg": 548,
-     "true_neg": 22649,
-     "accuracy": 0.9592,
-     "sensitivity": 0.4286,
-     "specificity": 0.9812,
-     "balanced_accuracy": 0.7049
+     "true_pos": 403,
+     "false_pos": 455,
+     "false_neg": 556,
+     "true_neg": 22627,
+     "accuracy": 0.9579,
+     "sensitivity": 0.4202,
+     "specificity": 0.9803,
+     "balanced_accuracy": 0.7003
     },
     "accuracy_if_never_a_mutation": 0.9601
    },
    "external": {
     "categories": 39,
     "rows": 5889,
-    "mutated": 184,
+    "mutated": 185,
     "likely": {
      "rows": 70,
-     "mutated": 33,
+     "mutated": 34,
      "mean_stated_likelihood": 0.7672
     },
     "possible": {
@@ -199,29 +201,29 @@
      "mutated": 103,
      "mean_stated_likelihood": 0.0245
     },
-    "true_mutations_rated_likely": 33,
-    "true_mutations_rated_possible_or_better": 81,
+    "true_mutations_rated_likely": 34,
+    "true_mutations_rated_possible_or_better": 82,
     "at_likely": {
-     "true_pos": 33,
-     "false_pos": 37,
+     "true_pos": 34,
+     "false_pos": 36,
      "false_neg": 151,
      "true_neg": 5668,
-     "accuracy": 0.9681,
-     "sensitivity": 0.1793,
-     "specificity": 0.9935,
-     "balanced_accuracy": 0.5864
+     "accuracy": 0.9682,
+     "sensitivity": 0.1838,
+     "specificity": 0.9937,
+     "balanced_accuracy": 0.5887
     },
     "at_possible_or_better": {
-     "true_pos": 81,
-     "false_pos": 241,
+     "true_pos": 82,
+     "false_pos": 240,
      "false_neg": 103,
      "true_neg": 5464,
-     "accuracy": 0.9416,
-     "sensitivity": 0.4402,
-     "specificity": 0.9578,
-     "balanced_accuracy": 0.699
+     "accuracy": 0.9418,
+     "sensitivity": 0.4432,
+     "specificity": 0.9579,
+     "balanced_accuracy": 0.7006
     },
-    "accuracy_if_never_a_mutation": 0.9688
+    "accuracy_if_never_a_mutation": 0.9686
    }
   },
   "calibrated_with_tcga": {
@@ -369,8 +371,8 @@
    "rated": true,
    "cv_auroc": 0.902,
    "cv_carriers": 76,
-   "cv_likely_rows": 52,
-   "cv_likely_mutated": 37,
+   "cv_likely_rows": 54,
+   "cv_likely_mutated": 38,
    "external_carriers": 19,
    "external_likely_rows": 1,
    "external_likely_mutated": 0,
@@ -382,7 +384,7 @@
    "rated": true,
    "cv_auroc": 0.654,
    "cv_carriers": 64,
-   "cv_likely_rows": 0,
+   "cv_likely_rows": 1,
    "cv_likely_mutated": 0,
    "external_carriers": 16,
    "external_likely_rows": 0,
@@ -421,7 +423,7 @@
    "rated": true,
    "cv_auroc": 0.97,
    "cv_carriers": 10,
-   "cv_likely_rows": 3,
+   "cv_likely_rows": 4,
    "cv_likely_mutated": 2,
    "external_carriers": 2,
    "external_likely_rows": 1,
@@ -447,7 +449,7 @@
    "rated": true,
    "cv_auroc": 0.795,
    "cv_carriers": 22,
-   "cv_likely_rows": 0,
+   "cv_likely_rows": 1,
    "cv_likely_mutated": 0,
    "external_carriers": 3,
    "external_likely_rows": 0,
@@ -460,7 +462,7 @@
    "rated": true,
    "cv_auroc": 0.808,
    "cv_carriers": 39,
-   "cv_likely_rows": 0,
+   "cv_likely_rows": 2,
    "cv_likely_mutated": 0,
    "external_carriers": 2,
    "external_likely_rows": 0,
@@ -512,7 +514,7 @@
    "rated": true,
    "cv_auroc": 0.965,
    "cv_carriers": 14,
-   "cv_likely_rows": 6,
+   "cv_likely_rows": 8,
    "cv_likely_mutated": 2,
    "external_carriers": 11,
    "external_likely_rows": 0,
@@ -538,8 +540,8 @@
    "rated": true,
    "cv_auroc": 0.84,
    "cv_carriers": 16,
-   "cv_likely_rows": 2,
-   "cv_likely_mutated": 1,
+   "cv_likely_rows": 3,
+   "cv_likely_mutated": 0,
    "external_carriers": 5,
    "external_likely_rows": 0,
    "external_likely_mutated": 0,
@@ -551,8 +553,8 @@
    "rated": true,
    "cv_auroc": 0.894,
    "cv_carriers": 43,
-   "cv_likely_rows": 17,
-   "cv_likely_mutated": 10,
+   "cv_likely_rows": 18,
+   "cv_likely_mutated": 11,
    "external_carriers": 9,
    "external_likely_rows": 1,
    "external_likely_mutated": 1,
@@ -564,8 +566,8 @@
    "rated": true,
    "cv_auroc": 0.879,
    "cv_carriers": 22,
-   "cv_likely_rows": 4,
-   "cv_likely_mutated": 3,
+   "cv_likely_rows": 7,
+   "cv_likely_mutated": 4,
    "external_carriers": 5,
    "external_likely_rows": 0,
    "external_likely_mutated": 0,
@@ -577,8 +579,8 @@
    "rated": true,
    "cv_auroc": 0.956,
    "cv_carriers": 75,
-   "cv_likely_rows": 63,
-   "cv_likely_mutated": 50,
+   "cv_likely_rows": 66,
+   "cv_likely_mutated": 51,
    "external_carriers": 13,
    "external_likely_rows": 26,
    "external_likely_mutated": 12,
@@ -590,7 +592,7 @@
    "rated": true,
    "cv_auroc": 0.956,
    "cv_carriers": 10,
-   "cv_likely_rows": 6,
+   "cv_likely_rows": 7,
    "cv_likely_mutated": 4,
    "external_carriers": 1,
    "external_likely_rows": 0,
@@ -603,7 +605,7 @@
    "rated": true,
    "cv_auroc": 0.941,
    "cv_carriers": 18,
-   "cv_likely_rows": 10,
+   "cv_likely_rows": 11,
    "cv_likely_mutated": 8,
    "external_carriers": 0,
    "external_likely_rows": 0,
@@ -616,7 +618,7 @@
    "rated": true,
    "cv_auroc": 0.989,
    "cv_carriers": 23,
-   "cv_likely_rows": 18,
+   "cv_likely_rows": 19,
    "cv_likely_mutated": 15,
    "external_carriers": 6,
    "external_likely_rows": 4,
@@ -629,8 +631,8 @@
    "rated": true,
    "cv_auroc": 0.808,
    "cv_carriers": 10,
-   "cv_likely_rows": 2,
-   "cv_likely_mutated": 2,
+   "cv_likely_rows": 1,
+   "cv_likely_mutated": 1,
    "external_carriers": 1,
    "external_likely_rows": 0,
    "external_likely_mutated": 0,
@@ -668,7 +670,7 @@
    "rated": true,
    "cv_auroc": 0.89,
    "cv_carriers": 47,
-   "cv_likely_rows": 23,
+   "cv_likely_rows": 22,
    "cv_likely_mutated": 18,
    "external_carriers": 10,
    "external_likely_rows": 6,
@@ -696,10 +698,10 @@
    "cv_carriers": 43,
    "cv_likely_rows": 38,
    "cv_likely_mutated": 36,
-   "external_carriers": 8,
+   "external_carriers": 9,
    "external_likely_rows": 6,
-   "external_likely_mutated": 4,
-   "external_auroc": 0.9545
+   "external_likely_mutated": 5,
+   "external_auroc": 0.9116
   },
   {
    "category": "TET2",
@@ -772,8 +774,8 @@
    "rated": true,
    "cv_auroc": 0.83,
    "cv_carriers": 29,
-   "cv_likely_rows": 13,
-   "cv_likely_mutated": 10,
+   "cv_likely_rows": 14,
+   "cv_likely_mutated": 11,
    "external_carriers": 2,
    "external_likely_rows": 1,
    "external_likely_mutated": 1,
@@ -798,7 +800,7 @@
    "rated": true,
    "cv_auroc": 0.693,
    "cv_carriers": 19,
-   "cv_likely_rows": 0,
+   "cv_likely_rows": 1,
    "cv_likely_mutated": 0,
    "external_carriers": 2,
    "external_likely_rows": 0,
@@ -851,7 +853,7 @@
    "cv_auroc": 0.944,
    "cv_carriers": 13,
    "cv_likely_rows": 6,
-   "cv_likely_mutated": 5,
+   "cv_likely_mutated": 4,
    "external_carriers": 1,
    "external_likely_rows": 6,
    "external_likely_mutated": 0,
@@ -1125,13 +1127,13 @@
   "kmt2a": {
    "label": "KMT2A rearrangement (11q23)",
    "patients": 151,
-   "positives": 8,
+   "positives": 9,
    "found": 7,
-   "missed": 1,
+   "missed": 2,
    "false_alarms": 2,
-   "accuracy_at_own_cutoff": 0.9801,
-   "accuracy_if_never_present": 0.947,
-   "balanced_accuracy_at_own_cutoff": 0.9305,
+   "accuracy_at_own_cutoff": 0.9735,
+   "accuracy_if_never_present": 0.9404,
+   "balanced_accuracy_at_own_cutoff": 0.8818,
    "precision_at_own_cutoff": 0.7778,
    "likely": {
     "rows": 9,
@@ -1143,102 +1145,102 @@
    },
    "unlikely": {
     "rows": 141,
-    "real": 0
+    "real": 1
    },
-   "auroc": 0.9921,
+   "auroc": 0.8928,
    "target": {
     "patients": 1492,
     "positives": 315,
-    "found": 228,
-    "missed": 87,
-    "false_alarms": 32,
-    "true_negatives": 1145,
-    "recall": 0.7238,
+    "found": 249,
+    "missed": 66,
+    "false_alarms": 36,
+    "true_negatives": 1141,
+    "recall": 0.7905,
     "recall_ci": [
-     0.672,
-     0.7703
+     0.7422,
+     0.8318
     ],
-    "precision": 0.8769,
+    "precision": 0.8737,
     "precision_ci": [
-     0.8314,
-     0.9115
+     0.8301,
+     0.9073
     ],
-    "specificity": 0.9728,
-    "accuracy": 0.9202,
+    "specificity": 0.9694,
+    "accuracy": 0.9316,
     "accuracy_if_never_present": 0.7889,
-    "balanced_accuracy": 0.8483,
-    "auroc": 0.9671,
+    "balanced_accuracy": 0.8799,
+    "auroc": 0.9598,
     "likely": {
-     "rows": 260,
-     "real": 228
+     "rows": 285,
+     "real": 249
     },
     "possible": {
-     "rows": 54,
-     "real": 41
+     "rows": 42,
+     "real": 30
     },
     "unlikely": {
-     "rows": 1178,
-     "real": 46
+     "rows": 1165,
+     "real": 36
     }
    }
   },
   "complex_or_del7": {
    "label": "Complex karyotype / -7 / del(7q)",
    "patients": 151,
-   "positives": 34,
-   "found": 25,
-   "missed": 9,
-   "false_alarms": 4,
-   "accuracy_at_own_cutoff": 0.9139,
-   "accuracy_if_never_present": 0.7748,
-   "balanced_accuracy_at_own_cutoff": 0.8506,
-   "precision_at_own_cutoff": 0.8621,
+   "positives": 19,
+   "found": 17,
+   "missed": 2,
+   "false_alarms": 14,
+   "accuracy_at_own_cutoff": 0.894,
+   "accuracy_if_never_present": 0.8742,
+   "balanced_accuracy_at_own_cutoff": 0.8943,
+   "precision_at_own_cutoff": 0.5484,
    "likely": {
-    "rows": 31,
-    "real": 26
+    "rows": 23,
+    "real": 15
    },
    "possible": {
-    "rows": 16,
-    "real": 5
+    "rows": 8,
+    "real": 2
    },
    "unlikely": {
-    "rows": 104,
-    "real": 3
+    "rows": 120,
+    "real": 2
    },
-   "auroc": 0.9465,
+   "auroc": 0.9394,
    "target": {
     "patients": 1494,
-    "positives": 323,
-    "found": 143,
-    "missed": 180,
-    "false_alarms": 119,
-    "true_negatives": 1052,
-    "recall": 0.4427,
+    "positives": 119,
+    "found": 34,
+    "missed": 85,
+    "false_alarms": 36,
+    "true_negatives": 1339,
+    "recall": 0.2857,
     "recall_ci": [
-     0.3895,
-     0.4973
+     0.2122,
+     0.3726
     ],
-    "precision": 0.5458,
+    "precision": 0.4857,
     "precision_ci": [
-     0.4853,
-     0.605
+     0.3725,
+     0.6005
     ],
-    "specificity": 0.8984,
-    "accuracy": 0.7999,
-    "accuracy_if_never_present": 0.7838,
-    "balanced_accuracy": 0.6706,
-    "auroc": 0.8033,
+    "specificity": 0.9738,
+    "accuracy": 0.919,
+    "accuracy_if_never_present": 0.9203,
+    "balanced_accuracy": 0.6298,
+    "auroc": 0.8567,
     "likely": {
-     "rows": 296,
-     "real": 152
+     "rows": 7,
+     "real": 2
     },
     "possible": {
-     "rows": 321,
-     "real": 101
+     "rows": 63,
+     "real": 32
     },
     "unlikely": {
-     "rows": 877,
-     "real": 70
+     "rows": 1424,
+     "real": 85
     }
    }
   }

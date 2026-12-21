@@ -1,7 +1,7 @@
-BeatAML     n=  671  {'t15_17': '21/671', 'inv16': '43/671', 't8_21': '19/671', 'kmt2a': '43/671', 'complex_or_del7': '146/591'}
-TCGA-LAML   n=  151  {'t15_17': '15/151', 'inv16': '10/151', 't8_21': '7/151', 'kmt2a': '8/151', 'complex_or_del7': '34/151'}
-TARGET-AML  n= 1545  {'t15_17': '0/0', 'inv16': '168/1492', 't8_21': '211/1492', 'kmt2a': '315/1492', 'complex_or_del7': '323/1494'}
-FIMM        n=  163  {'t15_17': '0/163', 'inv16': '8/163', 't8_21': '5/163', 'kmt2a': '3/163', 'complex_or_del7': '23/149'}
+BeatAML     n=  671  {'t15_17': '21/671', 'inv16': '43/671', 't8_21': '19/671', 'kmt2a': '43/671', 'complex_or_del7': '101/591'}
+TCGA-LAML   n=  151  {'t15_17': '15/151', 'inv16': '10/151', 't8_21': '7/151', 'kmt2a': '9/151', 'complex_or_del7': '19/151'}
+TARGET-AML  n= 1545  {'t15_17': '0/0', 'inv16': '168/1492', 't8_21': '211/1492', 'kmt2a': '315/1492', 'complex_or_del7': '119/1494'}
+FIMM        n=  163  {'t15_17': '0/163', 'inv16': '8/163', 't8_21': '5/163', 'kmt2a': '3/163', 'complex_or_del7': '22/149'}
   shipped | held out BeatAML | panel 3741 genes
   shipped | held out TCGA-LAML | panel 3741 genes
   shipped | held out TARGET-AML | panel 3741 genes
@@ -23,81 +23,81 @@ FIMM        n=  163  {'t15_17': '0/163', 'inv16': '8/163', 't8_21': '5/163', 'km
 BeatAML    t15_17           n= 671 pos= 21 | BA-only: rec  81.0% prec  94.4% FP    1 | bal  90.4% AUROC 0.907 | multi: rec  81.0% prec 100.0% FP    0 | bal  90.5% AUROC 0.878
 BeatAML    inv16            n= 671 pos= 43 | BA-only: rec  93.0% prec 100.0% FP    0 | bal  96.5% AUROC 0.998 | multi: rec  95.3% prec 100.0% FP    0 | bal  97.7% AUROC 0.993
 BeatAML    t8_21            n= 671 pos= 19 | BA-only: rec  68.4% prec 100.0% FP    0 | bal  84.2% AUROC 0.812 | multi: rec  68.4% prec 100.0% FP    0 | bal  84.2% AUROC 0.945
-BeatAML    kmt2a            n= 671 pos= 43 | BA-only: rec  83.7% prec 100.0% FP    0 | bal  91.9% AUROC 0.972 | multi: rec  53.5% prec 100.0% FP    0 | bal  76.7% AUROC 0.985
-BeatAML    complex_or_del7  n= 591 pos=146 | BA-only: rec  61.0% prec  82.4% FP   19 | bal  78.3% AUROC 0.890 | multi: rec  70.5% prec  78.6% FP   28 | bal  82.1% AUROC 0.891
+BeatAML    kmt2a            n= 671 pos= 43 | BA-only: rec  83.7% prec 100.0% FP    0 | bal  91.9% AUROC 0.972 | multi: rec  60.5% prec 100.0% FP    0 | bal  80.2% AUROC 0.985
+BeatAML    complex_or_del7  n= 591 pos=101 | BA-only: rec  38.6% prec  73.6% FP   14 | bal  67.9% AUROC 0.880 | multi: rec  54.5% prec  72.4% FP   21 | bal  75.1% AUROC 0.863
 TCGA-LAML  t15_17           n= 151 pos= 15 | BA-only: rec  93.3% prec 100.0% FP    0 | bal  96.7% AUROC 0.960 | multi: rec  93.3% prec 100.0% FP    0 | bal  96.7% AUROC 0.958
 TCGA-LAML  inv16            n= 151 pos= 10 | BA-only: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000 | multi: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000
 TCGA-LAML  t8_21            n= 151 pos=  7 | BA-only: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000 | multi: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000
-TCGA-LAML  kmt2a            n= 151 pos=  8 | BA-only: rec  75.0% prec  75.0% FP    2 | bal  86.8% AUROC 0.959 | multi: rec  87.5% prec  87.5% FP    1 | bal  93.4% AUROC 0.992
-TCGA-LAML  complex_or_del7  n= 151 pos= 34 | BA-only: rec  85.3% prec  63.0% FP   17 | bal  85.4% AUROC 0.929 | multi: rec  67.6% prec  85.2% FP    4 | bal  82.1% AUROC 0.940
+TCGA-LAML  kmt2a            n= 151 pos=  9 | BA-only: rec  77.8% prec  87.5% FP    1 | bal  88.5% AUROC 0.910 | multi: rec  77.8% prec  87.5% FP    1 | bal  88.5% AUROC 0.894
+TCGA-LAML  complex_or_del7  n= 151 pos= 19 | BA-only: rec  73.7% prec  63.6% FP    8 | bal  83.8% AUROC 0.947 | multi: rec  73.7% prec  60.9% FP    9 | bal  83.4% AUROC 0.923
 TARGET-AML inv16            n=1492 pos=168 | BA-only: rec  96.4% prec  95.3% FP    8 | bal  97.9% AUROC 0.991 | multi: rec  95.8% prec  97.0% FP    5 | bal  97.7% AUROC 0.992
 TARGET-AML t8_21            n=1492 pos=211 | BA-only: rec  89.6% prec  95.0% FP   10 | bal  94.4% AUROC 0.995 | multi: rec  94.8% prec  94.8% FP   11 | bal  97.0% AUROC 0.995
-TARGET-AML kmt2a            n=1492 pos=315 | BA-only: rec  77.1% prec  86.5% FP   38 | bal  87.0% AUROC 0.961 | multi: rec  67.3% prec  88.7% FP   27 | bal  82.5% AUROC 0.966
-TARGET-AML complex_or_del7  n=1494 pos=323 | BA-only: rec  63.2% prec  45.4% FP  245 | bal  71.1% AUROC 0.792 | multi: rec  31.3% prec  59.8% FP   68 | bal  62.7% AUROC 0.799
+TARGET-AML kmt2a            n=1492 pos=315 | BA-only: rec  77.1% prec  86.5% FP   38 | bal  87.0% AUROC 0.961 | multi: rec  70.8% prec  87.8% FP   31 | bal  84.1% AUROC 0.958
+TARGET-AML complex_or_del7  n=1494 pos=119 | BA-only: rec  25.2% prec  53.6% FP   26 | bal  61.7% AUROC 0.861 | multi: rec   0.8% prec  50.0% FP    1 | bal  50.4% AUROC 0.857
 FIMM       inv16            n= 163 pos=  8 | BA-only: rec  87.5% prec 100.0% FP    0 | bal  93.8% AUROC 1.000 | multi: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000
 FIMM       t8_21            n= 163 pos=  5 | BA-only: rec  40.0% prec 100.0% FP    0 | bal  70.0% AUROC 0.999 | multi: rec  80.0% prec 100.0% FP    0 | bal  90.0% AUROC 0.997
-FIMM       kmt2a            n= 163 pos=  3 | BA-only: rec 100.0% prec  42.9% FP    4 | bal  98.8% AUROC 0.983 | multi: rec 100.0% prec  33.3% FP    6 | bal  98.1% AUROC 0.996
-FIMM       complex_or_del7  n= 149 pos= 23 | BA-only: rec  78.3% prec  46.2% FP   21 | bal  80.8% AUROC 0.849 | multi: rec  73.9% prec  70.8% FP    7 | bal  84.2% AUROC 0.874
+FIMM       kmt2a            n= 163 pos=  3 | BA-only: rec 100.0% prec  42.9% FP    4 | bal  98.8% AUROC 0.983 | multi: rec 100.0% prec  33.3% FP    6 | bal  98.1% AUROC 1.000
+FIMM       complex_or_del7  n= 149 pos= 22 | BA-only: rec  63.6% prec  53.8% FP   12 | bal  77.1% AUROC 0.750 | multi: rec  54.5% prec  66.7% FP    6 | bal  74.9% AUROC 0.811
 
 == panel 'runx1t1', C=0.02, balanced: held-out cohort, signature | shipped recipe (BeatAML only) | trained on the other cohorts | at the shipped cut-offs
 BeatAML    t15_17           n= 671 pos= 21 | BA-only: rec  81.0% prec  94.4% FP    1 | bal  90.4% AUROC 0.909 | multi: rec  81.0% prec 100.0% FP    0 | bal  90.5% AUROC 0.879
 BeatAML    inv16            n= 671 pos= 43 | BA-only: rec  93.0% prec 100.0% FP    0 | bal  96.5% AUROC 0.998 | multi: rec  95.3% prec 100.0% FP    0 | bal  97.7% AUROC 0.994
 BeatAML    t8_21            n= 671 pos= 19 | BA-only: rec  68.4% prec 100.0% FP    0 | bal  84.2% AUROC 0.814 | multi: rec  68.4% prec 100.0% FP    0 | bal  84.2% AUROC 0.948
-BeatAML    kmt2a            n= 671 pos= 43 | BA-only: rec  83.7% prec 100.0% FP    0 | bal  91.9% AUROC 0.972 | multi: rec  53.5% prec 100.0% FP    0 | bal  76.7% AUROC 0.985
-BeatAML    complex_or_del7  n= 591 pos=146 | BA-only: rec  61.0% prec  82.4% FP   19 | bal  78.3% AUROC 0.889 | multi: rec  70.5% prec  78.6% FP   28 | bal  82.1% AUROC 0.891
+BeatAML    kmt2a            n= 671 pos= 43 | BA-only: rec  83.7% prec 100.0% FP    0 | bal  91.9% AUROC 0.972 | multi: rec  60.5% prec 100.0% FP    0 | bal  80.2% AUROC 0.985
+BeatAML    complex_or_del7  n= 591 pos=101 | BA-only: rec  38.6% prec  73.6% FP   14 | bal  67.9% AUROC 0.879 | multi: rec  54.5% prec  72.4% FP   21 | bal  75.1% AUROC 0.862
 TCGA-LAML  t15_17           n= 151 pos= 15 | BA-only: rec  93.3% prec 100.0% FP    0 | bal  96.7% AUROC 0.960 | multi: rec  93.3% prec 100.0% FP    0 | bal  96.7% AUROC 0.958
 TCGA-LAML  inv16            n= 151 pos= 10 | BA-only: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000 | multi: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000
 TCGA-LAML  t8_21            n= 151 pos=  7 | BA-only: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000 | multi: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000
-TCGA-LAML  kmt2a            n= 151 pos=  8 | BA-only: rec  75.0% prec  75.0% FP    2 | bal  86.8% AUROC 0.957 | multi: rec  87.5% prec  87.5% FP    1 | bal  93.4% AUROC 0.992
-TCGA-LAML  complex_or_del7  n= 151 pos= 34 | BA-only: rec  85.3% prec  63.0% FP   17 | bal  85.4% AUROC 0.929 | multi: rec  67.6% prec  85.2% FP    4 | bal  82.1% AUROC 0.940
+TCGA-LAML  kmt2a            n= 151 pos=  9 | BA-only: rec  77.8% prec  87.5% FP    1 | bal  88.5% AUROC 0.909 | multi: rec  77.8% prec  87.5% FP    1 | bal  88.5% AUROC 0.894
+TCGA-LAML  complex_or_del7  n= 151 pos= 19 | BA-only: rec  73.7% prec  63.6% FP    8 | bal  83.8% AUROC 0.947 | multi: rec  73.7% prec  60.9% FP    9 | bal  83.4% AUROC 0.922
 TARGET-AML inv16            n=1492 pos=168 | BA-only: rec  96.4% prec  95.3% FP    8 | bal  97.9% AUROC 0.991 | multi: rec  95.8% prec  96.4% FP    6 | bal  97.7% AUROC 0.992
 TARGET-AML t8_21            n=1492 pos=211 | BA-only: rec  89.6% prec  95.0% FP   10 | bal  94.4% AUROC 0.995 | multi: rec  95.3% prec  94.8% FP   11 | bal  97.2% AUROC 0.995
-TARGET-AML kmt2a            n=1492 pos=315 | BA-only: rec  77.1% prec  86.5% FP   38 | bal  87.0% AUROC 0.961 | multi: rec  67.3% prec  88.7% FP   27 | bal  82.5% AUROC 0.966
-TARGET-AML complex_or_del7  n=1494 pos=323 | BA-only: rec  63.2% prec  45.4% FP  245 | bal  71.1% AUROC 0.792 | multi: rec  31.0% prec  59.2% FP   69 | bal  62.5% AUROC 0.799
+TARGET-AML kmt2a            n=1492 pos=315 | BA-only: rec  77.1% prec  86.5% FP   38 | bal  87.0% AUROC 0.961 | multi: rec  71.4% prec  87.9% FP   31 | bal  84.4% AUROC 0.958
+TARGET-AML complex_or_del7  n=1494 pos=119 | BA-only: rec  25.2% prec  53.6% FP   26 | bal  61.7% AUROC 0.861 | multi: rec   0.8% prec  50.0% FP    1 | bal  50.4% AUROC 0.857
 FIMM       inv16            n= 163 pos=  8 | BA-only: rec  87.5% prec 100.0% FP    0 | bal  93.8% AUROC 1.000 | multi: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000
 FIMM       t8_21            n= 163 pos=  5 | BA-only: rec  40.0% prec 100.0% FP    0 | bal  70.0% AUROC 0.999 | multi: rec  80.0% prec 100.0% FP    0 | bal  90.0% AUROC 0.997
-FIMM       kmt2a            n= 163 pos=  3 | BA-only: rec 100.0% prec  42.9% FP    4 | bal  98.8% AUROC 0.983 | multi: rec 100.0% prec  33.3% FP    6 | bal  98.1% AUROC 0.996
-FIMM       complex_or_del7  n= 149 pos= 23 | BA-only: rec  78.3% prec  46.2% FP   21 | bal  80.8% AUROC 0.849 | multi: rec  73.9% prec  70.8% FP    7 | bal  84.2% AUROC 0.874
+FIMM       kmt2a            n= 163 pos=  3 | BA-only: rec 100.0% prec  42.9% FP    4 | bal  98.8% AUROC 0.983 | multi: rec 100.0% prec  33.3% FP    6 | bal  98.1% AUROC 1.000
+FIMM       complex_or_del7  n= 149 pos= 22 | BA-only: rec  63.6% prec  53.8% FP   12 | bal  77.1% AUROC 0.750 | multi: rec  54.5% prec  63.2% FP    7 | bal  74.5% AUROC 0.811
 
 == panel 'top4000', C=0.02, balanced: held-out cohort, signature | shipped recipe (BeatAML only) | trained on the other cohorts | at the shipped cut-offs
 BeatAML    t15_17           n= 671 pos= 21 | BA-only: rec  81.0% prec  94.4% FP    1 | bal  90.4% AUROC 0.925 | multi: rec  81.0% prec 100.0% FP    0 | bal  90.5% AUROC 0.889
 BeatAML    inv16            n= 671 pos= 43 | BA-only: rec  90.7% prec 100.0% FP    0 | bal  95.3% AUROC 0.996 | multi: rec  88.4% prec 100.0% FP    0 | bal  94.2% AUROC 0.993
 BeatAML    t8_21            n= 671 pos= 19 | BA-only: rec  63.2% prec 100.0% FP    0 | bal  81.6% AUROC 0.800 | multi: rec  68.4% prec 100.0% FP    0 | bal  84.2% AUROC 0.956
-BeatAML    kmt2a            n= 671 pos= 43 | BA-only: rec  83.7% prec 100.0% FP    0 | bal  91.9% AUROC 0.971 | multi: rec  65.1% prec 100.0% FP    0 | bal  82.6% AUROC 0.988
-BeatAML    complex_or_del7  n= 591 pos=146 | BA-only: rec  60.3% prec  84.6% FP   16 | bal  78.3% AUROC 0.896 | multi: rec  43.2% prec  91.3% FP    6 | bal  70.9% AUROC 0.886
+BeatAML    kmt2a            n= 671 pos= 43 | BA-only: rec  83.7% prec 100.0% FP    0 | bal  91.9% AUROC 0.971 | multi: rec  65.1% prec 100.0% FP    0 | bal  82.6% AUROC 0.987
+BeatAML    complex_or_del7  n= 591 pos=101 | BA-only: rec  38.6% prec  70.9% FP   16 | bal  67.7% AUROC 0.896 | multi: rec  30.7% prec  81.6% FP    7 | bal  64.6% AUROC 0.878
 TCGA-LAML  t15_17           n= 151 pos= 15 | BA-only: rec  93.3% prec 100.0% FP    0 | bal  96.7% AUROC 0.983 | multi: rec  86.7% prec 100.0% FP    0 | bal  93.3% AUROC 0.975
 TCGA-LAML  inv16            n= 151 pos= 10 | BA-only: rec 100.0% prec  90.9% FP    1 | bal  99.6% AUROC 1.000 | multi: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000
 TCGA-LAML  t8_21            n= 151 pos=  7 | BA-only: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000 | multi: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000
-TCGA-LAML  kmt2a            n= 151 pos=  8 | BA-only: rec  62.5% prec  83.3% FP    1 | bal  80.9% AUROC 0.913 | multi: rec  75.0% prec  85.7% FP    1 | bal  87.2% AUROC 0.992
-TCGA-LAML  complex_or_del7  n= 151 pos= 34 | BA-only: rec  61.8% prec  80.8% FP    5 | bal  78.7% AUROC 0.920 | multi: rec  64.7% prec  78.6% FP    6 | bal  79.8% AUROC 0.908
+TCGA-LAML  kmt2a            n= 151 pos=  9 | BA-only: rec  66.7% prec 100.0% FP    0 | bal  83.3% AUROC 0.897 | multi: rec  77.8% prec 100.0% FP    0 | bal  88.9% AUROC 0.890
+TCGA-LAML  complex_or_del7  n= 151 pos= 19 | BA-only: rec  68.4% prec  61.9% FP    8 | bal  81.2% AUROC 0.941 | multi: rec  68.4% prec  61.9% FP    8 | bal  81.2% AUROC 0.913
 TARGET-AML inv16            n=1492 pos=168 | BA-only: rec  97.0% prec  89.1% FP   20 | bal  97.8% AUROC 0.989 | multi: rec  95.2% prec  97.6% FP    4 | bal  97.5% AUROC 0.989
 TARGET-AML t8_21            n=1492 pos=211 | BA-only: rec  94.3% prec  94.8% FP   11 | bal  96.7% AUROC 0.995 | multi: rec  96.2% prec  94.0% FP   13 | bal  97.6% AUROC 0.995
-TARGET-AML kmt2a            n=1492 pos=315 | BA-only: rec  59.4% prec  87.0% FP   28 | bal  78.5% AUROC 0.959 | multi: rec  69.8% prec  87.0% FP   33 | bal  83.5% AUROC 0.967
-TARGET-AML complex_or_del7  n=1494 pos=323 | BA-only: rec  31.9% prec  56.3% FP   80 | bal  62.5% AUROC 0.775 | multi: rec  30.3% prec  62.8% FP   58 | bal  62.7% AUROC 0.788
+TARGET-AML kmt2a            n=1492 pos=315 | BA-only: rec  59.4% prec  87.0% FP   28 | bal  78.5% AUROC 0.959 | multi: rec  76.8% prec  87.4% FP   35 | bal  86.9% AUROC 0.961
+TARGET-AML complex_or_del7  n=1494 pos=119 | BA-only: rec  22.7% prec  48.2% FP   29 | bal  60.3% AUROC 0.854 | multi: rec   0.8% prec  50.0% FP    1 | bal  50.4% AUROC 0.866
 FIMM       inv16            n= 163 pos=  8 | BA-only: rec  87.5% prec 100.0% FP    0 | bal  93.8% AUROC 1.000 | multi: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000
 FIMM       t8_21            n= 163 pos=  5 | BA-only: rec  40.0% prec 100.0% FP    0 | bal  70.0% AUROC 0.999 | multi: rec  80.0% prec 100.0% FP    0 | bal  90.0% AUROC 1.000
-FIMM       kmt2a            n= 163 pos=  3 | BA-only: rec  66.7% prec  33.3% FP    4 | bal  82.1% AUROC 0.981 | multi: rec 100.0% prec  30.0% FP    7 | bal  97.8% AUROC 0.996
-FIMM       complex_or_del7  n= 149 pos= 23 | BA-only: rec  65.2% prec  83.3% FP    3 | bal  81.4% AUROC 0.843 | multi: rec  82.6% prec  39.6% FP   29 | bal  79.8% AUROC 0.872
+FIMM       kmt2a            n= 163 pos=  3 | BA-only: rec  66.7% prec  33.3% FP    4 | bal  82.1% AUROC 0.981 | multi: rec 100.0% prec  30.0% FP    7 | bal  97.8% AUROC 0.994
+FIMM       complex_or_del7  n= 149 pos= 22 | BA-only: rec  36.4% prec 100.0% FP    0 | bal  68.2% AUROC 0.737 | multi: rec  54.5% prec  85.7% FP    2 | bal  76.5% AUROC 0.822
 
 == panel 'top8000', C=0.02, balanced: held-out cohort, signature | shipped recipe (BeatAML only) | trained on the other cohorts | at the shipped cut-offs
 BeatAML    t15_17           n= 671 pos= 21 | BA-only: rec  81.0% prec  94.4% FP    1 | bal  90.4% AUROC 0.918 | multi: rec  81.0% prec 100.0% FP    0 | bal  90.5% AUROC 0.882
 BeatAML    inv16            n= 671 pos= 43 | BA-only: rec  90.7% prec 100.0% FP    0 | bal  95.3% AUROC 0.997 | multi: rec  90.7% prec 100.0% FP    0 | bal  95.3% AUROC 0.993
 BeatAML    t8_21            n= 671 pos= 19 | BA-only: rec  63.2% prec 100.0% FP    0 | bal  81.6% AUROC 0.808 | multi: rec  68.4% prec 100.0% FP    0 | bal  84.2% AUROC 0.936
-BeatAML    kmt2a            n= 671 pos= 43 | BA-only: rec  83.7% prec  97.3% FP    1 | bal  91.8% AUROC 0.971 | multi: rec  62.8% prec 100.0% FP    0 | bal  81.4% AUROC 0.990
-BeatAML    complex_or_del7  n= 591 pos=146 | BA-only: rec  64.4% prec  85.5% FP   16 | bal  80.4% AUROC 0.903 | multi: rec  50.0% prec  88.0% FP   10 | bal  73.9% AUROC 0.910
+BeatAML    kmt2a            n= 671 pos= 43 | BA-only: rec  83.7% prec  97.3% FP    1 | bal  91.8% AUROC 0.971 | multi: rec  69.8% prec 100.0% FP    0 | bal  84.9% AUROC 0.990
+BeatAML    complex_or_del7  n= 591 pos=101 | BA-only: rec  40.6% prec  73.2% FP   15 | bal  68.8% AUROC 0.890 | multi: rec  37.6% prec  80.9% FP    9 | bal  67.9% AUROC 0.886
 TCGA-LAML  t15_17           n= 151 pos= 15 | BA-only: rec  93.3% prec 100.0% FP    0 | bal  96.7% AUROC 0.981 | multi: rec  86.7% prec 100.0% FP    0 | bal  93.3% AUROC 0.972
 TCGA-LAML  inv16            n= 151 pos= 10 | BA-only: rec 100.0% prec  90.9% FP    1 | bal  99.6% AUROC 1.000 | multi: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000
 TCGA-LAML  t8_21            n= 151 pos=  7 | BA-only: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000 | multi: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000
-TCGA-LAML  kmt2a            n= 151 pos=  8 | BA-only: rec  50.0% prec  80.0% FP    1 | bal  74.7% AUROC 0.894 | multi: rec  62.5% prec  83.3% FP    1 | bal  80.9% AUROC 0.994
-TCGA-LAML  complex_or_del7  n= 151 pos= 34 | BA-only: rec  73.5% prec  78.1% FP    7 | bal  83.8% AUROC 0.925 | multi: rec  70.6% prec  82.8% FP    5 | bal  83.2% AUROC 0.937
+TCGA-LAML  kmt2a            n= 151 pos=  9 | BA-only: rec  55.6% prec 100.0% FP    0 | bal  77.8% AUROC 0.887 | multi: rec  66.7% prec 100.0% FP    0 | bal  83.3% AUROC 0.890
+TCGA-LAML  complex_or_del7  n= 151 pos= 19 | BA-only: rec  63.2% prec  60.0% FP    8 | bal  78.5% AUROC 0.941 | multi: rec  47.4% prec  56.2% FP    7 | bal  71.0% AUROC 0.913
 TARGET-AML inv16            n=1492 pos=168 | BA-only: rec  95.8% prec  91.5% FP   15 | bal  97.4% AUROC 0.988 | multi: rec  95.2% prec  96.4% FP    6 | bal  97.4% AUROC 0.989
 TARGET-AML t8_21            n=1492 pos=211 | BA-only: rec  90.5% prec  95.0% FP   10 | bal  94.9% AUROC 0.994 | multi: rec  95.7% prec  95.3% FP   10 | bal  97.5% AUROC 0.994
-TARGET-AML kmt2a            n=1492 pos=315 | BA-only: rec  61.0% prec  87.7% FP   27 | bal  79.3% AUROC 0.952 | multi: rec  61.0% prec  88.1% FP   26 | bal  79.4% AUROC 0.960
-TARGET-AML complex_or_del7  n=1494 pos=323 | BA-only: rec  48.6% prec  53.6% FP  136 | bal  68.5% AUROC 0.794 | multi: rec  28.5% prec  61.7% FP   57 | bal  61.8% AUROC 0.803
+TARGET-AML kmt2a            n=1492 pos=315 | BA-only: rec  61.0% prec  87.7% FP   27 | bal  79.3% AUROC 0.952 | multi: rec  68.9% prec  87.9% FP   30 | bal  83.2% AUROC 0.958
+TARGET-AML complex_or_del7  n=1494 pos=119 | BA-only: rec  28.6% prec  43.6% FP   44 | bal  62.7% AUROC 0.868 | multi: rec   0.8% prec  33.3% FP    2 | bal  50.3% AUROC 0.876
 FIMM       inv16            n= 163 pos=  8 | BA-only: rec  87.5% prec 100.0% FP    0 | bal  93.8% AUROC 1.000 | multi: rec 100.0% prec 100.0% FP    0 | bal 100.0% AUROC 1.000
 FIMM       t8_21            n= 163 pos=  5 | BA-only: rec  20.0% prec 100.0% FP    0 | bal  60.0% AUROC 0.997 | multi: rec  60.0% prec 100.0% FP    0 | bal  80.0% AUROC 0.997
 FIMM       kmt2a            n= 163 pos=  3 | BA-only: rec  33.3% prec  20.0% FP    4 | bal  65.4% AUROC 0.977 | multi: rec 100.0% prec  37.5% FP    5 | bal  98.4% AUROC 0.992
-FIMM       complex_or_del7  n= 149 pos= 23 | BA-only: rec  65.2% prec  93.8% FP    1 | bal  82.2% AUROC 0.843 | multi: rec  78.3% prec  54.5% FP   15 | bal  83.2% AUROC 0.892
+FIMM       complex_or_del7  n= 149 pos= 22 | BA-only: rec  40.9% prec  90.0% FP    1 | bal  70.1% AUROC 0.735 | multi: rec  63.6% prec  56.0% FP   11 | bal  77.5% AUROC 0.812
 
 == compact view: AUROC | recall/precision at the shipped cut-off | recall/precision at the balanced-accuracy cut-off of the training cohorts (multi, shipped, runx1t1, top4000, top8000)
 
@@ -118,14 +118,14 @@ t8_21
   FIMM       n_pos=  5   shipped  0.997 |  80/100 | 100/ 71   runx1t1  0.997 |  80/100 | 100/ 71   top4000  1.000 |  80/100 |  80/100   top8000  0.997 |  60/100 |  80/100
 
 kmt2a
-  BeatAML    n_pos= 43   shipped  0.985 |  53/100 |  81/100   runx1t1  0.985 |  53/100 |  79/100   top4000  0.988 |  65/100 |  84/ 97   top8000  0.990 |  63/100 |  86/ 90
-  TCGA-LAML  n_pos=  8   shipped  0.992 |  88/ 88 | 100/ 73   runx1t1  0.992 |  88/ 88 | 100/ 73   top4000  0.992 |  75/ 86 | 100/ 80   top8000  0.994 |  62/ 83 | 100/ 80
-  TARGET-AML n_pos=315   shipped  0.966 |  67/ 89 |  90/ 79   runx1t1  0.966 |  67/ 89 |  90/ 79   top4000  0.967 |  70/ 87 |  96/ 70   top8000  0.960 |  61/ 88 |  92/ 74
-  FIMM       n_pos=  3   shipped  0.996 | 100/ 33 | 100/ 27   runx1t1  0.996 | 100/ 33 | 100/ 27   top4000  0.996 | 100/ 30 | 100/ 15   top8000  0.992 | 100/ 38 | 100/ 20
+  BeatAML    n_pos= 43   shipped  0.985 |  60/100 |  86/ 97   runx1t1  0.985 |  60/100 |  86/ 97   top4000  0.987 |  65/100 |  86/ 92   top8000  0.990 |  70/100 |  86/100
+  TCGA-LAML  n_pos=  9   shipped  0.894 |  78/ 88 |  89/ 73   runx1t1  0.894 |  78/ 88 |  89/ 73   top4000  0.890 |  78/100 |  89/ 80   top8000  0.890 |  67/100 |  89/ 80
+  TARGET-AML n_pos=315   shipped  0.958 |  71/ 88 |  86/ 84   runx1t1  0.958 |  71/ 88 |  87/ 84   top4000  0.961 |  77/ 87 |  94/ 75   top8000  0.958 |  69/ 88 |  90/ 77
+  FIMM       n_pos=  3   shipped  1.000 | 100/ 33 | 100/ 25   runx1t1  1.000 | 100/ 33 | 100/ 27   top4000  0.994 | 100/ 30 | 100/ 23   top8000  0.992 | 100/ 38 | 100/ 30
 
 complex_or_del7
-  BeatAML    n_pos=146   shipped  0.891 |  71/ 79 |  85/ 54   runx1t1  0.891 |  71/ 79 |  86/ 53   top4000  0.886 |  43/ 91 |  71/ 70   top8000  0.910 |  50/ 88 |  82/ 66
-  TCGA-LAML  n_pos= 34   shipped  0.940 |  68/ 85 |  91/ 62   runx1t1  0.940 |  68/ 85 |  91/ 62   top4000  0.908 |  65/ 79 |  85/ 60   top8000  0.937 |  71/ 83 |  94/ 56
-  TARGET-AML n_pos=323   shipped  0.799 |  31/ 60 |  69/ 43   runx1t1  0.799 |  31/ 59 |  69/ 43   top4000  0.788 |  30/ 63 |  63/ 45   top8000  0.803 |  28/ 62 |  62/ 44
-  FIMM       n_pos= 23   shipped  0.874 |  74/ 71 |  83/ 43   runx1t1  0.874 |  74/ 71 |  83/ 41   top4000  0.872 |  83/ 40 |  87/ 21   top8000  0.892 |  78/ 55 |  91/ 31
-done 242s
+  BeatAML    n_pos=101   shipped  0.863 |  54/ 72 |  86/ 35   runx1t1  0.862 |  54/ 72 |  86/ 35   top4000  0.878 |  31/ 82 |  83/ 49   top8000  0.886 |  38/ 81 |  87/ 44
+  TCGA-LAML  n_pos= 19   shipped  0.923 |  74/ 61 |  89/ 35   runx1t1  0.922 |  74/ 61 |  89/ 34   top4000  0.913 |  68/ 62 |  95/ 39   top8000  0.913 |  47/ 56 |  89/ 44
+  TARGET-AML n_pos=119   shipped  0.857 |   1/ 50 |  16/ 63   runx1t1  0.857 |   1/ 50 |  16/ 63   top4000  0.866 |   1/ 50 |  39/ 45   top8000  0.876 |   1/ 33 |  36/ 41
+  FIMM       n_pos= 22   shipped  0.811 |  55/ 67 |  82/ 21   runx1t1  0.811 |  55/ 63 |  82/ 21   top4000  0.822 |  55/ 86 |  77/ 31   top8000  0.812 |  64/ 56 |  82/ 24
+done 225s

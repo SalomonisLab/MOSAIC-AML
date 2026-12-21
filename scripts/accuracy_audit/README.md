@@ -45,15 +45,20 @@ next to the shipped ones (mean 0.8230 on both, largest difference 0.0005). Look 
 | `exp24_cnv_events.py` | chromosome-arm copy events from expression against TARGET-AML's cytogenetic columns |
 | `exp25_input_units.py` | the same patients as counts, TPM, FPKM and counts per gene length, scored by the shipped models |
 | `exp26_reader_agreement.py` | the 151 TCGA-LAML patients' MAFs through the app's sequencing reader and its "sequenced" tag, against the label rule; run with the tag rule before and after v0.2.5 |
+| `exp28_karyotype_counter.py` | the ISCN reader behind the complex-karyotype label (`pipeline/karyotype_labels.py`, 20 tests in `pipeline/test_karyotype_labels.py`) against TARGET-AML's own curated abnormality counts for 1,951 children, old reader and new |
+| `exp29_complex_config.py` | four settings of the complex head (C, class weights) in pooled out-of-fold scores and in the held-out copies |
+| `exp30_fusion_record_checks.py` | balanced accuracy with patient-bootstrap intervals and the recall and precision lower bounds the plan's rule uses; version 2 against version 3 on the corrected labels (reads the cached version 2 scores, below); the stated likelihood by band |
 | `exp1`..`exp12` | the experiments in the plan (`run_experiments.sh` lists them in order); `models_acc.py` holds the model families, `lib_acc.py` the shared helpers |
 | `results/` | what each experiment printed, kept so the plan's numbers can be checked without rerunning |
 
 ## What was run with which version
 
-`exp1` to `exp12` and `exp13` to `exp17` printed their outputs against the version 2 fusion caller and before the TCGA-LAML KMT2A label was corrected (two of ten positives were wrong: a 12q23
-deletion and a t(10;11)(q26;q13); `build_tcga.py` now needs a breakpoint on chromosome 11 in q22 to q23). Only the KMT2A rows can differ if they are run again, and `exp4_fusion_tcga.py` reads the
-cached scores of the version 2 caller. `exp18` to `exp25`, the evidence record and the figures were rebuilt for version 3 and the corrected label. Scoring TCGA-LAML or TARGET-AML with the shipped caller
-itself is in-sample for version 3: use `data/fusion_v3_scores.npz` (`lib_acc.fusion_heldout()`).
+`exp1` to `exp17` printed their outputs against the version 2 fusion caller and before the labels were corrected: TCGA-LAML KMT2A (a 12q23 deletion and a t(10;11)(q26;q13) counted as positives; then three
+patients that disagreed with TCGA's inferred genomic rearrangement, which `build_tcga.py` now follows) and the complex karyotype (the first reader double-counted the sex complement, lost the abnormalities of a sideline and read
+der(7) as del(7); `pipeline/karyotype_labels.py` replaces it, section 8 of the plan). Only the KMT2A and complex rows of those can differ if they are run again. `exp4_fusion_tcga.py` and `exp15_fusion_tiers.py` read the cached scores of the
+version 2 caller: their files in `results/` are version 2 outputs, and run against version 3 they would print in-sample numbers under that title. `exp18` to `exp30`, the evidence record and the figures were rebuilt for version 3 and the corrected
+labels. Scoring TCGA-LAML or TARGET-AML with the shipped caller itself is in-sample for version 3: use `data/fusion_v3_scores.npz` (`lib_acc.fusion_heldout()`). Version 2's scores (`data/target_scores.npz`, `data/tcga_fusion_gate_scores.npz`) were written by
+`score_target.py` and `score_tcga_fusion_gate.py` when `pipeline/` was at tag v0.2.4; `exp30` needs them (to make them again, run those two scripts against the pipeline folder as it is at that tag).
 
 ## When a model changes
 
@@ -63,7 +68,8 @@ itself is in-sample for version 3: use `data/fusion_v3_scores.npz` (`lib_acc.fus
 
 ## Limits to keep in mind
 
-* TCGA-LAML has 151 patients. A signature that finds 10 of 10 has a 95% interval of 72% to 100%; the figures draw it. TARGET-AML (children, 1,546 patients) is the larger test, but it is a different age group and its RNA-seq protocol may differ.
+* TCGA-LAML has 151 patients. A signature that finds 10 of 10 has a 95% interval of 72% to 100%; the figures draw it. TARGET-AML (children and young adults, 1,546 patients, 7% of them 18 to 30) is the larger test, but it is a different age group and its RNA-seq protocol may differ. BeatAML's 671 rows are specimens from 613 donors.
+* Every figure is printed beside the share of real cases it finds and beside what answering the same every time would score; read the two together.
 * BeatAML labels belong to the patient's diagnosis, but the RNA belongs to the specimen: a remission specimen carries the label and not the leukaemia. Round 2 reports both all specimens and "eligible" ones (not remission, bone-marrow blasts not known to be under 20%; clinical metadata only, no model output).
 * TCGA labels are the cohort's own calls: mutations from older exome calling, fusions from cytogenetics text. Some "false alarms" may be
   real events the labels missed; the numbers are what the labels say.
