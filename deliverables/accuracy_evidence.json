@@ -1,10 +1,10 @@
 {
  "schema": 1,
- "generated": "2026-12-21",
+ "generated": "2026-12-22",
  "reproduce": "scripts/accuracy_audit/README.md",
  "models": {
   "pipeline/bulk_mutation_predictor.pkl": "78576fb637e6d872069be88859d284c355623eb605c26ec7d4b85f844f1bfe45",
-  "pipeline/bulk_fusion_caller.pkl": "dcba9cd8f3954f08631dbaba471a01068caea8e18ba59490512c08603609240a",
+  "pipeline/bulk_fusion_caller.pkl": "9d579633f125efb0189e7f1eed4cc4cf1776fc9f0959d31eebf647ed4b7c7512",
   "desktop/engine/calibration.json": "1ae6e49752eff88e15e91253751dcd1f898b46524b1a29e9f0483c35c3157dc6"
  },
  "cohorts": {
@@ -27,12 +27,37 @@
   "unlikely": "under 20%"
  },
  "fusion_caller": {
-  "version": "3.0-pooled-rank-probit-ecNV",
-  "trained_on": [
-   "BeatAML 2.0 (specimens that are not remission and not known to be under 20% blasts)",
-   "TCGA-LAML",
-   "TARGET-AML"
-  ],
+  "version": "4.0-pooled-rank-probit-ecNV",
+  "trained_on": {
+   "t15_17": [
+    "BeatAML",
+    "TCGA-LAML"
+   ],
+   "inv16": [
+    "BeatAML",
+    "TCGA-LAML",
+    "TARGET-AML"
+   ],
+   "t8_21": [
+    "BeatAML",
+    "TCGA-LAML",
+    "TARGET-AML",
+    "Leucegene"
+   ],
+   "kmt2a": [
+    "BeatAML",
+    "TCGA-LAML",
+    "TARGET-AML",
+    "Leucegene"
+   ],
+   "complex_or_del7": [
+    "BeatAML",
+    "TCGA-LAML",
+    "TARGET-AML",
+    "Leucegene"
+   ]
+  },
+  "beataml_specimens": "not remission, bone-marrow blasts not known to be under 20%",
   "cut_offs": {
    "t15_17": 0.45,
    "inv16": 0.5,
@@ -40,7 +65,13 @@
    "kmt2a": 0.5,
    "complex_or_del7": 0.2
   },
-  "how": "The shipped caller was trained on the three cohorts together, so its own scores of TCGA-LAML and TARGET-AML would be in-sample. Each of those two cohorts is scored here by a copy built on the other cohorts only (leave-one-cohort-out; train_fusion_pooled.py). FIMM was never used in training and is tested with no refit."
+  "how": "The shipped signatures were trained on several cohorts together (trained_on), so their own scores of those cohorts would be in-sample. TCGA-LAML, TARGET-AML and Leucegene are each scored here by copies built without that cohort (leave-one-cohort-out; train_fusion_pooled.py). FIMM was never used in training and is tested with no refit."
+ },
+ "cohort_leucegene": {
+  "name": "Leucegene",
+  "specimens": 691,
+  "source": "GEO GSE232130 (Quebec Leukemia Cell Bank)",
+  "how": "Gene counts of each specimen's GEO record and the cytogenetic groups published by the Quebec Leukemia Cell Bank; unit: specimens. No signature is scored by a model that trained on them."
  },
  "cohort_children": {
   "name": "TARGET-AML",
@@ -1002,6 +1033,30 @@
     "real": 1
    },
    "auroc": 0.9701,
+   "leucegene": {
+    "patients": 688,
+    "positives": 30,
+    "found": 29,
+    "missed": 1,
+    "false_alarms": 0,
+    "accuracy_at_own_cutoff": 0.9985,
+    "accuracy_if_never_present": 0.9564,
+    "balanced_accuracy_at_own_cutoff": 0.9833,
+    "precision_at_own_cutoff": 1.0,
+    "likely": {
+     "rows": 29,
+     "real": 29
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 659,
+     "real": 1
+    },
+    "auroc": 1.0
+   },
    "target": null,
    "amlcg": null
   },
@@ -1029,6 +1084,30 @@
     "real": 0
    },
    "auroc": 1.0,
+   "leucegene": {
+    "patients": 688,
+    "positives": 32,
+    "found": 32,
+    "missed": 0,
+    "false_alarms": 0,
+    "accuracy_at_own_cutoff": 1.0,
+    "accuracy_if_never_present": 0.9535,
+    "balanced_accuracy_at_own_cutoff": 1.0,
+    "precision_at_own_cutoff": 1.0,
+    "likely": {
+     "rows": 32,
+     "real": 32
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 656,
+     "real": 0
+    },
+    "auroc": 1.0
+   },
    "target": {
     "patients": 1492,
     "positives": 168,
@@ -1124,35 +1203,59 @@
     "real": 0
    },
    "auroc": 1.0,
+   "leucegene": {
+    "patients": 688,
+    "positives": 20,
+    "found": 20,
+    "missed": 0,
+    "false_alarms": 1,
+    "accuracy_at_own_cutoff": 0.9985,
+    "accuracy_if_never_present": 0.9709,
+    "balanced_accuracy_at_own_cutoff": 0.9993,
+    "precision_at_own_cutoff": 0.9524,
+    "likely": {
+     "rows": 21,
+     "real": 20
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 667,
+     "real": 0
+    },
+    "auroc": 1.0
+   },
    "target": {
     "patients": 1492,
     "positives": 211,
-    "found": 196,
-    "missed": 15,
-    "false_alarms": 8,
-    "true_negatives": 1273,
-    "recall": 0.9289,
+    "found": 201,
+    "missed": 10,
+    "false_alarms": 10,
+    "true_negatives": 1271,
+    "recall": 0.9526,
     "recall_ci": [
-     0.886,
-     0.9564
+     0.915,
+     0.9741
     ],
-    "precision": 0.9608,
+    "precision": 0.9526,
     "precision_ci": [
-     0.9245,
-     0.98
+     0.915,
+     0.9741
     ],
-    "specificity": 0.9938,
-    "accuracy": 0.9846,
+    "specificity": 0.9922,
+    "accuracy": 0.9866,
     "accuracy_if_never_present": 0.8586,
-    "balanced_accuracy": 0.9613,
-    "auroc": 0.9879,
+    "balanced_accuracy": 0.9724,
+    "auroc": 0.9902,
     "likely": {
-     "rows": 204,
-     "real": 196
+     "rows": 211,
+     "real": 201
     },
     "possible": {
-     "rows": 14,
-     "real": 9
+     "rows": 7,
+     "real": 4
     },
     "unlikely": {
      "rows": 1274,
@@ -1199,93 +1302,117 @@
    "label": "KMT2A rearrangement (11q23)",
    "patients": 151,
    "positives": 9,
-   "found": 7,
-   "missed": 2,
+   "found": 8,
+   "missed": 1,
    "false_alarms": 2,
-   "accuracy_at_own_cutoff": 0.9735,
+   "accuracy_at_own_cutoff": 0.9801,
    "accuracy_if_never_present": 0.9404,
-   "balanced_accuracy_at_own_cutoff": 0.8818,
-   "precision_at_own_cutoff": 0.7778,
+   "balanced_accuracy_at_own_cutoff": 0.9374,
+   "precision_at_own_cutoff": 0.8,
    "likely": {
-    "rows": 9,
-    "real": 7
+    "rows": 10,
+    "real": 8
    },
    "possible": {
-    "rows": 1,
-    "real": 1
+    "rows": 0,
+    "real": 0
    },
    "unlikely": {
     "rows": 141,
     "real": 1
    },
-   "auroc": 0.8928,
+   "auroc": 0.8936,
+   "leucegene": {
+    "patients": 688,
+    "positives": 49,
+    "found": 43,
+    "missed": 6,
+    "false_alarms": 1,
+    "accuracy_at_own_cutoff": 0.9898,
+    "accuracy_if_never_present": 0.9288,
+    "balanced_accuracy_at_own_cutoff": 0.938,
+    "precision_at_own_cutoff": 0.9773,
+    "likely": {
+     "rows": 44,
+     "real": 43
+    },
+    "possible": {
+     "rows": 4,
+     "real": 3
+    },
+    "unlikely": {
+     "rows": 640,
+     "real": 3
+    },
+    "auroc": 0.9965
+   },
    "target": {
     "patients": 1492,
     "positives": 315,
-    "found": 249,
-    "missed": 66,
-    "false_alarms": 36,
-    "true_negatives": 1141,
-    "recall": 0.7905,
+    "found": 276,
+    "missed": 39,
+    "false_alarms": 44,
+    "true_negatives": 1133,
+    "recall": 0.8762,
     "recall_ci": [
-     0.7422,
-     0.8318
+     0.8352,
+     0.9081
     ],
-    "precision": 0.8737,
+    "precision": 0.8625,
     "precision_ci": [
-     0.8301,
-     0.9073
+     0.8204,
+     0.896
     ],
-    "specificity": 0.9694,
-    "accuracy": 0.9316,
+    "specificity": 0.9626,
+    "accuracy": 0.9444,
     "accuracy_if_never_present": 0.7889,
-    "balanced_accuracy": 0.8799,
-    "auroc": 0.9598,
+    "balanced_accuracy": 0.9194,
+    "auroc": 0.9677,
     "likely": {
-     "rows": 285,
-     "real": 249
+     "rows": 320,
+     "real": 276
     },
     "possible": {
-     "rows": 42,
-     "real": 30
+     "rows": 36,
+     "real": 16
     },
     "unlikely": {
-     "rows": 1165,
-     "real": 36
+     "rows": 1136,
+     "real": 23
     }
    },
    "amlcg": {
     "patients": 238,
     "positives": 13,
-    "found": 12,
-    "missed": 1,
+    "found": 13,
+    "missed": 0,
     "false_alarms": 1,
     "true_negatives": 224,
-    "recall": 0.9231,
+    "recall": 1.0,
     "recall_ci": [
-     0.6669,
-     0.9863
+     0.7719,
+     1.0
     ],
-    "precision": 0.9231,
+    "precision": 0.9286,
     "precision_ci": [
-     0.6669,
-     0.9863
+     0.6853,
+     0.9873
     ],
     "specificity": 0.9956,
-    "accuracy": 0.9916,
+    "accuracy": 0.9958,
     "accuracy_if_never_present": 0.9454,
-    "balanced_accuracy": 0.9593,
+    "balanced_accuracy": 0.9978,
     "auroc": 0.9993,
     "likely": {
-     "rows": 13,
-     "real": 12
+     "rows": 14,
+     "real": 13
     },
     "possible": {
-     "rows": 8,
-     "real": 1
+     "rows": 4,
+     "real": 0
     },
     "unlikely": {
-     "rows": 217,
+     "rows": 220,
      "real": 0
     }
    }
@@ -1296,89 +1423,116 @@
    "positives": 19,
    "found": 17,
    "missed": 2,
-   "false_alarms": 14,
-   "accuracy_at_own_cutoff": 0.894,
+   "false_alarms": 10,
+   "accuracy_at_own_cutoff": 0.9205,
    "accuracy_if_never_present": 0.8742,
-   "balanced_accuracy_at_own_cutoff": 0.8943,
-   "precision_at_own_cutoff": 0.5484,
+   "balanced_accuracy_at_own_cutoff": 0.9095,
+   "precision_at_own_cutoff": 0.6296,
    "likely": {
-    "rows": 23,
-    "real": 15
+    "rows": 18,
+    "real": 13
    },
    "possible": {
-    "rows": 8,
-    "real": 2
+    "rows": 9,
+    "real": 4
    },
    "unlikely": {
-    "rows": 120,
+    "rows": 124,
     "real": 2
    },
-   "auroc": 0.9394,
+   "auroc": 0.9478,
+   "leucegene": {
+    "patients": 682,
+    "positives": 120,
+    "found": 97,
+    "missed": 23,
+    "false_alarms": 40,
+    "accuracy_at_own_cutoff": 0.9076,
+    "accuracy_if_never_present": 0.824,
+    "balanced_accuracy_at_own_cutoff": 0.8686,
+    "precision_at_own_cutoff": 0.708,
+    "likely": {
+     "rows": 82,
+     "real": 70
+    },
+    "possible": {
+     "rows": 55,
+     "real": 27
+    },
+    "unlikely": {
+     "rows": 545,
+     "real": 23
+    },
+    "auroc": 0.9467
+   },
    "target": {
     "patients": 1494,
     "positives": 119,
-    "found": 34,
-    "missed": 85,
-    "false_alarms": 36,
-    "true_negatives": 1339,
-    "recall": 0.2857,
+    "found": 65,
+    "missed": 54,
+    "false_alarms": 73,
+    "true_negatives": 1302,
+    "recall": 0.5462,
     "recall_ci": [
-     0.2122,
-     0.3726
+     0.4567,
+     0.6328
     ],
-    "precision": 0.4857,
+    "precision": 0.471,
     "precision_ci": [
-     0.3725,
-     0.6005
+     0.3896,
+     0.554
     ],
-    "specificity": 0.9738,
-    "accuracy": 0.919,
+    "specificity": 0.9469,
+    "accuracy": 0.915,
     "accuracy_if_never_present": 0.9203,
-    "balanced_accuracy": 0.6298,
-    "auroc": 0.8567,
+    "balanced_accuracy": 0.7466,
+    "auroc": 0.8877,
     "likely": {
-     "rows": 7,
-     "real": 2
+     "rows": 29,
+     "real": 18
     },
     "possible": {
-     "rows": 63,
-     "real": 32
+     "rows": 109,
+     "real": 47
     },
     "unlikely": {
-     "rows": 1424,
-     "real": 85
+     "rows": 1356,
+     "real": 54
     }
    },
    "amlcg": {
     "patients": 233,
     "positives": 37,
-    "found": 0,
-    "missed": 37,
-    "false_alarms": 0,
-    "true_negatives": 196,
-    "recall": 0.0,
+    "found": 18,
+    "missed": 19,
+    "false_alarms": 2,
+    "true_negatives": 194,
+    "recall": 0.4865,
     "recall_ci": [
-     0.0,
-     0.0941
+     0.3345,
+     0.6411
     ],
-    "precision": 0.0,
-    "precision_ci": null,
-    "specificity": 1.0,
-    "accuracy": 0.8412,
+    "precision": 0.9,
+    "precision_ci": [
+     0.699,
+     0.9721
+    ],
+    "specificity": 0.9898,
+    "accuracy": 0.9099,
     "accuracy_if_never_present": 0.8412,
-    "balanced_accuracy": 0.5,
-    "auroc": 0.9035,
+    "balanced_accuracy": 0.7381,
+    "auroc": 0.8862,
     "likely": {
-     "rows": 6,
-     "real": 6
+     "rows": 3,
+     "real": 3
     },
     "possible": {
-     "rows": 10,
-     "real": 8
+     "rows": 17,
+     "real": 15
     },
     "unlikely": {
-     "rows": 217,
-     "real": 23
+     "rows": 213,
+     "real": 19
     }
    }
   }

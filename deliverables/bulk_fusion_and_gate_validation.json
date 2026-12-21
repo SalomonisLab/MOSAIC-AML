@@ -1,16 +1,40 @@
 {
-  "generated": "2026-12-21 02:37",
-  "seconds": 23.6,
+  "generated": "2026-12-22 00:04",
+  "seconds": 54.8,
   "bulk_fusion_caller": {
-    "version": "3.0-pooled-rank-probit-ecNV",
+    "version": "4.0-pooled-rank-probit-ecNV",
     "n_genes": 3742,
     "n_ecNV_arms": 38,
-    "model_size_kb": 444.6,
-    "trained_on": [
-      "BeatAML",
-      "TCGA-LAML",
-      "TARGET-AML"
-    ],
+    "model_size_kb": 452.8,
+    "trained_on": {
+      "t15_17": [
+        "BeatAML",
+        "TCGA-LAML"
+      ],
+      "inv16": [
+        "BeatAML",
+        "TCGA-LAML",
+        "TARGET-AML"
+      ],
+      "t8_21": [
+        "BeatAML",
+        "TCGA-LAML",
+        "TARGET-AML",
+        "Leucegene"
+      ],
+      "kmt2a": [
+        "BeatAML",
+        "TCGA-LAML",
+        "TARGET-AML",
+        "Leucegene"
+      ],
+      "complex_or_del7": [
+        "BeatAML",
+        "TCGA-LAML",
+        "TARGET-AML",
+        "Leucegene"
+      ]
+    },
     "external": "FIMM (zero refit)",
     "categories": {
       "t15_17": {
@@ -52,11 +76,11 @@
         }
       },
       "t8_21": {
-        "n_train": 2244,
-        "n_pos": 233,
-        "cv_auroc": 0.9894,
-        "cv_auprc": 0.9733,
-        "cv_brier": 0.006,
+        "n_train": 2932,
+        "n_pos": 253,
+        "cv_auroc": 0.9941,
+        "cv_auprc": 0.9788,
+        "cv_brier": 0.0048,
         "external_fimm": {
           "n": 130,
           "n_pos": 3,
@@ -65,44 +89,44 @@
           "unit": "patients: the mean score of a patient's specimens",
           "auroc": 1.0,
           "auprc": 1.0,
-          "brier": 0.0034,
+          "brier": 0.0031,
           "auroc_specimens": 0.9975
         }
       },
       "kmt2a": {
-        "n_train": 2244,
-        "n_pos": 366,
-        "cv_auroc": 0.9788,
-        "cv_auprc": 0.9043,
-        "cv_brier": 0.0317,
+        "n_train": 2932,
+        "n_pos": 415,
+        "cv_auroc": 0.9808,
+        "cv_auprc": 0.908,
+        "cv_brier": 0.026,
         "external_fimm": {
           "n": 130,
           "n_pos": 3,
           "n_specimens": 163,
           "n_pos_specimens": 3,
           "unit": "patients: the mean score of a patient's specimens",
-          "auroc": 1.0,
-          "auprc": 1.0,
-          "brier": 0.0312,
+          "auroc": 0.9974,
+          "auprc": 0.9167,
+          "brier": 0.0398,
           "auroc_specimens": 0.9979
         }
       },
       "complex_or_del7": {
-        "n_train": 2169,
-        "n_pos": 230,
-        "cv_auroc": 0.9239,
-        "cv_auprc": 0.6363,
-        "cv_brier": 0.057,
+        "n_train": 2851,
+        "n_pos": 350,
+        "cv_auroc": 0.9283,
+        "cv_auprc": 0.7146,
+        "cv_brier": 0.0584,
         "external_fimm": {
           "n": 119,
           "n_pos": 17,
           "n_specimens": 149,
           "n_pos_specimens": 22,
           "unit": "patients: the mean score of a patient's specimens",
-          "auroc": 0.8085,
-          "auprc": 0.6541,
-          "brier": 0.0882,
-          "auroc_specimens": 0.8096
+          "auroc": 0.8039,
+          "auprc": 0.6507,
+          "brier": 0.0822,
+          "auroc_specimens": 0.806
         }
       }
     }

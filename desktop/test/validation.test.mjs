@@ -42,7 +42,9 @@ test("accuracy evidence: the quoted numbers are the ones in the full record", ()
   for (const [name, f] of Object.entries(evidence.fusions)) {
     assert.deepEqual(VALIDATION.fusions[name].tcga, slim(f), `${name} TCGA-LAML`);
     assert.deepEqual(VALIDATION.fusions[name].target, f.target ? slim(f.target) : null, `${name} TARGET-AML`);
+    assert.deepEqual(VALIDATION.fusions[name].leucegene, slim(f.leucegene), `${name} Leucegene`);
   }
+  assert.deepEqual(VALIDATION.leucegene, { name: evidence.cohort_leucegene.name, specimens: evidence.cohort_leucegene.specimens });
   if (evidence.cohort_children) assert.deepEqual(VALIDATION.children, { name: evidence.cohort_children.name, patients: evidence.cohort_children.patients });
   else assert.equal(VALIDATION.children, undefined);
   assert.deepEqual(Object.keys(VALIDATION.fusions).sort(), Object.keys(evidence.fusions).sort());
@@ -63,7 +65,7 @@ test("accuracy evidence: the numbers add up", () => {
     assert.equal(f.likely.rows + f.possible.rows + f.unlikely.rows, f.patients, `${name}: bands cover every patient`);
     assert.equal(f.likely.real + f.possible.real + f.unlikely.real, f.positives, `${name}: bands cover every real case`);
     // every figure has its same-answer-every-time baseline beside it, and the catch counts are consistent with the words
-    for (const [tag, c] of [["TCGA-LAML", f], ["TARGET-AML", f.target], ["AMLCG", f.amlcg]].filter(([, c]) => c)) {
+    for (const [tag, c] of [["TCGA-LAML", f], ["TARGET-AML", f.target], ["AMLCG", f.amlcg], ["Leucegene", f.leucegene]].filter(([, c]) => c)) {
       assert.equal(c.accuracy_if_never_present, Math.round(10000 * (1 - c.positives / c.patients)) / 10000, `${name} ${tag}: the always-no accuracy is 1 - prevalence`);
       assert.ok(c.found <= c.positives && c.false_alarms <= c.patients - c.positives, `${name} ${tag}: counts are possible`);
       assert.ok(c.likely.real <= c.likely.rows && c.possible.real <= c.possible.rows && c.unlikely.real <= c.unlikely.rows, `${name} ${tag}: real cases are rows`);

@@ -707,68 +707,71 @@
   "kmt2a": {
    "patients": 238,
    "positives": 13,
-   "found": 12,
-   "missed": 1,
+   "found": 13,
+   "missed": 0,
    "false_alarms": 1,
    "true_negatives": 224,
-   "recall": 0.9231,
+   "recall": 1.0,
    "recall_ci": [
-    0.6669,
-    0.9863
+    0.7719,
+    1.0
    ],
-   "precision": 0.9231,
+   "precision": 0.9286,
    "precision_ci": [
-    0.6669,
-    0.9863
+    0.6853,
+    0.9873
    ],
    "specificity": 0.9956,
-   "accuracy": 0.9916,
+   "accuracy": 0.9958,
    "accuracy_if_never_present": 0.9454,
-   "balanced_accuracy": 0.9593,
+   "balanced_accuracy": 0.9978,
    "auroc": 0.9993,
    "likely": {
-    "rows": 13,
-    "real": 12
+    "rows": 14,
+    "real": 13
    },
    "possible": {
-    "rows": 8,
-    "real": 1
+    "rows": 4,
+    "real": 0
    },
    "unlikely": {
-    "rows": 217,
+    "rows": 220,
     "real": 0
    }
   },
   "complex_or_del7": {
    "patients": 233,
    "positives": 37,
-   "found": 0,
-   "missed": 37,
-   "false_alarms": 0,
-   "true_negatives": 196,
-   "recall": 0.0,
+   "found": 18,
+   "missed": 19,
+   "false_alarms": 2,
+   "true_negatives": 194,
+   "recall": 0.4865,
    "recall_ci": [
-    0.0,
-    0.0941
+    0.3345,
+    0.6411
    ],
-   "precision": 0.0,
-   "precision_ci": null,
-   "specificity": 1.0,
-   "accuracy": 0.8412,
+   "precision": 0.9,
+   "precision_ci": [
+    0.699,
+    0.9721
+   ],
+   "specificity": 0.9898,
+   "accuracy": 0.9099,
    "accuracy_if_never_present": 0.8412,
-   "balanced_accuracy": 0.5,
-   "auroc": 0.9035,
+   "balanced_accuracy": 0.7381,
+   "auroc": 0.8862,
    "likely": {
-    "rows": 6,
-    "real": 6
+    "rows": 3,
+    "real": 3
    },
    "possible": {
-    "rows": 10,
-    "real": 8
+    "rows": 17,
+    "real": 15
    },
    "unlikely": {
-    "rows": 217,
-    "real": 23
+    "rows": 213,
+    "real": 19
    }
   }
  },

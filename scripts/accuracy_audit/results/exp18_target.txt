@@ -4,13 +4,13 @@ FUSION SIGNATURES at their own cut-offs (labels: TARGET cytogenetics; APL was ex
 signature            n   pos | found false | recall (95% CI)   precision (95% CI)    acc | rated likely: right / rows | AUROC
 t15_17           no labelled cases
 inv16             1492   168 |   154     4 | 92% (86-95%)      97% (94-99%)       0.988 |   154 / 158    (97% )        | 0.989
-t8_21             1492   211 |   196     8 | 93% (89-96%)      96% (92-98%)       0.985 |   196 / 204    (96% )        | 0.988
-kmt2a             1492   315 |   249    36 | 79% (74-83%)      87% (83-91%)       0.932 |   249 / 285    (87% )        | 0.960
-complex_or_del7   1494   119 |    34    36 | 29% (21-37%)      49% (37-60%)       0.919 |     2 / 7      (29% )        | 0.857
+t8_21             1492   211 |   201    10 | 95% (91-97%)      95% (91-97%)       0.987 |   201 / 211    (95% )        | 0.990
+kmt2a             1492   315 |   276    44 | 88% (84-91%)      86% (82-90%)       0.944 |   276 / 320    (86% )        | 0.968
+complex_or_del7   1494   119 |    65    73 | 55% (46-63%)      47% (39-55%)       0.915 |    18 / 29     (62% )        | 0.888
    inv16            balanced accuracy 0.957 | accuracy 0.988 vs 0.887 if it always said no | unlikely rows that were real: 11 of 1328
-   t8_21            balanced accuracy 0.961 | accuracy 0.985 vs 0.859 if it always said no | unlikely rows that were real: 6 of 1274
-   kmt2a            balanced accuracy 0.880 | accuracy 0.932 vs 0.789 if it always said no | unlikely rows that were real: 36 of 1165
-   complex_or_del7  balanced accuracy 0.630 | accuracy 0.919 vs 0.920 if it always said no | unlikely rows that were real: 85 of 1424
+   t8_21            balanced accuracy 0.972 | accuracy 0.987 vs 0.859 if it always said no | unlikely rows that were real: 6 of 1274
+   kmt2a            balanced accuracy 0.919 | accuracy 0.944 vs 0.789 if it always said no | unlikely rows that were real: 23 of 1136
+   complex_or_del7  balanced accuracy 0.747 | accuracy 0.915 vs 0.920 if it always said no | unlikely rows that were real: 54 of 1356
 
 HEALTHY-VS-AML CHECK: primary marrows (AML) vs 'bone marrow normal' (remission marrow of treated children; not healthy donors)
   AML marrows:     {'not_excluded': 1543, 'indeterminate': 3, 'control': 0} -> AML not excluded 100%

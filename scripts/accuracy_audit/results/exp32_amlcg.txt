@@ -52,12 +52,12 @@ FUSION SIGNATURES at their own cut-offs (labels: the cohort's cytogenetics class
 signature            n   pos | found false | recall (95% CI)   precision (95% CI) bal.acc | likely real/rows | possible | unlikely | AUROC
 inv16              238     7 |     7     1 | 100% (65-100%)    88% (53-98%)       0.998 | 7/8 | 0/0 | 0/230 | 0.998
 t8_21              238     7 |     7     0 | 100% (65-100%)    100% (65-100%)     1.000 | 7/7 | 0/1 | 0/230 | 1.000
-kmt2a              238    13 |    12     1 | 92% (67-99%)      92% (67-99%)       0.959 | 12/13 | 1/8 | 0/217 | 0.999
-complex_or_del7    233    37 |     0     0 | 0% (0-9%)         -                  0.500 | 6/6 | 8/10 | 23/217 | 0.903
+kmt2a              238    13 |    13     1 | 100% (77-100%)    93% (69-99%)       0.998 | 13/14 | 0/4 | 0/220 | 0.999
+complex_or_del7    233    37 |    18     2 | 49% (33-64%)      90% (70-97%)       0.738 | 3/3 | 15/17 | 19/213 | 0.886
    inv16            accuracy 0.996 vs 0.971 if it always said no; real cases rated unlikely: 0 of 7
    t8_21            accuracy 1.000 vs 0.971 if it always said no; real cases rated unlikely: 0 of 7
-   kmt2a            accuracy 0.992 vs 0.945 if it always said no; real cases rated unlikely: 0 of 13
-   complex_or_del7  accuracy 0.841 vs 0.841 if it always said no; real cases rated unlikely: 23 of 37
+   kmt2a            accuracy 0.996 vs 0.945 if it always said no; real cases rated unlikely: 0 of 13
+   complex_or_del7  accuracy 0.910 vs 0.841 if it always said no; real cases rated unlikely: 19 of 37
 
 HEALTHY-VS-AML CHECK (all 246 are AML): {np.str_('control'): 1, np.str_('indeterminate'): 2, np.str_('not_excluded'): 243} -> AML not excluded 99% (96-100%)
 

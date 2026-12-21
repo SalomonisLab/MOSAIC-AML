@@ -1,27 +1,7 @@
 """Shared by exp45 and exp46: Leucegene as a fusion training cohort, the training-row cut-off rule and the counts of one cut-off."""
-import os
-HERE = os.path.dirname(os.path.abspath(__file__))
-import numpy as np, pandas as pd
-from round2_lib import NAMES
+import numpy as np
+from round2_lib import load_leucegene as leucegene
 from lib_acc import wilson_lower, wilson_upper
-
-CYTO = {"t15_17": ["PML::RARA fusion"], "inv16": ["CBFB::MYH11 fusion"], "t8_21": ["RUNX1::RUNX1T1 fusion"], "kmt2a": ["KMT2A rearranged"],
-        "complex_or_del7": ["Complex karyotype", "-7/del(7q) (not complex)"]}
-LEFT_OUT = {"complex_or_del7": ["-5/del(5q) (not complex)"]}
-NEVER = ["Other/Undetermined"]
-
-
-def leucegene():
-    z = np.load(os.path.join(HERE, "data", "ext_leucegene.npz"), allow_pickle=True)
-    clin = pd.read_csv(os.path.join(HERE, "data", "leucegene_clin.csv"))
-    ids = clin["id"].values.astype(str)
-    assert list(z["ids"].astype(str)) == list(ids)
-    groups = clin["cyto_group"].values.astype(str)
-    fus = np.full((len(ids), len(NAMES)), np.nan)
-    for j, n in enumerate(NAMES):
-        ok = ~np.isin(groups, LEFT_OUT.get(n, []) + NEVER)
-        fus[ok, j] = np.isin(groups[ok], CYTO[n]).astype(float)
-    return dict(name="Leucegene", X=z["X"].astype(np.float32), fus=fus, groups=ids, ids=ids)
 
 
 def cut_off(p, y):

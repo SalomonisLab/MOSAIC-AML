@@ -2,12 +2,13 @@
 // test/validation.test.mjs fails when this file, that record or the shipped models disagree, so a retrained model cannot ship
 // with the old measurements.
 // What the report quotes next to its words. mutationWords covers the mutations whose displayed likelihood was not tuned on TCGA-LAML
-// (all but 8), so its TCGA-LAML column is an independent test; AMLCG (external2) is new to all of them. Fusion counts are TCGA-LAML at the signatures' own cut-offs.
+// (all but 8), so its TCGA-LAML column is an independent test; AMLCG (external2) is new to all of them. Fusion counts are each cohort's, at the signatures' own cut-offs,
+// by copies of each signature built without that cohort (Leucegene's rows are specimens).
 export const VALIDATION = {
-  "generated": "2026-12-21",
+  "generated": "2026-12-22",
   "models": {
     "pipeline/bulk_mutation_predictor.pkl": "78576fb637e6d872069be88859d284c355623eb605c26ec7d4b85f844f1bfe45",
-    "pipeline/bulk_fusion_caller.pkl": "dcba9cd8f3954f08631dbaba471a01068caea8e18ba59490512c08603609240a",
+    "pipeline/bulk_fusion_caller.pkl": "9d579633f125efb0189e7f1eed4cc4cf1776fc9f0959d31eebf647ed4b7c7512",
     "desktop/engine/calibration.json": "1ae6e49752eff88e15e91253751dcd1f898b46524b1a29e9f0483c35c3157dc6"
   },
   "cv": {
@@ -81,6 +82,21 @@ export const VALIDATION = {
         "accuracy_if_never_present": 0.9007
       },
       "target": null,
+      "leucegene": {
+        "patients": 688,
+        "positives": 30,
+        "found": 29,
+        "false_alarms": 0,
+        "rated_likely": {
+          "real": 29,
+          "false": 0
+        },
+        "rated_possible_or_more": {
+          "real": 29,
+          "false": 0
+        },
+        "accuracy_if_never_present": 0.9564
+      },
       "amlcg": null
     },
     "inv16": {
@@ -113,6 +129,21 @@ export const VALIDATION = {
           "false": 7
         },
         "accuracy_if_never_present": 0.8874
+      },
+      "leucegene": {
+        "patients": 688,
+        "positives": 32,
+        "found": 32,
+        "false_alarms": 0,
+        "rated_likely": {
+          "real": 32,
+          "false": 0
+        },
+        "rated_possible_or_more": {
+          "real": 32,
+          "false": 0
+        },
+        "accuracy_if_never_present": 0.9535
       },
       "amlcg": {
         "patients": 238,
@@ -149,17 +180,32 @@ export const VALIDATION = {
       "target": {
         "patients": 1492,
         "positives": 211,
-        "found": 196,
-        "false_alarms": 8,
+        "found": 201,
+        "false_alarms": 10,
         "rated_likely": {
-          "real": 196,
-          "false": 8
+          "real": 201,
+          "false": 10
         },
         "rated_possible_or_more": {
           "real": 205,
           "false": 13
         },
         "accuracy_if_never_present": 0.8586
+      },
+      "leucegene": {
+        "patients": 688,
+        "positives": 20,
+        "found": 20,
+        "false_alarms": 1,
+        "rated_likely": {
+          "real": 20,
+          "false": 1
+        },
+        "rated_possible_or_more": {
+          "real": 20,
+          "false": 1
+        },
+        "accuracy_if_never_present": 0.9709
       },
       "amlcg": {
         "patients": 238,
@@ -181,10 +227,10 @@ export const VALIDATION = {
       "tcga": {
         "patients": 151,
         "positives": 9,
-        "found": 7,
+        "found": 8,
         "false_alarms": 2,
         "rated_likely": {
-          "real": 7,
+          "real": 8,
           "false": 2
         },
         "rated_possible_or_more": {
@@ -196,30 +242,45 @@ export const VALIDATION = {
       "target": {
         "patients": 1492,
         "positives": 315,
-        "found": 249,
-        "false_alarms": 36,
+        "found": 276,
+        "false_alarms": 44,
         "rated_likely": {
-          "real": 249,
-          "false": 36
+          "real": 276,
+          "false": 44
         },
         "rated_possible_or_more": {
-          "real": 279,
-          "false": 48
+          "real": 292,
+          "false": 64
         },
         "accuracy_if_never_present": 0.7889
+      },
+      "leucegene": {
+        "patients": 688,
+        "positives": 49,
+        "found": 43,
+        "false_alarms": 1,
+        "rated_likely": {
+          "real": 43,
+          "false": 1
+        },
+        "rated_possible_or_more": {
+          "real": 46,
+          "false": 2
+        },
+        "accuracy_if_never_present": 0.9288
       },
       "amlcg": {
         "patients": 238,
         "positives": 13,
-        "found": 12,
+        "found": 13,
         "false_alarms": 1,
         "rated_likely": {
-          "real": 12,
+          "real": 13,
           "false": 1
         },
         "rated_possible_or_more": {
           "real": 13,
-          "false": 8
+          "false": 5
         },
         "accuracy_if_never_present": 0.9454
       }
@@ -229,48 +290,67 @@ export const VALIDATION = {
         "patients": 151,
         "positives": 19,
         "found": 17,
-        "false_alarms": 14,
+        "false_alarms": 10,
         "rated_likely": {
-          "real": 15,
-          "false": 8
+          "real": 13,
+          "false": 5
         },
         "rated_possible_or_more": {
           "real": 17,
-          "false": 14
+          "false": 10
         },
         "accuracy_if_never_present": 0.8742
       },
       "target": {
         "patients": 1494,
         "positives": 119,
-        "found": 34,
-        "false_alarms": 36,
+        "found": 65,
+        "false_alarms": 73,
         "rated_likely": {
-          "real": 2,
-          "false": 5
+          "real": 18,
+          "false": 11
         },
         "rated_possible_or_more": {
-          "real": 34,
-          "false": 36
+          "real": 65,
+          "false": 73
         },
         "accuracy_if_never_present": 0.9203
+      },
+      "leucegene": {
+        "patients": 682,
+        "positives": 120,
+        "found": 97,
+        "false_alarms": 40,
+        "rated_likely": {
+          "real": 70,
+          "false": 12
+        },
+        "rated_possible_or_more": {
+          "real": 97,
+          "false": 40
+        },
+        "accuracy_if_never_present": 0.824
       },
       "amlcg": {
         "patients": 233,
         "positives": 37,
-        "found": 0,
-        "false_alarms": 0,
+        "found": 18,
+        "false_alarms": 2,
         "rated_likely": {
-          "real": 6,
+          "real": 3,
           "false": 0
         },
         "rated_possible_or_more": {
-          "real": 14,
+          "real": 18,
           "false": 2
         },
         "accuracy_if_never_present": 0.8412
       }
     }
+  },
+  "leucegene": {
+    "name": "Leucegene",
+    "specimens": 691
   },
   "children": {
     "name": "TARGET-AML",

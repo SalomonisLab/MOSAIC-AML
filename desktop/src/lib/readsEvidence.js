@@ -6,7 +6,7 @@ export const READS_EVIDENCE = {
   "generated": "2026-12-21",
   "files": {
     "pipeline/rna_reads_catalogue.json": "84165bad223efdc0f6e788bfbeac49333f9a1d7bd8d3c0403817ec4df39a156f",
-    "pipeline/rna_reads_rates.json": "098ba12e984df7267bbf8749a52fc41dadaf23bcf86a2120857360a0322eba7e"
+    "pipeline/rna_reads_rates.json": "277e51ab0a1241b6a7932c2c684c6e9ea2155ebd7e544ee1c40cea9721d96034"
   },
   "grade": {
     "alt_reads": 10,

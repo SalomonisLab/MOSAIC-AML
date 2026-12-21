@@ -116,7 +116,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--evidence", required=True)
     ap.add_argument("--idmap", required=True)
-    ap.add_argument("--data", required=True, help="the accuracy audit's data folder (fusion_v3_beataml_oof.npz, ba.npz, oof_shipped.npz, shipped_model.json)")
+    ap.add_argument("--data", required=True, help="the accuracy audit's data folder (fusion_v4_beataml_oof.npz, ba.npz, oof_shipped.npz, shipped_model.json)")
     ap.add_argument("--rates", default=os.path.join(ROOT, "pipeline", "rna_reads_rates.json"))
     ap.add_argument("--out-evidence", default=os.path.join(ROOT, "deliverables", "rna_reads_evidence.json"))
     ap.add_argument("--catalogue", default=RR.CATALOGUE_PATH)
@@ -124,7 +124,7 @@ def main():
     t0 = time.time()
     cat = RR.load_catalogue(args.catalogue)
     found_min = cat["rule"]["fusion"]["found_min_fragments"]
-    z = np.load(os.path.join(args.data, "fusion_v3_beataml_oof.npz"), allow_pickle=True)
+    z = np.load(os.path.join(args.data, "fusion_v4_beataml_oof.npz"), allow_pickle=True)
     ids = [str(i) for i in z["ids"]]
     row_of = {s: i for i, s in enumerate(ids)}
     ev, failed = load_evidence(args.evidence, args.idmap, set(ids), cat.get("version"))

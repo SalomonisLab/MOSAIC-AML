@@ -1419,8 +1419,8 @@
     "sensitivity": 0.9197
    },
    "kmt2a": {
-    "auroc_signature": 0.982,
-    "auroc_with_reads": 0.982,
+    "auroc_signature": 0.98,
+    "auroc_with_reads": 0.98,
     "carriers": 26,
     "false_positive_rate": 0.003,
     "found_carriers": 25,
@@ -1443,8 +1443,8 @@
     "sensitivity": 0.8848
    },
    "t8_21": {
-    "auroc_signature": 0.879,
-    "auroc_with_reads": 0.879,
+    "auroc_signature": 0.954,
+    "auroc_with_reads": 0.954,
     "carriers": 13,
     "false_positive_rate": 0.003,
     "found_carriers": 9,

@@ -1,12 +1,13 @@
-"""Out-of-fold scores of the shipped fusion signatures (version 3: BeatAML + TCGA-LAML + TARGET-AML pooled, donor-grouped 5-fold) for EVERY BeatAML specimen.
+"""Out-of-fold scores of the shipped fusion signatures (version 4, each on the cohorts train_fusion_pooled.training gives it; donor-grouped 5-fold) for EVERY
+BeatAML specimen.
 
 The RNA-read fusion evidence (scripts/rna_reads/fit_fusion_rates.py) is measured on top of these scores, so they must be honest ones.
 * An eligible BeatAML specimen (not a remission specimen, blasts not known to be under 20%) is a training row of the pooled models: its score is the out-of-fold
   score of the pooled cross-validation, made with the same folds, features, standardisation and Platt calibration as train_fusion_pooled.py.
 * The other BeatAML specimens are not training rows: each is scored by the fold copy that did not see its donor (a donor with no training row at all is scored
   by the final copy).
-Writes data/fusion_v3_beataml_oof.npz: ids, donors, eligible, labels (5 signatures, NaN = not labelled), probs (5 signatures), names.
-Run after build_ext.py (and train_fusion_pooled.py, whose recipe this repeats)."""
+Writes data/fusion_v4_beataml_oof.npz: ids, donors, eligible, labels (5 signatures, NaN = not labelled), probs (5 signatures), names.
+Run after build_ext.py and build_leucegene_ext.py (and train_fusion_pooled.py, whose recipe this repeats)."""
 import os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np
@@ -20,7 +21,7 @@ import train_fusion_pooled as TF
 
 def main():
     t0 = time.time()
-    cs = R.load_all()
+    cs = R.load_all(); cs["Leucegene"] = R.load_leucegene()
     elig = TF.eligible_beataml(cs)
     panel = R.Panel(R.shipped_idx(["RUNX1T1"]))
     pre = R.precompute(cs, panel)
@@ -32,7 +33,7 @@ def main():
     probs = np.full((len(ids), len(NAMES)), np.nan)
     for j, cat in enumerate(NAMES):
         C, cw = TF.CONFIG[cat]
-        names = [n for n in TF.TRAIN if n not in TF.NOT_FROM.get(cat, ())]
+        names = TF.training(cat)
         ys, gs, rps, idx = [], [], [], {}
         for n in names:                                                       # the training rows, exactly as train_fusion_pooled.train builds them
             y = TF.labels(cs, n, j); ok = np.isfinite(y)
@@ -73,9 +74,9 @@ def main():
         ok = np.isfinite(probs[:, j]) & np.isfinite(lab)
         print("%-16s BeatAML positives %3d | AUROC all %.3f, eligible %.3f | %d other specimens scored (%d by the final copy) | %.0fs" % (
             cat, int(lab[ok].sum()), roc_auc_score(lab[ok], probs[ok, j]), roc_auc_score(lab[ok & elig], probs[ok & elig, j]), len(others), len(left), time.time() - t0), flush=True)
-    np.savez_compressed(os.path.join(D, "fusion_v3_beataml_oof.npz"), ids=ids, donors=donors, eligible=elig, labels=np.stack([TF.labels(cs, "BeatAML", j) for j in range(len(NAMES))], axis=1),
+    np.savez_compressed(os.path.join(D, "fusion_v4_beataml_oof.npz"), ids=ids, donors=donors, eligible=elig, labels=np.stack([TF.labels(cs, "BeatAML", j) for j in range(len(NAMES))], axis=1),
                         probs=probs, names=np.array(NAMES))
-    print("saved data/fusion_v3_beataml_oof.npz | %.0fs" % (time.time() - t0))
+    print("saved data/fusion_v4_beataml_oof.npz | %.0fs" % (time.time() - t0))
 
 
 if __name__ == "__main__":

@@ -5572,7 +5572,7 @@
  },
  "files": {
   "pipeline/rna_reads_catalogue.json": "84165bad223efdc0f6e788bfbeac49333f9a1d7bd8d3c0403817ec4df39a156f",
-  "pipeline/rna_reads_rates.json": "098ba12e984df7267bbf8749a52fc41dadaf23bcf86a2120857360a0322eba7e"
+  "pipeline/rna_reads_rates.json": "277e51ab0a1241b6a7932c2c684c6e9ea2155ebd7e544ee1c40cea9721d96034"
  },
  "findings_by_source": {
   "denovo": {
@@ -5627,8 +5627,8 @@
     "sensitivity": 0.9197
    },
    "kmt2a": {
-    "auroc_signature": 0.982,
-    "auroc_with_reads": 0.982,
+    "auroc_signature": 0.98,
+    "auroc_with_reads": 0.98,
     "carriers": 26,
     "false_positive_rate": 0.003,
     "found_carriers": 25,
@@ -5651,8 +5651,8 @@
     "sensitivity": 0.8848
    },
    "t8_21": {
-    "auroc_signature": 0.879,
-    "auroc_with_reads": 0.879,
+    "auroc_signature": 0.954,
+    "auroc_with_reads": 0.954,
     "carriers": 13,
     "false_positive_rate": 0.003,
     "found_carriers": 9,
@@ -5712,8 +5712,8 @@
      }
     },
     "kmt2a": {
-     "mean_auroc_with_reads": 0.9817194570135745,
-     "mean_log_loss_with_reads": 0.02984347345468639,
+     "mean_auroc_with_reads": 0.9799095022624436,
+     "mean_log_loss_with_reads": 0.02948994433625095,
      "reads_only": {
       "found_carriers": 25,
       "found_non_carriers": 0
@@ -5733,11 +5733,11 @@
       ]
      },
      "signature": {
-      "auroc": 0.9816289592760181,
+      "auroc": 0.9798190045248869,
       "cases": 26,
       "false_alarms": 0,
       "found": 24,
-      "log_loss": 0.03616654461463148,
+      "log_loss": 0.0356996660377891,
       "missed": 2,
       "n": 451,
       "precision": 1.0,
@@ -5745,11 +5745,11 @@
       "unlikely_real": 1
      },
      "with_reads": {
-      "auroc": 0.9817194570135745,
+      "auroc": 0.9799095022624434,
       "cases": 26,
       "false_alarms": 0,
       "found": 25,
-      "log_loss": 0.02984347345468639,
+      "log_loss": 0.029489944336250948,
       "missed": 1,
       "n": 451,
       "precision": 1.0,
@@ -5804,8 +5804,8 @@
      }
     },
     "t8_21": {
-     "mean_auroc_with_reads": 0.8791710572532491,
-     "mean_log_loss_with_reads": 0.05656783829017024,
+     "mean_auroc_with_reads": 0.9539866526167897,
+     "mean_log_loss_with_reads": 0.04714689299684482,
      "reads_only": {
       "found_carriers": 9,
       "found_non_carriers": 0
@@ -5825,11 +5825,11 @@
       ]
      },
      "signature": {
-      "auroc": 0.8791710572532491,
+      "auroc": 0.9539866526167896,
       "cases": 13,
       "false_alarms": 0,
       "found": 9,
-      "log_loss": 0.0567446455336968,
+      "log_loss": 0.04717064689275078,
       "missed": 4,
       "n": 451,
       "precision": 1.0,
@@ -5837,11 +5837,11 @@
       "unlikely_real": 4
      },
      "with_reads": {
-      "auroc": 0.8791710572532491,
+      "auroc": 0.9539866526167896,
       "cases": 13,
       "false_alarms": 0,
       "found": 9,
-      "log_loss": 0.05656783829017024,
+      "log_loss": 0.04714689299684482,
       "missed": 4,
       "n": 451,
       "precision": 1.0,
@@ -5898,8 +5898,8 @@
      }
     },
     "kmt2a": {
-     "mean_auroc_with_reads": 0.9836641852770885,
-     "mean_log_loss_with_reads": 0.029575147696760774,
+     "mean_auroc_with_reads": 0.9818031430934656,
+     "mean_log_loss_with_reads": 0.028515566624756645,
      "reads_only": {
       "found_carriers": 25,
       "found_non_carriers": 0
@@ -5919,11 +5919,11 @@
       ]
      },
      "signature": {
-      "auroc": 0.983560794044665,
+      "auroc": 0.9816997518610422,
       "cases": 26,
       "false_alarms": 0,
       "found": 24,
-      "log_loss": 0.036740235870467396,
+      "log_loss": 0.03555221106544436,
       "missed": 2,
       "n": 398,
       "precision": 1.0,
@@ -5931,11 +5931,11 @@
       "unlikely_real": 1
      },
      "with_reads": {
-      "auroc": 0.9836641852770884,
+      "auroc": 0.9818031430934657,
       "cases": 26,
       "false_alarms": 0,
       "found": 25,
-      "log_loss": 0.029575147696760774,
+      "log_loss": 0.028515566624756645,
       "missed": 1,
       "n": 398,
       "precision": 1.0,
@@ -5990,8 +5990,8 @@
      }
     },
     "t8_21": {
-     "mean_auroc_with_reads": 0.8592783505154639,
-     "mean_log_loss_with_reads": 0.0417673488483518,
+     "mean_auroc_with_reads": 0.9546391752577319,
+     "mean_log_loss_with_reads": 0.031449494986780555,
      "reads_only": {
       "found_carriers": 8,
       "found_non_carriers": 0
@@ -6011,11 +6011,11 @@
       ]
      },
      "signature": {
-      "auroc": 0.859278350515464,
+      "auroc": 0.9546391752577319,
       "cases": 10,
       "false_alarms": 0,
       "found": 8,
-      "log_loss": 0.04195831871101274,
+      "log_loss": 0.031449494986780555,
       "missed": 2,
       "n": 398,
       "precision": 1.0,
@@ -6023,11 +6023,11 @@
       "unlikely_real": 2
      },
      "with_reads": {
-      "auroc": 0.859278350515464,
+      "auroc": 0.9546391752577319,
       "cases": 10,
       "false_alarms": 0,
       "found": 8,
-      "log_loss": 0.0417673488483518,
+      "log_loss": 0.031449494986780555,
       "missed": 2,
       "n": 398,
       "precision": 1.0,
@@ -6039,7 +6039,7 @@
   },
   "eligible_specimens": 398,
   "failed_bams": 0,
-  "generated": "2026-12-21",
+  "generated": "2026-12-22",
   "mutation_table_kmt2a_row": {
    "expression_only": {
     "auroc": 0.9733031674208145,

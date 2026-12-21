@@ -11,7 +11,7 @@ Prints the tables the plan uses for the other cohorts and writes results/exp32_a
 import os, sys, json, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np, pandas as pd
-from lib_acc import D, auroc, wilson_lower, wilson_upper, committed_profile
+from lib_acc import D, auroc, wilson_lower, wilson_upper, committed_profile, FUSION_CUT
 
 LIKELY, POSSIBLE = 0.5, 0.2
 MAP = {   # AMLCG flag -> model categories of that gene (highest probability among them is the gene's score)
@@ -124,14 +124,16 @@ for g, r in out["mutations"].items():
     print("  %-12s carriers %3d: %s" % (g, r["carriers"], ("%d of the %d carriers in %d calls, observed precision %.1f%%, lower bound %.1f%%" % (cp["in_tp"], cp["P"], cp["in_calls"], 100 * cp["in_prec"], 100 * cp["in_lb"])) if cp["in_calls"] else "none"))
 
 # ---------------- fusion signatures ----------------
-names = [str(n) for n in f["names"]]; FP, FCALL = f["P"], f["CALL"]
+names = [str(n) for n in f["names"]]; FP = f["P"]
+# Counted at the cut-off every other cohort's record uses (train_fusion_pooled.CUT): the call cut-off, except for the complex signature, which the report never
+# calls and first rates at 20% ("possible"). Until v0.2.11 this cohort alone counted complex at the old call cut-off (0.55), so its line read "found 0".
 print("\nFUSION SIGNATURES at their own cut-offs (labels: the cohort's cytogenetics class; shipped caller, which never saw this cohort)")
 print("%-16s %5s %5s | %5s %5s | %-17s %-17s %6s | %s" % ("signature", "n", "pos", "found", "false", "recall (95% CI)", "precision (95% CI)", "bal.acc", "likely real/rows | possible | unlikely | AUROC"))
 out["fusions"] = {}
 for n_, classes in CYTO.items():
     j = names.index(n_)
     ok = (cyto != "NA") & ~np.isin(cyto, list(LEFT_OUT.get(n_, set())))
-    y = np.isin(cyto, list(classes))[ok].astype(int); p = FP[ok, j]; c = FCALL[ok, j].astype(bool)
+    y = np.isin(cyto, list(classes))[ok].astype(int); p = FP[ok, j]; c = p >= FUSION_CUT[n_]
     tp = int((c & (y == 1)).sum()); fp = int((c & (y == 0)).sum()); fn = int((~c & (y == 1)).sum()); tn = int((~c & (y == 0)).sum())
     lk = p >= LIKELY; ps = (p >= POSSIBLE) & ~lk; ul = p < POSSIBLE
     r = dict(patients=int(len(y)), positives=int(y.sum()), found=tp, missed=fn, false_alarms=fp, true_negatives=tn,
