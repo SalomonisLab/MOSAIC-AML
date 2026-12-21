@@ -430,6 +430,233 @@ class CombineTests(unittest.TestCase):
         self.assertNotIn("read_evidence", preds[0])
 
 
+def rc(s):
+    return s.translate(str.maketrans("ACGTN", "TGCAN"))[::-1]
+
+
+# two made-up genes for the fusion tests: GENEA on the plus strand of chr1, GENEB on the minus strand of chr2, three exons of 140 bases each
+FA, FB = dna(420, 11), dna(420, 12)
+FUSION_GENES = {
+    "GENEA": {"chrom": "chr1", "strand": "+", "transcript": "TA", "exons": [[1, 5000001, 5000140, FA[0:140]], [2, 5000301, 5000440, FA[140:280]], [3, 5000601, 5000740, FA[280:420]]]},
+    "GENEB": {"chrom": "chr2", "strand": "-", "transcript": "TB", "exons": [[1, 6000601, 6000740, FB[0:140]], [2, 6000301, 6000440, FB[140:280]], [3, 6000001, 6000140, FB[280:420]]]},
+}
+FUSION_RULE = {"k": 20, "shifts": [-3, 0, 3], "min_clip": 8, "found_min_fragments": 5, "background_rate": 0.01}
+
+
+def fusion_read_a(name, flag=PAIRED, a_bases=60, b_bases=40):
+    """A fragment of the GENEA exon 2 > GENEB exon 2 fusion, read from the GENEA side: the end of GENEA exon 2 aligned (plus strand), the start of GENEB exon 2 clipped."""
+    return read(name, 0, 5000440 - a_bases + 1, "%dM%dS" % (a_bases, b_bases), FA[280 - a_bases:280] + FB[140:140 + b_bases], flag)
+
+
+def fusion_read_b(name, flag=PAIRED_REV, b_bases=60, a_bases=40):
+    """The same junction read from the GENEB side: GENEB is on the minus strand, so the aligned bases are the reverse complement of the start of its exon 2."""
+    return read(name, 1, 6000440 - b_bases + 1, "%dM%dS" % (b_bases, a_bases), rc(FB[140:140 + b_bases]) + rc(FA[280 - a_bases:280]), flag)
+
+
+class FusionTests(_Base):
+    def setUp(self):
+        super().setUp()
+        self.cat["rule"]["fusion"] = dict(FUSION_RULE)
+        self.cat["fusions"] = {"genes": json.loads(json.dumps(FUSION_GENES)), "categories": {"fus_test": ["GENEA>GENEB"]}, "excluded": []}
+
+    def found(self, **kw):
+        return self.evidence(sources=("fusion",), **kw)["fusions"]
+
+    def test_fragments_across_the_junction_are_found_from_either_gene(self):
+        self.write([fusion_read_a("a%d" % i) for i in range(4)] + [fusion_read_b("b%d" % i) for i in range(3)])
+        f = self.found()
+        e = f["categories"]["fus_test"]
+        self.assertTrue(f["scanned"])
+        self.assertEqual((e["status"], e["fragments"], e["pair"]), ("positive", 7, "GENEA:2|GENEB:2"))
+        self.assertEqual(e["site"], "GENEA exon 2 to GENEB exon 2")
+        self.assertEqual(f["clipped_reads"], 7)
+
+    def test_four_fragments_are_not_enough_and_five_are(self):
+        self.write([fusion_read_a("a%d" % i) for i in range(4)])
+        e = self.found()["categories"]["fus_test"]
+        self.assertEqual((e["status"], e["fragments"]), ("none", 4))
+        self.write([fusion_read_a("a%d" % i) for i in range(5)])
+        self.assertEqual(self.found()["categories"]["fus_test"]["status"], "positive")
+
+    def test_the_two_mates_of_a_fragment_count_once(self):
+        mate1 = [fusion_read_a("m%d" % i, flag=B.FLAG_PAIRED | B.FLAG_FIRST) for i in range(5)]
+        mate2 = [fusion_read_b("m%d" % i, flag=B.FLAG_PAIRED | B.FLAG_SECOND | B.FLAG_REVERSE) for i in range(5)]
+        self.write(mate1 + mate2)
+        self.assertEqual(self.found()["categories"]["fus_test"]["fragments"], 5)
+
+    def test_duplicates_secondary_and_barely_clipped_reads_are_not_counted(self):
+        reads = [fusion_read_a("d%d" % i, flag=PAIRED | B.FLAG_DUPLICATE) for i in range(6)]
+        reads += [fusion_read_a("s%d" % i, flag=PAIRED | B.FLAG_SECONDARY) for i in range(6)]
+        reads += [fusion_read_a("c%d" % i, b_bases=7) for i in range(6)]                 # a clip of 7 bases: the junction is there, but the rule asks for 8
+        self.write(reads)
+        e = self.found()["categories"]["fus_test"]
+        self.assertEqual((e["status"], e["fragments"]), ("none", 0))
+        self.assertIsNone(e["pair"])
+
+    def test_reads_that_do_not_cross_the_junction_are_not_counted(self):
+        # the same GENEA reads, clipped, but the clipped bases are another gene's sequence
+        other = dna(40, 99)
+        self.write([read("x%d" % i, 0, 5000381, "60M40S", FA[220:280] + other) for i in range(8)])
+        self.assertEqual(self.found()["categories"]["fus_test"]["fragments"], 0)
+
+    def test_a_junction_in_the_background_list_is_not_looked_for(self):
+        self.write([fusion_read_a("a%d" % i) for i in range(8)])
+        self.cat["fusions"]["excluded"] = ["GENEA:2|GENEB:2"]
+        e = self.found()["categories"]["fus_test"]
+        self.assertEqual((e["status"], e["fragments"]), ("none", 0))
+
+    def test_the_best_junction_of_a_category_is_reported_and_all_are_kept_on_request(self):
+        # GENEA exon 1 > GENEB exon 3 as well, with fewer fragments
+        extra = [read("e%d" % i, 0, 5000140 - 60 + 1, "60M40S", FA[80:140] + FB[280:320], PAIRED) for i in range(3)]
+        self.write([fusion_read_a("a%d" % i) for i in range(6)] + extra)
+        f = self.found(keep_candidates=True)
+        self.assertEqual(f["categories"]["fus_test"]["pair"], "GENEA:2|GENEB:2")
+        self.assertEqual(f["pairs"]["GENEA:2|GENEB:2"], 6)
+        self.assertEqual(f["pairs"]["GENEA:1|GENEB:3"], 3)
+
+    def test_a_grch37_bam_is_not_scanned_and_says_why(self):
+        self.write([fusion_read_a("a%d" % i) for i in range(8)], header=HEADER19, refs=REFS19)
+        ev = self.evidence(sources=("fusion",))
+        self.assertNotIn("fusions", ev)
+        self.assertTrue(any("fusion-junction scan was not run" in n for n in ev["notes"]))
+
+    def test_a_bam_with_almost_no_soft_clipped_reads_says_a_junction_could_not_have_been_seen(self):
+        self.write([fusion_read_a("a%d" % i) for i in range(8)])
+        ev = self.evidence(sources=("fusion",))
+        self.assertTrue(any("Almost no soft-clipped reads were found in the fusion genes (8)" in n for n in ev["notes"]), ev["notes"])
+        self.assertEqual(ev["fusions"]["categories"]["fus_test"]["status"], "positive")        # a note only: the finding itself is as it was
+        self.write([fusion_read_a("a%d" % i) for i in range(R.MIN_CLIPPED_READS + 5)])
+        ev = self.evidence(sources=("fusion",))
+        self.assertFalse(any("soft-clipped reads" in n for n in ev["notes"]), ev["notes"])
+
+    def test_the_scan_needs_only_the_fusion_source(self):
+        self.write([fusion_read_a("a%d" % i) for i in range(8)])
+        ev = self.evidence(sources=("fusion",))
+        self.assertEqual(ev["categories"], {})
+        self.assertIn("fusions", ev)
+
+
+class FusionVerifyTests(FusionTests):
+    """The same reads with the whole-read check on: a read counts only when all of it agrees with the junction transcript (at most 2 different bases)."""
+
+    def setUp(self):
+        super().setUp()
+        self.cat["rule"]["fusion"]["max_mismatches"] = 2
+
+    def test_a_read_that_shares_only_a_few_bases_with_the_junction_is_not_counted(self):
+        # 12 bases of the partner exon (enough for a shifted k-mer) and then bases of no gene
+        self.write([read("p%d" % i, 0, 5000381, "60M40S", FA[220:280] + FB[140:152] + dna(28, 40 + i)) for i in range(6)])
+        self.assertEqual(self.found()["categories"]["fus_test"]["fragments"], 0)
+        del self.cat["rule"]["fusion"]["max_mismatches"]                         # without the check the k-mer alone counts them
+        self.cat.pop("_fusion_index", None)
+        self.assertEqual(self.found()["categories"]["fus_test"]["fragments"], 6)
+
+    def test_sequencing_errors_are_tolerated_up_to_the_limit(self):
+        def with_errors(i, n):
+            s = list(FA[220:280] + FB[140:180])
+            for k in range(n):                                                    # errors in the clipped bases, clear of the junction k-mers
+                s[75 + 5 * k] = "A" if s[75 + 5 * k] != "A" else "C"
+            return read("e%d" % i, 0, 5000381, "60M40S", "".join(s))
+        self.write([with_errors(i, 2) for i in range(5)])
+        self.assertEqual(self.found()["categories"]["fus_test"]["fragments"], 5)
+        self.write([with_errors(i, 3) for i in range(5)])
+        self.assertEqual(self.found()["categories"]["fus_test"]["fragments"], 0)
+
+
+class FusionCombineTests(unittest.TestCase):
+    RATE = {"lr_found": 300.0}
+    FOUND = {"status": "positive", "source": "fusion", "fragments": 12, "starts": 9, "pair": "PML:3|RARA:3", "site": "PML exon 3 to RARA exon 3"}
+    NONE = {"status": "none", "source": "fusion", "fragments": 0, "starts": 0, "pair": None, "site": None}
+    META = {"t15_17": {"threshold": 0.45, "urgent": True}, "inv16": {"threshold": 0.5, "urgent": False}, "complex_or_del7": {"threshold": 0.2, "urgent": False, "ceiling": "possible"}}
+
+    def result(self):
+        return {"available": True, "predictions": [
+            {"fusion": "complex_or_del7", "calibrated_probability": 0.3, "call": "absent", "urgent_apl_screen": False},
+            {"fusion": "inv16", "calibrated_probability": 0.02, "call": "absent", "urgent_apl_screen": False},
+            {"fusion": "t15_17", "calibrated_probability": 0.10, "call": "absent", "urgent_apl_screen": False}],
+            "called_fusions": [], "suspected_apl": False}
+
+    def test_a_finding_raises_the_odds_and_is_capped_where_the_ceiling_is(self):
+        p, llr = R.combine_fusion(0.02, self.FOUND, self.RATE)
+        self.assertAlmostEqual(llr, math.log(300.0))
+        self.assertAlmostEqual(p, 1 / (1 + math.exp(-(math.log(0.02 / 0.98) + math.log(300.0)))), places=6)
+        self.assertEqual(R.combine_fusion(0.6, self.FOUND, self.RATE)[0], R.MAX_PROBABILITY)
+        self.assertEqual(R.combine_fusion(0.97, self.FOUND, self.RATE)[0], 0.97)           # a likelihood already above the ceiling is left where it was
+
+    def test_no_junction_reads_change_nothing_and_a_ratio_below_one_is_read_as_one(self):
+        self.assertEqual(R.combine_fusion(0.4, self.NONE, self.RATE), (0.4, 0.0))
+        self.assertEqual(R.combine_fusion(0.4, self.FOUND, {"lr_found": 0.2}), (0.4, 0.0))
+        self.assertEqual(R.combine_fusion(None, self.FOUND, self.RATE), (None, 0.0))        # no signature likelihood: the reads do not create one
+        self.assertEqual(R.combine_fusion(0.4, None, self.RATE), (0.4, 0.0))
+
+    def test_apl_junction_reads_make_the_urgent_screen_flag_and_the_summary_follow(self):
+        res = self.result()
+        ev = {"fusions": {"scanned": True, "clipped_reads": 9000, "categories": {"t15_17": self.FOUND, "inv16": self.NONE}}}
+        out = R.apply_to_fusions(res, ev, self.META, {"fusions": {"categories": {"t15_17": self.RATE, "inv16": self.RATE}}})
+        apl = [r for r in res["predictions"] if r["fusion"] == "t15_17"][0]
+        self.assertEqual(apl["call"], "present")
+        self.assertTrue(apl["urgent_apl_screen"])
+        self.assertEqual(apl["expression_call"], "absent")
+        self.assertEqual(apl["expression_probability"], 0.10)
+        self.assertGreater(apl["calibrated_probability"], 0.9)
+        self.assertEqual(apl["read_evidence"]["sentence"], "12 RNA reads join PML exon 3 to RARA exon 3")
+        self.assertEqual(apl["calibration_scope"], "expression+reads")
+        self.assertEqual(res["called_fusions"], ["t15_17"])
+        self.assertTrue(res["suspected_apl"])
+        self.assertEqual(res["predictions"][0]["fusion"], "t15_17")                          # most likely first
+        inv = [r for r in res["predictions"] if r["fusion"] == "inv16"][0]
+        self.assertEqual(inv["calibrated_probability"], 0.02)
+        self.assertNotIn("read_evidence", inv)
+        self.assertEqual((out["scanned"], out["found"], out["probabilities_changed"]), (True, ["t15_17"], 1))
+
+    def test_a_signature_with_a_word_ceiling_is_never_called_by_reads(self):
+        res = self.result()
+        ev = {"fusions": {"scanned": True, "categories": {"complex_or_del7": self.FOUND}}}
+        R.apply_to_fusions(res, ev, self.META, {"fusions": {"categories": {"complex_or_del7": self.RATE}}})
+        r = [r for r in res["predictions"] if r["fusion"] == "complex_or_del7"][0]
+        self.assertEqual(r["call"], "absent")
+
+    def test_a_malformed_entry_part_way_leaves_every_record_as_it_was(self):
+        res = self.result()
+        before = json.dumps(res)
+        bad = {"source": "fusion", "fragments": 7}                                            # no status
+        ev = {"fusions": {"scanned": True, "categories": {"complex_or_del7": self.FOUND, "inv16": bad, "t15_17": self.FOUND}}}
+        rates = {"fusions": {"categories": {"complex_or_del7": self.RATE, "inv16": self.RATE, "t15_17": self.RATE}}}
+        with self.assertRaises(KeyError):
+            R.apply_to_fusions(res, ev, self.META, rates)
+        self.assertEqual(json.dumps(res), before)                                              # the first record was not changed before the second failed
+        ev["fusions"]["categories"]["inv16"] = self.NONE                                       # the same reads with a readable entry are applied
+        self.assertEqual(R.apply_to_fusions(res, ev, self.META, rates)["probabilities_changed"], 2)
+
+    def test_nothing_happens_without_a_scan_or_without_rates(self):
+        res = self.result()
+        before = json.dumps(res)
+        self.assertEqual(R.apply_to_fusions(res, {"fusions": {"scanned": False}}, self.META, {"fusions": {"categories": {}}})["scanned"], False)
+        self.assertEqual(R.apply_to_fusions(res, {}, self.META, {"fusions": {"categories": {}}})["scanned"], False)
+        R.apply_to_fusions(res, {"fusions": {"scanned": True, "categories": {"t15_17": self.FOUND}}}, self.META, {"fusions": {"categories": {}}})
+        self.assertEqual(json.dumps(res), before)
+        self.assertEqual(R.apply_to_fusions({"available": False}, {"fusions": {"scanned": True}}, self.META, {})["scanned"], False)
+
+    def test_the_mutation_tables_kmt2a_fusion_row_is_judged_by_the_same_reads(self):
+        preds = [{"mutation": "KMT2A_fusion", "calibrated_probability": 0.05, "call": "absent", "confidence": "ok"},
+                 {"mutation": "NPM1_exon12_frameshift", "calibrated_probability": 0.3, "call": "absent", "confidence": "ok"}]
+        found = {"status": "positive", "source": "fusion", "fragments": 31, "starts": 20, "pair": "KMT2A:9|MLLT3:6", "site": "KMT2A exon 9 to MLLT3 exon 6"}
+        ev = {"profile": {"validated": True}, "categories": {}, "fusions": {"scanned": True, "categories": {"kmt2a": found}}}
+        out = R.apply_to_predictions(preds, ev, {"categories": {}, "fusions": {"categories": {"kmt2a": self.RATE}}})
+        k = preds[0]
+        self.assertEqual((k["call"], k["expression_call"], k["expression_probability"]), ("present", "absent", 0.05))
+        self.assertGreater(k["calibrated_probability"], 0.7)
+        self.assertEqual(k["read_evidence"]["source"], "fusion")
+        self.assertEqual(k["read_evidence"]["support"], "strong")
+        self.assertIn("31 RNA reads join KMT2A exon 9 to MLLT3 exon 6", k["calibration_basis"])
+        self.assertEqual(preds[1]["calibrated_probability"], 0.3)
+        self.assertEqual((out["categories_with_reads"], out["probabilities_changed"]), (1, 1))
+        ev["fusions"]["scanned"] = False                                                     # no scan: the row stays as expression alone
+        preds[0].pop("read_evidence")
+        preds[0]["calibrated_probability"] = 0.05
+        self.assertEqual(R.apply_to_predictions(preds, ev, {"categories": {}, "fusions": {"categories": {"kmt2a": self.RATE}}})["categories_with_reads"], 0)
+
+
 class IngestPlumbingTests(_Base):
     """`ingest_patient._rna_read_evidence`: what the analysis does with --bam / --read-evidence, never failing the run and never leaking a path."""
 
@@ -549,6 +776,26 @@ class ShippedFilesTests(unittest.TestCase):
         known = {s["category"] for s in self.cat["hotspots"]} | {self.cat["npm1"]["category"], self.cat["flt3"]["category"]} | set(self.cat["denovo"]["categories"].values())
         for cat in self.rates["categories"]:
             self.assertIn(cat, known)
+
+    def test_the_junction_index_builds_from_the_shipped_catalogue(self):
+        fx = R._Fusions(self.cat)
+        self.assertEqual(set(fx.category), {"inv16", "t8_21", "t15_17", "kmt2a"})
+        self.assertGreater(len(fx.labels), 5000)
+        for label in ("CBFB:5|MYH11:33", "PML:6|RARA:3", "PML:3|RARA:3", "RUNX1:6|RUNX1T1:3", "KMT2A:9|MLLT3:6"):        # the usual junctions of the four categories
+            self.assertIn(label, fx.labels)
+        for label in self.cat["fusions"]["excluded"]:                                                                       # background in BeatAML: not looked for
+            self.assertNotIn(label, fx.labels)
+        self.assertTrue(all(len(k) == fx.k and set(k) <= set("ACGT") for k in fx.kmers))
+        self.assertEqual(self.cat["rule"]["fusion"]["found_min_fragments"], fx.found_min)
+
+    def test_fusion_ratios_cover_the_catalogues_categories_and_never_lower_a_likelihood(self):
+        fr = self.rates["fusions"]
+        self.assertEqual(set(fr["categories"]), set(self.cat["fusions"]["categories"]))
+        self.assertEqual(fr["settings"]["found_min_fragments"], self.cat["rule"]["fusion"]["found_min_fragments"])
+        for cat, r in fr["categories"].items():
+            self.assertGreaterEqual(r["lr_found"], 1.0, cat)
+            self.assertTrue(0.0 < r["false_positive_rate"] < 1.0 and 0.0 < r["sensitivity"] <= 0.97, cat)
+        self.assertEqual(self.rates["catalogue_version"], self.cat["version"])
 
 
 if __name__ == "__main__":

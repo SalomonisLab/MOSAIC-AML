@@ -5,8 +5,8 @@
 export const READS_EVIDENCE = {
   "generated": "2026-12-21",
   "files": {
-    "pipeline/rna_reads_catalogue.json": "ef9f39ccd95c45d623e3d29dd54df4f848f0fb84ae1ebfcfbbbc1f04423f62b2",
-    "pipeline/rna_reads_rates.json": "734b49524884190375a54f8aab7b9e0e9d5ddf532a80bff22449954a511b7ffb"
+    "pipeline/rna_reads_catalogue.json": "0dd3287490ca4a1381991aa81f33615d23e4b98199375fc80388c366e54b34a7",
+    "pipeline/rna_reads_rates.json": "5d1235c4a96379f112634477dc18695e0fc1d643add72848292a4b9595bed7cb"
   },
   "grade": {
     "alt_reads": 10,
@@ -189,6 +189,105 @@ export const READS_EVIDENCE = {
       "weak": {
         "real": 15,
         "not_mutated": 10
+      }
+    }
+  },
+  "fusions": {
+    "specimens": 451,
+    "found_min_fragments": 5,
+    "categories": [
+      {
+        "category": "t15_17",
+        "label": "PML::RARA (t(15;17))",
+        "cases": 17,
+        "n": 451,
+        "signature": {
+          "found": 15,
+          "false_alarms": 1,
+          "unlikely_real": 2
+        },
+        "reads": {
+          "found": 15,
+          "false_alarms": 1,
+          "unlikely_real": 2
+        },
+        "reads_only": {
+          "found_carriers": 15,
+          "found_non_carriers": 1
+        }
+      },
+      {
+        "category": "inv16",
+        "label": "CBFB::MYH11 (inv(16))",
+        "cases": 27,
+        "n": 451,
+        "signature": {
+          "found": 25,
+          "false_alarms": 0,
+          "unlikely_real": 2
+        },
+        "reads": {
+          "found": 25,
+          "false_alarms": 0,
+          "unlikely_real": 2
+        },
+        "reads_only": {
+          "found_carriers": 25,
+          "found_non_carriers": 0
+        }
+      },
+      {
+        "category": "t8_21",
+        "label": "RUNX1::RUNX1T1 (t(8;21))",
+        "cases": 13,
+        "n": 451,
+        "signature": {
+          "found": 9,
+          "false_alarms": 0,
+          "unlikely_real": 4
+        },
+        "reads": {
+          "found": 9,
+          "false_alarms": 0,
+          "unlikely_real": 4
+        },
+        "reads_only": {
+          "found_carriers": 9,
+          "found_non_carriers": 0
+        }
+      },
+      {
+        "category": "kmt2a",
+        "label": "KMT2A rearrangement",
+        "cases": 26,
+        "n": 451,
+        "signature": {
+          "found": 24,
+          "false_alarms": 0,
+          "unlikely_real": 1
+        },
+        "reads": {
+          "found": 25,
+          "false_alarms": 0,
+          "unlikely_real": 1
+        },
+        "reads_only": {
+          "found_carriers": 25,
+          "found_non_carriers": 0
+        }
+      }
+    ],
+    "mutation_row": {
+      "cases": 26,
+      "expression": {
+        "found": 23,
+        "false_alarms": 2,
+        "unlikely_real": 3
+      },
+      "reads": {
+        "found": 25,
+        "false_alarms": 2,
+        "unlikely_real": 1
       }
     }
   }

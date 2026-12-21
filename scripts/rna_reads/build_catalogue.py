@@ -7,6 +7,8 @@ Inputs (all in scripts/rna_reads/data/, derived from public resources; see READM
   gnomad_cds_af.tsv.gz    gnomAD v4.0 genome allele frequencies inside those coding exons
   rna_windows_hg38.tsv    NPM1 exon 12 window and the FLT3 exons used to recognise a tandem duplication
   recurrent_candidates.tsv  (optional) changes seen in many BeatAML specimens, built by build_cohort_filter.py
+  fusion_exons_hg38.tsv   exons and exon sequences of the genes of the fusion screen's four categories, built by make_fusion_exons.py
+  fusion_excluded_pairs.tsv  (optional) junction pairs that are background in BeatAML, built by build_fusion_background.py
 
 usage: python build_catalogue.py [output.json]
 """
@@ -20,6 +22,15 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
 REPO = os.path.dirname(os.path.dirname(HERE))
+
+# the four fusion categories of the report's fusion screen and the junctions (5' gene > 3' gene, in transcript order) that stand for each
+FUSION_CATEGORIES = {
+    "inv16": ["CBFB>MYH11", "MYH11>CBFB"],
+    "t8_21": ["RUNX1>RUNX1T1", "RUNX1T1>RUNX1"],
+    "t15_17": ["PML>RARA", "RARA>PML"],
+    "kmt2a": ["KMT2A>MLLT3", "KMT2A>AFF1", "KMT2A>MLLT10", "KMT2A>MLLT1", "KMT2A>ELL", "KMT2A>AFDN", "KMT2A>MLLT6", "KMT2A>SEPTIN9", "KMT2A>MLLT11",
+              "KMT2A>TET1", "KMT2A>ARHGEF12", "KMT2A>GAS7", "KMT2A>EPS15", "MLLT3>KMT2A", "AFF1>KMT2A", "MLLT10>KMT2A"],
+}
 
 # category of the expression model that a truncating variant in each gene counts for
 GENE_CATEGORY = {
@@ -40,6 +51,12 @@ RULE = {
     "itd": {"min_reads": 3, "min_fraction": 0.005, "min_depth": 30, "ignore_lengths": [73]},
     "denovo": {"min_alt": 3, "min_vaf": 0.10, "min_depth": 10, "both_strands": True, "splice_min_alt": 5, "splice_min_vaf": 0.20,
                "min_gene_depth": 20, "population_af": 0.001, "cohort_fraction": 0.01},
+    # A junction is looked for in reads soft-clipped by at least min_clip bases. A read that contains the k bases centred on the junction of the spliced
+    # transcripts, or those bases shifted by 2 either way (so that at least min_clip = 8 bases lie on each side of the junction), on either strand, is a
+    # candidate; it counts when the whole read then agrees with the junction transcript over `span` bases around the junction with at most max_mismatches
+    # different bases. A finding is found_min_fragments distinct fragments or more of one junction that is not background (a pair seen in more than
+    # background_rate of the specimens without any fusion is left out; with the whole-read check no pair is: scripts/rna_reads/data/fusion_excluded_pairs.tsv).
+    "fusion": {"k": 20, "shifts": [-2, 0, 2], "min_clip": 8, "max_mismatches": 2, "span": 150, "found_min_fragments": 5, "background_rate": 0.01},
 }
 
 
@@ -105,6 +122,32 @@ def denovo_genes():
     return genes
 
 
+def fusions():
+    """Exons and exon sequences of the fusion genes, the junctions that stand for each category, and the junctions that are background."""
+    genes = {}
+    with open(os.path.join(DATA, "fusion_exons_hg38.tsv"), newline="") as fh:
+        for r in csv.DictReader(fh, delimiter="\t"):
+            g = genes.setdefault(r["gene"], {"chrom": r["chrom"], "strand": r["strand"], "transcript": r["transcript"], "exons": []})
+            g["exons"].append([int(r["exon"]), int(r["start"]), int(r["end"]), r["sequence"].upper()])
+    for g in genes.values():
+        g["exons"].sort()
+    specs = {spec for lst in FUSION_CATEGORIES.values() for spec in lst}
+    need = {x for spec in specs for x in spec.split(">")}
+    missing = need - set(genes)
+    assert not missing, "no exons for %s" % sorted(missing)
+    excluded = []
+    path = os.path.join(DATA, "fusion_excluded_pairs.tsv")
+    if os.path.exists(path):
+        with open(path) as fh:
+            for line in fh:
+                if line.strip() and not line.startswith("#"):
+                    pair = line.split("\t")[0]
+                    a, b = pair.split("|")
+                    if "%s>%s" % (a.split(":")[0], b.split(":")[0]) in specs:
+                        excluded.append(pair)
+    return {"genes": genes, "categories": FUSION_CATEGORIES, "excluded": sorted(set(excluded))}
+
+
 def population_exclusions(af_min):
     out = []
     with gzip.open(os.path.join(DATA, "gnomad_cds_af.tsv.gz"), "rt") as fh:
@@ -133,9 +176,9 @@ def build():
     sites = hotspots()
     hot = sorted({"%s:%d" % (s["hg38"][0], s["hg38"][1]) for s in sites})
     return {
-        "version": 1,
-        "description": "Sites, gene models and filters for counting mutation evidence in RNA reads (BeatAML exome table, GENCODE canonical "
-                       "transcripts, GRCh38, gnomAD v4.0 genomes). Built by scripts/rna_reads/build_catalogue.py.",
+        "version": 2,
+        "description": "Sites, gene models and filters for counting mutation and fusion-junction evidence in RNA reads (BeatAML exome table, GENCODE "
+                       "canonical transcripts, GRCh38, gnomAD v4.0 genomes). Built by scripts/rna_reads/build_catalogue.py.",
         "rule": RULE,
         "hotspots": sites,
         "npm1": {"category": "NPM1_exon12_frameshift", "chrom": npm1[0], "window": [npm1[1], npm1[2]], "anchors": [npm1[1] + 36, npm1[1] + 52],
@@ -143,6 +186,7 @@ def build():
         "flt3": {"category": "FLT3_ITD", "chrom": fchrom, "exons": flt3, "jm": [28033900, 28034330], "window": [28033800, 28036100]},
         "denovo": {"genes": denovo_genes(), "categories": GENE_CATEGORY, "exclude": population_exclusions(RULE["denovo"]["population_af"]),
                    "blacklist": cohort_blacklist(), "hot_positions": hot},
+        "fusions": fusions(),
     }
 
 
@@ -151,5 +195,6 @@ if __name__ == "__main__":
     cat = build()
     with open(out, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(cat, fh, separators=(",", ":"), sort_keys=True)
-    print("wrote %s (%d bytes): %d hotspot sites, %d genes, %d population exclusions, %d cohort-filter entries" % (
-        out, os.path.getsize(out), len(cat["hotspots"]), len(cat["denovo"]["genes"]), len(cat["denovo"]["exclude"]), len(cat["denovo"]["blacklist"])))
+    print("wrote %s (%d bytes): %d hotspot sites, %d genes, %d population exclusions, %d cohort-filter entries, %d fusion genes, %d background junctions" % (
+        out, os.path.getsize(out), len(cat["hotspots"]), len(cat["denovo"]["genes"]), len(cat["denovo"]["exclude"]), len(cat["denovo"]["blacklist"]),
+        len(cat["fusions"]["genes"]), len(cat["fusions"]["excluded"])))

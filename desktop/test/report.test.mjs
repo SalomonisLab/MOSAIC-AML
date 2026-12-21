@@ -1385,3 +1385,79 @@ test("v0.2.6: when the BAM could not be read the page says so plainly, shows the
   assert.doesNotMatch(page, /C:\\Users\\Someone/);
   assert.match(page, /FLT3 ITD likely .*70%/);
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// v0.2.7: reads across the exon junctions of the fusions. A finding raises a fusion signature's likelihood; the page says so.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const JUNCTION = { status: "positive", log_likelihood_ratio: 3.4, sentence: "31 RNA reads join CBFB exon 5 to MYH11 exon 33" };
+const junctionReport = (rr, over) => fusionReport(FUSION_ROWS(over), rr === undefined ? {} : { rna_reads: rr });
+const RAISED = { inv16: { call: "present", calibrated_probability: 0.93, expression_probability: 0.41, read_evidence: JUNCTION, calibration_scope: "expression+reads" } };
+
+test("v0.2.7: bulkFusionsOf carries what the junction reads did; a report with none, or a malformed value, has none", () => {
+  assert.equal(bulkFusionsOf(junctionReport()).reads, null);
+  assert.equal(bulkFusionsOf(junctionReport("yes")).reads, null);
+  assert.deepEqual(bulkFusionsOf(junctionReport({ scanned: true, found: ["inv16"], probabilities_changed: 1 }, RAISED)).reads.found, ["inv16"]);
+});
+
+test("v0.2.7: a fusion row the reads raised says so, the hover gives the sentence and the signature's own likelihood, and the note names what was found", async () => {
+  const ui = await loadUi();
+  const markup = html(ui, ui.createElement(ui.Mutations, { report: junctionReport({ scanned: true, found: ["inv16"], probabilities_changed: 1 }, RAISED) }));
+  const page = text(markup);
+  assert.match(page, /CBFB::MYH11 \(inv\(16\)\) reads show it/);
+  assert.match(markup, /31 RNA reads join CBFB exon 5 to MYH11 exon 33\. The signature alone gave 41%\./);
+  assert.match(markup, /data-fusion-reads-note/);
+  assert.match(page, /The RNA reads were searched for the exon junctions of these fusions: reads cross the junction of CBFB::MYH11 \(inv\(16\)\), which raises its likelihood\./);
+  assert.equal((markup.match(/data-fusion-reads-chip/g) || []).length, 1);
+  assert.equal((markup.match(/data-reads-chip/g) || []).length, 1);
+});
+
+test("v0.2.7: when the junctions were searched and none was found the note says that does not rule a fusion out, and no row gets a chip", async () => {
+  const ui = await loadUi();
+  const markup = html(ui, ui.createElement(ui.Mutations, { report: junctionReport({ scanned: true, found: [], probabilities_changed: 0 }, { t8_21: { call: "present", calibrated_probability: 0.9 } }) }));
+  assert.match(text(markup), /none was found, which does not rule a fusion out\./);
+  assert.doesNotMatch(markup, /data-fusion-reads-chip/);
+});
+
+test("v0.2.7: a report made without the junction scan, or where it could not run, looks exactly as before", async () => {
+  const ui = await loadUi();
+  for (const rr of [undefined, { scanned: false, found: [], probabilities_changed: 0 }]) {
+    const markup = html(ui, ui.createElement(ui.Mutations, { report: junctionReport(rr, { t8_21: { call: "present", calibrated_probability: 0.9 } }) }));
+    assert.doesNotMatch(markup, /data-fusion-reads|data-reads-chip/);
+    assert.doesNotMatch(text(markup), /exon junctions of these fusions/);
+  }
+});
+
+const APL_READS = { status: "positive", log_likelihood_ratio: 5.7, sentence: "98 RNA reads join RARA exon 2 to PML exon 4" };
+const aplReport = (readEvidence) => ({
+  bulk_fusion_predictions: {
+    available: true, suspected_apl: true, rna_reads: readEvidence ? { scanned: true, found: ["t15_17"], probabilities_changed: 1 } : undefined,
+    predictions: [Object.assign({ fusion: "t15_17", label: "PML::RARA (t(15;17) APL)", call: "present", calibrated_probability: 0.9765, urgent_apl_screen: true },
+      readEvidence ? { read_evidence: readEvidence, expression_probability: 0.9765, calibration_scope: "expression+reads" } : {})],
+  },
+  mutation_predictions: [],
+});
+
+test("v0.2.7: a suspected-APL call the RNA reads support says so in the summary line and the banner, and still asks for the same-day test", async () => {
+  const rep = aplReport(APL_READS);
+  assert.equal(R.aplReadsOf(bulkFusionsOf(rep)).sentence, APL_READS.sentence);
+  const line = summaryFindings(rep)[0];
+  assert.match(line, /Suspected PML::RARA \(t\(15;17\) APL\) from bulk RNA signature and RNA reads \(98%\)/);
+  assert.match(line, /98 RNA reads join RARA exon 2 to PML exon 4; an RNA read is not a clinical confirmation, so order SAME-DAY FISH \/ RT-PCR\./);
+  assert.doesNotMatch(line, /not sequenced/i);
+  const banner = await render("Summary", { report: rep });
+  assert.match(banner, /data-apl-reads/);
+  assert.match(text(banner), /SUSPECTED APL \(RNA signature and RNA reads\):.*98 RNA reads join RARA exon 2 to PML exon 4\. An RNA read is not a clinical confirmation — order SAME-DAY PML::RARA FISH \/ RT-PCR\./);
+  assert.doesNotMatch(text(banner), /NOT sequenced/);
+});
+
+test("v0.2.7: a suspected-APL call with no junction read behind it reads exactly as before, and a malformed read value does not count", async () => {
+  for (const ev of [undefined, { status: "none", sentence: "no RNA read crosses a junction of this fusion" }, { status: "positive" }, "yes"]) {
+    const rep = aplReport(ev);
+    assert.equal(R.aplReadsOf(bulkFusionsOf(rep)), null);
+    assert.match(summaryFindings(rep)[0], /from bulk RNA signature \(98%\) — order SAME-DAY FISH \/ RT-PCR \(predicted from RNA, not sequenced\)\./);
+    const banner = await render("Summary", { report: rep });
+    assert.doesNotMatch(banner, /data-apl-reads/);
+    assert.match(text(banner), /SUSPECTED APL \(RNA signature\):.*Predicted from expression, NOT sequenced — order SAME-DAY PML::RARA FISH \/ RT-PCR\./);
+  }
+});

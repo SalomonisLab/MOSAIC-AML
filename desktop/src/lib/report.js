@@ -321,7 +321,16 @@ export function bulkFusionsOf(report) {
     geneOverlap: num(bf.gene_overlap),
     experimentalOnScRNA: Boolean(bf.experimental_unvalidated_on_scrna),
     note: bf.note || "",
+    reads: isObj(bf.rna_reads) ? bf.rna_reads : null,         // what the patient's RNA reads did to the screen (junction reads), when a BAM was given
   };
+}
+
+// The junction reads behind a suspected-APL call: the read evidence of the PML::RARA row when reads join the two genes, else null.
+// An RNA read is evidence from sequencing, but it is not a clinical confirmation, so the same-day FISH / RT-PCR is still asked for.
+export function aplReadsOf(bf) {
+  const apl = bf && Array.isArray(bf.predictions) ? bf.predictions.find((p) => p && p.fusion === "t15_17") : null;
+  const ev = apl && isObj(apl.read_evidence) ? apl.read_evidence : null;
+  return ev && ev.status === "positive" && ev.sentence ? ev : null;
 }
 
 export function consensusOf(report) {
@@ -526,7 +535,10 @@ export function summaryLines(report) {
   const bf = bulkFusionsOf(report);
   if (bf && bf.suspectedApl && !(seq && seq.emergencyApl)) {
     const apl = bf.predictions.find((p) => p.fusion === "t15_17");
-    add(`Suspected PML::RARA (t(15;17) APL) from bulk RNA signature${apl ? ` (${pct(apl.calibrated_probability)})` : ""} — order SAME-DAY FISH / RT-PCR (predicted from RNA, not sequenced).`, true, "urgent");
+    const reads = aplReadsOf(bf);
+    add(reads
+      ? `Suspected PML::RARA (t(15;17) APL) from bulk RNA signature and RNA reads${apl ? ` (${pct(apl.calibrated_probability)})` : ""} — ${reads.sentence}; an RNA read is not a clinical confirmation, so order SAME-DAY FISH / RT-PCR.`
+      : `Suspected PML::RARA (t(15;17) APL) from bulk RNA signature${apl ? ` (${pct(apl.calibrated_probability)})` : ""} — order SAME-DAY FISH / RT-PCR (predicted from RNA, not sequenced).`, true, "urgent");
   }
   if (qc && qc.status === "fail") add(`Input check failed: ${qcFailText(qc)}${qc.notes.length ? ` ${qc.notes[0]}` : ""}`, true, "qc");
   else if (qc && qc.status === "warn") add(`Input check warning: ${QC_WARN_TEXT}${qc.notes.length ? ` ${qc.notes[0]}` : ""}`, true, "qc");

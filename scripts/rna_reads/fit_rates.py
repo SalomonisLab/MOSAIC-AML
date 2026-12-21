@@ -529,6 +529,8 @@ def main():
             not_used[c] = "the expression model does not rate this category (cross-validated AUROC below %.2f), and the reads refine a rating but do not create one" % ABSTAIN_BELOW
         elif c in few:
             not_used[c] = "fewer than %d carriers among the specimens measured" % MIN_CARRIERS
+        elif c == "KMT2A_fusion":
+            not_used[c] = "the reads of this row are the fusion-junction reads, fitted and measured under `fusions` (scripts/rna_reads/fit_fusion_rates.py), not here"
         elif c in {r["cat"] for r in M}:
             not_used[c] = "no read evidence is counted for this category"
         else:
@@ -564,6 +566,7 @@ def main():
             json.dump(out, fh, indent=1, sort_keys=True)
             fh.write("\n")
         print("wrote", args.out_evidence)
+        print("now run fit_fusion_rates.py: it adds the fusion-junction ratios and the measurement to the same two files (this script writes them without it)")
 
 
 if __name__ == "__main__":

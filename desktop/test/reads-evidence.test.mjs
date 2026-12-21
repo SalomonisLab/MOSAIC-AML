@@ -103,6 +103,69 @@ test("reads evidence: every rate is a ratio the app can use", () => {
   for (const cat of Object.keys(rates.not_used)) assert.ok(!(cat in rates.categories), `${cat}: not both used and not used`);
 });
 
+test("fusion junction reads: the quoted numbers are the ones in the full record, and the reads never cost a case or add a false alarm", () => {
+  const z = record.fusions;
+  assert.ok(z, "the record has a fusions section");
+  const F = READS_EVIDENCE.fusions;
+  assert.equal(F.specimens, z.specimens);
+  assert.equal(F.found_min_fragments, z.settings.found_min_fragments);
+  assert.deepEqual(F.categories.map((c) => c.category), ["t15_17", "inv16", "t8_21", "kmt2a"]);
+  for (const c of F.categories) {
+    const x = z.cross_fit.all[c.category];
+    assert.equal(c.label, z.categories[c.category].label, c.category);
+    assert.equal(c.cases, x.signature.cases, c.category);
+    assert.equal(c.n, x.signature.n, c.category);
+    assert.deepEqual(c.signature, { found: x.signature.found, false_alarms: x.signature.false_alarms, unlikely_real: x.signature.unlikely_real }, c.category);
+    assert.deepEqual(c.reads, { found: x.with_reads.found, false_alarms: x.with_reads.false_alarms, unlikely_real: x.with_reads.unlikely_real }, c.category);
+    assert.deepEqual(c.reads_only, x.reads_only, c.category);
+    // a finding only raises a likelihood: no case the signature found is lost, no false alarm is added, and no real case is rated unlikely that was not before
+    assert.ok(c.reads.found >= c.signature.found, `${c.category}: found`);
+    assert.ok(c.reads.false_alarms <= c.signature.false_alarms, `${c.category}: false alarms`);
+    assert.ok(c.reads.unlikely_real <= c.signature.unlikely_real, `${c.category}: real cases rated unlikely`);
+    // and what the reads found alone is a finding of real cases
+    assert.ok(c.reads_only.found_carriers > c.reads_only.found_non_carriers, `${c.category}: findings are mostly real cases`);
+  }
+  const m = z.mutation_table_kmt2a_row;
+  assert.deepEqual(F.mutation_row.cases, m.expression_only.cases);
+  assert.equal(F.mutation_row.expression.found, m.expression_only.found);
+  assert.equal(F.mutation_row.reads.found, m.with_reads.found);
+  assert.ok(F.mutation_row.reads.found >= F.mutation_row.expression.found && F.mutation_row.reads.unlikely_real <= F.mutation_row.expression.unlikely_real);
+});
+
+test("fusion junction reads: every ratio is one the app can use, one per category of the screen, fitted for the catalogue that ships", () => {
+  const f = rates.fusions;
+  assert.ok(f, "the rates have a fusions section");
+  assert.deepEqual(Object.keys(f.categories).sort(), ["inv16", "kmt2a", "t15_17", "t8_21"]);
+  for (const [cat, r] of Object.entries(f.categories)) {
+    assert.ok(r.lr_found >= 1, `${cat}: a finding never lowers a likelihood`);
+    assert.ok(r.sensitivity > 0 && r.sensitivity <= 0.97 && r.false_positive_rate >= 0.003, cat);
+    assert.equal(r.carriers, record.fusions.categories[cat].carriers, cat);
+  }
+  assert.equal(f.settings.found_min_fragments, JSON.parse(fs.readFileSync(path.join(repo, "pipeline", "rna_reads_catalogue.json"), "utf8")).rule.fusion.found_min_fragments);
+  assert.equal(rates.catalogue_version, record.catalogue_version);
+});
+
+test("fusion junction reads: the Mutations section shows what the junctions add only when they were searched, with the record's counts", async () => {
+  const ui = await loadUi();
+  const rep = (rr) => ({ schema_version: 2, calibration: { method: "oof_platt" }, mutation_predictions: [],
+    bulk_fusion_predictions: { available: true, predictions: [{ fusion: "inv16", label: "CBFB::MYH11 (inv(16))", call: "absent", calibrated_probability: 0.01 }], ...(rr ? { rna_reads: rr } : {}) } });
+  const on = html(ui, ui.createElement(ui.Mutations, { report: rep({ scanned: true, found: [], probabilities_changed: 0 }) }));
+  assert.match(on, /data-fusion-reads-accuracy/);
+  const page = text(on);
+  const F = READS_EVIDENCE.fusions;
+  for (const c of F.categories) {
+    assert.ok(page.includes(c.label), c.label);
+    assert.ok(page.includes(`${c.signature.found} / ${c.signature.false_alarms} false alarm`), `${c.category} signature alone`);
+    assert.ok(page.includes(`${c.reads.found} / ${c.reads.false_alarms} false alarm`), `${c.category} with reads`);
+    assert.ok(page.includes(`${c.reads_only.found_carriers} of ${c.cases} cases; ${c.reads_only.found_non_carriers} of the ${F.specimens - c.cases} others`), `${c.category} reads alone`);
+  }
+  assert.ok(page.includes(`${F.specimens} BeatAML specimens with an RNA BAM`));
+  assert.match(page, /Answering no for everyone would be right for \d+% \(PML::RARA\)/);
+  assert.match(page, /Measured on past data in one cohort, not a promise for new data\./);
+  assert.ok(page.includes(`The mutation table's KMT2A fusion row uses the same reads: ${F.mutation_row.expression.found} of ${F.mutation_row.cases} cases rated likely with expression alone, ${F.mutation_row.reads.found} with reads`));
+  for (const off of [rep(undefined), rep({ scanned: false, found: [] })]) assert.doesNotMatch(html(ui, ui.createElement(ui.Mutations, { report: off })), /data-fusion-reads-accuracy|data-fusion-reads-note/);
+});
+
 const render = async (props) => { const ui = await loadUi(); return html(ui, ui.createElement(ui.Mutations, props)); };
 const rep = (rr) => ({ schema_version: 2, calibration: { method: "oof_platt" }, rna_reads: rr,
   mutation_predictions: [{ mutation: "FLT3_ITD", call: "present", calibrated_probability: 0.7, confidence: "ok" }] });

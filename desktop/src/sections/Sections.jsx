@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { CheckCircle2, CircleAlert, FlaskConical, Info, AlertTriangle } from "lucide-react";
-import { mutationRows, summaryLines, remission, drugsOf, drugCautions, survivalCurve, compositionOf, compositionUnavailableOf, referenceMismatchOf, consensusOf, sequencingOf, isUnusedVariant, UNUSED_LABEL, NOT_ASSESSED_LABEL, bulkFusionsOf, fusionVerdictOf, cappedAtPossible, LIKELY_AT, POSSIBLE_AT, urgentConfirmOf, inputQcOf, gateExternalOf, describeFailure, baseName, stripPaths, pct, num, splitCategory } from "../lib/report.js";
+import { mutationRows, summaryLines, remission, drugsOf, drugCautions, survivalCurve, compositionOf, compositionUnavailableOf, referenceMismatchOf, consensusOf, sequencingOf, isUnusedVariant, UNUSED_LABEL, NOT_ASSESSED_LABEL, bulkFusionsOf, aplReadsOf, fusionVerdictOf, cappedAtPossible, LIKELY_AT, POSSIBLE_AT, urgentConfirmOf, inputQcOf, gateExternalOf, describeFailure, baseName, stripPaths, pct, num, splitCategory } from "../lib/report.js";
 import { VALIDATION } from "../lib/validation.js";
 import { READS_EVIDENCE } from "../lib/readsEvidence.js";
 import { LikelihoodBar, SurvivalChart, FractionBars } from "../components/Charts.jsx";
@@ -64,6 +64,7 @@ export function Summary({ report, showQc = true, printMode = false }) {
   const cons = qcFail ? null : consensusOf(report);
   const seq = sequencingOf(report);
   const bf = bulkFusionsOf(report);
+  const aplReads = aplReadsOf(bf);
   const urgentConfirm = urgentConfirmOf(report);
   const allTests = qcFail ? [] : (Array.isArray(report.tests_panel) ? report.tests_panel : []).filter((t) => t && t.priority === "confirm");
   const tests = printMode || moreTests ? allTests : allTests.slice(0, TESTS_SHOWN);
@@ -87,7 +88,11 @@ export function Summary({ report, showQc = true, printMode = false }) {
       {bf && bf.suspectedApl && !(seq && seq.emergencyApl) && (
         <div className="warn-box" role="alert" style={{ borderColor: "#d97706", background: "rgba(217, 119, 6, 0.12)", marginBottom: 12 }}>
           <AlertTriangle size={16} color="#d97706" />
-          <span><b style={{ color: "#b45309" }}>SUSPECTED APL (RNA signature):</b> Bulk RNA fusion caller flags PML::RARA (t(15;17)). Predicted from expression, NOT sequenced — order SAME-DAY PML::RARA FISH / RT-PCR.</span>
+          {aplReads ? (
+            <span data-apl-reads><b style={{ color: "#b45309" }}>SUSPECTED APL (RNA signature and RNA reads):</b> Bulk RNA fusion caller flags PML::RARA (t(15;17)), and {aplReads.sentence}. An RNA read is not a clinical confirmation — order SAME-DAY PML::RARA FISH / RT-PCR.</span>
+          ) : (
+            <span><b style={{ color: "#b45309" }}>SUSPECTED APL (RNA signature):</b> Bulk RNA fusion caller flags PML::RARA (t(15;17)). Predicted from expression, NOT sequenced — order SAME-DAY PML::RARA FISH / RT-PCR.</span>
+          )}
         </div>
       )}
       {cons && (
@@ -208,6 +213,14 @@ function ReadsChip({ r }) {
   const alone = r.expressionProbability !== null ? ` Expression alone gave ${pct(r.expressionProbability)}.` : "";
   const unchanged = e.log_likelihood_ratio === 0 ? " This did not change the likelihood." : "";
   return <span className={`chip ${e.status === "positive" ? "ok" : (e.status === "low_coverage" ? "warn" : "")}`} data-reads-chip title={`${stripPaths(String(e.sentence || ""))}.${alone}${unchanged}`}>{text}</span>;
+}
+
+// A fusion row's RNA-read evidence: reads that join the two genes of the fusion. Only a finding is shown (reads that show no junction say little about a fusion).
+function FusionReadsChip({ p }) {
+  const e = p && p.read_evidence;
+  if (!e || e.status !== "positive") return null;
+  const alone = num(p.expression_probability) !== null ? ` The signature alone gave ${pct(p.expression_probability)}.` : "";
+  return <span className="chip ok" data-reads-chip data-fusion-reads-chip style={{ marginLeft: 6 }} title={`${stripPaths(String(e.sentence || ""))}.${alone}`}>reads show it</span>;
 }
 
 // One line above the Mutations table: were the patient's RNA reads used, on what profile, and what did they change.
@@ -388,6 +401,40 @@ export function ReadsAccuracy() {
   );
 }
 
+// What reads that cross a fusion junction add to the fusion screen, measured on the BeatAML specimens that have an RNA BAM: each signature's own out-of-fold score
+// alone beside the score with reads, at the screen's own call cut-off, and how often the reads alone found the fusion.
+export function FusionReadsAccuracy() {
+  const F = READS_EVIDENCE.fusions;
+  if (!F) return null;
+  const n = F.specimens;
+  const row = (c) => (
+    <tr key={c.category}>
+      <td><b>{c.label}</b></td>
+      <td>{c.cases}</td>
+      <td>{c.signature.found} / {alarms(c.signature.false_alarms)}</td>
+      <td>{c.reads.found} / {alarms(c.reads.false_alarms)}</td>
+      <td>{c.reads_only.found_carriers} of {c.cases} cases; {c.reads_only.found_non_carriers} of the {n - c.cases} others</td>
+    </tr>
+  );
+  const never = (c) => `${(100 * (1 - c.cases / n)).toFixed(0)}%`;
+  const m = F.mutation_row;
+  return (
+    <div className="word-accuracy" data-fusion-reads-accuracy>
+      <table className="mut">
+        <thead><tr><th>Fusion</th><th>Real cases</th><th title="Found: real cases the signature rated at its own call cut-off or higher (45% for the urgent APL screen, 50% for the others)">Signature alone</th><th>With junction reads</th><th>Junction reads alone ({F.found_min_fragments} or more reads)</th></tr></thead>
+        <tbody>{F.categories.map(row)}</tbody>
+      </table>
+      <p className="muted small" data-fusion-reads-baseline>
+        {n} BeatAML specimens with an RNA BAM, the signature scores made without each donor (out-of-fold). A junction counts when {F.found_min_fragments} or more reads cross it and it is not background in this cohort; it raises a likelihood, and finding none changes nothing.
+        Answering no for everyone would be right for {F.categories.map((c) => `${never(c)} (${c.label.split(" (")[0]})`).join(", ")} and find none of the cases.
+        {m ? ` The mutation table's KMT2A fusion row uses the same reads: ${m.expression.found} of ${m.cases} cases rated likely with expression alone, ${m.reads.found} with reads; ${alarms(m.expression.false_alarms)} before, ${m.reads.false_alarms} after.` : ""}
+        {F.not_listed ? ` ${F.not_listed}` : ""}
+        Measured on past data in one cohort, not a promise for new data.
+      </p>
+    </div>
+  );
+}
+
 export function Mutations({ report, showAll = false }) {
   const [all, setAll] = useState(false);
   const [allFusions, setAllFusions] = useState(false);
@@ -466,6 +513,14 @@ export function Mutations({ report, showAll = false }) {
               : `${fusionLikely} of ${fusionRows.length} fusion signatures screened ${fusionLikely === 1 ? "was" : "were"} rated likely.`}
             {" Other rearrangements are not screened."}
             {fusionShown.length < fusionRows.length ? ` Signatures rated unlikely (under ${pct(POSSIBLE_AT)}) are hidden.` : ""}
+            {bf.reads && bf.reads.scanned && (
+              <span data-fusion-reads-note>
+                {" The RNA reads were searched for the exon junctions of these fusions: "}
+                {(bf.reads.found || []).length
+                  ? `reads cross the junction of ${(bf.reads.found || []).map((k) => (fusionRows.find((p) => p.fusion === k) || {}).label || k).join(", ")}, which raises ${(bf.reads.found || []).length === 1 ? "its likelihood" : "their likelihoods"}.`
+                  : "none was found, which does not rule a fusion out."}
+              </span>
+            )}
           </p>
           {fusionShown.length > 0 && (
           <table className="mut">
@@ -477,6 +532,7 @@ export function Mutations({ report, showAll = false }) {
                 <tr key={p.fusion} className={fusionRowClass(p)}>
                   <td>
                     <b>{p.label}</b>
+                    <FusionReadsChip p={p} />
                     {p.urgent_apl_screen && <span className="chip warn" style={{ marginLeft: 6 }}>URGENT FISH</span>}
                   </td>
                   <td><FusionVerdict p={p} /></td>
@@ -497,6 +553,7 @@ export function Mutations({ report, showAll = false }) {
           </table>
           )}
           {!showAll && fusionRows.length > fusionShown.length && <button className="btn ghost small" onClick={() => setAllFusions(true)}>Show all {fusionRows.length} fusions screened</button>}
+          {bf.reads && bf.reads.scanned && <FusionReadsAccuracy />}
         </>
       )}
     </section>
