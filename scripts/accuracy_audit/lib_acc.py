@@ -10,6 +10,7 @@ BEATAML_DIR = os.environ.get("MOSAIC_BEATAML_DIR", os.path.join(REPO, "data", "e
 TCGA_DIR = os.environ.get("MOSAIC_TCGA_DIR", os.path.join(os.path.dirname(REPO), "tcga_laml"))
 TARGET_DIR = os.environ.get("MOSAIC_TARGET_DIR", os.path.join(os.path.dirname(REPO), "target_aml"))   # TARGET-AML (children); build_target.py downloads it from the GDC
 AMLCG_DIR = os.environ.get("MOSAIC_AMLCG_DIR", os.path.join(os.path.dirname(REPO), "amlcg_gse146173"))   # AMLCG (246 adults, GEO GSE146173); build_amlcg.py downloads it from GEO
+LEUCEGENE_DIR = os.environ.get("MOSAIC_LEUCEGENE_DIR", os.path.join(os.path.dirname(REPO), "leucegene_gse232130"))   # Leucegene (691 AML, GEO GSE232130); build_leucegene.py downloads it
 
 
 def load_ba():
