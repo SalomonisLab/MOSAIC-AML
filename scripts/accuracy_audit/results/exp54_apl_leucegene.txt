@@ -1,0 +1,19 @@
+GSE172057                          found 290 -> 311 of 323 | false alarms   0 ->   0 of    0
+TARGET-AML (one a child)           found   0 ->   0 of   0 | false alarms   1 ->   2 of 1535
+FIMM                               found   0 ->   0 of   0 | false alarms   0 ->   0 of  163
+AMLCG                              found   0 ->   0 of   0 | false alarms   0 ->   0 of  246
+St. Jude                           found   3 ->   3 of   3 | false alarms   1 ->   1 of  593
+GSE249547 CMML                     found   0 ->   0 of   0 | false alarms   0 ->   0 of  226
+GSE249547 healthy                  found   0 ->   0 of   0 | false alarms   0 ->   0 of   64
+GSE264117 MDS                      found   0 ->   0 of   0 | false alarms   0 ->   0 of  460
+GSE264117 healthy                  found   0 ->   0 of   0 | false alarms   0 ->   0 of   19
+GSE327386 CD34_normal              found   0 ->   0 of   0 | false alarms   0 ->   0 of    8
+TCGA-LAML (copy without it)        found  14 ->  14 of  15 | false alarms   0 ->   0 of  136
+BeatAML (out of fold)              found  17 ->  17 of  19 | false alarms   1 ->   1 of  582
+St. Jude APL, released and candidate: 3 3 of 3
+AML marrows flagged: {'GSE327386 AML_diagnosis': {'released': 0, 'candidate': 0, 'n': 38}, 'GSE327386 AML_relapse': {'released': 0, 'candidate': 0, 'n': 45}}
+rules: {'1_more_in_GSE172057': True, '2_no_more_false_alarms': {'TARGET-AML (one a child)': False, 'FIMM': True, 'AMLCG': True, 'St. Jude': True, 'GSE249547 CMML': True, 'GSE249547 healthy': True, 'GSE264117 MDS': True, 'GSE264117 healthy': True, 'GSE327386 CD34_normal': True}, '3_and_4_not_worse': {'TCGA-LAML (copy without it)': True, 'BeatAML (out of fold)': True}}
+adopted: False
+
+Looked at after the run (changes no rule): the released signature flags one TARGET-AML child at 0.97 (normal karyotype, 93% blasts); the candidate flags that one and a second whom the released signature scored 0.43 and whose clinical record holds no data.
+GSE172057 with the candidate: 311 of 323, 96.3% (95% interval 93.6 to 97.9).

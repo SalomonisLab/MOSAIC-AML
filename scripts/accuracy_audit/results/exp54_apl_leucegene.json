@@ -1,0 +1,462 @@
+{
+ "cut_off": 0.45,
+ "trained_on": {
+  "released": [
+   "BeatAML",
+   "TCGA-LAML"
+  ],
+  "candidate": [
+   "BeatAML",
+   "TCGA-LAML",
+   "Leucegene"
+  ]
+ },
+ "rows": {
+  "released": [
+   752,
+   34
+  ],
+  "candidate": [
+   1440,
+   64
+  ]
+ },
+ "tests": {
+  "GSE172057": {
+   "released": {
+    "found": 290,
+    "cases": 323,
+    "false_alarms": 0,
+    "non_cases": 0,
+    "not_scored": 0,
+    "at_0.20": [
+     306,
+     0
+    ],
+    "at_0.50": [
+     288,
+     0
+    ]
+   },
+   "candidate": {
+    "found": 311,
+    "cases": 323,
+    "false_alarms": 0,
+    "non_cases": 0,
+    "not_scored": 0,
+    "at_0.20": [
+     320,
+     0
+    ],
+    "at_0.50": [
+     305,
+     0
+    ]
+   }
+  },
+  "TARGET-AML (one a child)": {
+   "released": {
+    "found": 0,
+    "cases": 0,
+    "false_alarms": 1,
+    "non_cases": 1535,
+    "not_scored": 0,
+    "at_0.20": [
+     0,
+     2
+    ],
+    "at_0.50": [
+     0,
+     1
+    ]
+   },
+   "candidate": {
+    "found": 0,
+    "cases": 0,
+    "false_alarms": 2,
+    "non_cases": 1535,
+    "not_scored": 0,
+    "at_0.20": [
+     0,
+     2
+    ],
+    "at_0.50": [
+     0,
+     2
+    ]
+   }
+  },
+  "FIMM": {
+   "released": {
+    "found": 0,
+    "cases": 0,
+    "false_alarms": 0,
+    "non_cases": 163,
+    "not_scored": 0,
+    "at_0.20": [
+     0,
+     0
+    ],
+    "at_0.50": [
+     0,
+     0
+    ]
+   },
+   "candidate": {
+    "found": 0,
+    "cases": 0,
+    "false_alarms": 0,
+    "non_cases": 163,
+    "not_scored": 0,
+    "at_0.20": [
+     0,
+     0
+    ],
+    "at_0.50": [
+     0,
+     0
+    ]
+   }
+  },
+  "AMLCG": {
+   "released": {
+    "found": 0,
+    "cases": 0,
+    "false_alarms": 0,
+    "non_cases": 246,
+    "not_scored": 0,
+    "at_0.20": [
+     0,
+     0
+    ],
+    "at_0.50": [
+     0,
+     0
+    ]
+   },
+   "candidate": {
+    "found": 0,
+    "cases": 0,
+    "false_alarms": 0,
+    "non_cases": 246,
+    "not_scored": 0,
+    "at_0.20": [
+     0,
+     0
+    ],
+    "at_0.50": [
+     0,
+     0
+    ]
+   }
+  },
+  "St. Jude": {
+   "released": {
+    "found": 3,
+    "cases": 3,
+    "false_alarms": 1,
+    "non_cases": 593,
+    "not_scored": 0,
+    "at_0.20": [
+     3,
+     1
+    ],
+    "at_0.50": [
+     3,
+     1
+    ]
+   },
+   "candidate": {
+    "found": 3,
+    "cases": 3,
+    "false_alarms": 1,
+    "non_cases": 593,
+    "not_scored": 0,
+    "at_0.20": [
+     3,
+     1
+    ],
+    "at_0.50": [
+     3,
+     1
+    ]
+   }
+  },
+  "GSE249547 CMML": {
+   "released": {
+    "found": 0,
+    "cases": 0,
+    "false_alarms": 0,
+    "non_cases": 226,
+    "not_scored": 0,
+    "at_0.20": [
+     0,
+     0
+    ],
+    "at_0.50": [
+     0,
+     0
+    ]
+   },
+   "candidate": {
+    "found": 0,
+    "cases": 0,
+    "false_alarms": 0,
+    "non_cases": 226,
+    "not_scored": 0,
+    "at_0.20": [
+     0,
+     0
+    ],
+    "at_0.50": [
+     0,
+     0
+    ]
+   }
+  },
+  "GSE249547 healthy": {
+   "released": {
+    "found": 0,
+    "cases": 0,
+    "false_alarms": 0,
+    "non_cases": 64,
+    "not_scored": 0,
+    "at_0.20": [
+     0,
+     0
+    ],
+    "at_0.50": [
+     0,
+     0
+    ]
+   },
+   "candidate": {
+    "found": 0,
+    "cases": 0,
+    "false_alarms": 0,
+    "non_cases": 64,
+    "not_scored": 0,
+    "at_0.20": [
+     0,
+     0
+    ],
+    "at_0.50": [
+     0,
+     0
+    ]
+   }
+  },
+  "GSE264117 MDS": {
+   "released": {
+    "found": 0,
+    "cases": 0,
+    "false_alarms": 0,
+    "non_cases": 460,
+    "not_scored": 0,
+    "at_0.20": [
+     0,
+     0
+    ],
+    "at_0.50": [
+     0,
+     0
+    ]
+   },
+   "candidate": {
+    "found": 0,
+    "cases": 0,
+    "false_alarms": 0,
+    "non_cases": 460,
+    "not_scored": 0,
+    "at_0.20": [
+     0,
+     0
+    ],
+    "at_0.50": [
+     0,
+     0
+    ]
+   }
+  },
+  "GSE264117 healthy": {
+   "released": {
+    "found": 0,
+    "cases": 0,
+    "false_alarms": 0,
+    "non_cases": 19,
+    "not_scored": 0,
+    "at_0.20": [
+     0,
+     0
+    ],
+    "at_0.50": [
+     0,
+     0
+    ]
+   },
+   "candidate": {
+    "found": 0,
+    "cases": 0,
+    "false_alarms": 0,
+    "non_cases": 19,
+    "not_scored": 0,
+    "at_0.20": [
+     0,
+     0
+    ],
+    "at_0.50": [
+     0,
+     0
+    ]
+   }
+  },
+  "GSE327386 CD34_normal": {
+   "released": {
+    "found": 0,
+    "cases": 0,
+    "false_alarms": 0,
+    "non_cases": 8,
+    "not_scored": 0,
+    "at_0.20": [
+     0,
+     0
+    ],
+    "at_0.50": [
+     0,
+     0
+    ]
+   },
+   "candidate": {
+    "found": 0,
+    "cases": 0,
+    "false_alarms": 0,
+    "non_cases": 8,
+    "not_scored": 0,
+    "at_0.20": [
+     0,
+     0
+    ],
+    "at_0.50": [
+     0,
+     0
+    ]
+   }
+  },
+  "TCGA-LAML (copy without it)": {
+   "released": {
+    "found": 14,
+    "cases": 15,
+    "false_alarms": 0,
+    "non_cases": 136,
+    "not_scored": 0,
+    "at_0.20": [
+     14,
+     0
+    ],
+    "at_0.50": [
+     14,
+     0
+    ]
+   },
+   "candidate": {
+    "found": 14,
+    "cases": 15,
+    "false_alarms": 0,
+    "non_cases": 136,
+    "not_scored": 0,
+    "at_0.20": [
+     14,
+     0
+    ],
+    "at_0.50": [
+     14,
+     0
+    ]
+   }
+  },
+  "BeatAML (out of fold)": {
+   "released": {
+    "found": 17,
+    "cases": 19,
+    "false_alarms": 1,
+    "non_cases": 582,
+    "not_scored": 0,
+    "at_0.20": [
+     17,
+     1
+    ],
+    "at_0.50": [
+     17,
+     1
+    ]
+   },
+   "candidate": {
+    "found": 17,
+    "cases": 19,
+    "false_alarms": 1,
+    "non_cases": 582,
+    "not_scored": 0,
+    "at_0.20": [
+     17,
+     1
+    ],
+    "at_0.50": [
+     17,
+     1
+    ]
+   }
+  }
+ },
+ "aml_marrows_apl_status_unknown": {
+  "GSE327386 AML_diagnosis": {
+   "released": 0,
+   "candidate": 0,
+   "n": 38
+  },
+  "GSE327386 AML_relapse": {
+   "released": 0,
+   "candidate": 0,
+   "n": 45
+  }
+ },
+ "leucegene_by_a_copy_without_it": {
+  "found": 29,
+  "cases": 30,
+  "false_alarms": 0,
+  "non_cases": 658,
+  "not_scored": 0,
+  "at_0.20": [
+   29,
+   0
+  ],
+  "at_0.50": [
+   29,
+   0
+  ]
+ },
+ "series_recall": {
+  "found": 311,
+  "of": 323,
+  "low": 0.9361939039351418,
+  "high": 0.9786223250883362
+ },
+ "rules": {
+  "1_more_in_GSE172057": true,
+  "2_no_more_false_alarms": {
+   "TARGET-AML (one a child)": false,
+   "FIMM": true,
+   "AMLCG": true,
+   "St. Jude": true,
+   "GSE249547 CMML": true,
+   "GSE249547 healthy": true,
+   "GSE264117 MDS": true,
+   "GSE264117 healthy": true,
+   "GSE327386 CD34_normal": true
+  },
+  "3_and_4_not_worse": {
+   "TCGA-LAML (copy without it)": true,
+   "BeatAML (out of fold)": true
+  }
+ },
+ "adopted": false
+}
