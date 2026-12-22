@@ -750,8 +750,8 @@ so recall on other samples is untested. The missed patients carried more signal 
 committed before the expression file was downloaded (`scripts/accuracy_audit/exp53_stjude_fusions.py`). The figures are in `results/exp53_stjude_fusions.json`; **none of them is quoted here or in the report.**
 
 **Why not.** An independent audit found that the file is not the counts-per-million its name says. The paper's Methods: counts were transformed to log2 CPM with voom, then corrected with ComBat for library strand and for
-a batch effect "between the TARGET and the rest of cohorts". So every test patient's values were adjusted together with TARGET-AML's children, whom the signatures trained on. An upload gets no such adjustment; how
-much it changes the results was not measured (as a partial probe, tying the genes below 2^-4 counts per million moved some likelihoods by up to 0.25). The uncorrected reads need an access application (EGA, St. Jude Cloud).
+a batch effect "between the TARGET and the rest of cohorts". So every test patient's values were adjusted together with TARGET-AML's children, whom the signatures trained on. An upload gets no such adjustment, and how much it
+changes the results was not measured. The uncorrected reads need an access application (EGA, St. Jude Cloud).
 
 **Also weak, for whoever repeats it.** The duplicate screen as written would have caught only 67 of the 187 TARGET children that are in the collection (ages are given to 0.1 year and it allowed 0.02; allowing 0.05
 catches 166). Its expression bar of 0.98 could not work on values processed this way: of 124 children in both collections (matched by their clinical records) none reaches it (highest 0.958). St. Jude's mutation calls are part of the app's public-allele list (section 12), so this collection is not a clean test of
