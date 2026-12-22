@@ -1,0 +1,874 @@
+{
+ "cut_off_rule": "one decision value per category, the maximum of min(recall, precision) on BeatAML cross-validation",
+ "cohorts": {
+  "TCGA-LAML": {
+   "FLT3_TKD_D835/I836": {
+    "shipped": {
+     "carriers": 9,
+     "patients": 151,
+     "called": 128,
+     "found": 9,
+     "recall": 1.0,
+     "precision": 0.07,
+     "auroc": 0.8146
+    },
+    "batch_mean": {
+     "carriers": 9,
+     "patients": 151,
+     "called": 8,
+     "found": 2,
+     "recall": 0.222,
+     "precision": 0.25,
+     "auroc": 0.8122
+    },
+    "batch_median": {
+     "carriers": 9,
+     "patients": 151,
+     "called": 7,
+     "found": 2,
+     "recall": 0.222,
+     "precision": 0.286,
+     "auroc": 0.813
+    },
+    "batch_both": {
+     "carriers": 9,
+     "patients": 151,
+     "called": 10,
+     "found": 2,
+     "recall": 0.222,
+     "precision": 0.2,
+     "auroc": 0.7919
+    },
+    "percentile": {
+     "carriers": 9,
+     "patients": 151,
+     "called": 11,
+     "found": 2,
+     "recall": 0.222,
+     "precision": 0.182,
+     "auroc": 0.8146
+    }
+   },
+   "NPM1_exon12_frameshift": {
+    "shipped": {
+     "carriers": 36,
+     "patients": 151,
+     "called": 8,
+     "found": 8,
+     "recall": 0.222,
+     "precision": 1.0,
+     "auroc": 0.9841
+    },
+    "batch_mean": {
+     "carriers": 36,
+     "patients": 151,
+     "called": 34,
+     "found": 31,
+     "recall": 0.861,
+     "precision": 0.912,
+     "auroc": 0.9843
+    },
+    "batch_median": {
+     "carriers": 36,
+     "patients": 151,
+     "called": 32,
+     "found": 29,
+     "recall": 0.806,
+     "precision": 0.906,
+     "auroc": 0.9843
+    },
+    "batch_both": {
+     "carriers": 36,
+     "patients": 151,
+     "called": 36,
+     "found": 33,
+     "recall": 0.917,
+     "precision": 0.917,
+     "auroc": 0.9841
+    },
+    "percentile": {
+     "carriers": 36,
+     "patients": 151,
+     "called": 35,
+     "found": 32,
+     "recall": 0.889,
+     "precision": 0.914,
+     "auroc": 0.9841
+    }
+   },
+   "DNMT3A_R882": {
+    "shipped": {
+     "carriers": 19,
+     "patients": 151,
+     "called": 5,
+     "found": 3,
+     "recall": 0.158,
+     "precision": 0.6,
+     "auroc": 0.886
+    },
+    "batch_mean": {
+     "carriers": 19,
+     "patients": 151,
+     "called": 14,
+     "found": 10,
+     "recall": 0.526,
+     "precision": 0.714,
+     "auroc": 0.8876
+    },
+    "batch_median": {
+     "carriers": 19,
+     "patients": 151,
+     "called": 11,
+     "found": 7,
+     "recall": 0.368,
+     "precision": 0.636,
+     "auroc": 0.8876
+    },
+    "batch_both": {
+     "carriers": 19,
+     "patients": 151,
+     "called": 17,
+     "found": 11,
+     "recall": 0.579,
+     "precision": 0.647,
+     "auroc": 0.8915
+    },
+    "percentile": {
+     "carriers": 19,
+     "patients": 151,
+     "called": 19,
+     "found": 12,
+     "recall": 0.632,
+     "precision": 0.632,
+     "auroc": 0.886
+    }
+   },
+   "DNMT3A_nonR882": {
+    "shipped": {
+     "carriers": 16,
+     "patients": 151,
+     "called": 47,
+     "found": 9,
+     "recall": 0.562,
+     "precision": 0.191,
+     "auroc": 0.7204
+    },
+    "batch_mean": {
+     "carriers": 16,
+     "patients": 151,
+     "called": 15,
+     "found": 4,
+     "recall": 0.25,
+     "precision": 0.267,
+     "auroc": 0.7106
+    },
+    "batch_median": {
+     "carriers": 16,
+     "patients": 151,
+     "called": 14,
+     "found": 4,
+     "recall": 0.25,
+     "precision": 0.286,
+     "auroc": 0.7106
+    },
+    "batch_both": {
+     "carriers": 16,
+     "patients": 151,
+     "called": 19,
+     "found": 5,
+     "recall": 0.312,
+     "precision": 0.263,
+     "auroc": 0.6972
+    },
+    "percentile": {
+     "carriers": 16,
+     "patients": 151,
+     "called": 16,
+     "found": 5,
+     "recall": 0.312,
+     "precision": 0.312,
+     "auroc": 0.7204
+    }
+   },
+   "IDH1_R132": {
+    "shipped": {
+     "carriers": 14,
+     "patients": 151,
+     "called": 2,
+     "found": 1,
+     "recall": 0.071,
+     "precision": 0.5,
+     "auroc": 0.9583
+    },
+    "batch_mean": {
+     "carriers": 14,
+     "patients": 151,
+     "called": 8,
+     "found": 7,
+     "recall": 0.5,
+     "precision": 0.875,
+     "auroc": 0.9583
+    },
+    "batch_median": {
+     "carriers": 14,
+     "patients": 151,
+     "called": 5,
+     "found": 4,
+     "recall": 0.286,
+     "precision": 0.8,
+     "auroc": 0.9583
+    },
+    "batch_both": {
+     "carriers": 14,
+     "patients": 151,
+     "called": 12,
+     "found": 10,
+     "recall": 0.714,
+     "precision": 0.833,
+     "auroc": 0.952
+    },
+    "percentile": {
+     "carriers": 14,
+     "patients": 151,
+     "called": 12,
+     "found": 10,
+     "recall": 0.714,
+     "precision": 0.833,
+     "auroc": 0.9583
+    }
+   },
+   "IDH2_R140": {
+    "shipped": {
+     "carriers": 14,
+     "patients": 151,
+     "called": 13,
+     "found": 7,
+     "recall": 0.5,
+     "precision": 0.538,
+     "auroc": 0.8999
+    },
+    "batch_mean": {
+     "carriers": 14,
+     "patients": 151,
+     "called": 13,
+     "found": 7,
+     "recall": 0.5,
+     "precision": 0.538,
+     "auroc": 0.8999
+    },
+    "batch_median": {
+     "carriers": 14,
+     "patients": 151,
+     "called": 13,
+     "found": 7,
+     "recall": 0.5,
+     "precision": 0.538,
+     "auroc": 0.8999
+    },
+    "batch_both": {
+     "carriers": 14,
+     "patients": 151,
+     "called": 14,
+     "found": 7,
+     "recall": 0.5,
+     "precision": 0.5,
+     "auroc": 0.9056
+    },
+    "percentile": {
+     "carriers": 14,
+     "patients": 151,
+     "called": 16,
+     "found": 9,
+     "recall": 0.643,
+     "precision": 0.562,
+     "auroc": 0.8999
+    }
+   },
+   "CEBPA_bZIP": {
+    "shipped": {
+     "carriers": 11,
+     "patients": 151,
+     "called": 0,
+     "found": 0,
+     "recall": 0.0,
+     "precision": null,
+     "auroc": 0.8623
+    },
+    "batch_mean": {
+     "carriers": 11,
+     "patients": 151,
+     "called": 4,
+     "found": 3,
+     "recall": 0.273,
+     "precision": 0.75,
+     "auroc": 0.8617
+    },
+    "batch_median": {
+     "carriers": 11,
+     "patients": 151,
+     "called": 2,
+     "found": 1,
+     "recall": 0.091,
+     "precision": 0.5,
+     "auroc": 0.8617
+    },
+    "batch_both": {
+     "carriers": 11,
+     "patients": 151,
+     "called": 4,
+     "found": 3,
+     "recall": 0.273,
+     "precision": 0.75,
+     "auroc": 0.8506
+    },
+    "percentile": {
+     "carriers": 11,
+     "patients": 151,
+     "called": 4,
+     "found": 3,
+     "recall": 0.273,
+     "precision": 0.75,
+     "auroc": 0.8623
+    }
+   },
+   "TP53_hotspot_DBD": {
+    "shipped": {
+     "carriers": 9,
+     "patients": 151,
+     "called": 5,
+     "found": 4,
+     "recall": 0.444,
+     "precision": 0.8,
+     "auroc": 0.9937
+    },
+    "batch_mean": {
+     "carriers": 9,
+     "patients": 151,
+     "called": 9,
+     "found": 8,
+     "recall": 0.889,
+     "precision": 0.889,
+     "auroc": 0.9937
+    },
+    "batch_median": {
+     "carriers": 9,
+     "patients": 151,
+     "called": 10,
+     "found": 8,
+     "recall": 0.889,
+     "precision": 0.8,
+     "auroc": 0.9937
+    },
+    "batch_both": {
+     "carriers": 9,
+     "patients": 151,
+     "called": 11,
+     "found": 9,
+     "recall": 1.0,
+     "precision": 0.818,
+     "auroc": 0.993
+    },
+    "percentile": {
+     "carriers": 9,
+     "patients": 151,
+     "called": 11,
+     "found": 9,
+     "recall": 1.0,
+     "precision": 0.818,
+     "auroc": 0.9937
+    }
+   },
+   "RUNX1_LOF": {
+    "shipped": {
+     "carriers": 13,
+     "patients": 151,
+     "called": 30,
+     "found": 12,
+     "recall": 0.923,
+     "precision": 0.4,
+     "auroc": 0.9448
+    },
+    "batch_mean": {
+     "carriers": 13,
+     "patients": 151,
+     "called": 17,
+     "found": 10,
+     "recall": 0.769,
+     "precision": 0.588,
+     "auroc": 0.9448
+    },
+    "batch_median": {
+     "carriers": 13,
+     "patients": 151,
+     "called": 16,
+     "found": 10,
+     "recall": 0.769,
+     "precision": 0.625,
+     "auroc": 0.9448
+    },
+    "batch_both": {
+     "carriers": 13,
+     "patients": 151,
+     "called": 20,
+     "found": 11,
+     "recall": 0.846,
+     "precision": 0.55,
+     "auroc": 0.9454
+    },
+    "percentile": {
+     "carriers": 13,
+     "patients": 151,
+     "called": 19,
+     "found": 10,
+     "recall": 0.769,
+     "precision": 0.526,
+     "auroc": 0.9448
+    }
+   },
+   "WT1_LOF": {
+    "shipped": {
+     "carriers": 10,
+     "patients": 151,
+     "called": 11,
+     "found": 3,
+     "recall": 0.3,
+     "precision": 0.273,
+     "auroc": 0.7589
+    },
+    "batch_mean": {
+     "carriers": 10,
+     "patients": 151,
+     "called": 11,
+     "found": 3,
+     "recall": 0.3,
+     "precision": 0.273,
+     "auroc": 0.7582
+    },
+    "batch_median": {
+     "carriers": 10,
+     "patients": 151,
+     "called": 11,
+     "found": 3,
+     "recall": 0.3,
+     "precision": 0.273,
+     "auroc": 0.7574
+    },
+    "batch_both": {
+     "carriers": 10,
+     "patients": 151,
+     "called": 13,
+     "found": 4,
+     "recall": 0.4,
+     "precision": 0.308,
+     "auroc": 0.7496
+    },
+    "percentile": {
+     "carriers": 10,
+     "patients": 151,
+     "called": 12,
+     "found": 4,
+     "recall": 0.4,
+     "precision": 0.333,
+     "auroc": 0.7589
+    }
+   },
+   "FLT3_ITD": {
+    "shipped": {
+     "carriers": 33,
+     "patients": 151,
+     "called": 27,
+     "found": 20,
+     "recall": 0.606,
+     "precision": 0.741,
+     "auroc": 0.9173
+    },
+    "batch_mean": {
+     "carriers": 33,
+     "patients": 151,
+     "called": 39,
+     "found": 27,
+     "recall": 0.818,
+     "precision": 0.692,
+     "auroc": 0.9178
+    },
+    "batch_median": {
+     "carriers": 33,
+     "patients": 151,
+     "called": 36,
+     "found": 25,
+     "recall": 0.758,
+     "precision": 0.694,
+     "auroc": 0.9181
+    },
+    "batch_both": {
+     "carriers": 33,
+     "patients": 151,
+     "called": 41,
+     "found": 28,
+     "recall": 0.848,
+     "precision": 0.683,
+     "auroc": 0.9217
+    },
+    "percentile": {
+     "carriers": 33,
+     "patients": 151,
+     "called": 36,
+     "found": 25,
+     "recall": 0.758,
+     "precision": 0.694,
+     "auroc": 0.9173
+    }
+   },
+   "KMT2A_fusion": {
+    "shipped": {
+     "carriers": 9,
+     "patients": 151,
+     "called": 8,
+     "found": 7,
+     "recall": 0.778,
+     "precision": 0.875,
+     "auroc": 0.9116
+    },
+    "batch_mean": {
+     "carriers": 9,
+     "patients": 151,
+     "called": 9,
+     "found": 7,
+     "recall": 0.778,
+     "precision": 0.778,
+     "auroc": 0.9116
+    },
+    "batch_median": {
+     "carriers": 9,
+     "patients": 151,
+     "called": 9,
+     "found": 7,
+     "recall": 0.778,
+     "precision": 0.778,
+     "auroc": 0.9124
+    },
+    "batch_both": {
+     "carriers": 9,
+     "patients": 151,
+     "called": 10,
+     "found": 8,
+     "recall": 0.889,
+     "precision": 0.8,
+     "auroc": 0.91
+    },
+    "percentile": {
+     "carriers": 9,
+     "patients": 151,
+     "called": 10,
+     "found": 8,
+     "recall": 0.889,
+     "precision": 0.8,
+     "auroc": 0.9116
+    }
+   },
+   "TET2": {
+    "shipped": {
+     "carriers": 12,
+     "patients": 151,
+     "called": 0,
+     "found": 0,
+     "recall": 0.0,
+     "precision": null,
+     "auroc": 0.78
+    },
+    "batch_mean": {
+     "carriers": 12,
+     "patients": 151,
+     "called": 14,
+     "found": 5,
+     "recall": 0.417,
+     "precision": 0.357,
+     "auroc": 0.7788
+    },
+    "batch_median": {
+     "carriers": 12,
+     "patients": 151,
+     "called": 11,
+     "found": 5,
+     "recall": 0.417,
+     "precision": 0.455,
+     "auroc": 0.7788
+    },
+    "batch_both": {
+     "carriers": 12,
+     "patients": 151,
+     "called": 18,
+     "found": 6,
+     "recall": 0.5,
+     "precision": 0.333,
+     "auroc": 0.7638
+    },
+    "percentile": {
+     "carriers": 12,
+     "patients": 151,
+     "called": 21,
+     "found": 7,
+     "recall": 0.583,
+     "precision": 0.333,
+     "auroc": 0.78
+    }
+   }
+  },
+  "TARGET-AML": {
+   "NPM1_exon12_frameshift": {
+    "shipped": {
+     "carriers": 138,
+     "patients": 1515,
+     "called": 18,
+     "found": 18,
+     "recall": 0.13,
+     "precision": 1.0,
+     "auroc": 0.9713
+    },
+    "batch_mean": {
+     "carriers": 138,
+     "patients": 1515,
+     "called": 127,
+     "found": 108,
+     "recall": 0.783,
+     "precision": 0.85,
+     "auroc": 0.9712
+    },
+    "batch_median": {
+     "carriers": 138,
+     "patients": 1515,
+     "called": 107,
+     "found": 95,
+     "recall": 0.688,
+     "precision": 0.888,
+     "auroc": 0.9712
+    },
+    "batch_both": {
+     "carriers": 138,
+     "patients": 1515,
+     "called": 139,
+     "found": 112,
+     "recall": 0.812,
+     "precision": 0.806,
+     "auroc": 0.9715
+    },
+    "percentile": {
+     "carriers": 138,
+     "patients": 1515,
+     "called": 345,
+     "found": 133,
+     "recall": 0.964,
+     "precision": 0.386,
+     "auroc": 0.9713
+    }
+   },
+   "CEBPA_bZIP": {
+    "shipped": {
+     "carriers": 95,
+     "patients": 1520,
+     "called": 3,
+     "found": 3,
+     "recall": 0.032,
+     "precision": 1.0,
+     "auroc": 0.9817
+    },
+    "batch_mean": {
+     "carriers": 95,
+     "patients": 1520,
+     "called": 44,
+     "found": 40,
+     "recall": 0.421,
+     "precision": 0.909,
+     "auroc": 0.9823
+    },
+    "batch_median": {
+     "carriers": 95,
+     "patients": 1520,
+     "called": 39,
+     "found": 35,
+     "recall": 0.368,
+     "precision": 0.897,
+     "auroc": 0.9823
+    },
+    "batch_both": {
+     "carriers": 95,
+     "patients": 1520,
+     "called": 44,
+     "found": 40,
+     "recall": 0.421,
+     "precision": 0.909,
+     "auroc": 0.9804
+    },
+    "percentile": {
+     "carriers": 95,
+     "patients": 1520,
+     "called": 36,
+     "found": 32,
+     "recall": 0.337,
+     "precision": 0.889,
+     "auroc": 0.9817
+    }
+   },
+   "WT1_LOF": {
+    "shipped": {
+     "carriers": 47,
+     "patients": 590,
+     "called": 55,
+     "found": 21,
+     "recall": 0.447,
+     "precision": 0.382,
+     "auroc": 0.7732
+    },
+    "batch_mean": {
+     "carriers": 47,
+     "patients": 590,
+     "called": 51,
+     "found": 19,
+     "recall": 0.404,
+     "precision": 0.373,
+     "auroc": 0.7728
+    },
+    "batch_median": {
+     "carriers": 47,
+     "patients": 590,
+     "called": 52,
+     "found": 19,
+     "recall": 0.404,
+     "precision": 0.365,
+     "auroc": 0.7728
+    },
+    "batch_both": {
+     "carriers": 47,
+     "patients": 590,
+     "called": 61,
+     "found": 22,
+     "recall": 0.468,
+     "precision": 0.361,
+     "auroc": 0.7777
+    },
+    "percentile": {
+     "carriers": 47,
+     "patients": 590,
+     "called": 57,
+     "found": 21,
+     "recall": 0.447,
+     "precision": 0.368,
+     "auroc": 0.7732
+    }
+   },
+   "FLT3_ITD": {
+    "shipped": {
+     "carriers": 252,
+     "patients": 1525,
+     "called": 88,
+     "found": 86,
+     "recall": 0.341,
+     "precision": 0.977,
+     "auroc": 0.9063
+    },
+    "batch_mean": {
+     "carriers": 252,
+     "patients": 1525,
+     "called": 304,
+     "found": 190,
+     "recall": 0.754,
+     "precision": 0.625,
+     "auroc": 0.9069
+    },
+    "batch_median": {
+     "carriers": 252,
+     "patients": 1525,
+     "called": 269,
+     "found": 183,
+     "recall": 0.726,
+     "precision": 0.68,
+     "auroc": 0.907
+    },
+    "batch_both": {
+     "carriers": 252,
+     "patients": 1525,
+     "called": 317,
+     "found": 195,
+     "recall": 0.774,
+     "precision": 0.615,
+     "auroc": 0.9068
+    },
+    "percentile": {
+     "carriers": 252,
+     "patients": 1525,
+     "called": 357,
+     "found": 203,
+     "recall": 0.806,
+     "precision": 0.569,
+     "auroc": 0.9063
+    }
+   }
+  }
+ },
+ "small_batches_batch_mean": {
+  "NPM1_exon12_frameshift|TCGA-LAML|10": {
+   "recall": 0.75,
+   "precision": 0.906
+  },
+  "NPM1_exon12_frameshift|TCGA-LAML|20": {
+   "recall": 0.803,
+   "precision": 0.92
+  },
+  "NPM1_exon12_frameshift|TCGA-LAML|40": {
+   "recall": 0.848,
+   "precision": 0.925
+  },
+  "NPM1_exon12_frameshift|TCGA-LAML|80": {
+   "recall": 0.854,
+   "precision": 0.921
+  },
+  "NPM1_exon12_frameshift|TARGET-AML|10": {
+   "recall": 0.675,
+   "precision": 0.842
+  },
+  "NPM1_exon12_frameshift|TARGET-AML|20": {
+   "recall": 0.715,
+   "precision": 0.815
+  },
+  "NPM1_exon12_frameshift|TARGET-AML|40": {
+   "recall": 0.737,
+   "precision": 0.846
+  },
+  "NPM1_exon12_frameshift|TARGET-AML|80": {
+   "recall": 0.748,
+   "precision": 0.858
+  },
+  "FLT3_ITD|TCGA-LAML|10": {
+   "recall": 0.708,
+   "precision": 0.687
+  },
+  "FLT3_ITD|TCGA-LAML|20": {
+   "recall": 0.787,
+   "precision": 0.682
+  },
+  "FLT3_ITD|TCGA-LAML|40": {
+   "recall": 0.791,
+   "precision": 0.682
+  },
+  "FLT3_ITD|TCGA-LAML|80": {
+   "recall": 0.812,
+   "precision": 0.689
+  },
+  "FLT3_ITD|TARGET-AML|10": {
+   "recall": 0.722,
+   "precision": 0.61
+  },
+  "FLT3_ITD|TARGET-AML|20": {
+   "recall": 0.752,
+   "precision": 0.65
+  },
+  "FLT3_ITD|TARGET-AML|40": {
+   "recall": 0.76,
+   "precision": 0.628
+  },
+  "FLT3_ITD|TARGET-AML|80": {
+   "recall": 0.76,
+   "precision": 0.65
+  }
+ }
+}

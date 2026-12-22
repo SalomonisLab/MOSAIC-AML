@@ -1,0 +1,1061 @@
+{
+ "cohort": {
+  "name": "Leucegene (adults, GEO GSE232130)",
+  "specimens": 691,
+  "source": "Quebec Leukemia Cell Bank; labels from PMC13178563 (cytogenetics) and PMC11995633 (mutations)"
+ },
+ "all": {
+  "specimens": 691,
+  "mutations": {
+   "NPM1": {
+    "specimens": 659,
+    "positives": 244,
+    "found": 192,
+    "missed": 52,
+    "false_alarms": 0,
+    "true_negatives": 415,
+    "recall": 0.7869,
+    "recall_ci": [
+     0.7313,
+     0.8336
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+     0.9804,
+     1.0
+    ],
+    "accuracy": 0.9211,
+    "accuracy_if_never_present": 0.6297,
+    "balanced_accuracy": 0.8934,
+    "balanced_accuracy_ci": [
+     0.8671,
+     0.918
+    ],
+    "auroc": 0.9997,
+    "auroc_ci": [
+     0.9993,
+     1.0
+    ],
+    "likely": {
+     "rows": 192,
+     "real": 192
+    },
+    "possible": {
+     "rows": 79,
+     "real": 52
+    },
+    "unlikely": {
+     "rows": 388,
+     "real": 0
+    },
+    "present_calls": {
+     "found": 213,
+     "false": 0
+    },
+    "zone95": {
+     "found": 243,
+     "calls": 246,
+     "precision_lower_bound": 0.9648
+    }
+   },
+   "FLT3_ITD": {
+    "specimens": 691,
+    "positives": 220,
+    "found": 92,
+    "missed": 128,
+    "false_alarms": 0,
+    "true_negatives": 471,
+    "recall": 0.4182,
+    "recall_ci": [
+     0.355,
+     0.4842
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+     0.9599,
+     1.0
+    ],
+    "accuracy": 0.8148,
+    "accuracy_if_never_present": 0.6816,
+    "balanced_accuracy": 0.7091,
+    "balanced_accuracy_ci": [
+     0.6771,
+     0.7413
+    ],
+    "auroc": 0.9311,
+    "auroc_ci": [
+     0.9067,
+     0.9532
+    ],
+    "likely": {
+     "rows": 92,
+     "real": 92
+    },
+    "possible": {
+     "rows": 95,
+     "real": 80
+    },
+    "unlikely": {
+     "rows": 504,
+     "real": 48
+    },
+    "present_calls": {
+     "found": 100,
+     "false": 0
+    },
+    "zone95": {
+     "found": 132,
+     "calls": 132,
+     "precision_lower_bound": 0.9717
+    }
+   },
+   "DNMT3A": {
+    "specimens": 659,
+    "positives": 200,
+    "found": 14,
+    "missed": 186,
+    "false_alarms": 0,
+    "true_negatives": 459,
+    "recall": 0.07,
+    "recall_ci": [
+     0.0422,
+     0.1141
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+     0.7847,
+     1.0
+    ],
+    "accuracy": 0.7178,
+    "accuracy_if_never_present": 0.6965,
+    "balanced_accuracy": 0.535,
+    "balanced_accuracy_ci": [
+     0.5182,
+     0.5532
+    ],
+    "auroc": 0.8245,
+    "auroc_ci": [
+     0.7866,
+     0.8589
+    ],
+    "likely": {
+     "rows": 14,
+     "real": 14
+    },
+    "possible": {
+     "rows": 237,
+     "real": 133
+    },
+    "unlikely": {
+     "rows": 408,
+     "real": 53
+    },
+    "present_calls": {
+     "found": 189,
+     "false": 320
+    },
+    "zone95": {
+     "found": 0,
+     "calls": 0,
+     "precision_lower_bound": null
+    }
+   }
+  },
+  "fusions": {
+   "t15_17": {
+    "specimens": 688,
+    "positives": 30,
+    "found": 29,
+    "missed": 1,
+    "false_alarms": 0,
+    "true_negatives": 658,
+    "recall": 0.9667,
+    "recall_ci": [
+     0.8333,
+     0.9941
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+     0.883,
+     1.0
+    ],
+    "accuracy": 0.9985,
+    "accuracy_if_never_present": 0.9564,
+    "balanced_accuracy": 0.9833,
+    "balanced_accuracy_ci": [
+     0.9444,
+     1.0
+    ],
+    "auroc": 1.0,
+    "auroc_ci": [
+     1.0,
+     1.0
+    ],
+    "likely": {
+     "rows": 29,
+     "real": 29
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 659,
+     "real": 1
+    }
+   },
+   "inv16": {
+    "specimens": 688,
+    "positives": 32,
+    "found": 32,
+    "missed": 0,
+    "false_alarms": 0,
+    "true_negatives": 656,
+    "recall": 1.0,
+    "recall_ci": [
+     0.8928,
+     1.0
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+     0.8928,
+     1.0
+    ],
+    "accuracy": 1.0,
+    "accuracy_if_never_present": 0.9535,
+    "balanced_accuracy": 1.0,
+    "balanced_accuracy_ci": [
+     1.0,
+     1.0
+    ],
+    "auroc": 1.0,
+    "auroc_ci": [
+     1.0,
+     1.0
+    ],
+    "likely": {
+     "rows": 32,
+     "real": 32
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 656,
+     "real": 0
+    }
+   },
+   "t8_21": {
+    "specimens": 688,
+    "positives": 20,
+    "found": 20,
+    "missed": 0,
+    "false_alarms": 1,
+    "true_negatives": 667,
+    "recall": 1.0,
+    "recall_ci": [
+     0.8389,
+     1.0
+    ],
+    "precision": 0.9524,
+    "precision_ci": [
+     0.7733,
+     0.9915
+    ],
+    "accuracy": 0.9985,
+    "accuracy_if_never_present": 0.9709,
+    "balanced_accuracy": 0.9993,
+    "balanced_accuracy_ci": [
+     0.9977,
+     1.0
+    ],
+    "auroc": 1.0,
+    "auroc_ci": [
+     1.0,
+     1.0
+    ],
+    "likely": {
+     "rows": 21,
+     "real": 20
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 667,
+     "real": 0
+    }
+   },
+   "kmt2a": {
+    "specimens": 688,
+    "positives": 49,
+    "found": 43,
+    "missed": 6,
+    "false_alarms": 1,
+    "true_negatives": 638,
+    "recall": 0.8776,
+    "recall_ci": [
+     0.7576,
+     0.9427
+    ],
+    "precision": 0.9773,
+    "precision_ci": [
+     0.8819,
+     0.996
+    ],
+    "accuracy": 0.9898,
+    "accuracy_if_never_present": 0.9288,
+    "balanced_accuracy": 0.938,
+    "balanced_accuracy_ci": [
+     0.8871,
+     0.978
+    ],
+    "auroc": 0.9965,
+    "auroc_ci": [
+     0.9893,
+     1.0
+    ],
+    "likely": {
+     "rows": 44,
+     "real": 43
+    },
+    "possible": {
+     "rows": 6,
+     "real": 4
+    },
+    "unlikely": {
+     "rows": 638,
+     "real": 2
+    }
+   },
+   "complex_or_del7": {
+    "specimens": 682,
+    "positives": 120,
+    "found": 0,
+    "missed": 120,
+    "false_alarms": 0,
+    "true_negatives": 562,
+    "recall": 0.0,
+    "recall_ci": [
+     -0.0,
+     0.031
+    ],
+    "precision": null,
+    "precision_ci": null,
+    "accuracy": 0.824,
+    "accuracy_if_never_present": 0.824,
+    "balanced_accuracy": 0.5,
+    "balanced_accuracy_ci": [
+     0.5,
+     0.5
+    ],
+    "auroc": 0.9468,
+    "auroc_ci": [
+     0.9245,
+     0.9657
+    ],
+    "likely": {
+     "rows": 82,
+     "real": 70
+    },
+    "possible": {
+     "rows": 56,
+     "real": 28
+    },
+    "unlikely": {
+     "rows": 544,
+     "real": 22
+    }
+   }
+  },
+  "gate": {
+   "calls": {
+    "not_excluded": 691
+   },
+   "aml_not_excluded": 691,
+   "specimens": 691
+  }
+ },
+ "hiseq_2000": {
+  "specimens": 452,
+  "mutations": {
+   "NPM1": {
+    "specimens": 425,
+    "positives": 141,
+    "found": 113,
+    "missed": 28,
+    "false_alarms": 0,
+    "true_negatives": 284,
+    "recall": 0.8014,
+    "recall_ci": [
+     0.728,
+     0.8589
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+     0.9671,
+     1.0
+    ],
+    "accuracy": 0.9341,
+    "accuracy_if_never_present": 0.6682,
+    "balanced_accuracy": 0.9007,
+    "balanced_accuracy_ci": [
+     0.8679,
+     0.9338
+    ],
+    "auroc": 0.9999,
+    "auroc_ci": [
+     0.9996,
+     1.0
+    ],
+    "likely": {
+     "rows": 113,
+     "real": 113
+    },
+    "possible": {
+     "rows": 44,
+     "real": 28
+    },
+    "unlikely": {
+     "rows": 268,
+     "real": 0
+    },
+    "present_calls": {
+     "found": 124,
+     "false": 0
+    },
+    "zone95": {
+     "found": 140,
+     "calls": 141,
+     "precision_lower_bound": 0.9609
+    }
+   },
+   "FLT3_ITD": {
+    "specimens": 452,
+    "positives": 145,
+    "found": 64,
+    "missed": 81,
+    "false_alarms": 0,
+    "true_negatives": 307,
+    "recall": 0.4414,
+    "recall_ci": [
+     0.3631,
+     0.5227
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+     0.9434,
+     1.0
+    ],
+    "accuracy": 0.8208,
+    "accuracy_if_never_present": 0.6792,
+    "balanced_accuracy": 0.7207,
+    "balanced_accuracy_ci": [
+     0.6818,
+     0.7597
+    ],
+    "auroc": 0.9368,
+    "auroc_ci": [
+     0.9082,
+     0.9621
+    ],
+    "likely": {
+     "rows": 64,
+     "real": 64
+    },
+    "possible": {
+     "rows": 59,
+     "real": 50
+    },
+    "unlikely": {
+     "rows": 329,
+     "real": 31
+    },
+    "present_calls": {
+     "found": 71,
+     "false": 0
+    },
+    "zone95": {
+     "found": 86,
+     "calls": 86,
+     "precision_lower_bound": 0.9572
+    }
+   },
+   "DNMT3A": {
+    "specimens": 425,
+    "positives": 116,
+    "found": 4,
+    "missed": 112,
+    "false_alarms": 0,
+    "true_negatives": 309,
+    "recall": 0.0345,
+    "recall_ci": [
+     0.0135,
+     0.0853
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+     0.5101,
+     1.0
+    ],
+    "accuracy": 0.7365,
+    "accuracy_if_never_present": 0.7271,
+    "balanced_accuracy": 0.5172,
+    "balanced_accuracy_ci": [
+     0.5041,
+     0.536
+    ],
+    "auroc": 0.8235,
+    "auroc_ci": [
+     0.775,
+     0.869
+    ],
+    "likely": {
+     "rows": 4,
+     "real": 4
+    },
+    "possible": {
+     "rows": 144,
+     "real": 81
+    },
+    "unlikely": {
+     "rows": 277,
+     "real": 31
+    },
+    "present_calls": {
+     "found": 109,
+     "false": 202
+    },
+    "zone95": {
+     "found": 0,
+     "calls": 0,
+     "precision_lower_bound": null
+    }
+   }
+  },
+  "fusions": {
+   "t15_17": {
+    "specimens": 451,
+    "positives": 30,
+    "found": 29,
+    "missed": 1,
+    "false_alarms": 0,
+    "true_negatives": 421,
+    "recall": 0.9667,
+    "recall_ci": [
+     0.8333,
+     0.9941
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+     0.883,
+     1.0
+    ],
+    "accuracy": 0.9978,
+    "accuracy_if_never_present": 0.9335,
+    "balanced_accuracy": 0.9833,
+    "balanced_accuracy_ci": [
+     0.9423,
+     1.0
+    ],
+    "auroc": 1.0,
+    "auroc_ci": [
+     1.0,
+     1.0
+    ],
+    "likely": {
+     "rows": 29,
+     "real": 29
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 422,
+     "real": 1
+    }
+   },
+   "inv16": {
+    "specimens": 451,
+    "positives": 29,
+    "found": 29,
+    "missed": 0,
+    "false_alarms": 0,
+    "true_negatives": 422,
+    "recall": 1.0,
+    "recall_ci": [
+     0.883,
+     1.0
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+     0.883,
+     1.0
+    ],
+    "accuracy": 1.0,
+    "accuracy_if_never_present": 0.9357,
+    "balanced_accuracy": 1.0,
+    "balanced_accuracy_ci": [
+     1.0,
+     1.0
+    ],
+    "auroc": 1.0,
+    "auroc_ci": [
+     1.0,
+     1.0
+    ],
+    "likely": {
+     "rows": 29,
+     "real": 29
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 422,
+     "real": 0
+    }
+   },
+   "t8_21": {
+    "specimens": 451,
+    "positives": 20,
+    "found": 20,
+    "missed": 0,
+    "false_alarms": 1,
+    "true_negatives": 430,
+    "recall": 1.0,
+    "recall_ci": [
+     0.8389,
+     1.0
+    ],
+    "precision": 0.9524,
+    "precision_ci": [
+     0.7733,
+     0.9915
+    ],
+    "accuracy": 0.9978,
+    "accuracy_if_never_present": 0.9557,
+    "balanced_accuracy": 0.9988,
+    "balanced_accuracy_ci": [
+     0.9965,
+     1.0
+    ],
+    "auroc": 1.0,
+    "auroc_ci": [
+     1.0,
+     1.0
+    ],
+    "likely": {
+     "rows": 21,
+     "real": 20
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 430,
+     "real": 0
+    }
+   },
+   "kmt2a": {
+    "specimens": 451,
+    "positives": 38,
+    "found": 34,
+    "missed": 4,
+    "false_alarms": 1,
+    "true_negatives": 412,
+    "recall": 0.8947,
+    "recall_ci": [
+     0.7587,
+     0.9583
+    ],
+    "precision": 0.9714,
+    "precision_ci": [
+     0.8547,
+     0.9949
+    ],
+    "accuracy": 0.9889,
+    "accuracy_if_never_present": 0.9157,
+    "balanced_accuracy": 0.9462,
+    "balanced_accuracy_ci": [
+     0.8919,
+     0.9881
+    ],
+    "auroc": 0.9954,
+    "auroc_ci": [
+     0.9861,
+     0.9999
+    ],
+    "likely": {
+     "rows": 35,
+     "real": 34
+    },
+    "possible": {
+     "rows": 4,
+     "real": 2
+    },
+    "unlikely": {
+     "rows": 412,
+     "real": 2
+    }
+   },
+   "complex_or_del7": {
+    "specimens": 446,
+    "positives": 81,
+    "found": 0,
+    "missed": 81,
+    "false_alarms": 0,
+    "true_negatives": 365,
+    "recall": 0.0,
+    "recall_ci": [
+     -0.0,
+     0.0453
+    ],
+    "precision": null,
+    "precision_ci": null,
+    "accuracy": 0.8184,
+    "accuracy_if_never_present": 0.8184,
+    "balanced_accuracy": 0.5,
+    "balanced_accuracy_ci": [
+     0.5,
+     0.5
+    ],
+    "auroc": 0.9461,
+    "auroc_ci": [
+     0.9203,
+     0.9704
+    ],
+    "likely": {
+     "rows": 57,
+     "real": 47
+    },
+    "possible": {
+     "rows": 41,
+     "real": 21
+    },
+    "unlikely": {
+     "rows": 348,
+     "real": 13
+    }
+   }
+  },
+  "gate": {
+   "calls": {
+    "not_excluded": 452
+   },
+   "aml_not_excluded": 452,
+   "specimens": 452
+  }
+ },
+ "novaseq_6000": {
+  "specimens": 239,
+  "mutations": {
+   "NPM1": {
+    "specimens": 234,
+    "positives": 103,
+    "found": 79,
+    "missed": 24,
+    "false_alarms": 0,
+    "true_negatives": 131,
+    "recall": 0.767,
+    "recall_ci": [
+     0.6767,
+     0.8381
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+     0.9536,
+     1.0
+    ],
+    "accuracy": 0.8974,
+    "accuracy_if_never_present": 0.5598,
+    "balanced_accuracy": 0.8835,
+    "balanced_accuracy_ci": [
+     0.8416,
+     0.9219
+    ],
+    "auroc": 0.9992,
+    "auroc_ci": [
+     0.9974,
+     1.0
+    ],
+    "likely": {
+     "rows": 79,
+     "real": 79
+    },
+    "possible": {
+     "rows": 35,
+     "real": 24
+    },
+    "unlikely": {
+     "rows": 120,
+     "real": 0
+    },
+    "present_calls": {
+     "found": 89,
+     "false": 0
+    },
+    "zone95": {
+     "found": 96,
+     "calls": 96,
+     "precision_lower_bound": 0.9615
+    }
+   },
+   "FLT3_ITD": {
+    "specimens": 239,
+    "positives": 75,
+    "found": 28,
+    "missed": 47,
+    "false_alarms": 0,
+    "true_negatives": 164,
+    "recall": 0.3733,
+    "recall_ci": [
+     0.2726,
+     0.4865
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+     0.8794,
+     1.0
+    ],
+    "accuracy": 0.8033,
+    "accuracy_if_never_present": 0.6862,
+    "balanced_accuracy": 0.6867,
+    "balanced_accuracy_ci": [
+     0.6329,
+     0.7431
+    ],
+    "auroc": 0.9193,
+    "auroc_ci": [
+     0.8674,
+     0.9593
+    ],
+    "likely": {
+     "rows": 28,
+     "real": 28
+    },
+    "possible": {
+     "rows": 36,
+     "real": 30
+    },
+    "unlikely": {
+     "rows": 175,
+     "real": 17
+    },
+    "present_calls": {
+     "found": 29,
+     "false": 0
+    },
+    "zone95": {
+     "found": 0,
+     "calls": 0,
+     "precision_lower_bound": null
+    }
+   },
+   "DNMT3A": {
+    "specimens": 234,
+    "positives": 84,
+    "found": 10,
+    "missed": 74,
+    "false_alarms": 0,
+    "true_negatives": 150,
+    "recall": 0.119,
+    "recall_ci": [
+     0.066,
+     0.2055
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+     0.7225,
+     1.0
+    ],
+    "accuracy": 0.6838,
+    "accuracy_if_never_present": 0.641,
+    "balanced_accuracy": 0.5595,
+    "balanced_accuracy_ci": [
+     0.5286,
+     0.5955
+    ],
+    "auroc": 0.8187,
+    "auroc_ci": [
+     0.7574,
+     0.8737
+    ],
+    "likely": {
+     "rows": 10,
+     "real": 10
+    },
+    "possible": {
+     "rows": 93,
+     "real": 52
+    },
+    "unlikely": {
+     "rows": 131,
+     "real": 22
+    },
+    "present_calls": {
+     "found": 80,
+     "false": 118
+    },
+    "zone95": {
+     "found": 0,
+     "calls": 0,
+     "precision_lower_bound": null
+    }
+   }
+  },
+  "fusions": {
+   "t15_17": {
+    "specimens": 237,
+    "positives": 0,
+    "found": 0,
+    "missed": 0,
+    "false_alarms": 0,
+    "true_negatives": 237
+   },
+   "inv16": {
+    "specimens": 237,
+    "positives": 3,
+    "found": 3,
+    "missed": 0,
+    "false_alarms": 0,
+    "true_negatives": 234,
+    "recall": 1.0,
+    "recall_ci": [
+     0.4385,
+     1.0
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+     0.4385,
+     1.0
+    ],
+    "accuracy": 1.0,
+    "accuracy_if_never_present": 0.9873,
+    "balanced_accuracy": 1.0,
+    "balanced_accuracy_ci": [
+     1.0,
+     1.0
+    ],
+    "auroc": 1.0,
+    "auroc_ci": [
+     1.0,
+     1.0
+    ],
+    "likely": {
+     "rows": 3,
+     "real": 3
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 234,
+     "real": 0
+    }
+   },
+   "t8_21": {
+    "specimens": 237,
+    "positives": 0,
+    "found": 0,
+    "missed": 0,
+    "false_alarms": 0,
+    "true_negatives": 237
+   },
+   "kmt2a": {
+    "specimens": 237,
+    "positives": 11,
+    "found": 9,
+    "missed": 2,
+    "false_alarms": 0,
+    "true_negatives": 226,
+    "recall": 0.8182,
+    "recall_ci": [
+     0.523,
+     0.9486
+    ],
+    "precision": 1.0,
+    "precision_ci": [
+     0.7008,
+     1.0
+    ],
+    "accuracy": 0.9916,
+    "accuracy_if_never_present": 0.9536,
+    "balanced_accuracy": 0.9091,
+    "balanced_accuracy_ci": [
+     0.7692,
+     1.0
+    ],
+    "auroc": 1.0,
+    "auroc_ci": [
+     1.0,
+     1.0
+    ],
+    "likely": {
+     "rows": 9,
+     "real": 9
+    },
+    "possible": {
+     "rows": 2,
+     "real": 2
+    },
+    "unlikely": {
+     "rows": 226,
+     "real": 0
+    }
+   },
+   "complex_or_del7": {
+    "specimens": 236,
+    "positives": 39,
+    "found": 0,
+    "missed": 39,
+    "false_alarms": 0,
+    "true_negatives": 197,
+    "recall": 0.0,
+    "recall_ci": [
+     0.0,
+     0.0897
+    ],
+    "precision": null,
+    "precision_ci": null,
+    "accuracy": 0.8347,
+    "accuracy_if_never_present": 0.8347,
+    "balanced_accuracy": 0.5,
+    "balanced_accuracy_ci": [
+     0.5,
+     0.5
+    ],
+    "auroc": 0.9486,
+    "auroc_ci": [
+     0.9046,
+     0.9791
+    ],
+    "likely": {
+     "rows": 25,
+     "real": 23
+    },
+    "possible": {
+     "rows": 15,
+     "real": 7
+    },
+    "unlikely": {
+     "rows": 196,
+     "real": 9
+    }
+   }
+  },
+  "gate": {
+   "calls": {
+    "not_excluded": 239
+   },
+   "aml_not_excluded": 239,
+   "specimens": 239
+  }
+ }
+}

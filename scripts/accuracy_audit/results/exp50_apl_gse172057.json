@@ -1,0 +1,62 @@
+{
+ "cohort": "GSE172057 (323 APL, bone-marrow mononuclear cells, TPM)",
+ "apl_signature_sha256": "35a3a9a7e2a1c1a8de7185e6d09325a9201e6f2f21a15b86c9af064c1b8bdb9d",
+ "cut_off": 0.45,
+ "not_scored": [],
+ "read_as": [
+  "linear"
+ ],
+ "lowest_gene_overlap": 1.0,
+ "recall": {
+  "found": 290,
+  "of": 323,
+  "rate": 0.8978328173374613,
+  "low": 0.8599902380492269,
+  "high": 0.9263233768639298
+ },
+ "for_information_only": {
+  "at_0.20": 306,
+  "at_0.50": 288
+ },
+ "median_probability": 0.9404,
+ "patients_without_apl": {
+  "TARGET-AML": {
+   "false_alarms": 0,
+   "of": 0,
+   "not_scored": 0,
+   "labelled_apl_in_this_set": 0,
+   "labelled_apl_found": 0,
+   "label_unknown_left_out": 1545
+  },
+  "FIMM": {
+   "false_alarms": 0,
+   "of": 163,
+   "not_scored": 0,
+   "labelled_apl_in_this_set": 0,
+   "labelled_apl_found": 0,
+   "label_unknown_left_out": 0
+  },
+  "AMLCG": {
+   "false_alarms": 0,
+   "of": 246,
+   "not_scored": 0,
+   "labelled_apl_in_this_set": 0,
+   "labelled_apl_found": 0,
+   "label_unknown_left_out": 0
+  },
+  "Leucegene": {
+   "false_alarms": 0,
+   "of": 658,
+   "not_scored": 0,
+   "labelled_apl_in_this_set": 30,
+   "labelled_apl_found": 29,
+   "label_unknown_left_out": 3
+  }
+ },
+ "added_after_first_run_TARGET_by_design": {
+  "false_alarms": 1,
+  "of": 1535,
+  "not_scored": 0
+ },
+ "read_with": "No set here has both 100 patients with APL and 100 without, so the plan's 95% rule cannot be met for APL on these numbers; recall comes from GSE172057 alone, false alarms from the other sets."
+}

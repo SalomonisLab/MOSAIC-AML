@@ -2,6 +2,8 @@
 Same calls as score_tcga_shipped.py / score_tcga_fusion_gate.py, in parallel because there are 1,900 of them."""
 import os, sys, pickle, warnings
 HERE = os.path.dirname(os.path.abspath(__file__)); APP = os.path.abspath(os.path.join(HERE, "..", "..", "pipeline"))
+sys.path.insert(0, HERE)
+from lib_acc import D as DATA
 import numpy as np
 from joblib import Parallel, delayed
 NAMES = ["t15_17", "inv16", "t8_21", "kmt2a", "complex_or_del7"]
@@ -39,12 +41,12 @@ def chunk(Xc, genes):
 
 
 if __name__ == "__main__":
-    z = np.load(os.path.join(HERE, "data", "target.npz"), allow_pickle=True)
+    z = np.load(os.path.join(DATA, "target.npz"), allow_pickle=True)
     X = z["X"]; genes = [str(g) for g in z["genes"]]
     parts = np.array_split(np.arange(len(X)), 24)
     res = Parallel(n_jobs=12)(delayed(chunk)(X[ix], genes) for ix in parts)
     cats = res[0][0]
     cat = lambda k: np.concatenate([r[k] for r in res])
-    np.savez_compressed(os.path.join(HERE, "data", "target_scores.npz"), cats=np.array(cats), D=cat(1), PC=cat(2), CAL=cat(3), CALL=cat(4), FP=cat(5), FCALL=cat(6), GP=cat(7),
+    np.savez_compressed(os.path.join(DATA, "target_scores.npz"), cats=np.array(cats), D=cat(1), PC=cat(2), CAL=cat(3), CALL=cat(4), FP=cat(5), FCALL=cat(6), GP=cat(7),
                         GCALL=np.array(sum([r[8] for r in res], [])), cases=z["cases"], kind=z["kind"])
     print("scored", len(X), "tables")

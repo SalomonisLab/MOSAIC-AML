@@ -80,6 +80,28 @@ def load_all():
     return out
 
 
+LEUCEGENE_CYTO = {"t15_17": ["PML::RARA fusion"], "inv16": ["CBFB::MYH11 fusion"], "t8_21": ["RUNX1::RUNX1T1 fusion"], "kmt2a": ["KMT2A rearranged"],
+                  "complex_or_del7": ["Complex karyotype", "-7/del(7q) (not complex)"]}
+LEUCEGENE_LEFT_OUT = {"complex_or_del7": ["-5/del(5q) (not complex)"]}
+LEUCEGENE_NEVER = ["Other/Undetermined"]
+
+
+def load_leucegene():
+    """Leucegene (691 AML specimens, GEO GSE232130): counts on the shared genes (build_leucegene_ext.py) and fusion labels from its cytogenetic groups.
+    Not part of load_all: the experiments made before it was added must keep their cohorts."""
+    base = D if os.path.exists(os.path.join(D, "ext_leucegene.npz")) else os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+    z = np.load(os.path.join(base, "ext_leucegene.npz"), allow_pickle=True)
+    clin = pd.read_csv(os.path.join(base, "leucegene_clin.csv"))
+    ids = clin["id"].values.astype(str)
+    assert list(z["ids"].astype(str)) == list(ids)
+    groups = clin["cyto_group"].values.astype(str)
+    fus = np.full((len(ids), len(NAMES)), np.nan)
+    for j, n in enumerate(NAMES):
+        ok = ~np.isin(groups, LEUCEGENE_LEFT_OUT.get(n, []) + LEUCEGENE_NEVER)
+        fus[ok, j] = np.isin(groups[ok], LEUCEGENE_CYTO[n]).astype(float)
+    return dict(name="Leucegene", X=z["X"].astype(np.float32), fus=fus, groups=ids, ids=ids)
+
+
 def summary(c):
     pos = {n: "%d/%d" % (int(np.nansum(c["fus"][:, j])), int(np.isfinite(c["fus"][:, j]).sum())) for j, n in enumerate(NAMES)}
     return "%-11s n=%5d  %s" % (c["name"], len(c["X"]), pos)

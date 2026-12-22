@@ -17,12 +17,12 @@ sys.path.insert(0, HERE); sys.path.insert(0, APP); sys.path.insert(0, os.path.jo
 import numpy as np, pandas as pd
 import survival_layer as SL
 from amlmm.survival.coxph import c_index
-from lib_acc import auroc
+from lib_acc import auroc, D as DATA
 
 OUT = os.path.join(HERE, "results")
-z = np.load(os.path.join(HERE, "data", "amlcg.npz"), allow_pickle=True)
+z = np.load(os.path.join(DATA, "amlcg.npz"), allow_pickle=True)
 X = z["X"]; genes = [str(g) for g in z["genes"]]; cases = z["cases"].astype(str)
-clin = pd.read_csv(os.path.join(HERE, "data", "amlcg_clin.csv"))
+clin = pd.read_csv(os.path.join(DATA, "amlcg_clin.csv"))
 assert list(clin["sample"].astype(str)) == list(cases), "the clinical table is not in the cohort matrix order"
 t = clin["os_days"].values.astype(float); e = clin["dead"].values.astype(float)
 P = pickle.load(open(os.path.join(APP, "bulk_mutation_predictor.pkl"), "rb"))

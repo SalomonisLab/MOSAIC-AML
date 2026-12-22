@@ -12,7 +12,7 @@ integer counts of TCGA-LAML and TARGET-AML. Both models rank genes within each s
 """
 import os, sys, gzip, json, urllib.request, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from lib_acc import AMLCG_DIR
+from lib_acc import AMLCG_DIR, D as DATA
 import numpy as np, pandas as pd
 
 BASE = "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE146nnn/GSE146173/"
@@ -28,7 +28,7 @@ for name, url in FILES.items():
             fh.write(r.read())
         os.replace(dest + ".part", dest)
 
-shipped = json.load(open(os.path.join(HERE, "data", "shipped_model.json"))); genes = shipped["genes"]; gidx = {g: i for i, g in enumerate(genes)}
+shipped = json.load(open(os.path.join(DATA, "shipped_model.json"))); genes = shipped["genes"]; gidx = {g: i for i, g in enumerate(genes)}
 
 # ---- the cohort's own labels (GEO series matrix) ----
 lines = gzip.open(os.path.join(AMLCG_DIR, "GSE146173_series_matrix.txt.gz"), "rt", encoding="utf-8", errors="replace").read().split("\n")
@@ -73,8 +73,8 @@ clin = pd.DataFrame({"sample": sample, "gsm": gsm, "study": lab["study"], "diagn
                      "efs_days": num("event-free_survival_(days)"), "efs_event": [1.0 if v.upper() == "YES" else 0.0 if v.upper() == "NO" else np.nan for v in lab["event_efs"]],
                      "response": lab["resonse_to_induction_treatment"], "wbc": num("wbc"), "ldh": num("ldh"), "hb": num("haemoglobin"), "platelets": num("platelets")})
 clin = pd.concat([clin, pd.DataFrame(G, columns=["mut_" + c for c in gene_cols])], axis=1)
-np.savez_compressed(os.path.join(HERE, "data", "amlcg.npz"), X=X, genes=np.array(genes), cases=np.array(sample), G=G, gene_cols=np.array(list(gene_cols)), cyto=cyto)
-clin.to_csv(os.path.join(HERE, "data", "amlcg_clin.csv"), index=False)
+np.savez_compressed(os.path.join(DATA, "amlcg.npz"), X=X, genes=np.array(genes), cases=np.array(sample), G=G, gene_cols=np.array(list(gene_cols)), cyto=cyto)
+clin.to_csv(os.path.join(DATA, "amlcg_clin.csv"), index=False)
 print("cytogenetics:", dict(collections.Counter(cyto)))
 print("age: median %.0f (range %.0f to %.0f); deaths %d of %d; response: %s" % (np.nanmedian(clin["age"]), np.nanmin(clin["age"]), np.nanmax(clin["age"]),
       int(np.nansum(clin["dead"])), len(clin), dict(collections.Counter(clin["response"]))))

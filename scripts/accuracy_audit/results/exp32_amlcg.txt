@@ -22,17 +22,17 @@ SF3B1        SF3B1_K700,SF3B1_K666           246     7 |      - |  0 / 0   (-   
 SF3B1_K700E  SF3B1_K700                      246     3 |      - |  0 / 0   (-   )            |  0 / 0   (-   )            |   3 / 246  (1%  )          | 0 / 0
    (* = its probability curve was also fitted with TCGA-LAML; AMLCG took no part in any of them)
 
-WHAT EACH WORD WAS WORTH, pooled over the 17 flags above (4182 rows, 489 real mutations; always 'no mutation' is right for 88.3% of the rows)
-  likely    really mutated 91% (49 of 54; 80-96%); holds 10% of the real mutations
-  possible  really mutated 52% (210 of 406; 47-57%); holds 43% of the real mutations
-  unlikely  really mutated 6% (230 of 3722; 5-7%); holds 47% of the real mutations
-  pooled AUROC 0.869
+WHAT EACH WORD WAS WORTH, pooled over the 15 genes above (the 2 hotspot sub-flags are listed, not pooled; 3690 rows, 480 real mutations; always 'no mutation' is right for 87.0% of the rows)
+  likely    really mutated 91% (48 of 53; 80-96%); holds 10% of the real mutations
+  possible  really mutated 52% (210 of 406; 47-57%); holds 44% of the real mutations
+  unlikely  really mutated 7% (222 of 3231; 6-8%); holds 46% of the real mutations
+  pooled AUROC 0.856
   reliability (probability shown -> share really mutated):
-     0.00 to 0.05:  2546 rows, mean shown  1.2%, really mutated  2.6% (65)
-     0.05 to 0.20:  1176 rows, mean shown 10.6%, really mutated 14.0% (165)
+     0.00 to 0.05:  2061 rows, mean shown  1.4%, really mutated  3.0% (61)
+     0.05 to 0.20:  1170 rows, mean shown 10.6%, really mutated 13.8% (161)
      0.20 to 0.50:   406 rows, mean shown 31.1%, really mutated 51.7% (210)
      0.50 to 0.80:    44 rows, mean shown 59.8%, really mutated 88.6% (39)
-     0.80 to 1.00:    10 rows, mean shown 89.0%, really mutated 100.0% (10)
+     0.80 to 1.00:     9 rows, mean shown 88.3%, really mutated 100.0% (9)
 
 A 95% ZONE (lower bound of precision >= 95% among the patients at or above a cut-off; score = calibrated probability):
   NPM1         carriers  82: none
@@ -52,12 +52,12 @@ FUSION SIGNATURES at their own cut-offs (labels: the cohort's cytogenetics class
 signature            n   pos | found false | recall (95% CI)   precision (95% CI) bal.acc | likely real/rows | possible | unlikely | AUROC
 inv16              238     7 |     7     1 | 100% (65-100%)    88% (53-98%)       0.998 | 7/8 | 0/0 | 0/230 | 0.998
 t8_21              238     7 |     7     0 | 100% (65-100%)    100% (65-100%)     1.000 | 7/7 | 0/1 | 0/230 | 1.000
-kmt2a              238    13 |    12     1 | 92% (67-99%)      92% (67-99%)       0.959 | 12/13 | 1/8 | 0/217 | 0.999
-complex_or_del7    233    37 |     0     0 | 0% (0-9%)         -                  0.500 | 6/6 | 8/10 | 23/217 | 0.903
+kmt2a              238    13 |    13     1 | 100% (77-100%)    93% (69-99%)       0.998 | 13/14 | 0/4 | 0/220 | 0.999
+complex_or_del7    233    37 |    14     2 | 38% (24-54%)      88% (64-97%)       0.684 | 6/6 | 8/10 | 23/217 | 0.903
    inv16            accuracy 0.996 vs 0.971 if it always said no; real cases rated unlikely: 0 of 7
    t8_21            accuracy 1.000 vs 0.971 if it always said no; real cases rated unlikely: 0 of 7
-   kmt2a            accuracy 0.992 vs 0.945 if it always said no; real cases rated unlikely: 0 of 13
-   complex_or_del7  accuracy 0.841 vs 0.841 if it always said no; real cases rated unlikely: 23 of 37
+   kmt2a            accuracy 0.996 vs 0.945 if it always said no; real cases rated unlikely: 0 of 13
+   complex_or_del7  accuracy 0.893 vs 0.841 if it always said no; real cases rated unlikely: 23 of 37
 
 HEALTHY-VS-AML CHECK (all 246 are AML): {np.str_('control'): 1, np.str_('indeterminate'): 2, np.str_('not_excluded'): 243} -> AML not excluded 99% (96-100%)
 

@@ -2,7 +2,7 @@
 """Runtime inference for MOSAIC-AML's Bulk Fusion-Signature Caller & Bulk Healthy-Marrow Gate.
 
 Loads:
-  - `pipeline/bulk_fusion_caller.pkl` (458,859 bytes) — predicts canonical AML fusions & adverse karyotype
+  - `pipeline/bulk_fusion_caller.pkl` (460,961 bytes) — predicts canonical AML fusions & adverse karyotype
     (`t15_17` PML::RARA, `inv16` CBFB::MYH11, `t8_21` RUNX1::RUNX1T1, `kmt2a` KMT2Ar, `complex_or_del7`)
     purely from bulk RNA `rank_probit` transcriptional signatures. Always flagged as PREDICTED
     (requires confirmatory FISH / RT-PCR / karyotype).
@@ -33,7 +33,7 @@ _FUSION_META = {
               "urgent": False, "threshold": 0.50},
     # "ceiling": the highest word the report may use for this signature. Complex karyotype / -7 / del(7q) (ELN 2022: three or more abnormalities
     # without a class-defining one, -7, del(7q)) is only partly visible in expression: scored by copies built without the cohort, rated "possible" or
-    # more it found 17 of 19 TCGA-LAML adults (14 false alarms among 132) and 34 of 119 TARGET-AML children (36 among 1,375); rated "likely" it found
+    # more it found 17 of 19 TCGA-LAML adults (14 false alarms among 132) and 34 of 119 TARGET-AML children (34 among 1,365, each child counted once); rated "likely" it found
     # 15 of 19 and 2 of 119. It is never called and never rated above "possible"; its threshold is the 20% at which the report first rates it
     # (scripts/accuracy_audit, deliverables/ACCURACY_PLAN.md).
     "complex_or_del7": {"label": "Complex karyotype / -7 / del(7q)", "test": "Conventional karyotype + chr7 FISH",

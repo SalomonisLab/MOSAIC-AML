@@ -237,10 +237,8 @@ export function fusionVerdictOf(p) {
   return v.text === "likely" && cappedAtPossible(p) ? { level: "low", text: "possible" } : v;
 }
 
-// Signatures that never carry the word "likely". Complex karyotype / -7 / del(7q) is only partly visible in expression: scored by copies
-// built without the cohort, the signature found 25 of 34 adults (TCGA-LAML) and 143 of 323 children (TARGET-AML) with 4 and 119 false
-// alarms, so it tops out at "possible". (The version before this one stated a likelihood twice the real share, 51% where 22% were real,
-// and its flagged rows were real 44% and 38% of the time.) The engine writes the ceiling into each row (word_ceiling); this list
+// Signatures that never carry the word "likely". Complex karyotype / -7 / del(7q) is only partly visible in expression (in children, copies
+// built without them find under a third of the cases, and half of the patients they flag have it), so it tops out at "possible". The engine writes the ceiling into each row (word_ceiling); this list
 // covers reports made before it did.
 export const FUSION_WORD_CEILING = { complex_or_del7: "possible" };
 export function cappedAtPossible(p) {

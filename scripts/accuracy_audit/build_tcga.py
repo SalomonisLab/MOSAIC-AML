@@ -1,6 +1,6 @@
 import sys, os, re, json, time, glob, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from lib_acc import PIPELINE, BEATAML_DIR, TCGA_DIR
+from lib_acc import PIPELINE, BEATAML_DIR, TCGA_DIR, D as DATA
 sys.path.insert(0, PIPELINE)
 import numpy as np, pandas as pd
 t0 = time.time()
@@ -8,7 +8,7 @@ import bulk_external as BE
 import karyotype_labels as KL
 print("imports ok %.1fs" % (time.time() - t0))
 T = TCGA_DIR                                       # GDC STAR files + cBioPortal JSON (see README), or MOSAIC_TCGA_DIR
-shipped = json.load(open(os.path.join(HERE, "data", "shipped_model.json"))); genes = shipped["genes"]; gidx = {g: i for i, g in enumerate(genes)}
+shipped = json.load(open(os.path.join(DATA, "shipped_model.json"))); genes = shipped["genes"]; gidx = {g: i for i, g in enumerate(genes)}
 
 # ---- expression: 151 GDC STAR files -> shipped gene space (unstranded counts, like the app's demo runs) ----
 man = json.load(open(os.path.join(T, "manifest_star.json")))["data"]["hits"]
@@ -114,12 +114,12 @@ clin = pd.DataFrame({"os_months": [pat.get(c, {}).get("OS_MONTHS") for c in case
                      "fab": [pat.get(c, {}).get("FAB") for c in cases], "risk_cyto": [pat.get(c, {}).get("RISK_CYTO") for c in cases],
                      "risk_mol": [pat.get(c, {}).get("RISK_MOLECULAR") for c in cases], "induction": [pat.get(c, {}).get("INDUCTION") for c in cases],
                      "cytogenetics": [kar_txt.get(c) for c in cases]}, index=cases)
-np.savez_compressed(os.path.join(HERE, "data", "tcga.npz"), X=X, L=L.values.astype(float), cats=np.array(cats), cases=np.array(cases), sample_type=np.array(samp), genes=np.array(genes),
+np.savez_compressed(os.path.join(DATA, "tcga.npz"), X=X, L=L.values.astype(float), cats=np.array(cats), cases=np.array(cases), sample_type=np.array(samp), genes=np.array(genes),
                     fus=fus.values.astype(float), fus_names=np.array(fus.columns))
-clin.to_csv(os.path.join(HERE, "data", "tcga_clin.csv"))
+clin.to_csv(os.path.join(DATA, "tcga_clin.csv"))
 Lv = L.values
 print("%-38s %s" % ("category", "TCGA pos/labelled   (BeatAML prevalence)"))
-ba = np.load(os.path.join(HERE, "data", "ba.npz"), allow_pickle=True); bL = ba["L"]
+ba = np.load(os.path.join(DATA, "ba.npz"), allow_pickle=True); bL = ba["L"]
 for j, c in enumerate(cats):
     n = int((Lv[:, j] == 1).sum()); k = int(np.isfinite(Lv[:, j]).sum())
     bp = (bL[:, j] == 1).sum() / max(np.isfinite(bL[:, j]).sum(), 1)

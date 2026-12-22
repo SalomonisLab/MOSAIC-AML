@@ -1,7 +1,7 @@
-BeatAML specimens 671, eligible 601 | 4s
-t15_17           BeatAML positives  21 | AUROC all 0.911, eligible 0.951 | 70 other specimens scored (59 by the final copy) | 4s
-inv16            BeatAML positives  43 | AUROC all 0.991, eligible 1.000 | 70 other specimens scored (59 by the final copy) | 6s
-t8_21            BeatAML positives  19 | AUROC all 0.899, eligible 0.892 | 70 other specimens scored (59 by the final copy) | 8s
-kmt2a            BeatAML positives  43 | AUROC all 0.987, eligible 0.989 | 70 other specimens scored (59 by the final copy) | 10s
-complex_or_del7  BeatAML positives 101 | AUROC all 0.889, eligible 0.897 | 67 other specimens scored (56 by the final copy) | 12s
-saved data/fusion_v3_beataml_oof.npz | 12s
+BeatAML specimens 671, eligible 601 | 6s
+t15_17           BeatAML positives  21 | AUROC all 0.911, eligible 0.951 | 70 other specimens scored (59 by the final copy) | 7s
+inv16            BeatAML positives  43 | AUROC all 0.991, eligible 1.000 | 70 other specimens scored (59 by the final copy) | 9s
+t8_21            BeatAML positives  19 | AUROC all 0.942, eligible 0.939 | 70 other specimens scored (59 by the final copy) | 12s
+kmt2a            BeatAML positives  43 | AUROC all 0.978, eligible 0.981 | 70 other specimens scored (59 by the final copy) | 17s
+complex_or_del7  BeatAML positives 101 | AUROC all 0.893, eligible 0.901 | 67 other specimens scored (56 by the final copy) | 20s
+saved data/fusion_v4_beataml_oof.npz | 20s

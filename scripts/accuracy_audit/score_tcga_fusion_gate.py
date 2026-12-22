@@ -1,11 +1,13 @@
 import sys, os, json, warnings
 warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from lib_acc import D as DATA
 APP = os.path.abspath(os.path.join(HERE, "..", "..", "pipeline"))
 sys.path.insert(0, APP); sys.path.insert(0, os.path.join(APP, "amlmm"))
 import numpy as np, pandas as pd
 import bulk_fusion_gate_layer as FG
-z = np.load(os.path.join(HERE, "data", "tcga.npz"), allow_pickle=True)
+z = np.load(os.path.join(DATA, "tcga.npz"), allow_pickle=True)
 X = z["X"]; cases = z["cases"].astype(str); genes = [str(g) for g in z["genes"]]
 names = ["t15_17", "inv16", "t8_21", "kmt2a", "complex_or_del7"]
 P = np.full((len(cases), 5), np.nan); PCT = P.copy(); CALL = np.zeros(P.shape, int)
@@ -26,4 +28,4 @@ for i in range(len(cases)):
         GCALL.append("unavailable:" + str(g.get("reason")))
 print("fusion gene overlap mean %.3f min %.3f" % (np.mean(cov), np.min(cov)))
 import collections; print("gate calls:", collections.Counter(GCALL))
-np.savez_compressed(os.path.join(HERE, "data", "tcga_fusion_gate_scores.npz"), P=P, PCT=PCT, CALL=CALL, names=np.array(names), GP=GP, GCALL=np.array(GCALL), cases=cases)
+np.savez_compressed(os.path.join(DATA, "tcga_fusion_gate_scores.npz"), P=P, PCT=PCT, CALL=CALL, names=np.array(names), GP=GP, GCALL=np.array(GCALL), cases=cases)

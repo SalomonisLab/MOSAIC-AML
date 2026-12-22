@@ -5,20 +5,21 @@
 
 Everything here is measured, none of it modelled: BeatAML 2.0 cross-validation (each patient scored by a model that never saw them)
 and TCGA-LAML (151 patients; the shipped mutation models were never fitted to them, except the 2-parameter calibration of 8 mutations, which is
-kept apart below). The shipped fusion caller (version 3) was trained on BeatAML, TCGA-LAML and TARGET-AML together, so its numbers for TCGA-LAML
-and TARGET-AML come from copies of it built without that cohort (train_fusion_pooled.py). The probabilities counted are the ones the app DISPLAYS: this script runs the app's own calibration step
+kept apart below). The shipped fusion caller (version 4) was trained on BeatAML, TCGA-LAML, TARGET-AML and, for t(8;21) and KMT2A, Leucegene, so
+its numbers for TCGA-LAML, TARGET-AML and Leucegene come from copies of it built without that cohort (train_fusion_pooled.py). The probabilities counted are the ones the app DISPLAYS: this script runs the app's own calibration step
 (pipeline/amlmm/calibration_utils.py with desktop/engine/calibration.json) over the scores, so "likely" means exactly what the report
 means by it (likelihood 50% or more; "possible" 20% to 50%; "unlikely" under 20%).
 
 Run order (see README.md): dump_model.py, build_ba.py, exp0_reproduce.py, build_tcga.py, score_tcga_shipped.py,
-score_tcga_fusion_gate.py, (build_target.py, score_target.py, build_ext.py, train_fusion_pooled.py, exp18_target.py), then this file.
+score_tcga_fusion_gate.py, (build_target.py, score_target.py, build_ext.py, build_leucegene.py, build_leucegene_ext.py, train_fusion_pooled.py, exp18_target.py),
+then this file.
 """
-import os, sys, json, hashlib, datetime, importlib.util
+import os, sys, json, hashlib, pickle, datetime, importlib.util
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedGroupKFold
-from lib_acc import D, REPO, PIPELINE, auroc, fusion_heldout
+from lib_acc import D, REPO, PIPELINE, auroc, fusion_heldout, signature_sha
 
 LIKELY, POSSIBLE = 0.5, 0.2
 OUT_JSON = os.path.join(REPO, "deliverables", "accuracy_evidence.json")
@@ -119,23 +120,30 @@ for rc, rt in zip(rows["cv"], rows["external"]):
     d["external_auroc"] = round(float(auroc(rt["y"], rt["dec"])), 4) if rt["y"].sum() >= 5 else None
     per_cat.append(d)
 
-# ---- fusion signatures: probabilities from copies of the caller built without the cohort (version 3), at each signature's own cut-off ----
+# ---- fusion signatures: probabilities from copies of the caller built without the cohort, at each signature's own cut-off ----
 names = [str(n) for n in fg["names"]]; P = fg["P"]; CALL = fg["CALL"].astype(bool); F = tc["fus"]
 HELD = fusion_heldout()
 if HELD:
     assert HELD["names"] == names and np.array_equal(HELD["tcga"]["rows"], np.arange(len(P))), "the held-out scores do not line up with tcga.npz"
     P = np.array(HELD["tcga"]["P"], float); CALL = P >= HELD["cut"][None, :]
 LABEL = {"t15_17": "PML::RARA (t(15;17) APL)", "inv16": "CBFB::MYH11 (inv(16))", "t8_21": "RUNX1::RUNX1T1 (t(8;21))", "kmt2a": "KMT2A rearrangement (11q23)", "complex_or_del7": "Complex karyotype / -7 / del(7q)"}
-fusions = {}
-for j, n in enumerate(names):
-    ok = ~np.isnan(F[:, j]); y = F[ok, j].astype(int); p = P[ok, j]; c = CALL[ok, j]
+def signature_record(truth, prob, call):
+    """One cohort's counts for one signature: at its own cut-off and at the report's words."""
+    ok = ~np.isnan(truth); y = truth[ok].astype(int); p = prob[ok]; c = call[ok]
     tpn = int((c & (y == 1)).sum()); fpn = int((c & (y == 0)).sum())
     t = lambda lo, hi: (lambda m: {"rows": int(m.sum()), "real": int(y[m].sum())})((p >= lo) & (p < hi))
     tnn = int((~c & (y == 0)).sum()); fnn = int(y.sum()) - tpn; sens = tpn / max(tpn + fnn, 1); spec = tnn / max(tnn + fpn, 1)
-    fusions[n] = {"label": LABEL[n], "patients": int(len(y)), "positives": int(y.sum()), "found": tpn, "missed": int(y.sum()) - tpn, "false_alarms": fpn,
-                  "accuracy_at_own_cutoff": round((tpn + tnn) / len(y), 4), "accuracy_if_never_present": round(1 - float(y.mean()), 4),
-                  "balanced_accuracy_at_own_cutoff": round(0.5 * (sens + spec), 4), "precision_at_own_cutoff": round(tpn / max(tpn + fpn, 1), 4),
-                  "likely": t(LIKELY, 1.01), "possible": t(POSSIBLE, LIKELY), "unlikely": t(-1, POSSIBLE), "auroc": round(float(auroc(y, p)), 4)}
+    return {"patients": int(len(y)), "positives": int(y.sum()), "found": tpn, "missed": int(y.sum()) - tpn, "false_alarms": fpn,
+            "accuracy_at_own_cutoff": round((tpn + tnn) / len(y), 4), "accuracy_if_never_present": round(1 - float(y.mean()), 4),
+            "balanced_accuracy_at_own_cutoff": round(0.5 * (sens + spec), 4), "precision_at_own_cutoff": round(tpn / max(tpn + fpn, 1), 4),
+            "likely": t(LIKELY, 1.01), "possible": t(POSSIBLE, LIKELY), "unlikely": t(-1, POSSIBLE), "auroc": round(float(auroc(y, p)), 4)}
+
+
+fusions = {n: {"label": LABEL[n], **signature_record(F[:, j], P[:, j], CALL[:, j])} for j, n in enumerate(names)}
+if HELD and "leucegene" in HELD:                                              # a fifth cohort; its rows are specimens
+    LP, LF = np.array(HELD["leucegene"]["P"], float), np.array(HELD["leucegene"]["fus"], float)
+    for j, n in enumerate(names):
+        fusions[n]["leucegene"] = signature_record(LF[:, j], LP[:, j], LP[:, j] >= HELD["cut"][j])
 TARGET = json.load(open(os.path.join(D, "target_eval.json"))) if os.path.exists(os.path.join(D, "target_eval.json")) else None
 if TARGET:
     for n, f in fusions.items():
@@ -163,6 +171,21 @@ if A32 and A33 and A34:
                     "Fusion labels are the cohort's cytogenetics classes (no APL: the trials excluded it); patients without a karyotype, and del(5q) or monosomy 5 patients for the complex signature, are left out."}
 amlcg_words = ({w: {"rows": A32["mutation_words"][w]["rows"], "mutated": A32["mutation_words"][w]["real"]} for w in ("likely", "possible", "unlikely")} if AMLCG else None)
 
+with open(os.path.join(PIPELINE, "bulk_fusion_caller.pkl"), "rb") as fh:
+    CALLER = pickle.load(fh)
+
+# ---- APL patients only (GSE172057, exp50_apl_gse172057.py): how many the APL screen misses. Every patient in it has APL, so it says nothing about false alarms ----
+A50 = _results("exp50_apl_gse172057.json")
+if A50:
+    if A50["apl_signature_sha256"] != signature_sha(CALLER, "t15_17"):
+        raise SystemExit("results/exp50_apl_gse172057.json was measured on another APL signature: run exp50_apl_gse172057.py again")
+    rec = A50["recall"]
+    fusions["t15_17"]["apl_series"] = {
+        "name": "GSE172057", "patients": rec["of"], "found": rec["found"], "recall_ci": [round(rec["low"], 4), round(rec["high"], 4)],
+        "found_rated_likely": A50["for_information_only"]["at_0.50"], "found_rated_possible_or_more": A50["for_information_only"]["at_0.20"],
+        "how": "Bone-marrow mononuclear cells of adults aged 18 to 65 with APL (Shanghai, mostly of the APL2012 trial), TPM, each scored as an upload by the app's own reader and "
+               "caller at the APL cut-off (0.45); the series' protocol says blasts were over 80% after Ficoll enrichment. No signature was built on them. Every patient has APL, "
+               "so this says nothing about false alarms."}
 sha = lambda f: hashlib.sha256(open(os.path.join(PIPELINE, f), "rb").read()).hexdigest()
 # the external calibration is text: hash it with normalised line endings so a Windows checkout and a Linux one agree
 sha_text = lambda path: hashlib.sha256(open(path, "rb").read().replace(b"\r\n", b"\n")).hexdigest()
@@ -180,10 +203,13 @@ evidence = {
                      "how": "GDC STAR unstranded counts scored by the shipped models; mutations from cBioPortal (laml_tcga_pub), FLT3-ITD from long juxtamembrane insertions, fusion signatures from cytogenetics text. No mutation model was fitted to these patients, except the 2-parameter calibration of the categories listed under calibrated_with_tcga; the fusion signatures are scored by copies built without this cohort (see fusion_caller)"},
     },
     "bands": {"likely": "50% or more", "possible": "20% to 50%", "unlikely": "under 20%"},
-    **({"fusion_caller": {"version": HELD["version"], "trained_on": ["BeatAML 2.0 (specimens that are not remission and not known to be under 20% blasts)", "TCGA-LAML", "TARGET-AML"],
+    **({"fusion_caller": {"version": HELD["version"], "trained_on": {n: list(CALLER["training"]["by_signature"][n]) for n in names},
+                          "beataml_specimens": CALLER["training"]["beataml_specimens"],
                           "cut_offs": {n: float(c) for n, c in zip(HELD["names"], HELD["cut"])},
-                          "how": "The shipped caller was trained on the three cohorts together, so its own scores of TCGA-LAML and TARGET-AML would be in-sample. Each of those two cohorts is "
-                                 "scored here by a copy built on the other cohorts only (leave-one-cohort-out; train_fusion_pooled.py). FIMM was never used in training and is tested with no refit."}} if HELD else {}),
+                          "how": "The shipped signatures were trained on several cohorts together (trained_on), so their own scores of those cohorts would be in-sample. TCGA-LAML, TARGET-AML "
+                                 "and Leucegene are each scored here by copies built without that cohort (leave-one-cohort-out; train_fusion_pooled.py). FIMM was never used in training and is tested with no refit."}} if HELD else {}),
+    **({"cohort_leucegene": {"name": "Leucegene", "specimens": int(len(HELD["leucegene"]["ids"])), "source": "GEO GSE232130 (Quebec Leukemia Cell Bank)",
+                             "how": "Gene counts of each specimen's GEO record and the cytogenetic groups published by the Quebec Leukemia Cell Bank; unit: specimens. No signature is scored by a model that trained on them."}} if HELD and "leucegene" in HELD else {}),
     **({"cohort_children": {"name": "TARGET-AML", "patients": TARGET["cohort"]["tumours"], "normal_marrow": TARGET["cohort"]["normal_marrow"], "median_age_years": TARGET["cohort"]["median_age_years"],
                             "how": "GDC open-access STAR counts of primary bone marrow (one per child) and of 'bone marrow normal' (remission marrow); labels from TARGET's clinical supplement (cytogenetics and molecular tests). Nothing here was used to build or calibrate a shipped mutation model or the healthy-vs-AML check; the shipped fusion caller was trained on these children, so the fusion signatures are scored by a copy built without them. APL was excluded from TARGET-AML, so the APL signature has no cases here."}} if TARGET else {}),
     "mutation_words": mutation_words,
@@ -217,6 +243,12 @@ slim = {
                             for k in ("likely", "possible", "unlikely")} for tag in ("cv", "external")},
     "fusions": {n: {"tcga": record(f), "target": record(f["target"]) if f.get("target") else None} for n, f in fusions.items()},
 }
+if "apl_series" in fusions["t15_17"]:
+    slim["fusions"]["t15_17"]["aplSeries"] = {k: fusions["t15_17"]["apl_series"][k] for k in ("name", "patients", "found")}
+if HELD and "leucegene" in HELD:
+    slim["leucegene"] = {"name": "Leucegene", "specimens": evidence["cohort_leucegene"]["specimens"]}
+    for n, f in fusions.items():
+        slim["fusions"][n]["leucegene"] = record(f["leucegene"])
 if TARGET:
     slim["children"] = {"name": "TARGET-AML", "patients": TARGET["cohort"]["tumours"]}
 if AMLCG:
@@ -233,7 +265,8 @@ head = ("// GENERATED by scripts/accuracy_audit/make_evidence.py from deliverabl
         "// test/validation.test.mjs fails when this file, that record or the shipped models disagree, so a retrained model cannot ship\n"
         "// with the old measurements.\n"
         "// What the report quotes next to its words. mutationWords covers the mutations whose displayed likelihood was not tuned on TCGA-LAML\n"
-        "// (all but 8), so its TCGA-LAML column is an independent test; AMLCG (external2) is new to all of them. Fusion counts are TCGA-LAML at the signatures' own cut-offs.\n")
+        "// (all but 8), so its TCGA-LAML column is an independent test; AMLCG (external2) is new to all of them. Fusion counts are each cohort's, at the signatures' own cut-offs,\n"
+        "// by copies of each signature built without that cohort (Leucegene's rows are specimens).\n")
 open(OUT_JS, "w", encoding="utf-8").write(head + "export const VALIDATION = " + json.dumps(slim, indent=2) + ";\n")
 print("wrote", OUT_JSON, "and", OUT_JS)
 for k, v in mutation_words.items():

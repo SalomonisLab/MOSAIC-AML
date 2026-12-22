@@ -5,12 +5,14 @@ Writes data/healthy_gate_scores.npz and results/score_healthy.txt."""
 import sys, os, collections, warnings
 warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from lib_acc import D as DATA
 APP = os.path.abspath(os.path.join(HERE, "..", "..", "pipeline"))
 sys.path.insert(0, APP); sys.path.insert(0, os.path.join(APP, "amlmm"))
 import numpy as np, pandas as pd
 import bulk_fusion_gate_layer as FG
 
-z = np.load(os.path.join(HERE, "data", "healthy_marrow.npz"), allow_pickle=True)
+z = np.load(os.path.join(DATA, "healthy_marrow.npz"), allow_pickle=True)
 cohorts = sorted({k.split("__")[0] for k in z.files})
 rows = []
 for c in cohorts:
@@ -20,11 +22,11 @@ for c in cohorts:
         rows.append((c, samples[i], labels[i], r.get("p_diseased", np.nan) if r.get("available") else np.nan, r["call"] if r.get("available") else "unavailable:" + str(r.get("reason"))[:60]))
     print("scored", c, len(samples), flush=True)
 # AMLCG, scored earlier by score_amlcg.py
-a = np.load(os.path.join(HERE, "data", "amlcg_fusion_gate_scores.npz"), allow_pickle=True)
+a = np.load(os.path.join(DATA, "amlcg_fusion_gate_scores.npz"), allow_pickle=True)
 for s, p, cl in zip(a["cases"].astype(str), a["GP"], a["GCALL"].astype(str)):
     rows.append(("AMLCG", s, "AML_diagnosis", float(p), cl))
 df = pd.DataFrame(rows, columns=["cohort", "sample", "label", "p", "call"])
-np.savez_compressed(os.path.join(HERE, "data", "healthy_gate_scores.npz"), **{c: df[c].values for c in df.columns})
+np.savez_compressed(os.path.join(DATA, "healthy_gate_scores.npz"), **{c: df[c].values for c in df.columns})
 
 L = ["The shipped healthy-vs-AML check on marrows that trained nothing (zones as in the app: control p < 0.35, AML not excluded otherwise).", ""]
 L.append("%-10s %-14s %5s | %-8s %-13s %-14s | %s" % ("cohort", "label", "n", "control", "indeterminate", "not excluded", "median p"))

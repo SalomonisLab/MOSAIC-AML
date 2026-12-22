@@ -286,11 +286,10 @@ function FusionVerdict({ p }) {
 // Why a signature never reads "likely": what it did on the cohorts it was checked on (the same counts as the Model accuracy column).
 function ceilingNote(fusion) {
   const ev = VALIDATION.fusions && VALIDATION.fusions[fusion];
-  const cohorts = ev ? [[VALIDATION.external.name, ev.tcga], [(VALIDATION.children || {}).name, ev.target]].concat(VALIDATION.external2 ? [[VALIDATION.external2.name, ev.amlcg]] : []) : [];
-  const seen = cohorts.filter(([, c]) => c && c.positives > 0);
+  const seen = (ev ? fusionCohorts(ev) : []).filter(([, c]) => c && c.positives > 0);
   const parts = seen.map(([name, c]) => `${name}: found ${c.found} of ${c.positives}, ${alarms(c.false_alarms)}`);
   // most patients do not have it, so "no" for everyone is right most of the time: say how often, so a high percentage is not read as skill
-  const never = seen.filter(([, c]) => Number.isFinite(c.accuracy_if_never_present)).map(([name, c]) => `${(100 * c.accuracy_if_never_present).toFixed(0)}% of ${name} patients`);
+  const never = seen.filter(([, c]) => Number.isFinite(c.accuracy_if_never_present)).map(([name, c, unit]) => `${(100 * c.accuracy_if_never_present).toFixed(0)}% of ${name} ${unit}`);
   return `It is never rated above possible: it is only partly visible in expression${parts.length ? ` (${parts.join("; ")})` : ""}.${never.length ? ` Answering no for everyone would already be right for ${andList(never)}, and would find none of the cases.` : ""}`;
 }
 
@@ -303,27 +302,44 @@ function fusionRowClass(p) {
 
 const alarms = (n) => `${n} false alarm${n === 1 ? "" : "s"}`;
 
+// Every cohort a fusion signature was checked on, its record there and what its rows count (Leucegene's are specimens, not patients).
+function fusionCohorts(ev) {
+  const V = VALIDATION;
+  return [[V.external.name, ev.tcga, "patients"]]
+    .concat(V.children ? [[V.children.name, ev.target, "patients"]] : [])
+    .concat(V.external2 ? [[V.external2.name, ev.amlcg, "patients"]] : [])
+    .concat(V.leucegene ? [[V.leucegene.name, ev.leucegene, "specimens"]] : []);
+}
+
 // The hover text of one cohort's line: the counts behind it, how many of the patients it flagged really had it, and what a model that
 // always answered no would have scored (it is right for everyone without the signature, so its plain accuracy is high and it finds nothing).
 // `direct`: no signature was built on this cohort, so the counts are the shipped signature's own; otherwise a copy built without it was scored.
-function recordTitle(name, c, direct) {
+function recordTitle(name, c, unit, direct) {
   const flagged = c.found + c.false_alarms;
-  const never = Number.isFinite(c.accuracy_if_never_present) ? ` A model that always answered no would be right for ${(100 * c.accuracy_if_never_present).toFixed(1)}% of these patients and find none of the cases.` : "";
-  const how = direct ? "patients, a cohort no signature was built on" : "patients with a copy of the signature built without that cohort";
+  const never = Number.isFinite(c.accuracy_if_never_present) ? ` A model that always answered no would be right for ${(100 * c.accuracy_if_never_present).toFixed(1)}% of these ${unit} and find none of the cases.` : "";
+  const how = direct ? `${unit}, a cohort no signature was built on` : `${unit} with a copy of the signature built without that cohort`;
   return `Checked on ${c.patients} ${name} ${how}: it found ${c.found} of the ${c.positives} who have it and raised ${alarms(c.false_alarms)} among the ${c.patients - c.positives} who do not${flagged ? `; ${c.found} of the ${flagged} it flagged really had it` : ""}.${never}`;
 }
 
 // What a fusion signature did on patients it was never built on: how many real cases it found and how many false alarms it raised.
-// The shipped signatures were trained on TCGA-LAML and TARGET-AML, so those two are scored by a copy built without the cohort; AMLCG
-// trained nothing, so the shipped signature scored it directly. Every cohort that has cases is listed; a cohort with none says so.
+// A cohort the shipped signature was trained on is scored by a copy built without it; AMLCG trained nothing, so the shipped signature
+// scored it directly. Every cohort is listed (adults and children); a cohort with no cases says so rather than leaving a gap.
+// APL also has a much larger series made of APL patients only: it shows how many are missed and nothing about false alarms.
 function FusionRecord({ ev }) {
-  const V = VALIDATION;
-  const cohorts = [[V.external.name, ev.tcga]].concat(V.children ? [[V.children.name, ev.target]] : []).concat(V.external2 ? [[V.external2.name, ev.amlcg]] : []);
+  const apl = ev.aplSeries;
   return (
     <div className="small" data-fusion-evidence>
-      {cohorts.map(([name, c]) => c
-        ? <div key={name} title={recordTitle(name, c, c === ev.amlcg)}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
+      {fusionCohorts(ev).map(([name, c, unit]) => c
+        ? <div key={name} title={recordTitle(name, c, unit, c === ev.amlcg)}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
         : <div key={name}>{name}: no cases</div>)}
+      {apl && (
+        <>
+          <div title={`Checked on ${apl.patients} APL patients of the ${apl.name} series (adults aged 18 to 65; bone-marrow cells, over 80% blasts by the series' protocol), a set no signature was built on: it found ${apl.found}. Every patient in it has APL, so it says nothing about false alarms, nor how often APL is missed in samples with fewer blasts.`}>
+            {apl.name} (APL patients only): found {apl.found} of {apl.patients}
+          </div>
+          <div>About 1 in {Math.round(apl.patients / Math.max(apl.patients - apl.found, 1))} APL patients is not flagged: this screen does not rule APL out.</div>
+        </>
+      )}
     </div>
   );
 }
@@ -477,7 +493,7 @@ export function Mutations({ report, showAll = false }) {
   const fusionRows = bf ? bf.predictions : [];
   const fusionShown = showAll || allFusions ? fusionRows : fusionRows.filter((p) => p.call === "present" || (num(p.calibrated_probability) ?? 0) >= POSSIBLE_AT);
   const fusionLikely = fusionRows.filter((p) => { const l = fusionVerdictOf(p).level; return l === "medium" || l === "flag"; }).length;
-  // The measured counts come from bulk RNA-seq (TCGA-LAML adults, TARGET-AML children), so they are not quoted for a single-cell pseudobulk report or a re-referenced call.
+  // The measured counts come from bulk RNA-seq (TCGA-LAML, AMLCG and Leucegene adults, TARGET-AML children), so they are not quoted for a single-cell pseudobulk report or a re-referenced call.
   const bulkRows = rows.some((r) => r.source.startsWith("bulk_rna (BeatAML-trained") && !r.source.includes("re-referenced"));
   const showWordAccuracy = Boolean(cal) && bulkRows && rows.some((r) => r.calibrated !== null);
   const fusionEvidence = bf && !bf.experimentalOnScRNA ? VALIDATION.fusions : {};
@@ -555,7 +571,7 @@ export function Mutations({ report, showAll = false }) {
           </p>
           {fusionShown.length > 0 && (
           <table className="mut">
-            <thead><tr><th>Fusion / karyotype</th><th title="The likelihood to the right, in words: likely 50% or more, possible 20% to 50%, unlikely under 20%">Assessment</th><th>Likelihood</th><th title="AUROC (FIMM: patients of a cohort the signature was never built on, a patient's specimens averaged; CV: cross-validated on the training cohorts), and how many real cases the signature found and how many false alarms it raised in adults (TCGA-LAML) and in children (TARGET-AML), each scored by a copy of the signature built without that cohort. Hover a line for the share of flagged patients that were right and for what always answering no would score">Model accuracy</th><th>Confirmatory test</th></tr></thead>
+            <thead><tr><th>Fusion / karyotype</th><th title="The likelihood to the right, in words: likely 50% or more, possible 20% to 50%, unlikely under 20%">Assessment</th><th>Likelihood</th><th title="AUROC (FIMM: patients of a cohort the signature was never built on, a patient's specimens averaged; CV: cross-validated on the training cohorts), and how many real cases the signature found and how many false alarms it raised in adults (TCGA-LAML and Leucegene, scored by a copy of the signature built without that cohort; AMLCG, which no signature was built on, by the signature itself) and in children (TARGET-AML, by a copy built without it). Hover a line for the share of flagged patients that were right and for what always answering no would score">Model accuracy</th><th>Confirmatory test</th></tr></thead>
             <tbody>
               {fusionShown.map((p) => {
                 const ev = fusionEvidence[p.fusion];

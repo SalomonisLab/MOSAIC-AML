@@ -10,6 +10,36 @@ BEATAML_DIR = os.environ.get("MOSAIC_BEATAML_DIR", os.path.join(REPO, "data", "e
 TCGA_DIR = os.environ.get("MOSAIC_TCGA_DIR", os.path.join(os.path.dirname(REPO), "tcga_laml"))
 TARGET_DIR = os.environ.get("MOSAIC_TARGET_DIR", os.path.join(os.path.dirname(REPO), "target_aml"))   # TARGET-AML (children); build_target.py downloads it from the GDC
 AMLCG_DIR = os.environ.get("MOSAIC_AMLCG_DIR", os.path.join(os.path.dirname(REPO), "amlcg_gse146173"))   # AMLCG (246 adults, GEO GSE146173); build_amlcg.py downloads it from GEO
+LEUCEGENE_DIR = os.environ.get("MOSAIC_LEUCEGENE_DIR", os.path.join(os.path.dirname(REPO), "leucegene_gse232130"))   # Leucegene (691 AML, GEO GSE232130); build_leucegene.py downloads it
+
+
+def one_row_per_child(cases, mask):
+    """TARGET-AML lists a few children twice, as a TARGET-20 case and again as a TARGET-21 (induction-failure sub-study) case: one patient code, the same age and
+    karyotype, a different sample. Counting both counts the child twice. This keeps one row per patient code among the rows of `mask`, the TARGET-20 one
+    where the child has both (cases are TARGET-<study>-<patient>)."""
+    cases = np.asarray(cases).astype(str)
+    keep, seen = np.zeros(len(cases), bool), set()
+    for i in sorted(np.where(np.asarray(mask, bool))[0], key=lambda i: (cases[i].split("-")[2], cases[i].split("-")[1])):
+        code = cases[i].split("-")[2]
+        if code not in seen:
+            seen.add(code)
+            keep[i] = True
+    return keep
+
+
+def signature_sha(pkg, name):
+    """One fusion signature of the caller file and what it reads, as a hash. A figure measured on that signature stays true of the shipped one as long as
+    this does not change (the other signatures can be retrained)."""
+    import hashlib
+    m = pkg["models"][name]
+    h = hashlib.sha256()
+    h.update(repr([list(map(str, pkg["genes_ens"])), list(pkg.get("arm_names") or []),
+                   sorted((str(k), [int(i) for i in v]) for k, v in (pkg.get("arm_to_idx") or {}).items()),
+                   sorted((str(k), [str(g) for g in v]) for k, v in (pkg.get("fusion_modules") or {}).items())]).encode())
+    for k in ("coef", "mu", "sd", "ref_med"):
+        h.update(np.asarray(m[k], np.float32).tobytes())
+    h.update(np.array([m["intercept"], m["platt_a"], m["platt_b"]], np.float64).tobytes())
+    return h.hexdigest()
 
 
 def load_ba():
@@ -123,21 +153,29 @@ def committed_profile(y, s, target=0.95, z=1.96):
     return out
 
 
+# The cut-off each fusion signature is counted at, in every cohort. The complex signature is never called by the report (it has a word ceiling), so its old call
+# cut-off of 0.55 meant nothing to a user; it is counted where the report first rates it, 20% ("possible"), a band fixed before TARGET-AML was looked at. Its
+# numbers at 50% ("likely") are printed beside it in the plan.
+FUSION_CUT = {"t15_17": 0.45, "inv16": 0.50, "t8_21": 0.50, "kmt2a": 0.50, "complex_or_del7": 0.20}
+
+
 def fusion_heldout():
-    """The fusion signatures' probabilities for TCGA-LAML and TARGET-AML, from copies of the shipped caller built WITHOUT the cohort being scored
-    (train_fusion_pooled.py writes them). The shipped caller itself was trained on both cohorts, so its own scores of them would be in-sample.
+    """The fusion signatures' probabilities for TCGA-LAML, TARGET-AML and Leucegene, from copies of the shipped caller built WITHOUT the cohort being scored
+    (train_fusion_pooled.py writes them). The shipped caller itself was trained on these cohorts, so its own scores of them would be in-sample.
     Returns None when the shipped caller is version 2 (BeatAML only: scoring both cohorts with it is already out-of-sample).
     Rows are positions in tcga.npz / target.npz (a child's normal marrow shares the case id, so ids alone do not identify a row)."""
     import pickle
     with open(os.path.join(PIPELINE, "bulk_fusion_caller.pkl"), "rb") as f:
         version = str(pickle.load(f).get("version", ""))
-    if not version.startswith("3"):
+    if not version.startswith(("3", "4")):
         return None
-    path = os.path.join(D, "fusion_v3_scores.npz")
+    path = os.path.join(D, "fusion_v%s_scores.npz" % version.split(".")[0])
     if not os.path.exists(path):
         raise SystemExit("bulk_fusion_caller.pkl is version %s: run train_fusion_pooled.py first (it writes %s)" % (version, path))
     z = np.load(path, allow_pickle=True)
     out = {"version": version, "names": [str(n) for n in z["names"]], "cut": np.array(z["cut"], float)}
-    for key in ("tcga", "target"):
+    for key in ("tcga", "target", "leucegene"):
+        if key + "_P" not in z.files:
+            continue
         out[key] = {k: z[key + "_" + k] for k in ("P", "ids", "fus", "rows")}
     return out
