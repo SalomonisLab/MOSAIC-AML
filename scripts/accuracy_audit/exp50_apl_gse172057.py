@@ -30,6 +30,7 @@ Usage (from scripts/accuracy_audit, with the audit environment):
 import io
 import json
 import os
+import pickle
 import sys
 import tempfile
 
@@ -38,7 +39,7 @@ sys.path.insert(0, HERE)
 import numpy as np
 import pandas as pd
 
-from lib_acc import PIPELINE, wilson_lower, wilson_upper, one_row_per_child
+from lib_acc import PIPELINE, wilson_lower, wilson_upper, one_row_per_child, signature_sha
 
 sys.path.insert(0, PIPELINE)
 import bulk_fusion_gate_layer as FG
@@ -84,7 +85,9 @@ def main(path):
                 failed.append([c, why])
             probs.append(p)
     probs = np.array(probs, float)
-    out = {"cohort": "GSE172057 (323 APL, bone-marrow mononuclear cells, TPM)", "cut_off": FOUND, "not_scored": failed,
+    with open(os.path.join(PIPELINE, "bulk_fusion_caller.pkl"), "rb") as fh:
+        signature = signature_sha(pickle.load(fh), "t15_17")             # added later: make_evidence.py checks the shipped APL signature is still this one
+    out = {"cohort": "GSE172057 (323 APL, bone-marrow mononuclear cells, TPM)", "apl_signature_sha256": signature, "cut_off": FOUND, "not_scored": failed,
            "read_as": sorted(set(scales)), "lowest_gene_overlap": min(o for o in overlaps if o is not None),
            "recall": rate(int((probs >= FOUND).sum()), len(probs)),
            "for_information_only": {"at_%.2f" % t: int((probs >= t).sum()) for t in INFO},

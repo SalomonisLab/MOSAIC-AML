@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedGroupKFold
-from lib_acc import D, REPO, PIPELINE, auroc, fusion_heldout
+from lib_acc import D, REPO, PIPELINE, auroc, fusion_heldout, signature_sha
 
 LIKELY, POSSIBLE = 0.5, 0.2
 OUT_JSON = os.path.join(REPO, "deliverables", "accuracy_evidence.json")
@@ -140,7 +140,7 @@ def signature_record(truth, prob, call):
 
 
 fusions = {n: {"label": LABEL[n], **signature_record(F[:, j], P[:, j], CALL[:, j])} for j, n in enumerate(names)}
-if HELD and "leucegene" in HELD:                                              # a fifth cohort, adults; its rows are specimens
+if HELD and "leucegene" in HELD:                                              # a fifth cohort; its rows are specimens
     LP, LF = np.array(HELD["leucegene"]["P"], float), np.array(HELD["leucegene"]["fus"], float)
     for j, n in enumerate(names):
         fusions[n]["leucegene"] = signature_record(LF[:, j], LP[:, j], LP[:, j] >= HELD["cut"][j])
@@ -173,6 +173,19 @@ amlcg_words = ({w: {"rows": A32["mutation_words"][w]["rows"], "mutated": A32["mu
 
 with open(os.path.join(PIPELINE, "bulk_fusion_caller.pkl"), "rb") as fh:
     CALLER = pickle.load(fh)
+
+# ---- APL patients only (GSE172057, exp50_apl_gse172057.py): how many the APL screen misses. Every patient in it has APL, so it says nothing about false alarms ----
+A50 = _results("exp50_apl_gse172057.json")
+if A50:
+    if A50["apl_signature_sha256"] != signature_sha(CALLER, "t15_17"):
+        raise SystemExit("results/exp50_apl_gse172057.json was measured on another APL signature: run exp50_apl_gse172057.py again")
+    rec = A50["recall"]
+    fusions["t15_17"]["apl_series"] = {
+        "name": "GSE172057", "patients": rec["of"], "found": rec["found"], "recall_ci": [round(rec["low"], 4), round(rec["high"], 4)],
+        "found_rated_likely": A50["for_information_only"]["at_0.50"], "found_rated_possible_or_more": A50["for_information_only"]["at_0.20"],
+        "how": "Bone-marrow mononuclear cells of adults aged 18 to 65 with APL (Shanghai, mostly of the APL2012 trial), TPM, each scored as an upload by the app's own reader and "
+               "caller at the APL cut-off (0.45); the series' protocol says blasts were over 80% after Ficoll enrichment. No signature was built on them. Every patient has APL, "
+               "so this says nothing about false alarms."}
 sha = lambda f: hashlib.sha256(open(os.path.join(PIPELINE, f), "rb").read()).hexdigest()
 # the external calibration is text: hash it with normalised line endings so a Windows checkout and a Linux one agree
 sha_text = lambda path: hashlib.sha256(open(path, "rb").read().replace(b"\r\n", b"\n")).hexdigest()
@@ -230,6 +243,8 @@ slim = {
                             for k in ("likely", "possible", "unlikely")} for tag in ("cv", "external")},
     "fusions": {n: {"tcga": record(f), "target": record(f["target"]) if f.get("target") else None} for n, f in fusions.items()},
 }
+if "apl_series" in fusions["t15_17"]:
+    slim["fusions"]["t15_17"]["aplSeries"] = {k: fusions["t15_17"]["apl_series"][k] for k in ("name", "patients", "found")}
 if HELD and "leucegene" in HELD:
     slim["leucegene"] = {"name": "Leucegene", "specimens": evidence["cohort_leucegene"]["specimens"]}
     for n, f in fusions.items():

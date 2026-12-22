@@ -1,5 +1,6 @@
 {
  "cohort": "GSE172057 (323 APL, bone-marrow mononuclear cells, TPM)",
+ "apl_signature_sha256": "35a3a9a7e2a1c1a8de7185e6d09325a9201e6f2f21a15b86c9af064c1b8bdb9d",
  "cut_off": 0.45,
  "not_scored": [],
  "read_as": [

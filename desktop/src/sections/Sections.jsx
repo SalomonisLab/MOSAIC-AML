@@ -324,12 +324,22 @@ function recordTitle(name, c, unit, direct) {
 // What a fusion signature did on patients it was never built on: how many real cases it found and how many false alarms it raised.
 // A cohort the shipped signature was trained on is scored by a copy built without it; AMLCG trained nothing, so the shipped signature
 // scored it directly. Every cohort is listed (adults and children); a cohort with no cases says so rather than leaving a gap.
+// APL also has a much larger series made of APL patients only: it shows how many are missed and nothing about false alarms.
 function FusionRecord({ ev }) {
+  const apl = ev.aplSeries;
   return (
     <div className="small" data-fusion-evidence>
       {fusionCohorts(ev).map(([name, c, unit]) => c
         ? <div key={name} title={recordTitle(name, c, unit, c === ev.amlcg)}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
         : <div key={name}>{name}: no cases</div>)}
+      {apl && (
+        <>
+          <div title={`Checked on ${apl.patients} APL patients of the ${apl.name} series (adults aged 18 to 65; bone-marrow cells, over 80% blasts by the series' protocol), a set no signature was built on: it found ${apl.found}. Every patient in it has APL, so it says nothing about false alarms, nor how often APL is missed in samples with fewer blasts.`}>
+            {apl.name} (APL patients only): found {apl.found} of {apl.patients}
+          </div>
+          <div>About 1 in {Math.round(apl.patients / Math.max(apl.patients - apl.found, 1))} APL patients is not flagged: this screen does not rule APL out.</div>
+        </>
+      )}
     </div>
   );
 }

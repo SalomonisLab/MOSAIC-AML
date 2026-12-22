@@ -45,6 +45,11 @@ test("accuracy evidence: the quoted numbers are the ones in the full record", ()
     assert.deepEqual(VALIDATION.fusions[name].leucegene, slim(f.leucegene), `${name} Leucegene`);
   }
   assert.deepEqual(VALIDATION.leucegene, { name: evidence.cohort_leucegene.name, specimens: evidence.cohort_leucegene.specimens });
+  // the APL-only series is quoted as measured, on the APL row alone
+  const series = evidence.fusions.t15_17.apl_series;
+  assert.deepEqual(VALIDATION.fusions.t15_17.aplSeries, { name: series.name, patients: series.patients, found: series.found });
+  assert.ok(series.found <= series.patients && series.found_rated_likely <= series.found_rated_possible_or_more, "counts are possible");
+  assert.deepEqual(Object.entries(VALIDATION.fusions).filter(([, f]) => f.aplSeries).map(([name]) => name), ["t15_17"]);
   if (evidence.cohort_children) assert.deepEqual(VALIDATION.children, { name: evidence.cohort_children.name, patients: evidence.cohort_children.patients });
   else assert.equal(VALIDATION.children, undefined);
   assert.deepEqual(Object.keys(VALIDATION.fusions).sort(), Object.keys(evidence.fusions).sort());

@@ -10,7 +10,8 @@ Recipe, fixed before the evidence was computed:
     protocol, so its 1,545 children carry no information about APL against other AML and only move the prior (the first full run used them as negatives: the held-out
     adults' ranking was the same, AUROC 0.969 against 0.970, but recall at the same cut-off fell from 14 of 15 to 11 of 15). APL is trained on the adult cohorts only.
   * Leucegene (691 AML specimens, added in version 4) trains the t(8;21) and KMT2A signatures, and no others; the other three are exactly version 3's.
-    With it, APL and inv(16) found no more of the cases of the cohorts held out, and inv(16) found two BeatAML cases fewer out of fold (exp45, exp47). The
+    With it, APL found no more of the cases of the cohorts held out, and inv(16) found one more child (155 against 154, the same 4 false alarms) but two
+    BeatAML cases fewer out of fold (exp45, exp47). The
     complex-karyotype signature found about half of the children's cases with it instead of under a third, but raised about twice the false alarms (71 among
     1,365, against 34) and was then right less often than answering "no" for every child; it was left out after those results were seen (a choice made on them).
   * panel: the v2 panel (as far as the 17,912 shared genes allow) plus RUNX1T1; features from the runtime's own code path (bulk_fusion_gate_layer).

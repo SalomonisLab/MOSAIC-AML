@@ -1,0 +1,11 @@
+1. BALANCED ACCURACY, children each once (held-out copies, each signature at its own cut-off)
+   inv(16)       found 154 of 168, false alarms   4 of 1314 | balanced accuracy 95.7% (93.4 to 97.6)
+   t(8;21)       found 201 of 211, false alarms  10 of 1271 | balanced accuracy 97.2% (95.7 to 98.6)
+   KMT2A         found 275 of 313, false alarms  44 of 1169 | balanced accuracy 92.0% (90.1 to 93.9)
+   Complex / -7  found  34 of 119, false alarms  34 of 1365 | balanced accuracy 63.0% (59.1 to 67.2)
+2. THE SAME CHILDREN GIVEN AS TPM (held-out copies built without TARGET-AML; counts, then TPM)
+gene lengths from GENCODE v36 exons: 17841 of 17912 shared genes have one
+   inv(16)       found 154 of 168 as counts, 154 as TPM | false alarms   4 as counts,   4 as TPM
+   t(8;21)       found 201 of 211 as counts, 202 as TPM | false alarms  10 as counts,  10 as TPM
+   KMT2A         found 275 of 313 as counts, 266 as TPM | false alarms  44 as counts,  41 as TPM
+   Complex / -7  found  34 of 119 as counts,  34 as TPM | false alarms  34 as counts,  35 as TPM

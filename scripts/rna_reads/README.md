@@ -94,8 +94,8 @@ cross-fitted by donor, 5 folds and 5 seeds; each category at the screen's own cu
 |---|---|---|---|---|---|
 | PML::RARA | 17 | 15, 1 | 15, 1 | 15 of 17, 1 of 434 | 0.0342 to 0.0378 |
 | CBFB::MYH11 | 27 | 25, 0 | 25, 0 | 25 of 27, 0 of 424 | 0.0326 to 0.0293 |
-| RUNX1::RUNX1T1 | 13 | 9, 0 | 9, 0 | 9 of 13, 0 of 438 | 0.0567 to 0.0566 |
-| KMT2A | 26 | 24, 0 | 25, 0 | 25 of 26, 0 of 425 | 0.0362 to 0.0298 |
+| RUNX1::RUNX1T1 | 13 | 9, 0 | 9, 0 | 9 of 13, 0 of 438 | 0.0472 to 0.0471 |
+| KMT2A | 26 | 24, 0 | 25, 0 | 25 of 26, 0 of 425 | 0.0357 to 0.0295 |
 
 The only count that moves is KMT2A (24 to 25 found). On the mutation table's KMT2A fusion row, found goes from 23 to 25 of 26, real mutations rated unlikely from 3 to 1,
 false alarms stay at 2, log-loss 0.0499 to 0.0325. The PML::RARA log-loss rises because one specimen the label does not call has a PML exon 6 to RARA exon 3 junction in

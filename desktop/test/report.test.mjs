@@ -1286,13 +1286,16 @@ test("Fusion screen: each signature quotes what it did on TCGA-LAML; the single-
   assert.match(page, /AMLCG: found 13 of 13, 1 false alarm(?!s)/);                                  // KMT2A
   assert.match(page, /AMLCG: found 14 of 37, 2 false alarms/);                                      // complex karyotype: fewer than half found
   assert.match(page, /PML::RARA \(t\(15;17\) APL\)[^]*?TCGA-LAML: found 14 of 15, 0 false alarms TARGET-AML: no cases AMLCG: no cases Leucegene: found 29 of 30, 0 false alarms/);   // APL: two of the later cohorts have none
+  // APL patients only (GSE172057): how many are missed, said in the row itself
+  assert.match(page, /GSE172057 \(APL patients only\): found 290 of 323 About 1 in 10 APL patients is not flagged: this screen does not rule APL out\./);
+  assert.equal(page.split("does not rule APL out").length - 1, 1);                                    // on the APL row alone
   // the fifth cohort (Leucegene: 691 specimens, public GEO series GSE232130), by copies built without it
   assert.match(page, /Leucegene: found 32 of 32, 0 false alarms/);                                  // inv(16)
   assert.match(page, /Leucegene: found 20 of 20, 1 false alarm(?!s)/);                              // t(8;21)
   assert.match(page, /Leucegene: found 43 of 49, 1 false alarm(?!s)/);                              // KMT2A
   assert.match(page, /Leucegene: found 97 of 120, 40 false alarms/);                                // complex karyotype
   const sc = text(await render("Mutations", { report: fusionReport(rows, { experimental_unvalidated_on_scrna: true }), showAll: true }));
-  assert.doesNotMatch(sc, /TCGA-LAML/);
+  assert.doesNotMatch(sc, /TCGA-LAML|GSE172057/);
 });
 
 test("Fusion screen: a line's hover says how many of the flagged patients were right and what always answering no would score", async () => {

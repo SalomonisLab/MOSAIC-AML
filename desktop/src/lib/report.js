@@ -238,7 +238,7 @@ export function fusionVerdictOf(p) {
 }
 
 // Signatures that never carry the word "likely". Complex karyotype / -7 / del(7q) is only partly visible in expression (in children, copies
-// built without them find about half of the cases, and about half of the patients they flag have it), so it tops out at "possible". The engine writes the ceiling into each row (word_ceiling); this list
+// built without them find under a third of the cases, and half of the patients they flag have it), so it tops out at "possible". The engine writes the ceiling into each row (word_ceiling); this list
 // covers reports made before it did.
 export const FUSION_WORD_CEILING = { complex_or_del7: "possible" };
 export function cappedAtPossible(p) {

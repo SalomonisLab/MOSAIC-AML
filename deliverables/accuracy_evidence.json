@@ -1057,7 +1057,19 @@
     "auroc": 1.0
    },
    "target": null,
-   "amlcg": null
+   "amlcg": null,
+   "apl_series": {
+    "name": "GSE172057",
+    "patients": 323,
+    "found": 290,
+    "recall_ci": [
+     0.86,
+     0.9263
+    ],
+    "found_rated_likely": 288,
+    "found_rated_possible_or_more": 306,
+    "how": "Bone-marrow mononuclear cells of adults aged 18 to 65 with APL (Shanghai, mostly of the APL2012 trial), TPM, each scored as an upload by the app's own reader and caller at the APL cut-off (0.45); the series' protocol says blasts were over 80% after Ficoll enrichment. No signature was built on them. Every patient has APL, so this says nothing about false alarms."
+   }
   },
   "inv16": {
    "label": "CBFB::MYH11 (inv(16))",

@@ -27,6 +27,21 @@ def one_row_per_child(cases, mask):
     return keep
 
 
+def signature_sha(pkg, name):
+    """One fusion signature of the caller file and what it reads, as a hash. A figure measured on that signature stays true of the shipped one as long as
+    this does not change (the other signatures can be retrained)."""
+    import hashlib
+    m = pkg["models"][name]
+    h = hashlib.sha256()
+    h.update(repr([list(map(str, pkg["genes_ens"])), list(pkg.get("arm_names") or []),
+                   sorted((str(k), [int(i) for i in v]) for k, v in (pkg.get("arm_to_idx") or {}).items()),
+                   sorted((str(k), [str(g) for g in v]) for k, v in (pkg.get("fusion_modules") or {}).items())]).encode())
+    for k in ("coef", "mu", "sd", "ref_med"):
+        h.update(np.asarray(m[k], np.float32).tobytes())
+    h.update(np.array([m["intercept"], m["platt_a"], m["platt_b"]], np.float64).tobytes())
+    return h.hexdigest()
+
+
 def load_ba():
     z = np.load(os.path.join(D, "ba.npz"), allow_pickle=True)
     return dict(X=z["X"], L=z["L"], samples=z["samples"].astype(str), subjects=z["subjects"].astype(str),

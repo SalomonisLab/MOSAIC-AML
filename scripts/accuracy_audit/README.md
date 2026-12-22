@@ -61,7 +61,8 @@ next to the shipped ones (mean 0.8230 on both, largest difference 0.0005). Look 
 | `build_leucegene.py`, `build_leucegene_ext.py`, `score_leucegene.py` | Leucegene (691 AML specimens of 656 patients, GEO GSE232130): counts and labels, the matrix on the shared genes, and the shipped models scored as they are |
 | `exp39_leucegene.py`, `exp40` to `exp44` | the shipped models on Leucegene (rules written first), and whether a mutation's yes/no cut-off or a batch reference carries over to a new cohort (section 16 of the plan) |
 | `build_target_pb.py`, `exp45_fusion_v4.py`, `exp46_blood_children.py`, `exp47_v4_changes.py`, `exp45_fusion_v4_lib.py` | version 4 of the fusion caller: the pre-registered test with Leucegene added, the pre-registered test on 282 children with blood-only TARGET RNA-seq, and the side-by-side with version 3 on every cohort (section 16) |
-| `exp50_apl_gse172057.py` | the APL signature on 323 APL patients of another laboratory (GEO GSE172057), with its false alarms on patients without APL; rules written before scoring (section 16). Takes the series' TPM file as its argument |
+| `exp50_apl_gse172057.py` | the APL signature on 323 APL patients of another laboratory (GEO GSE172057), with its false alarms on patients without APL; rules written before scoring (section 16). Takes the series' TPM file as its argument. `make_evidence.py` quotes its count on the report's APL row and refuses it if the shipped APL signature is no longer the one it measured |
+| `exp52_v4_record_checks.py` | the balanced accuracy of the children with patient-bootstrap intervals (version 4), and the same held-out copies given the children's counts as TPM, with GENCODE v36 gene lengths (section 16); downloads the GENCODE annotation (about 40 MB) |
 | `exp1`..`exp12` | the experiments in the plan (`run_experiments.sh` lists them in order); `models_acc.py` holds the model families, `lib_acc.py` the shared helpers |
 | `results/` | what each experiment printed, kept so the plan's numbers can be checked without rerunning |
 
@@ -73,7 +74,7 @@ der(7) as del(7); `pipeline/karyotype_labels.py` replaces it, section 8 of the p
 version 2 caller: their files in `results/` are version 2 outputs, and run against version 3 they would print in-sample numbers under that title. `exp18` to `exp30`, the evidence record and the figures were rebuilt for version 3 and the corrected
 labels. Scoring TCGA-LAML or TARGET-AML with the shipped caller itself is in-sample for version 3: use `data/fusion_v3_scores.npz` (`lib_acc.fusion_heldout()`). Version 2's scores (`data/target_scores.npz`, `data/tcga_fusion_gate_scores.npz`) were written by
 `score_target.py` and `score_tcga_fusion_gate.py` when `pipeline/` was at tag v0.2.4; `exp30` needs them (to make them again, run those two scripts against the pipeline folder as it is at that tag).
-Version 4 (section 16) adds Leucegene to three signatures: its held-out scores are `data/fusion_v4_scores.npz`; `exp29` and `exp30` print version 3 numbers (`exp30` reads `data/fusion_v3_scores.npz`, made by the version 3 trainer at tag v0.2.11).
+Version 4 (section 16) adds Leucegene to the t(8;21) and KMT2A signatures: its held-out scores are `data/fusion_v4_scores.npz`; `exp29` and `exp30` print version 3 numbers (`exp30` reads `data/fusion_v3_scores.npz`, made by the version 3 trainer at tag v0.2.11).
 
 ## When a model changes
 
@@ -83,7 +84,7 @@ Version 4 (section 16) adds Leucegene to three signatures: its held-out scores a
 
 ## Limits to keep in mind
 
-* TCGA-LAML has 151 patients. A signature that finds 10 of 10 has a 95% interval of 72% to 100%; the figures draw it. TARGET-AML (children and young adults, 1,546 patients, 7% of them 18 to 30) is the larger test, but it is a different age group and its RNA-seq protocol may differ. BeatAML's 671 rows are specimens from 613 donors.
+* TCGA-LAML has 151 patients. A signature that finds 10 of 10 has a 95% interval of 72% to 100%; the figures draw it. TARGET-AML (children and young adults, 1,536 patients, each counted once, 7% of them 18 to 30) is the larger test, but it is a different age group and its RNA-seq protocol may differ. BeatAML's 671 rows are specimens from 613 donors.
 * Every figure is printed beside the share of real cases it finds and beside what answering the same every time would score; read the two together.
 * BeatAML labels belong to the patient's diagnosis, but the RNA belongs to the specimen: a remission specimen carries the label and not the leukaemia. Round 2 reports both all specimens and "eligible" ones (not remission, bone-marrow blasts not known to be under 20%; clinical metadata only, no model output).
 * TCGA labels are the cohort's own calls: mutations from older exome calling, fusions from cytogenetics text. Some "false alarms" may be

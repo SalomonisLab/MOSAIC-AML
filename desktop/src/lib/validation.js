@@ -82,6 +82,11 @@ export const VALIDATION = {
         "accuracy_if_never_present": 0.9007
       },
       "target": null,
+      "aplSeries": {
+        "name": "GSE172057",
+        "patients": 323,
+        "found": 290
+      },
       "leucegene": {
         "patients": 688,
         "positives": 30,
