@@ -13,6 +13,20 @@ AMLCG_DIR = os.environ.get("MOSAIC_AMLCG_DIR", os.path.join(os.path.dirname(REPO
 LEUCEGENE_DIR = os.environ.get("MOSAIC_LEUCEGENE_DIR", os.path.join(os.path.dirname(REPO), "leucegene_gse232130"))   # Leucegene (691 AML, GEO GSE232130); build_leucegene.py downloads it
 
 
+def one_row_per_child(cases, mask):
+    """TARGET-AML lists a few children twice, as a TARGET-20 case and again as a TARGET-21 (induction-failure sub-study) case: one patient code, the same age and
+    karyotype, a different sample. Counting both counts the child twice. This keeps one row per patient code among the rows of `mask`, the TARGET-20 one
+    where the child has both (cases are TARGET-<study>-<patient>)."""
+    cases = np.asarray(cases).astype(str)
+    keep, seen = np.zeros(len(cases), bool), set()
+    for i in sorted(np.where(np.asarray(mask, bool))[0], key=lambda i: (cases[i].split("-")[2], cases[i].split("-")[1])):
+        code = cases[i].split("-")[2]
+        if code not in seen:
+            seen.add(code)
+            keep[i] = True
+    return keep
+
+
 def load_ba():
     z = np.load(os.path.join(D, "ba.npz"), allow_pickle=True)
     return dict(X=z["X"], L=z["L"], samples=z["samples"].astype(str), subjects=z["subjects"].astype(str),

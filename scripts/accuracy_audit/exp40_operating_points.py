@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np, pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedGroupKFold
-from lib_acc import D, REPO, PIPELINE, wilson_lower, wilson_upper, auroc
+from lib_acc import D, REPO, PIPELINE, wilson_lower, wilson_upper, auroc, one_row_per_child
 
 LOCAL = os.path.join(HERE, "data")                       # the AMLCG and Leucegene caches of this worktree
 spec = importlib.util.spec_from_file_location("calibration_utils", os.path.join(PIPELINE, "amlmm", "calibration_utils.py"))
@@ -105,7 +105,7 @@ def cohorts(g, cats):
     out.append(("TCGA-LAML", "adults", of_scores(os.path.join(D, "tcga_shipped_scores.npz"), cats)(rows).max(1), L[rows].max(1).astype(int)))
     tg = np.load(os.path.join(D, "target.npz"), allow_pickle=True)
     if "lab_" + g in tg.files:
-        y = tg["lab_" + g]; rows = np.where((tg["kind"] == "tumour") & np.isfinite(y))[0]
+        y = tg["lab_" + g]; rows = np.where(one_row_per_child(tg["cases"], (tg["kind"] == "tumour") & np.isfinite(y)))[0]
         ts = np.load(os.path.join(D, "target_scores.npz"), allow_pickle=True)
         assert list(ts["cases"].astype(str)) == list(tg["cases"].astype(str)), "TARGET scores and labels are not in the same order"
         out.append(("TARGET-AML", "children", of_scores(os.path.join(D, "target_scores.npz"), cats)(rows).max(1), y[rows].astype(int)))
