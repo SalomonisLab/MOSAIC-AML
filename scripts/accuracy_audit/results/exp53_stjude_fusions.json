@@ -1,0 +1,314 @@
+{
+ "not_counted": "the expression file is ComBat-corrected log2 CPM, corrected together with TARGET-AML, which the signatures trained on (ACCURACY_PLAN.md section 17)",
+ "cohort": "St. Jude pediatric AML (cBioPortal aml_stjude_2024), diagnosis, not TARGET",
+ "scored": 596,
+ "cut_offs": {
+  "t15_17": 0.45,
+  "inv16": 0.5,
+  "t8_21": 0.5,
+  "kmt2a": 0.5,
+  "complex_or_del7": 0.2
+ },
+ "signature_sha256": {
+  "t15_17": "35a3a9a7e2a1c1a8de7185e6d09325a9201e6f2f21a15b86c9af064c1b8bdb9d",
+  "inv16": "9f66c419b1c5a6dc468b2b7057454ab932e14e37b5129bff0ae40cdfa5f70dc5",
+  "t8_21": "1308905d9b630f013c1d7280601e519e98f6a0cb83622dc8217c71fc36d08a9d",
+  "kmt2a": "6adb9879d2c6a23f83e8715bccd64abb68a6261ca95c6a67ceebb7102551bb03",
+  "complex_or_del7": "b10221832061a7e7330b643bce7d6160c98ce01f1b4e595ca92d7f3dc12cfdce"
+ },
+ "signatures": {
+  "t15_17": {
+   "cases": 3,
+   "non_cases": 593,
+   "left_out": 0,
+   "v4": {
+    "found": 3,
+    "false_alarms": 1,
+    "not_scored": 0,
+    "recall": 1.0,
+    "recall_95": [
+     0.4384939195509822,
+     1.0
+    ],
+    "precision": 0.75,
+    "precision_95": [
+     0.30063605244263664,
+     0.9544139373553637
+    ],
+    "accuracy": 0.9983221476510067,
+    "accuracy_if_never": 0.9949664429530202,
+    "auroc": 1.0,
+    "rated_likely": {
+     "real": 3,
+     "false": 1
+    },
+    "rated_possible_or_more": {
+     "real": 3,
+     "false": 1
+    }
+   },
+   "v3": {
+    "found": 3,
+    "false_alarms": 1,
+    "not_scored": 0,
+    "recall": 1.0,
+    "recall_95": [
+     0.4384939195509822,
+     1.0
+    ],
+    "precision": 0.75,
+    "precision_95": [
+     0.30063605244263664,
+     0.9544139373553637
+    ],
+    "accuracy": 0.9983221476510067,
+    "accuracy_if_never": 0.9949664429530202,
+    "auroc": 1.0,
+    "rated_likely": {
+     "real": 3,
+     "false": 1
+    },
+    "rated_possible_or_more": {
+     "real": 3,
+     "false": 1
+    }
+   }
+  },
+  "inv16": {
+   "cases": 60,
+   "non_cases": 534,
+   "left_out": 2,
+   "v4": {
+    "found": 60,
+    "false_alarms": 0,
+    "not_scored": 0,
+    "recall": 1.0,
+    "recall_95": [
+     0.939826069522067,
+     1.0
+    ],
+    "precision": 1.0,
+    "precision_95": [
+     0.939826069522067,
+     1.0
+    ],
+    "accuracy": 1.0,
+    "accuracy_if_never": 0.898989898989899,
+    "auroc": 1.0,
+    "rated_likely": {
+     "real": 60,
+     "false": 0
+    },
+    "rated_possible_or_more": {
+     "real": 60,
+     "false": 0
+    }
+   },
+   "v3": {
+    "found": 60,
+    "false_alarms": 0,
+    "not_scored": 0,
+    "recall": 1.0,
+    "recall_95": [
+     0.939826069522067,
+     1.0
+    ],
+    "precision": 1.0,
+    "precision_95": [
+     0.939826069522067,
+     1.0
+    ],
+    "accuracy": 1.0,
+    "accuracy_if_never": 0.898989898989899,
+    "auroc": 1.0,
+    "rated_likely": {
+     "real": 60,
+     "false": 0
+    },
+    "rated_possible_or_more": {
+     "real": 60,
+     "false": 0
+    }
+   }
+  },
+  "t8_21": {
+   "cases": 74,
+   "non_cases": 520,
+   "left_out": 2,
+   "v4": {
+    "found": 72,
+    "false_alarms": 1,
+    "not_scored": 0,
+    "recall": 0.972972972972973,
+    "recall_95": [
+     0.9067052877834563,
+     0.9925568034376904
+    ],
+    "precision": 0.9863013698630136,
+    "precision_95": [
+     0.9264008673087267,
+     0.9975778109072395
+    ],
+    "accuracy": 0.9949494949494949,
+    "accuracy_if_never": 0.8754208754208754,
+    "auroc": 0.9998960498960499,
+    "rated_likely": {
+     "real": 72,
+     "false": 1
+    },
+    "rated_possible_or_more": {
+     "real": 74,
+     "false": 4
+    }
+   },
+   "v3": {
+    "found": 72,
+    "false_alarms": 1,
+    "not_scored": 0,
+    "recall": 0.972972972972973,
+    "recall_95": [
+     0.9067052877834563,
+     0.9925568034376904
+    ],
+    "precision": 0.9863013698630136,
+    "precision_95": [
+     0.9264008673087267,
+     0.9975778109072395
+    ],
+    "accuracy": 0.9949494949494949,
+    "accuracy_if_never": 0.8754208754208754,
+    "auroc": 0.9999220374220374,
+    "rated_likely": {
+     "real": 72,
+     "false": 1
+    },
+    "rated_possible_or_more": {
+     "real": 74,
+     "false": 5
+    }
+   }
+  },
+  "kmt2a": {
+   "cases": 120,
+   "non_cases": 476,
+   "left_out": 0,
+   "v4": {
+    "found": 113,
+    "false_alarms": 1,
+    "not_scored": 0,
+    "recall": 0.9416666666666667,
+    "recall_95": [
+     0.8844727405319686,
+     0.9714593533686271
+    ],
+    "precision": 0.9912280701754386,
+    "precision_95": [
+     0.9519784746833306,
+     0.9984498969613177
+    ],
+    "accuracy": 0.9865771812080537,
+    "accuracy_if_never": 0.7986577181208054,
+    "auroc": 0.9983193277310924,
+    "rated_likely": {
+     "real": 113,
+     "false": 1
+    },
+    "rated_possible_or_more": {
+     "real": 118,
+     "false": 5
+    }
+   },
+   "v3": {
+    "found": 112,
+    "false_alarms": 1,
+    "not_scored": 0,
+    "recall": 0.9333333333333333,
+    "recall_95": [
+     0.8739473292228184,
+     0.9658351025287094
+    ],
+    "precision": 0.9911504424778761,
+    "precision_95": [
+     0.9515679439394749,
+     0.9984361641863982
+    ],
+    "accuracy": 0.9848993288590604,
+    "accuracy_if_never": 0.7986577181208054,
+    "auroc": 0.9986344537815126,
+    "rated_likely": {
+     "real": 112,
+     "false": 1
+    },
+    "rated_possible_or_more": {
+     "real": 118,
+     "false": 4
+    }
+   }
+  },
+  "complex_or_del7": {
+   "cases": 56,
+   "non_cases": 492,
+   "left_out": 48,
+   "v4": {
+    "found": 35,
+    "false_alarms": 44,
+    "not_scored": 0,
+    "recall": 0.625,
+    "recall_95": [
+     0.49405126034489305,
+     0.7398997035330781
+    ],
+    "precision": 0.4430379746835443,
+    "precision_95": [
+     0.33867609150989586,
+     0.5526828392688433
+    ],
+    "accuracy": 0.8813868613138686,
+    "accuracy_if_never": 0.8978102189781022,
+    "auroc": 0.8747277874564461,
+    "rated_likely": {
+     "real": 24,
+     "false": 14
+    },
+    "rated_possible_or_more": {
+     "real": 35,
+     "false": 44
+    }
+   },
+   "v3": {
+    "found": 35,
+    "false_alarms": 44,
+    "not_scored": 0,
+    "recall": 0.625,
+    "recall_95": [
+     0.49405126034489305,
+     0.7398997035330781
+    ],
+    "precision": 0.4430379746835443,
+    "precision_95": [
+     0.33867609150989586,
+     0.5526828392688433
+    ],
+    "accuracy": 0.8813868613138686,
+    "accuracy_if_never": 0.8978102189781022,
+    "auroc": 0.8747277874564461,
+    "rated_likely": {
+     "real": 24,
+     "false": 14
+    },
+    "rated_possible_or_more": {
+     "real": 35,
+     "false": 44
+    }
+   }
+  }
+ },
+ "kmt2a_rule": {
+  "enough_cases": true,
+  "both_lower_bounds_90": false
+ },
+ "healthy_vs_aml_check": {
+  "indeterminate": 2,
+  "not_excluded": 594
+ }
+}

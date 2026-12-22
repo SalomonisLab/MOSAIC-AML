@@ -1,6 +1,6 @@
 # MOSAIC-AML accuracy: where 95% holds, where it cannot, and how to get further
 
-Measured 2026-12-20 and 21 (section 9, the patient's RNA reads, section 10, reads across fusion junctions, section 11, missense and in-frame changes in the reads, section 12, public hotspot alleles and the FLT3 I836 deletion, section 13, CBL and SMC1A rated by the reads alone, section 14, a fourth cohort (AMLCG), section 15, healthy bone marrow in RNA-seq, 2026-12-21, and section 16, fusion caller version 4 and three corrections, 2026-12-22). The mutation model (`pipeline/bulk_mutation_predictor.pkl`) has not changed since v0.2.1; the fusion caller (`pipeline/bulk_fusion_caller.pkl`) is version 4 since v0.2.12: version 3 (adults and children together, since v0.2.5) with Leucegene added to the t(8;21) and KMT2A signatures (section 16).
+Measured 2026-12-20 and 21 (section 9, the patient's RNA reads, section 10, reads across fusion junctions, section 11, missense and in-frame changes in the reads, section 12, public hotspot alleles and the FLT3 I836 deletion, section 13, CBL and SMC1A rated by the reads alone, section 14, a fourth cohort (AMLCG), section 15, healthy bone marrow in RNA-seq, 2026-12-21, section 16, fusion caller version 4 and three corrections, and section 17, a test on St. Jude patients that is not counted, 2026-12-22). The mutation model (`pipeline/bulk_mutation_predictor.pkl`) has not changed since v0.2.1; the fusion caller (`pipeline/bulk_fusion_caller.pkl`) is version 4 since v0.2.12: version 3 (adults and children together, since v0.2.5) with Leucegene added to the t(8;21) and KMT2A signatures (section 16).
 Every number here can be rebuilt from raw data (`scripts/accuracy_audit/README.md`); the full record is `deliverables/accuracy_evidence.json`.
 An independent review of this plan on 2026-12-21 found a mistake in how the complex-karyotype label was built and several statements stronger than the evidence; this version corrects them (section 8).
 Every figure is printed beside the share of real cases it finds and beside what a model that gave the same answer every time would score, because most patients do not have any one abnormality and a high percentage can mean nothing more.
@@ -743,3 +743,16 @@ Leucegene specimens (29 of its 30 APL specimens found) and 1 of 1,535 TARGET-AML
 so recall on other samples is untested. The missed patients carried more signal of T cells, B cells and red cells (looked at after scoring); why they were missed is not known.
 
 **A limit, not fixed yet.** The signatures learned from read counts. With TPM values simulated from the held-out children's counts (`exp52`), KMT2A finds 266 instead of 275 of 313 (41 false alarms instead of 44); the other signatures change by one case at most. An uploaded TPM table is not converted.
+
+## 17. St. Jude: a test that was run and is not counted (after v0.2.12)
+
+**What was done.** The shipped fusion signatures were scored on the 596 patients of St. Jude's pediatric AML collection (Umeda et al., Nature Genetics 2024; cBioPortal `aml_stjude_2024`) whose source is not TARGET, by rules
+committed before the expression file was downloaded (`scripts/accuracy_audit/exp53_stjude_fusions.py`). The figures are in `results/exp53_stjude_fusions.json`; **none of them is quoted here or in the report.**
+
+**Why not.** An independent audit found that the file is not the counts-per-million its name says. The paper's Methods: counts were transformed to log2 CPM with voom, then corrected with ComBat for library strand and for
+a batch effect "between the TARGET and the rest of cohorts". So every test patient's values were adjusted together with TARGET-AML's children, whom the signatures trained on. An upload gets no such adjustment, and how much it
+changes the results was not measured. The uncorrected reads need an access application (EGA, St. Jude Cloud).
+
+**Also weak, for whoever repeats it.** The duplicate screen as written would have caught only 67 of the 187 TARGET children that are in the collection (ages are given to 0.1 year and it allowed 0.02; allowing 0.05
+catches 166). Its expression bar of 0.98 could not work on values processed this way: of 124 children in both collections (matched by their clinical records) none reaches it (highest 0.958). St. Jude's mutation calls are part of the app's public-allele list (section 12), so this collection is not a clean test of
+reading mutations either. **The lesson for the next cohort:** read how its values were made, and check them for negative numbers or other signs of correction, before writing the rules.

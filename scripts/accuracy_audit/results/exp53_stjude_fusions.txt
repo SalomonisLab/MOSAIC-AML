@@ -1,0 +1,30 @@
+samples in the study: 887
+diagnosis samples not from TARGET, one a patient: 596
+left out, matching a TARGET child's sex, age and white count: 0
+included samples with expression: 596 of 596
+panel genes in both (for the duplicate screen): 3722 of 3742
+highest rank correlation with a TARGET child, percentiles 50/90/99/100: 0.859, 0.893, 0.916, 0.928
+left out, 0.98 or more: 0
+scored: 596 samples
+highest rank correlation with a specimen of ba: 0.940
+highest rank correlation with a specimen of tcga: 0.920
+highest rank correlation with a specimen of leucegene: 0.930
+  scored 100
+  scored 200
+  scored 300
+  scored 400
+  scored 500
+t15_17           v4: found   3 of   3 (100.0%, 43.8-100.0), false alarms   1 of 593, precision 75.0% (30.1-95.4), accuracy 99.8% (always no 99.5%), AUROC 1.000
+t15_17           v3: found   3 of   3 (100.0%, 43.8-100.0), false alarms   1 of 593, precision 75.0% (30.1-95.4), accuracy 99.8% (always no 99.5%), AUROC 1.000
+inv16            v4: found  60 of  60 (100.0%, 94.0-100.0), false alarms   0 of 534, precision 100.0% (94.0-100.0), accuracy 100.0% (always no 89.9%), AUROC 1.000
+inv16            v3: found  60 of  60 (100.0%, 94.0-100.0), false alarms   0 of 534, precision 100.0% (94.0-100.0), accuracy 100.0% (always no 89.9%), AUROC 1.000
+t8_21            v4: found  72 of  74 (97.3%, 90.7-99.3), false alarms   1 of 520, precision 98.6% (92.6-99.8), accuracy 99.5% (always no 87.5%), AUROC 1.000
+t8_21            v3: found  72 of  74 (97.3%, 90.7-99.3), false alarms   1 of 520, precision 98.6% (92.6-99.8), accuracy 99.5% (always no 87.5%), AUROC 1.000
+kmt2a            v4: found 113 of 120 (94.2%, 88.4-97.1), false alarms   1 of 476, precision 99.1% (95.2-99.8), accuracy 98.7% (always no 79.9%), AUROC 0.998
+kmt2a            v3: found 112 of 120 (93.3%, 87.4-96.6), false alarms   1 of 476, precision 99.1% (95.2-99.8), accuracy 98.5% (always no 79.9%), AUROC 0.999
+complex_or_del7  v4: found  35 of  56 (62.5%, 49.4-74.0), false alarms  44 of 492, precision 44.3% (33.9-55.3), accuracy 88.1% (always no 89.8%), AUROC 0.875
+complex_or_del7  v3: found  35 of  56 (62.5%, 49.4-74.0), false alarms  44 of 492, precision 44.3% (33.9-55.3), accuracy 88.1% (always no 89.8%), AUROC 0.875
+KMT2A against the 95% rule here: {'enough_cases': True, 'both_lower_bounds_90': False}
+healthy-vs-AML check on these AML samples: {'indeterminate': 2, 'not_excluded': 594}
+
+ADDED AFTER AN AUDIT: these figures are NOT COUNTED. The expression file is ComBat-corrected log2 CPM, corrected together with TARGET-AML (ACCURACY_PLAN.md section 17).
