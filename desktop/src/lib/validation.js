@@ -116,7 +116,7 @@ export const VALIDATION = {
         "accuracy_if_never_present": 0.9338
       },
       "target": {
-        "patients": 1492,
+        "patients": 1482,
         "positives": 168,
         "found": 154,
         "false_alarms": 4,
@@ -128,7 +128,7 @@ export const VALIDATION = {
           "real": 157,
           "false": 7
         },
-        "accuracy_if_never_present": 0.8874
+        "accuracy_if_never_present": 0.8866
       },
       "leucegene": {
         "patients": 688,
@@ -178,7 +178,7 @@ export const VALIDATION = {
         "accuracy_if_never_present": 0.9536
       },
       "target": {
-        "patients": 1492,
+        "patients": 1482,
         "positives": 211,
         "found": 201,
         "false_alarms": 10,
@@ -190,7 +190,7 @@ export const VALIDATION = {
           "real": 205,
           "false": 13
         },
-        "accuracy_if_never_present": 0.8586
+        "accuracy_if_never_present": 0.8576
       },
       "leucegene": {
         "patients": 688,
@@ -240,19 +240,19 @@ export const VALIDATION = {
         "accuracy_if_never_present": 0.9404
       },
       "target": {
-        "patients": 1492,
-        "positives": 315,
-        "found": 276,
+        "patients": 1482,
+        "positives": 313,
+        "found": 275,
         "false_alarms": 44,
         "rated_likely": {
-          "real": 276,
+          "real": 275,
           "false": 44
         },
         "rated_possible_or_more": {
-          "real": 292,
+          "real": 291,
           "false": 64
         },
-        "accuracy_if_never_present": 0.7889
+        "accuracy_if_never_present": 0.7888
       },
       "leucegene": {
         "patients": 688,
@@ -302,19 +302,19 @@ export const VALIDATION = {
         "accuracy_if_never_present": 0.8742
       },
       "target": {
-        "patients": 1494,
+        "patients": 1484,
         "positives": 119,
         "found": 65,
-        "false_alarms": 73,
+        "false_alarms": 71,
         "rated_likely": {
           "real": 18,
-          "false": 11
+          "false": 10
         },
         "rated_possible_or_more": {
           "real": 65,
-          "false": 73
+          "false": 71
         },
-        "accuracy_if_never_present": 0.9203
+        "accuracy_if_never_present": 0.9198
       },
       "leucegene": {
         "patients": 682,
@@ -354,7 +354,7 @@ export const VALIDATION = {
   },
   "children": {
     "name": "TARGET-AML",
-    "patients": 1546
+    "patients": 1536
   },
   "external2": {
     "name": "AMLCG",
