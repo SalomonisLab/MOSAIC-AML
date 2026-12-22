@@ -7,12 +7,14 @@ exp39_leucegene.py's job, and its rules were written first."""
 import sys, os, collections, pickle, warnings
 warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from lib_acc import D as DATA
 APP = os.path.abspath(os.path.join(HERE, "..", "..", "pipeline"))
 sys.path.insert(0, APP); sys.path.insert(0, os.path.join(APP, "amlmm"))
 import numpy as np, pandas as pd
 import bulk_fusion_gate_layer as FG
 
-z = np.load(os.path.join(HERE, "data", "leucegene.npz"), allow_pickle=True)
+z = np.load(os.path.join(DATA, "leucegene.npz"), allow_pickle=True)
 X = z["X"].astype(float); cases = z["cases"].astype(str); genes = [str(g) for g in z["genes"]]
 
 # ---- mutation predictor ----
@@ -28,7 +30,7 @@ for i in range(len(cases)):
         CALL[i, j] = 1 if r["call"] == "present" else 0; THR[j] = r["threshold"]
     if (i + 1) % 100 == 0:
         print("mutation: %d of %d" % (i + 1, len(cases)), flush=True)
-np.savez_compressed(os.path.join(HERE, "data", "leucegene_shipped_scores.npz"), PC=PC, CAL=CAL, CALL=CALL, THR=THR, cats=np.array(cats), cases=cases)
+np.savez_compressed(os.path.join(DATA, "leucegene_shipped_scores.npz"), PC=PC, CAL=CAL, CALL=CALL, THR=THR, cats=np.array(cats), cases=cases)
 print("mutation: scored", CAL.shape)
 
 # ---- fusion signatures and the healthy-vs-AML check ----
@@ -51,5 +53,5 @@ for i in range(len(cases)):
     if (i + 1) % 100 == 0:
         print("fusion and gate: %d of %d" % (i + 1, len(cases)), flush=True)
 print("fusion gene overlap mean %.3f min %.3f" % (np.mean(cov), np.min(cov)))
-np.savez_compressed(os.path.join(HERE, "data", "leucegene_fusion_gate_scores.npz"), P=FP, CALL=FCALL, names=np.array(names), GP=GP, GCALL=np.array(GCALL), cases=cases)
+np.savez_compressed(os.path.join(DATA, "leucegene_fusion_gate_scores.npz"), P=FP, CALL=FCALL, names=np.array(names), GP=GP, GCALL=np.array(GCALL), cases=cases)
 print("wrote data/leucegene_shipped_scores.npz and data/leucegene_fusion_gate_scores.npz")

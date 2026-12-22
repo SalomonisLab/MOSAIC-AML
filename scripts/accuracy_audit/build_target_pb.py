@@ -68,8 +68,8 @@ if __name__ == "__main__":
         for k, v in g.items():
             labs[k][i] = v
         blasts[i] = [num(c["Bone marrow leukemic blast percentage (%)"]), num(c["Peripheral blasts (%)"])]
-    os.makedirs(os.path.join(HERE, "data"), exist_ok=True)
-    np.savez_compressed(os.path.join(HERE, "data", "target_pb.npz"), X=X, X_ext=Xe, cases=sel.case.values.astype(str), fus=fus, age=age, blasts=blasts,
+    os.makedirs(D, exist_ok=True)
+    np.savez_compressed(os.path.join(D, "target_pb.npz"), X=X, X_ext=Xe, cases=sel.case.values.astype(str), fus=fus, age=age, blasts=blasts,
                         **{"lab_" + k: v for k, v in labs.items()})
     names = ["t15_17", "inv16", "t8_21", "kmt2a", "complex_or_del7"]
     print("saved data/target_pb.npz: %d children | median age %.1f y | %.0fs" % (len(sel), np.nanmedian(age), time.time() - t0))

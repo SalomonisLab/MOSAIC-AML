@@ -7,12 +7,14 @@ data/amlcg_fusion_gate_scores.npz (fusion: calibrated probability, percentile, c
 import sys, os, collections, pickle, warnings
 warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from lib_acc import D as DATA
 APP = os.path.abspath(os.path.join(HERE, "..", "..", "pipeline"))
 sys.path.insert(0, APP); sys.path.insert(0, os.path.join(APP, "amlmm"))
 import numpy as np, pandas as pd
 import bulk_fusion_gate_layer as FG
 
-z = np.load(os.path.join(HERE, "data", "amlcg.npz"), allow_pickle=True)
+z = np.load(os.path.join(DATA, "amlcg.npz"), allow_pickle=True)
 X = z["X"]; cases = z["cases"].astype(str); genes = [str(g) for g in z["genes"]]
 
 # ---- mutation predictor ----
@@ -30,7 +32,7 @@ for i in range(len(cases)):
         r = out[c]
         PC[i, j] = r["cohort_percentile"]; CAL[i, j] = np.nan if r["calibrated_probability"] is None else r["calibrated_probability"]
         CALL[i, j] = 1 if r["call"] == "present" else 0; THR[j] = r["threshold"]
-np.savez_compressed(os.path.join(HERE, "data", "amlcg_shipped_scores.npz"), D=D, PC=PC, CAL=CAL, CALL=CALL, THR=THR, cats=np.array(cats), cases=cases)
+np.savez_compressed(os.path.join(DATA, "amlcg_shipped_scores.npz"), D=D, PC=PC, CAL=CAL, CALL=CALL, THR=THR, cats=np.array(cats), cases=cases)
 print("mutation: scored", D.shape, "mean calls present per patient: %.2f" % CALL.sum(1).mean())
 
 # ---- fusion signatures and the healthy-vs-AML check ----
@@ -52,4 +54,4 @@ for i in range(len(cases)):
         GCALL.append("unavailable:" + str(g.get("reason")))
 print("fusion gene overlap mean %.3f min %.3f" % (np.mean(cov), np.min(cov)))
 print("gate calls:", dict(collections.Counter(GCALL)))
-np.savez_compressed(os.path.join(HERE, "data", "amlcg_fusion_gate_scores.npz"), P=FP, PCT=FPCT, CALL=FCALL, names=np.array(names), GP=GP, GCALL=np.array(GCALL), cases=cases)
+np.savez_compressed(os.path.join(DATA, "amlcg_fusion_gate_scores.npz"), P=FP, PCT=FPCT, CALL=FCALL, names=np.array(names), GP=GP, GCALL=np.array(GCALL), cases=cases)

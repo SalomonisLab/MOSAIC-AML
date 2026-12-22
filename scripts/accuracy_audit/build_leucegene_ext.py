@@ -7,7 +7,7 @@ from lib_acc import D, LEUCEGENE_DIR
 
 genes = [str(x) for x in np.load(os.path.join(D, "ext_genes.npz"), allow_pickle=True)["genes"]]
 gidx = {g: i for i, g in enumerate(genes)}
-clin = pd.read_csv(os.path.join(HERE, "data", "leucegene_clin.csv"))
+clin = pd.read_csv(os.path.join(D, "leucegene_clin.csv"))
 files = {n.split("_")[0]: n for n in os.listdir(os.path.join(LEUCEGENE_DIR, "counts")) if n.endswith("_readcount.txt.gz")}
 # the sample sheet maps specimen -> GEO accession; build_leucegene.py wrote the specimens in the sheet's order, so read the sheet again
 MATRICES = ["GSE232130-GPL11154_series_matrix.txt.gz", "GSE232130-GPL24676_series_matrix.txt.gz"]
@@ -33,5 +33,5 @@ for k, (sid, strand) in enumerate(zip(clin["id"].astype(str), clin["strand_used"
         j = gidx.get(g)
         if j is not None:
             X[k, j] = max(X[k, j], v); hit[j] = True
-np.savez_compressed(os.path.join(HERE, "data", "ext_leucegene.npz"), X=X.astype(np.float32), ids=clin["id"].values.astype(str))
+np.savez_compressed(os.path.join(D, "ext_leucegene.npz"), X=X.astype(np.float32), ids=clin["id"].values.astype(str))
 print("ext matrix %s; shared genes found %d of %d (%.1f%%)" % (X.shape, hit.sum(), len(genes), 100 * hit.mean()))

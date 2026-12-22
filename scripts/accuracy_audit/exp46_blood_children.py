@@ -27,7 +27,7 @@ sys.path.insert(0, PIPELINE); sys.path.insert(0, os.path.join(PIPELINE, "amlmm")
 cs = R.load_all(); cs["Leucegene"] = F45.leucegene()
 elig = TP.eligible_beataml(cs)
 panel = R.Panel(R.shipped_idx(["RUNX1T1"])); pre = R.precompute(cs, panel)
-z = np.load(os.path.join(HERE, "data", "target_pb.npz"), allow_pickle=True)
+z = np.load(os.path.join(D, "target_pb.npz"), allow_pickle=True)
 rp, pm = panel.rp(z["X_ext"]); pb = dict(rp=rp, pm=pm)
 blasts_pb = z["blasts"][:, 1]
 SETS = {"v4": ["BeatAML", "TCGA-LAML", "Leucegene"], "v3": ["BeatAML", "TCGA-LAML"]}

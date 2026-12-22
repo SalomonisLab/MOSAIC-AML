@@ -15,7 +15,7 @@ written before any model was run on these specimens.
 import os, re, sys, gzip, json, time, zipfile, io, collections, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from lib_acc import LEUCEGENE_DIR
+from lib_acc import LEUCEGENE_DIR, D as DATA
 import numpy as np, pandas as pd
 
 GEO = "https://ftp.ncbi.nlm.nih.gov/geo"
@@ -91,7 +91,7 @@ with ThreadPoolExecutor(6) as ex:
             print("counts: %d of %d files" % (k + 1, len(samples)), flush=True)
 
 # ---- the counts in the shipped gene space ----
-shipped = json.load(open(os.path.join(HERE, "data", "shipped_model.json")))["genes"]
+shipped = json.load(open(os.path.join(DATA, "shipped_model.json")))["genes"]
 gidx = {g: i for i, g in enumerate(shipped)}
 X = np.zeros((len(samples), len(shipped)), float)
 hit = np.zeros(len(shipped), bool)
@@ -164,8 +164,8 @@ for a, b in SAME:
 
 clin = pd.DataFrame([{k: s[k] for k in ("id", "platform", "reanalysis", "tissue", "geo_strand", "strand_used", "reverse_share", "reads_counted",
                                           "cyto_group", "group_table4", "risk_table4", "mut_npm1", "mut_flt3itd", "mut_dnmt3a")} for s in samples])
-np.savez_compressed(os.path.join(HERE, "data", "leucegene.npz"), X=X.astype(np.float32), genes=np.array(shipped), cases=clin["id"].values.astype(str))
-clin.to_csv(os.path.join(HERE, "data", "leucegene_clin.csv"), index=False)
+np.savez_compressed(os.path.join(DATA, "leucegene.npz"), X=X.astype(np.float32), genes=np.array(shipped), cases=clin["id"].values.astype(str))
+clin.to_csv(os.path.join(DATA, "leucegene_clin.csv"), index=False)
 for k in ("npm1", "flt3itd", "dnmt3a"):
     v = clin["mut_" + k]
     print("%-8s mutated %d, not mutated %d, unknown %d" % (k, (v == 1).sum(), (v == 0).sum(), v.isna().sum()))

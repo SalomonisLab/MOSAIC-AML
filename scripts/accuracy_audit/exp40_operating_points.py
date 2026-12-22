@@ -20,9 +20,9 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np, pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedGroupKFold
-from lib_acc import D, REPO, PIPELINE, wilson_lower, wilson_upper, auroc, one_row_per_child
+from lib_acc import D, REPO, PIPELINE, wilson_lower, wilson_upper, auroc, one_row_per_child, D as DATA
 
-LOCAL = os.path.join(HERE, "data")                       # the AMLCG and Leucegene caches of this worktree
+LOCAL = DATA                       # the AMLCG and Leucegene caches of this worktree
 spec = importlib.util.spec_from_file_location("calibration_utils", os.path.join(PIPELINE, "amlmm", "calibration_utils.py"))
 CU = importlib.util.module_from_spec(spec); spec.loader.exec_module(CU)
 CALJ = CU.load_calibration_json(os.path.join(REPO, "desktop", "engine", "calibration.json"))

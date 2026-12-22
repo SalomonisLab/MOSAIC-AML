@@ -13,7 +13,7 @@ file gives both), the sample names and a label per sample ("healthy", "CD34_norm
 No expression is normalised here: the models rank genes within each sample."""
 import os, sys, io, gzip, tarfile, re, urllib.request, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from lib_acc import REPO
+from lib_acc import REPO, D as DATA
 import numpy as np, pandas as pd
 
 DIR = os.environ.get("MOSAIC_HEALTHY_DIR", os.path.join(os.path.dirname(REPO), "healthy_marrow_geo"))
@@ -73,5 +73,5 @@ flat = {}
 for k, v in out.items():
     for kk, vv in v.items(): flat["%s__%s" % (k, kk)] = vv
     print(k, v["X"].shape, dict(collections.Counter(v["labels"])), "median counts per sample %.1fM" % (np.median(v["X"].sum(1)) / 1e6))
-np.savez_compressed(os.path.join(HERE, "data", "healthy_marrow.npz"), **flat)
+np.savez_compressed(os.path.join(DATA, "healthy_marrow.npz"), **flat)
 print("wrote data/healthy_marrow.npz")
