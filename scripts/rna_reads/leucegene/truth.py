@@ -32,9 +32,11 @@ def read(line):
 
 
 def status(carriers, depth):
+    if depth < 20:                        # too few reads to determine either way
+        return "not determined"
     if carriers >= 5 and carriers >= 0.05 * depth:
         return "mutant"
-    if carriers <= 1 and depth >= 20:
+    if carriers <= 1:
         return "wild-type"
     return "not determined"
 

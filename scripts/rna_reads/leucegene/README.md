@@ -23,9 +23,11 @@ the NPM1 gene (bbduk) are aligned with BWA-MEM 0.7.17 to the whole GRCh38 genome
 chr5:171,410,530-171,410,560 are counted. A read **carries** the mutation when the bases it inserts minus those it deletes, between 171,410,520 and
 171,410,570, equal **+4**.
 
+With **20 or more spanning reads**:
+
 * **mutant**: 5 or more carrying reads, and 5% or more of the spanning reads;
-* **wild-type**: 1 or fewer carrying reads, and 20 or more spanning reads;
-* **not determined** otherwise: left out of the scoring and listed.
+* **wild-type**: 1 or fewer carrying reads;
+* **not determined** otherwise, or with fewer than 20 spanning reads: left out of the scoring and listed.
 
 ## Counter
 
@@ -67,13 +69,33 @@ exome step and left out of both DNA counts, and a secondary analysis of the hots
 
 The same exomes give DNA truth at the 107 catalogued hotspot sites (23 categories). `hotspot_truth.py` counts, at each site, reads (primary, not
 duplicate, mapping quality 20 or more) showing the alternative base at base quality 20 or more; for the deletion hotspot, a deletion of the catalogued
-length starting at the site. A site is **mutant** with 5 or more such reads at 5% or more, **clear** with 1 or fewer among 20 or more reads. A category is
-mutant if any of its sites is, wild-type only if all are clear, and otherwise not determined (left out). U2AF1 has a second copy in GRCh38, so its reads map
+length starting at the site. With 20 or more reads a site is **mutant** (5 or more such reads, 5% or more) or **clear** (1 or fewer). A category counts only
+when **every** one of its sites is mutant or clear: mutant if any is mutant, otherwise wild-type. U2AF1 has a second copy in GRCh38, so its reads map
 ambiguously and its categories may come out not determined.
 
 The RNA side is the app's own result on these BAMs (`shipped` in the RNA output), over every patient and category with DNA truth: the share of DNA-mutant
 rows the reads find and the share of read findings the DNA confirms, with 95% Wilson intervals, on all rows (too few RNA reads counts as not found) and on
-rows with enough RNA reads; counts per category. The mark for a second cohort is again 90% or more for both.
+rows with enough RNA reads, with "no mutation for everyone" beside them; counts per category. **These are catalogued alleles found**, not a mutation's full
+recall: a change of the same gene at another position is missed by both sides and counts on neither. No pass mark is attached: the plan's rule is per
+mutation, and no hotspot category has passed a first cohort.
+
+## Added 2026-12-22 after a design review, still before any read was processed
+
+The queued jobs were held while these were made.
+
+* Truth: *mutant* also needs 20 spanning reads, and a hotspot category counts only when every site is determined, so thinly covered patients cannot stay in
+  only when positive. Per-site counts are saved; DNA read counts are listed with each disagreement.
+* The public records do not say outright that the exomes are leukaemia DNA (tissue "blood" or "bone marrow", a "Tumor: no" field; the project is "AML exome
+  sequencing" and each run is titled "acute myeloid leukemia"). Checked before any verdict: **at least 80% of the patients published as NPM1-mutant must be
+  mutant in their exome**, or there is no verdict.
+* The scorer stops on a missing result that is not listed as examined, above 5% missing without `--examined`, and if a counting step failed.
+* A second try now happens only after a first try has failed.
+* No pass mark for the pooled hotspot rows; they are reported as catalogued alleles found.
+
+## What each outcome would mean
+
+This cohort can only be the *second* one (about 35 carriers). If the Alliance test meets the first condition **and** this one agrees, the NPM1 **read finding**
+meets the plan's rule; in any other case it does not. Either way this says nothing about the likelihood the report shows for NPM1.
 
 ## Files
 

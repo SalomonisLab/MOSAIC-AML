@@ -41,6 +41,19 @@ scan on 50-base reads; a failure leaves the app as it is. 50 bases is the harder
 One cohort from one trial group, adults under 60 with a normal karyotype, one library type. BeatAML agrees (86 of 86) but is the cohort the counter was
 developed on, so it is not a second untouched cohort.
 
+## Amended 2026-12-22 after a design review, while the jobs were running (no result file had been opened)
+
+* **Prevalence.** 61.5% of this cohort is NPM1-mutant, which flatters precision. `score.py` also gives the precision the same recall and false-alarm rate
+  would give at 30%, roughly unselected adult AML (keeping 90% there needs 6 or fewer false alarms among the 139). Any claim is limited to cytogenetically
+  normal AML of younger adults.
+* **What is tested.** The counter called directly on 50-base reads, which the app as shipped skips, and the **read finding**, not the likelihood the report
+  shows. The shipped path on longer reads is tested only in the second cohort (`../leucegene/`).
+* **The verdict** is renamed `meets_first_cohort_condition` and also checks 100 or more carriers and 100 or more without (here 222 and 139). If it is met and
+  the second cohort agrees, the NPM1 read finding meets the plan's rule. If it is not met, the rule is not met on this test; that would not show the counter
+  is below 90% (with a true recall of 93%, 209 of 222 must be found, which happens 31% of the time).
+* **Enforced.** The scorer stops on a missing result that is not listed as examined, above 5% missing without `--examined`, and if a counting step failed.
+  A failure is a sample with no result file (the worker's second pass can overlap a first try still running).
+
 ## Files
 
 `sample_sheet.py` (public metadata -> `samples.tsv`, `jobs.tsv`), `align_one.sh`, `extract_one.py`, `worker.sh` (cluster), `score.py`.

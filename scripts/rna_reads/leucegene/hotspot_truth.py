@@ -33,9 +33,11 @@ def parse(line):
 
 
 def site_status(alt, depth):
+    if depth < 20:                        # too few reads to determine either way
+        return "not determined"
     if alt >= 5 and alt >= 0.05 * depth:
         return "mutant"
-    if alt <= 1 and depth >= 20:
+    if alt <= 1:
         return "wild-type"
     return "not determined"
 
@@ -68,9 +70,10 @@ def categories(catalogue, reads):
     res = {}
     for cat, sites in out.items():
         states = [s["status"] for s in sites]
-        status = "mutant" if "mutant" in states else "wild-type" if all(s == "wild-type" for s in states) else "not determined"
+        # every site of the category must be determined before the category counts either way
+        status = "not determined" if "not determined" in states else "mutant" if "mutant" in states else "wild-type"
         best = max(sites, key=lambda s: (s["status"] == "mutant", s["alt"]))
-        res[cat] = {"status": status, "alt_reads": best["alt"], "depth": best["depth"], "vaf": round(best["alt"] / best["depth"], 4) if best["depth"] else None}
+        res[cat] = {"status": status, "alt_reads": best["alt"], "depth": best["depth"], "vaf": round(best["alt"] / best["depth"], 4) if best["depth"] else None, "sites": sites}
     return res
 
 
