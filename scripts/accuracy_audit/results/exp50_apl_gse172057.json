@@ -54,7 +54,7 @@
  },
  "added_after_first_run_TARGET_by_design": {
   "false_alarms": 1,
-  "of": 1545,
+  "of": 1535,
   "not_scored": 0
  },
  "read_with": "No set here has both 100 patients with APL and 100 without, so the plan's 95% rule cannot be met for APL on these numbers; recall comes from GSE172057 alone, false alarms from the other sets."

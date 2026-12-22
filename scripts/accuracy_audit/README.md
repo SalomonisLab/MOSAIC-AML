@@ -24,6 +24,8 @@ Reproduces every number in [`deliverables/ACCURACY_PLAN.md`](../../deliverables/
 ./run_round2.sh         # round 2 (needs ./run_all.sh first): more cohorts, bigger panels, a retrained healthy check, what limits the signatures; about 20 minutes
 ```
 
+Every script reads and writes the intermediate arrays in one folder: `data/` beside the scripts, or the folder `MOSAIC_AUDIT_DATA` names.
+
 `run_all.sh` prints its own checks as it goes: the carrier counts it rebuilds next to the shipped ones, and the cross-validation AUROCs
 next to the shipped ones (mean 0.8230 on both, largest difference 0.0005). Look at them before trusting what follows.
 
@@ -37,7 +39,7 @@ next to the shipped ones (mean 0.8230 on both, largest difference 0.0005). Look 
 | `build_tcga.py` | TCGA-LAML counts, mutation labels (cBioPortal, FLT3-ITD from long juxtamembrane insertions) and fusion labels (cytogenetics text) |
 | `score_tcga_shipped.py`, `score_tcga_fusion_gate.py` | TCGA scored by the shipped mutation model, fusion signatures and healthy-vs-AML check |
 | `build_target.py`, `score_target.py`, `exp18_target.py` | TARGET-AML (children, 1,546 primary marrows with clinical labels, 355 normal marrows): download, score with the shipped models, evaluate |
-| `train_fusion_pooled.py` | the shipped fusion caller, version 4: trained on BeatAML (specimens that hold leukaemia), TCGA-LAML, TARGET-AML and, for t(8;21), KMT2A and complex, Leucegene; tested on FIMM with no refit; also scores TCGA-LAML, TARGET-AML and Leucegene with copies built without them (`data/fusion_v4_scores.npz`), which is what the evidence uses; checks the runtime reproduces its scores |
+| `train_fusion_pooled.py` | the shipped fusion caller, version 4: trained on BeatAML (specimens that hold leukaemia), TCGA-LAML, TARGET-AML and, for t(8;21) and KMT2A, Leucegene; tested on FIMM with no refit; also scores TCGA-LAML, TARGET-AML and Leucegene with copies built without them (`data/fusion_v4_scores.npz`), which is what the evidence uses; checks the runtime reproduces its scores |
 | `make_evidence.py` | counts how often each word was right, using the app's own calibration step (fusion signatures: the held-out scores above); writes the evidence record and the module the report reads |
 | `make_figure.py` | the two figures in the plan |
 | `build_ext.py`, `round2_lib.py`, `panel_v2_genes.txt` | round 2: every cohort as counts on the 17,912 shared genes (BeatAML counts file, TCGA-LAML and TARGET-AML STAR counts, FIMM CPM); the cohort loaders and the fusion caller's features for any gene panel; the version 2 caller's 4,013-gene panel, kept in a file so the round 2 experiments keep their meaning now that the shipped caller is version 3 |
@@ -59,6 +61,7 @@ next to the shipped ones (mean 0.8230 on both, largest difference 0.0005). Look 
 | `build_leucegene.py`, `build_leucegene_ext.py`, `score_leucegene.py` | Leucegene (691 AML specimens of 656 patients, GEO GSE232130): counts and labels, the matrix on the shared genes, and the shipped models scored as they are |
 | `exp39_leucegene.py`, `exp40` to `exp44` | the shipped models on Leucegene (rules written first), and whether a mutation's yes/no cut-off or a batch reference carries over to a new cohort (section 16 of the plan) |
 | `build_target_pb.py`, `exp45_fusion_v4.py`, `exp46_blood_children.py`, `exp47_v4_changes.py`, `exp45_fusion_v4_lib.py` | version 4 of the fusion caller: the pre-registered test with Leucegene added, the pre-registered test on 282 children with blood-only TARGET RNA-seq, and the side-by-side with version 3 on every cohort (section 16) |
+| `exp50_apl_gse172057.py` | the APL signature on 323 APL patients of another laboratory (GEO GSE172057), with its false alarms on patients without APL; rules written before scoring (section 16). Takes the series' TPM file as its argument |
 | `exp1`..`exp12` | the experiments in the plan (`run_experiments.sh` lists them in order); `models_acc.py` holds the model families, `lib_acc.py` the shared helpers |
 | `results/` | what each experiment printed, kept so the plan's numbers can be checked without rerunning |
 

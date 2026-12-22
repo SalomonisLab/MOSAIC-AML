@@ -1273,18 +1273,18 @@ test("Fusion screen: each signature quotes what it did on TCGA-LAML; the single-
   assert.match(page, /TCGA-LAML: found 10 of 10, 0 false alarms/);                               // inv(16)
   assert.match(page, /TCGA-LAML: found 7 of 7, 0 false alarms/);                                 // t(8;21)
   assert.match(page, /TCGA-LAML: found 8 of 9, 2 false alarms/);                                  // KMT2A
-  assert.match(page, /TCGA-LAML: found 17 of 19, 10 false alarms/);                              // complex karyotype: catches most, but 10 of 27 flagged had no complex karyotype
+  assert.match(page, /TCGA-LAML: found 17 of 19, 14 false alarms/);                              // complex karyotype: catches most, but 14 of 31 flagged had no complex karyotype
   // the same signatures on children (TARGET-AML, about 1,500 labelled): the larger test, with APL absent from that cohort
   assert.match(page, /TARGET-AML: found 154 of 168, 4 false alarms/);                            // inv(16)
   assert.match(page, /TARGET-AML: found 201 of 211, 10 false alarms/);                          // t(8;21)
   assert.match(page, /TARGET-AML: found 275 of 313, 44 false alarms/);                           // KMT2A
-  assert.match(page, /TARGET-AML: found 65 of 119, 71 false alarms/);                           // complex karyotype: about half of its cases found, about half of its flags real
+  assert.match(page, /TARGET-AML: found 34 of 119, 34 false alarms/);                           // complex karyotype: under a third of its cases found, half of its flags real
   assert.match(page, /PML::RARA \(t\(15;17\) APL\)[^]*?TCGA-LAML: found 14 of 15, 0 false alarms TARGET-AML: no cases/);   // APL: TARGET-AML excluded it
   // the third cohort (AMLCG: 246 adults, public GEO series GSE146173) was never seen by any signature; it has no APL; the complex-karyotype signature is counted here as everywhere, where the report first rates it (20%)
   assert.match(page, /AMLCG: found 7 of 7, 1 false alarm(?!s)/);                                    // inv(16)
   assert.match(page, /AMLCG: found 7 of 7, 0 false alarms/);                                        // t(8;21)
   assert.match(page, /AMLCG: found 13 of 13, 1 false alarm(?!s)/);                                  // KMT2A
-  assert.match(page, /AMLCG: found 18 of 37, 2 false alarms/);                                      // complex karyotype: half found
+  assert.match(page, /AMLCG: found 14 of 37, 2 false alarms/);                                      // complex karyotype: fewer than half found
   assert.match(page, /PML::RARA \(t\(15;17\) APL\)[^]*?TCGA-LAML: found 14 of 15, 0 false alarms TARGET-AML: no cases AMLCG: no cases Leucegene: found 29 of 30, 0 false alarms/);   // APL: two of the later cohorts have none
   // the fifth cohort (Leucegene: 691 specimens, public GEO series GSE232130), by copies built without it
   assert.match(page, /Leucegene: found 32 of 32, 0 false alarms/);                                  // inv(16)
@@ -1301,8 +1301,8 @@ test("Fusion screen: a line's hover says how many of the flagged patients were r
   const markup = html(ui, ui.createElement(ui.Mutations, { report: fusionReport(rows), showAll: true }));
   // adults, APL: 14 flagged, all 14 right; "no" for everyone would be right for 136 of 151 and find nothing
   assert.ok(markup.includes("it found 14 of the 15 who have it and raised 0 false alarms among the 136 who do not; 14 of the 14 it flagged really had it. A model that always answered no would be right for 90.1% of these patients and find none of the cases."));
-  // children, complex karyotype: 138 flagged, 65 right; "no" for everyone would be right for 92.0% (the signature itself is right for 91.5%)
-  assert.ok(markup.includes("it found 65 of the 119 who have it and raised 71 false alarms among the 1365 who do not; 65 of the 136 it flagged really had it. A model that always answered no would be right for 92.0% of these patients and find none of the cases."));
+  // children, complex karyotype: 68 flagged, 34 right; "no" for everyone would be right for 92.0%, as often as the signature itself
+  assert.ok(markup.includes("it found 34 of the 119 who have it and raised 34 false alarms among the 1365 who do not; 34 of the 68 it flagged really had it. A model that always answered no would be right for 92.0% of these patients and find none of the cases."));
   // Leucegene's rows are specimens, and the hover says so
   assert.ok(markup.includes("Checked on 688 Leucegene specimens with a copy of the signature built without that cohort: it found 29 of the 30 who have it"));
   // the capped signature's reason carries the same baseline

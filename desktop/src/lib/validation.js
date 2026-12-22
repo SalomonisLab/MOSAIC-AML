@@ -8,7 +8,7 @@ export const VALIDATION = {
   "generated": "2026-12-22",
   "models": {
     "pipeline/bulk_mutation_predictor.pkl": "78576fb637e6d872069be88859d284c355623eb605c26ec7d4b85f844f1bfe45",
-    "pipeline/bulk_fusion_caller.pkl": "9d579633f125efb0189e7f1eed4cc4cf1776fc9f0959d31eebf647ed4b7c7512",
+    "pipeline/bulk_fusion_caller.pkl": "817222e8fd77852ff4650f9985856747530186a30c3909aa72a41f733ffd00f7",
     "desktop/engine/calibration.json": "1ae6e49752eff88e15e91253751dcd1f898b46524b1a29e9f0483c35c3157dc6"
   },
   "cv": {
@@ -290,29 +290,29 @@ export const VALIDATION = {
         "patients": 151,
         "positives": 19,
         "found": 17,
-        "false_alarms": 10,
+        "false_alarms": 14,
         "rated_likely": {
-          "real": 13,
-          "false": 5
+          "real": 15,
+          "false": 8
         },
         "rated_possible_or_more": {
           "real": 17,
-          "false": 10
+          "false": 14
         },
         "accuracy_if_never_present": 0.8742
       },
       "target": {
         "patients": 1484,
         "positives": 119,
-        "found": 65,
-        "false_alarms": 71,
+        "found": 34,
+        "false_alarms": 34,
         "rated_likely": {
-          "real": 18,
-          "false": 10
+          "real": 2,
+          "false": 5
         },
         "rated_possible_or_more": {
-          "real": 65,
-          "false": 71
+          "real": 34,
+          "false": 34
         },
         "accuracy_if_never_present": 0.9198
       },
@@ -334,14 +334,14 @@ export const VALIDATION = {
       "amlcg": {
         "patients": 233,
         "positives": 37,
-        "found": 18,
+        "found": 14,
         "false_alarms": 2,
         "rated_likely": {
-          "real": 3,
+          "real": 6,
           "false": 0
         },
         "rated_possible_or_more": {
-          "real": 18,
+          "real": 14,
           "false": 2
         },
         "accuracy_if_never_present": 0.8412

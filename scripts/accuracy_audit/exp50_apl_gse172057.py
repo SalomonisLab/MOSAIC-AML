@@ -38,7 +38,7 @@ sys.path.insert(0, HERE)
 import numpy as np
 import pandas as pd
 
-from lib_acc import PIPELINE, wilson_lower, wilson_upper
+from lib_acc import PIPELINE, wilson_lower, wilson_upper, one_row_per_child
 
 sys.path.insert(0, PIPELINE)
 import bulk_fusion_gate_layer as FG
@@ -124,8 +124,8 @@ def main(path):
     add("Leucegene", Pl, lg["fus"][:, J])
 
     # ADDED AFTER THE FIRST RUN, so it is not part of what was fixed beforehand: TARGET-AML's labels carry no APL column, so the rule above counted none of its
-    # children. The study excluded APL from enrolment, and under that reading every child is a patient without it.
-    pt = kept["TARGET-AML"]
+    # children. The study excluded APL from enrolment, and under that reading every child is a patient without it. Counted once a child (lib_acc.one_row_per_child).
+    pt = kept["TARGET-AML"][one_row_per_child(cohorts["TARGET-AML"]["ids"], np.ones(len(kept["TARGET-AML"]), bool))]
     out["added_after_first_run_TARGET_by_design"] = {"false_alarms": int((pt >= FOUND).sum()), "of": int(len(pt)), "not_scored": int(np.isnan(pt).sum())}
     print("TARGET-AML, APL excluded by design (added after the first run): false alarms %(false_alarms)d of %(of)d" % out["added_after_first_run_TARGET_by_design"])
     out["read_with"] = ("No set here has both 100 patients with APL and 100 without, so the plan's 95% rule cannot be met for APL on these numbers; "

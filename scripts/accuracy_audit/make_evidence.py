@@ -5,7 +5,7 @@
 
 Everything here is measured, none of it modelled: BeatAML 2.0 cross-validation (each patient scored by a model that never saw them)
 and TCGA-LAML (151 patients; the shipped mutation models were never fitted to them, except the 2-parameter calibration of 8 mutations, which is
-kept apart below). The shipped fusion caller (version 4) was trained on BeatAML, TCGA-LAML, TARGET-AML and, for t(8;21), KMT2A and complex, Leucegene, so
+kept apart below). The shipped fusion caller (version 4) was trained on BeatAML, TCGA-LAML, TARGET-AML and, for t(8;21) and KMT2A, Leucegene, so
 its numbers for TCGA-LAML, TARGET-AML and Leucegene come from copies of it built without that cohort (train_fusion_pooled.py). The probabilities counted are the ones the app DISPLAYS: this script runs the app's own calibration step
 (pipeline/amlmm/calibration_utils.py with desktop/engine/calibration.json) over the scores, so "likely" means exactly what the report
 means by it (likelihood 50% or more; "possible" 20% to 50%; "unlikely" under 20%).

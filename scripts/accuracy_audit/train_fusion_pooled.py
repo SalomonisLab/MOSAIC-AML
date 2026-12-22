@@ -1,4 +1,4 @@
-"""The shipped fusion-signature caller, v4: trained on adults and children together (BeatAML, TCGA-LAML, TARGET-AML, and for three signatures Leucegene); FIMM
+"""The shipped fusion-signature caller, v4: trained on adults and children together (BeatAML, TCGA-LAML, TARGET-AML, and for two signatures Leucegene); FIMM
 stays an external, zero-refit test.
 
 Same features, runtime and cut-offs as v2 (rank-probit over a gene panel, chromosome-arm eCNV, module scores, L2 logistic regression, Platt): only the training data
@@ -9,8 +9,10 @@ Recipe, fixed before the evidence was computed:
     patient's label but not the leukaemia), all TCGA-LAML patients, all TARGET-AML primary marrows. The APL signature is the exception: TARGET-AML excluded APL by
     protocol, so its 1,545 children carry no information about APL against other AML and only move the prior (the first full run used them as negatives: the held-out
     adults' ranking was the same, AUROC 0.969 against 0.970, but recall at the same cut-off fell from 14 of 15 to 11 of 15). APL is trained on the adult cohorts only.
-  * Leucegene (691 AML specimens, added in version 4) trains the t(8;21), KMT2A and complex signatures. It does not train APL or inv(16): with it, neither found
-    more of the cases of the cohorts held out, and inv(16) found two BeatAML cases fewer out of fold (exp45, exp47), so those two are exactly version 3's.
+  * Leucegene (691 AML specimens, added in version 4) trains the t(8;21) and KMT2A signatures, and no others; the other three are exactly version 3's.
+    With it, APL and inv(16) found no more of the cases of the cohorts held out, and inv(16) found two BeatAML cases fewer out of fold (exp45, exp47). The
+    complex-karyotype signature found about half of the children's cases with it instead of under a third, but raised about twice the false alarms (71 among
+    1,365, against 34) and was then right less often than answering "no" for every child; it was left out after those results were seen (a choice made on them).
   * panel: the v2 panel (as far as the 17,912 shared genes allow) plus RUNX1T1; features from the runtime's own code path (bulk_fusion_gate_layer).
   * per signature: C = 0.02 with balanced classes (complex karyotype: C = 0.008, no class weights, as in v2); Platt on donor-grouped out-of-fold scores of the pooled rows.
 What this script writes:
@@ -30,7 +32,7 @@ from lib_acc import REPO, PIPELINE, D, FUSION_CUT
 CONFIG = {"t15_17": (0.02, "balanced"), "inv16": (0.02, "balanced"), "t8_21": (0.02, "balanced"), "kmt2a": (0.02, "balanced"), "complex_or_del7": (0.008, None)}
 CUT = FUSION_CUT                                         # the cut-off each signature is counted at (lib_acc)
 TRAIN = ["BeatAML", "TCGA-LAML", "TARGET-AML"]
-ADDED = {"t8_21": ["Leucegene"], "kmt2a": ["Leucegene"], "complex_or_del7": ["Leucegene"]}     # further cohorts for some signatures (see above)
+ADDED = {"t8_21": ["Leucegene"], "kmt2a": ["Leucegene"]}     # further cohorts for some signatures (see above)
 NOT_FROM = {"t15_17": {"TARGET-AML"}}                   # a cohort that cannot contain the disease is not used for that signature (see above)
 VERSION = "4.0-pooled-rank-probit-ecNV"
 OUT_PKL = os.path.join(PIPELINE, "bulk_fusion_caller.pkl")
@@ -143,7 +145,7 @@ if __name__ == "__main__":
                           "oof_sorted": np.sort(m["oof"]).astype(np.float32), "cv_auroc": m["cv_auroc"], "cv_auprc": m["cv_auprc"], "cv_brier": m["cv_brier"],
                           "n_train": int(len(m["y"])), "n_pos": int(m["y"].sum()), "external_fimm": m["external_fimm"]} for n, m in models.items()},
            "training": {"cohorts": every, "by_signature": {n: training(n) for n in NAMES}, "external": ["FIMM"], "not_used_for": {n: sorted(set(every) - set(training(n))) for n in NAMES if set(every) - set(training(n))}, "beataml_specimens": "not remission, bone-marrow blasts not known to be under 20%", "cross_validation": "5-fold, grouped by donor, pooled rows"},
-           "note": ("Predicted from bulk RNA transcriptional signatures + positional chromosome-arm eCNV dosage (rank_probit), trained on adults (BeatAML, TCGA-LAML; Leucegene for t(8;21), KMT2A and complex) and children (TARGET-AML); "
+           "note": ("Predicted from bulk RNA transcriptional signatures + positional chromosome-arm eCNV dosage (rank_probit), trained on adults (BeatAML, TCGA-LAML; Leucegene for t(8;21) and KMT2A) and children (TARGET-AML); "
                     "ALWAYS confirm by FISH/RT-PCR/karyotype.")}
     with open(OUT_PKL, "wb") as f: pickle.dump(pkg, f)
 

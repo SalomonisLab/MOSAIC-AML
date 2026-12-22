@@ -1,11 +1,11 @@
 {
-  "generated": "2026-12-22 00:04",
-  "seconds": 54.8,
+  "generated": "2026-12-22 02:13",
+  "seconds": 42.9,
   "bulk_fusion_caller": {
     "version": "4.0-pooled-rank-probit-ecNV",
     "n_genes": 3742,
     "n_ecNV_arms": 38,
-    "model_size_kb": 452.8,
+    "model_size_kb": 450.2,
     "trained_on": {
       "t15_17": [
         "BeatAML",
@@ -31,8 +31,7 @@
       "complex_or_del7": [
         "BeatAML",
         "TCGA-LAML",
-        "TARGET-AML",
-        "Leucegene"
+        "TARGET-AML"
       ]
     },
     "external": "FIMM (zero refit)",
@@ -112,21 +111,21 @@
         }
       },
       "complex_or_del7": {
-        "n_train": 2851,
-        "n_pos": 350,
-        "cv_auroc": 0.9283,
-        "cv_auprc": 0.7146,
-        "cv_brier": 0.0584,
+        "n_train": 2169,
+        "n_pos": 230,
+        "cv_auroc": 0.9239,
+        "cv_auprc": 0.6363,
+        "cv_brier": 0.057,
         "external_fimm": {
           "n": 119,
           "n_pos": 17,
           "n_specimens": 149,
           "n_pos_specimens": 22,
           "unit": "patients: the mean score of a patient's specimens",
-          "auroc": 0.8039,
-          "auprc": 0.6507,
-          "brier": 0.0822,
-          "auroc_specimens": 0.806
+          "auroc": 0.8085,
+          "auprc": 0.6541,
+          "brier": 0.0882,
+          "auroc_specimens": 0.8096
         }
       }
     }
