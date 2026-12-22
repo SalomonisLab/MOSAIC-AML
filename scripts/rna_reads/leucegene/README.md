@@ -92,6 +92,11 @@ The queued jobs were held while these were made.
 * A second try now happens only after a first try has failed.
 * No pass mark for the pooled hotspot rows; they are reported as catalogued alleles found.
 
+## Kept for later
+
+The small alignment of each exome's target reads (which now include FLT3 exons 13-15) is kept on the cluster, so that a check of FLT3 tandem duplications
+against DNA can be written later, with its rules fixed before anyone reads the RNA results for it. It is not part of this test.
+
 ## What each outcome would mean
 
 This cohort can only be the *second* one (about 35 carriers). If the Alliance test meets the first condition **and** this one agrees, the NPM1 **read finding**

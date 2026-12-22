@@ -29,5 +29,6 @@ samtools sort -@ "$THREADS" -o sorted.bam fix.bam
 samtools markdup -@ "$THREADS" sorted.bam aln.bam
 samtools index aln.bam
 echo "read pairs kept: $(($(wc -l < r1.fastq) / 4))"
+mkdir -p "$ROOT/bam" && cp aln.bam "$ROOT/bam/$ID.bam" && cp aln.bam.bai "$ROOT/bam/$ID.bam.bai"     # the small target-region alignment is kept
 samtools view -F 0xD04 -q 20 -L "$ROOT/ref/sites.bed" aln.bam | python3 "$ROOT/code/hotspot_truth.py" "$ROOT/code/rna_reads_catalogue.json" "$OUT/$ID.hotspots.json"
 samtools view -F 0xD04 aln.bam chr5:171410500-171410580 | python3 "$ROOT/code/truth.py" "$OUT/$ID.json"     # written last: marks the patient done
