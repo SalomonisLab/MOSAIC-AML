@@ -1,0 +1,193 @@
+{
+ "cohort": "Ruijin AML, Cheng et al. Blood 2025 (Zenodo 14160480, TPM)",
+ "file_check": {
+  "negative_values": 0,
+  "share_exact_zeros": 0.42975014976966147,
+  "column_sum_min": 999999.999999984,
+  "column_sum_max": 1000000.0000000184
+ },
+ "file_check_passed": true,
+ "inputs_sha256": {
+  "ruijin_tpm.xlsx": "c80bb0295256edda29f0b6d7fa1f84553e29ab3c6b9b45a61fe569c30a423d0a",
+  "blood2025_dataset_s1.xlsx": "6413a443981d181f37e974d3dbef288d9574c157b44fbc29bf2d858dc52d4b26",
+  "pnas2022_dataset_s1.xlsx": "dc80db061cb33ad4998ebea05cb372cd60538d02161191bc402dffb000bfa01f",
+  "GSE172057_RNAseq_Expression.tpm.txt.gz": "d7835af74b15975c2dd0c49d58119da3affe6879a427bef78b732738ab7f82d8"
+ },
+ "overlap_with_GSE172057": {
+  "by_clinical_record": 6,
+  "by_expression_0.98": 0,
+  "left_out_of_APL": 6,
+  "panel_genes_compared": 3736,
+  "highest_correlation_of_the_record_matches": [
+   0.952,
+   0.965,
+   0.965,
+   0.969,
+   0.971,
+   0.971
+  ],
+  "highest_correlation_percentiles_of_the_others_50_99_100": [
+   0.802,
+   0.914,
+   0.918
+  ]
+ },
+ "signature_sha256": {
+  "t15_17": "35a3a9a7e2a1c1a8de7185e6d09325a9201e6f2f21a15b86c9af064c1b8bdb9d",
+  "inv16": "9f66c419b1c5a6dc468b2b7057454ab932e14e37b5129bff0ae40cdfa5f70dc5",
+  "t8_21": "1308905d9b630f013c1d7280601e519e98f6a0cb83622dc8217c71fc36d08a9d",
+  "kmt2a": "6adb9879d2c6a23f83e8715bccd64abb68a6261ca95c6a67ceebb7102551bb03",
+  "complex_or_del7": "b10221832061a7e7330b643bce7d6160c98ce01f1b4e595ca92d7f3dc12cfdce"
+ },
+ "gate": {
+  "indeterminate": 2,
+  "not_excluded": 359
+ },
+ "signatures": {
+  "t15_17": {
+   "found": 50,
+   "cases": 51,
+   "false_alarms": 0,
+   "non_cases": 304,
+   "not_scored": 0,
+   "recall": 0.9803921568627451,
+   "recall_95": [
+    0.8969519232441061,
+    0.9965303967465577
+   ],
+   "precision": 1.0,
+   "precision_95": [
+    0.9286499658256813,
+    1.0
+   ],
+   "accuracy": 0.9971830985915493,
+   "accuracy_if_never": 0.856338028169014,
+   "auroc": 0.9811984004127966,
+   "agrees_second_cohort": true
+  },
+  "inv16": {
+   "found": 33,
+   "cases": 33,
+   "false_alarms": 0,
+   "non_cases": 328,
+   "not_scored": 0,
+   "recall": 1.0,
+   "recall_95": [
+    0.8957265699643882,
+    1.0
+   ],
+   "precision": 1.0,
+   "precision_95": [
+    0.8957265699643882,
+    1.0
+   ],
+   "accuracy": 1.0,
+   "accuracy_if_never": 0.9085872576177285,
+   "auroc": 1.0,
+   "agrees_second_cohort": true
+  },
+  "t8_21": {
+   "found": 25,
+   "cases": 25,
+   "false_alarms": 0,
+   "non_cases": 336,
+   "not_scored": 0,
+   "recall": 1.0,
+   "recall_95": [
+    0.8668035060468212,
+    1.0
+   ],
+   "precision": 1.0,
+   "precision_95": [
+    0.8668035060468212,
+    1.0
+   ],
+   "accuracy": 1.0,
+   "accuracy_if_never": 0.9307479224376731,
+   "auroc": 0.9999999999999999,
+   "agrees_second_cohort": true
+  },
+  "kmt2a": {
+   "found": 14,
+   "cases": 16,
+   "false_alarms": 1,
+   "non_cases": 345,
+   "not_scored": 0,
+   "recall": 0.875,
+   "recall_95": [
+    0.6397666856325172,
+    0.9650232506629428
+   ],
+   "precision": 0.9333333333333333,
+   "precision_95": [
+    0.70182922447576,
+    0.9881334113938052
+   ],
+   "accuracy": 0.9916897506925207,
+   "accuracy_if_never": 0.9556786703601108,
+   "auroc": 0.9963768115942029,
+   "agrees_second_cohort": false
+  },
+  "complex_or_del7": {
+   "found": 20,
+   "cases": 38,
+   "false_alarms": 44,
+   "non_cases": 317,
+   "not_scored": 0,
+   "recall": 0.5263157894736842,
+   "recall_95": [
+    0.37258710742710854,
+    0.6752122119105841
+   ],
+   "precision": 0.3125,
+   "precision_95": [
+    0.2123090950226574,
+    0.4339256635915262
+   ],
+   "accuracy": 0.8253521126760563,
+   "accuracy_if_never": 0.8929577464788733,
+   "auroc": 0.7585920637556035,
+   "agrees_second_cohort": false
+  }
+ },
+ "t15_17_with_overlap_patients": {
+  "found": 56,
+  "cases": 57,
+  "false_alarms": 0,
+  "non_cases": 304,
+  "not_scored": 0,
+  "recall": 0.9824561403508771,
+  "recall_95": [
+   0.9070903306173727,
+   0.9968964152933198
+  ],
+  "precision": 1.0,
+  "precision_95": [
+   0.9358038555118847,
+   1.0
+  ],
+  "accuracy": 0.997229916897507,
+  "accuracy_if_never": 0.8421052631578947,
+  "auroc": 0.9831775161588181
+ },
+ "apl_candidate_exp54": {
+  "found": 50,
+  "cases": 51,
+  "false_alarms": 0,
+  "non_cases": 304,
+  "not_scored": 0,
+  "recall": 0.9803921568627451,
+  "recall_95": [
+   0.8969519232441061,
+   0.9965303967465577
+  ],
+  "precision": 1.0,
+  "precision_95": [
+   0.9286499658256813,
+   1.0
+  ],
+  "accuracy": 0.9971830985915493,
+  "accuracy_if_never": 0.856338028169014,
+  "auroc": 0.9807146542827657
+ }
+}
