@@ -129,7 +129,8 @@ for g, r in out["mutations"].items():
 # ---------------- fusion signatures ----------------
 names = [str(n) for n in f["names"]]; FP = f["P"]
 # Counted at the cut-off every other cohort's record uses (train_fusion_pooled.CUT): the call cut-off, except for the complex signature, which the report never
-# calls and first rates at 20% ("possible"). Until v0.2.11 this cohort alone counted complex at the old call cut-off (0.55), so its line read "found 0".
+# calls and first rates at 20% ("possible"). Until v0.2.11 this cohort alone counted the app's call flag for it, which is never set for a signature with a
+# word ceiling, so its line read "found 0" whatever the probabilities were.
 print("\nFUSION SIGNATURES at their own cut-offs (labels: the cohort's cytogenetics class; shipped caller, which never saw this cohort)")
 print("%-16s %5s %5s | %5s %5s | %-17s %-17s %6s | %s" % ("signature", "n", "pos", "found", "false", "recall (95% CI)", "precision (95% CI)", "bal.acc", "likely real/rows | possible | unlikely | AUROC"))
 out["fusions"] = {}
