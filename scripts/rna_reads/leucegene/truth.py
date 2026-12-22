@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """NPM1 exon 12 status from a patient's tumour exome (DNA), written independently of the app's counter. The rules are in README.md.
 
-usage: samtools view <exome.bam> chr5:171410500-171410580 | python3 truth.py <out.json>"""
+usage: samtools view -F 0xD04 <exome.bam> chr5:171410500-171410580 | python3 truth.py <out.json>"""
 import json
 import os
 import re
@@ -17,7 +17,7 @@ def read(line):
     """(spans the site, net inserted bases) of one SAM line, or None when the read is not counted."""
     f = line.split("\t")
     flag, pos, mapq, cigar = int(f[1]), int(f[3]), int(f[4]), f[5]
-    if flag & 0x904 or mapq < MIN_MAPQ or cigar == "*":
+    if flag & 0xD04 or mapq < MIN_MAPQ or cigar == "*":
         return None
     ref, net = pos, 0
     for n, op in CIGAR.findall(cigar):

@@ -19,7 +19,7 @@ Leucegene's published gene counts, not its reads.
 ## Truth: the patient's own tumour DNA
 
 Computed by `truth.py`, written independently of the app's counter, from the exome reads alone (`exome_one.sh`): read pairs that share a 31-base word with
-the NPM1 gene (bbduk) are aligned with BWA-MEM 0.7.17 to the whole GRCh38 genome, and primary alignments of mapping quality 20 or more that span
+the NPM1 gene (bbduk) are aligned with BWA-MEM 0.7.17 to the whole GRCh38 genome, and primary, non-duplicate alignments of mapping quality 20 or more that span
 chr5:171,410,530-171,410,560 are counted. A read **carries** the mutation when the bases it inserts minus those it deletes, between 171,410,520 and
 171,410,570, equal **+4**.
 
@@ -58,7 +58,24 @@ published for these patients (descriptive). This cohort cannot meet the rule's f
 One centre. The patients are those Leucegene chose to sequence by exome (a third have a KMT2A rearrangement, which rarely goes with NPM1 mutations).
 Exome and RNA come from the same specimen.
 
+## Added 2026-12-22, before any read was processed
+
+A pilot exome job had been submitted and was cancelled while still waiting in the queue, so nothing had been processed. Added: duplicates are marked in the
+exome step and left out of both DNA counts, and a secondary analysis of the hotspot mutations.
+
+### Secondary: the hotspot sites and the FLT3 D835/I836 deletion
+
+The same exomes give DNA truth at the 107 catalogued hotspot sites (23 categories). `hotspot_truth.py` counts, at each site, reads (primary, not
+duplicate, mapping quality 20 or more) showing the alternative base at base quality 20 or more; for the deletion hotspot, a deletion of the catalogued
+length starting at the site. A site is **mutant** with 5 or more such reads at 5% or more, **clear** with 1 or fewer among 20 or more reads. A category is
+mutant if any of its sites is, wild-type only if all are clear, and otherwise not determined (left out). U2AF1 has a second copy in GRCh38, so its reads map
+ambiguously and its categories may come out not determined.
+
+The RNA side is the app's own result on these BAMs (`shipped` in the RNA output), over every patient and category with DNA truth: the share of DNA-mutant
+rows the reads find and the share of read findings the DNA confirms, with 95% Wilson intervals, on all rows (too few RNA reads counts as not found) and on
+rows with enough RNA reads; counts per category. The mark for a second cohort is again 90% or more for both.
+
 ## Files
 
-`sample_sheet.py` (public metadata -> `patients.tsv`, `jobs.tsv`), `exome_one.sh` + `truth.py` (DNA), `../alliance/align_one.sh` + `extract_one.py`
-(RNA, unchanged), `worker.sh` (cluster), `score.py`.
+`sample_sheet.py` (public metadata -> `patients.tsv`, `jobs.tsv`), `targets.py` (regions for the exome step), `exome_one.sh` + `truth.py` +
+`hotspot_truth.py` (DNA), `../alliance/align_one.sh` + `extract_one.py` (RNA, unchanged), `worker.sh` (cluster), `score.py`.

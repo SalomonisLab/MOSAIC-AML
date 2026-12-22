@@ -19,6 +19,32 @@ def load(folder, patient):
         return json.load(fh)
 
 
+def hotspot_rows(patients, rna_dir, dna_dir):
+    """The secondary analysis: every patient x hotspot category with DNA truth, against the app's own result for the RNA."""
+    rows = []
+    for p in patients:
+        rna, dna = load(rna_dir, p), load(dna_dir, p + ".hotspots")
+        if rna is None or dna is None:
+            continue
+        for cat, d in sorted(dna.items()):
+            if d["status"] == "not determined":
+                continue
+            e = rna["shipped"]["categories"].get(cat) or {}
+            rows.append({"patient": p, "category": cat, "mutant": d["status"] == "mutant", "found": e.get("status") == "positive",
+                         "covered": e.get("status") in ("positive", "negative")})
+
+    def block(part):
+        t = table([r["mutant"] for r in part], [r["found"] for r in part])
+        r, p = t["recall"], t["precision"]
+        t["agrees_as_second_cohort"] = bool(r and p and r["value"] >= 0.90 and p["value"] >= 0.90)
+        return t
+
+    per = {c: {k: block([r for r in rows if r["category"] == c])[k] for k in ("found", "missed", "false_alarms", "true_negatives")} for c in sorted({r["category"] for r in rows})}
+    return {"all_rows": block(rows), "rows_with_enough_rna_reads": block([r for r in rows if r["covered"]]), "rows": len(rows),
+             "rows_without_enough_rna_reads": sum(not r["covered"] for r in rows), "per_category": per,
+             "disagreements": [{k: r[k] for k in ("patient", "category", "mutant", "found", "covered")} for r in rows if r["mutant"] != r["found"]]}
+
+
 def main():
     sheet, rna_dir, dna_dir, out = sys.argv[1:5]
     published = {}
@@ -43,6 +69,7 @@ def main():
                      "strong": bool(found and (e.get("alt_reads") or 0) >= STRONG_MIN_ALT and (e.get("vaf") or 0) >= STRONG_MIN_VAF),
                      "low_coverage": e.get("status") == "low_coverage", "rna_alt_reads": e.get("alt_reads"), "rna_depth": e.get("depth"), "rna_vaf": e.get("vaf"),
                      "dna_vaf": dna["vaf"], "shipped_ran_npm1": CATEGORY in rna["shipped"]["categories"]})
+    spots = hotspot_rows(patients, rna_dir, dna_dir)
     truth = [d["mutant"] for d in done]
     primary = table(truth, [d["found"] for d in done])
     r, p = primary["recall"], primary["precision"]
@@ -52,6 +79,7 @@ def main():
            "low_coverage_samples": sum(d["low_coverage"] for d in done), "app_as_shipped_ran_npm1_scan": sum(d["shipped_ran_npm1"] for d in done),
            "baselines": {"always_mutant": table(truth, [True] * len(truth)), "always_wild_type": table(truth, [False] * len(truth))},
            "disagreements": [{k: d[k] for k in ("patient", "mutant", "found", "rna_alt_reads", "rna_depth", "rna_vaf", "dna_vaf")} for d in done if d["mutant"] != d["found"]]}
+    res["secondary_hotspots"] = spots
     if published:
         both = [(d["mutant"], published[d["patient"]] == "1.0") for d in done if published.get(d["patient"]) in ("0.0", "1.0")]
         res["dna_against_published_status"] = {"compared": len(both), "agree": sum(a == b for a, b in both),
