@@ -174,6 +174,23 @@ amlcg_words = ({w: {"rows": A32["mutation_words"][w]["rows"], "mutated": A32["mu
 with open(os.path.join(PIPELINE, "bulk_fusion_caller.pkl"), "rb") as fh:
     CALLER = pickle.load(fh)
 
+# ---- St. Jude pediatric AML (exp53_stjude_fusions.py): patients no signature was trained, calibrated or given a cut-off on, scored by the shipped signatures ----
+A53 = _results("exp53_stjude_fusions.json")
+if A53:
+    changed = [n for n in names if A53["signature_sha256"][n] != signature_sha(CALLER, n)]
+    if changed:
+        raise SystemExit("results/exp53_stjude_fusions.json was measured on other signatures (%s): run exp53_stjude_fusions.py again" % ", ".join(changed))
+    for n, f in fusions.items():
+        a, v = A53["signatures"][n], A53["signatures"][n]["v4"]
+        patients, positives = a["cases"] + a["non_cases"], a["cases"]
+        lk = {"rows": v["rated_likely"]["real"] + v["rated_likely"]["false"], "real": v["rated_likely"]["real"]}
+        ps = {"rows": v["rated_possible_or_more"]["real"] + v["rated_possible_or_more"]["false"] - lk["rows"], "real": v["rated_possible_or_more"]["real"] - lk["real"]}
+        f["stjude"] = {"patients": patients, "positives": positives, "found": v["found"], "missed": positives - v["found"], "false_alarms": v["false_alarms"],
+                       "accuracy_at_own_cutoff": round(v["accuracy"], 4), "accuracy_if_never_present": round(1 - positives / patients, 4),
+                       "recall_95": [round(x, 4) for x in v["recall_95"]], "precision_95": [round(x, 4) for x in v["precision_95"]] if v["precision_95"] else None,
+                       "auroc": round(v["auroc"], 4) if v["auroc"] is not None else None,
+                       "likely": lk, "possible": ps, "unlikely": {"rows": patients - lk["rows"] - ps["rows"], "real": positives - lk["real"] - ps["real"]}}
+
 # ---- APL patients only (GSE172057, exp50_apl_gse172057.py): how many the APL screen misses. Every patient in it has APL, so it says nothing about false alarms ----
 A50 = _results("exp50_apl_gse172057.json")
 if A50:
@@ -210,6 +227,10 @@ evidence = {
                                  "and Leucegene are each scored here by copies built without that cohort (leave-one-cohort-out; train_fusion_pooled.py). FIMM was never used in training and is tested with no refit."}} if HELD else {}),
     **({"cohort_leucegene": {"name": "Leucegene", "specimens": int(len(HELD["leucegene"]["ids"])), "source": "GEO GSE232130 (Quebec Leukemia Cell Bank)",
                              "how": "Gene counts of each specimen's GEO record and the cytogenetic groups published by the Quebec Leukemia Cell Bank; unit: specimens. No signature is scored by a model that trained on them."}} if HELD and "leucegene" in HELD else {}),
+    **({"cohort_stjude": {"name": "St. Jude", "patients": A53["scored"], "source": "cBioPortal aml_stjude_2024 (Umeda et al., Nature Genetics 2024)",
+                          "how": "Children and young adults (to age 21) at diagnosis from the St. Jude pediatric AML cohort, TARGET-AML's patients left out (they trained the signatures), CPM expression scored as "
+                                 "uploads by the app's own reader and caller at the app's cut-offs; labels from the fusions detected by RNA and genome sequencing (complex karyotype from the karyotype strings, "
+                                 "read as for TARGET-AML). The rules were committed before the expression data was downloaded (exp53). No signature was trained, calibrated or given a cut-off on these patients."}} if A53 else {}),
     **({"cohort_children": {"name": "TARGET-AML", "patients": TARGET["cohort"]["tumours"], "normal_marrow": TARGET["cohort"]["normal_marrow"], "median_age_years": TARGET["cohort"]["median_age_years"],
                             "how": "GDC open-access STAR counts of primary bone marrow (one per child) and of 'bone marrow normal' (remission marrow); labels from TARGET's clinical supplement (cytogenetics and molecular tests). Nothing here was used to build or calibrate a shipped mutation model or the healthy-vs-AML check; the shipped fusion caller was trained on these children, so the fusion signatures are scored by a copy built without them. APL was excluded from TARGET-AML, so the APL signature has no cases here."}} if TARGET else {}),
     "mutation_words": mutation_words,
@@ -243,6 +264,10 @@ slim = {
                             for k in ("likely", "possible", "unlikely")} for tag in ("cv", "external")},
     "fusions": {n: {"tcga": record(f), "target": record(f["target"]) if f.get("target") else None} for n, f in fusions.items()},
 }
+if A53:
+    slim["stjude"] = {"name": "St. Jude", "patients": evidence["cohort_stjude"]["patients"]}
+    for n, f in fusions.items():
+        slim["fusions"][n]["stjude"] = record(f["stjude"])
 if "apl_series" in fusions["t15_17"]:
     slim["fusions"]["t15_17"]["aplSeries"] = {k: fusions["t15_17"]["apl_series"][k] for k in ("name", "patients", "found")}
 if HELD and "leucegene" in HELD:

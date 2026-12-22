@@ -72,6 +72,12 @@
   "source": "GEO GSE232130 (Quebec Leukemia Cell Bank)",
   "how": "Gene counts of each specimen's GEO record and the cytogenetic groups published by the Quebec Leukemia Cell Bank; unit: specimens. No signature is scored by a model that trained on them."
  },
+ "cohort_stjude": {
+  "name": "St. Jude",
+  "patients": 596,
+  "source": "cBioPortal aml_stjude_2024 (Umeda et al., Nature Genetics 2024)",
+  "how": "Children and young adults (to age 21) at diagnosis from the St. Jude pediatric AML cohort, TARGET-AML's patients left out (they trained the signatures), CPM expression scored as uploads by the app's own reader and caller at the app's cut-offs; labels from the fusions detected by RNA and genome sequencing (complex karyotype from the karyotype strings, read as for TARGET-AML). The rules were committed before the expression data was downloaded (exp53). No signature was trained, calibrated or given a cut-off on these patients."
+ },
  "cohort_children": {
   "name": "TARGET-AML",
   "patients": 1536,
@@ -1058,6 +1064,36 @@
    },
    "target": null,
    "amlcg": null,
+   "stjude": {
+    "patients": 596,
+    "positives": 3,
+    "found": 3,
+    "missed": 0,
+    "false_alarms": 1,
+    "accuracy_at_own_cutoff": 0.9983,
+    "accuracy_if_never_present": 0.995,
+    "recall_95": [
+     0.4385,
+     1.0
+    ],
+    "precision_95": [
+     0.3006,
+     0.9544
+    ],
+    "auroc": 1.0,
+    "likely": {
+     "rows": 4,
+     "real": 3
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 592,
+     "real": 0
+    }
+   },
    "apl_series": {
     "name": "GSE172057",
     "patients": 323,
@@ -1188,6 +1224,36 @@
      "rows": 230,
      "real": 0
     }
+   },
+   "stjude": {
+    "patients": 594,
+    "positives": 60,
+    "found": 60,
+    "missed": 0,
+    "false_alarms": 0,
+    "accuracy_at_own_cutoff": 1.0,
+    "accuracy_if_never_present": 0.899,
+    "recall_95": [
+     0.9398,
+     1.0
+    ],
+    "precision_95": [
+     0.9398,
+     1.0
+    ],
+    "auroc": 1.0,
+    "likely": {
+     "rows": 60,
+     "real": 60
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 534,
+     "real": 0
+    }
    }
   },
   "t8_21": {
@@ -1305,6 +1371,36 @@
     },
     "unlikely": {
      "rows": 230,
+     "real": 0
+    }
+   },
+   "stjude": {
+    "patients": 594,
+    "positives": 74,
+    "found": 72,
+    "missed": 2,
+    "false_alarms": 1,
+    "accuracy_at_own_cutoff": 0.9949,
+    "accuracy_if_never_present": 0.8754,
+    "recall_95": [
+     0.9067,
+     0.9926
+    ],
+    "precision_95": [
+     0.9264,
+     0.9976
+    ],
+    "auroc": 0.9999,
+    "likely": {
+     "rows": 73,
+     "real": 72
+    },
+    "possible": {
+     "rows": 5,
+     "real": 2
+    },
+    "unlikely": {
+     "rows": 516,
      "real": 0
     }
    }
@@ -1426,6 +1522,36 @@
      "rows": 220,
      "real": 0
     }
+   },
+   "stjude": {
+    "patients": 596,
+    "positives": 120,
+    "found": 113,
+    "missed": 7,
+    "false_alarms": 1,
+    "accuracy_at_own_cutoff": 0.9866,
+    "accuracy_if_never_present": 0.7987,
+    "recall_95": [
+     0.8845,
+     0.9715
+    ],
+    "precision_95": [
+     0.952,
+     0.9984
+    ],
+    "auroc": 0.9983,
+    "likely": {
+     "rows": 114,
+     "real": 113
+    },
+    "possible": {
+     "rows": 9,
+     "real": 5
+    },
+    "unlikely": {
+     "rows": 473,
+     "real": 2
+    }
    }
   },
   "complex_or_del7": {
@@ -1544,6 +1670,36 @@
     "unlikely": {
      "rows": 217,
      "real": 23
+    }
+   },
+   "stjude": {
+    "patients": 548,
+    "positives": 56,
+    "found": 35,
+    "missed": 21,
+    "false_alarms": 44,
+    "accuracy_at_own_cutoff": 0.8814,
+    "accuracy_if_never_present": 0.8978,
+    "recall_95": [
+     0.4941,
+     0.7399
+    ],
+    "precision_95": [
+     0.3387,
+     0.5527
+    ],
+    "auroc": 0.8747,
+    "likely": {
+     "rows": 38,
+     "real": 24
+    },
+    "possible": {
+     "rows": 41,
+     "real": 11
+    },
+    "unlikely": {
+     "rows": 469,
+     "real": 21
     }
    }
   }

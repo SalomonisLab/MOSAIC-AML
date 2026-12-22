@@ -8,6 +8,13 @@
   "kmt2a": 0.5,
   "complex_or_del7": 0.2
  },
+ "signature_sha256": {
+  "t15_17": "35a3a9a7e2a1c1a8de7185e6d09325a9201e6f2f21a15b86c9af064c1b8bdb9d",
+  "inv16": "9f66c419b1c5a6dc468b2b7057454ab932e14e37b5129bff0ae40cdfa5f70dc5",
+  "t8_21": "1308905d9b630f013c1d7280601e519e98f6a0cb83622dc8217c71fc36d08a9d",
+  "kmt2a": "6adb9879d2c6a23f83e8715bccd64abb68a6261ca95c6a67ceebb7102551bb03",
+  "complex_or_del7": "b10221832061a7e7330b643bce7d6160c98ce01f1b4e595ca92d7f3dc12cfdce"
+ },
  "signatures": {
   "t15_17": {
    "cases": 3,
@@ -29,7 +36,15 @@
     ],
     "accuracy": 0.9983221476510067,
     "accuracy_if_never": 0.9949664429530202,
-    "auroc": 1.0
+    "auroc": 1.0,
+    "rated_likely": {
+     "real": 3,
+     "false": 1
+    },
+    "rated_possible_or_more": {
+     "real": 3,
+     "false": 1
+    }
    },
    "v3": {
     "found": 3,
@@ -47,7 +62,15 @@
     ],
     "accuracy": 0.9983221476510067,
     "accuracy_if_never": 0.9949664429530202,
-    "auroc": 1.0
+    "auroc": 1.0,
+    "rated_likely": {
+     "real": 3,
+     "false": 1
+    },
+    "rated_possible_or_more": {
+     "real": 3,
+     "false": 1
+    }
    }
   },
   "inv16": {
@@ -70,7 +93,15 @@
     ],
     "accuracy": 1.0,
     "accuracy_if_never": 0.898989898989899,
-    "auroc": 1.0
+    "auroc": 1.0,
+    "rated_likely": {
+     "real": 60,
+     "false": 0
+    },
+    "rated_possible_or_more": {
+     "real": 60,
+     "false": 0
+    }
    },
    "v3": {
     "found": 60,
@@ -88,7 +119,15 @@
     ],
     "accuracy": 1.0,
     "accuracy_if_never": 0.898989898989899,
-    "auroc": 1.0
+    "auroc": 1.0,
+    "rated_likely": {
+     "real": 60,
+     "false": 0
+    },
+    "rated_possible_or_more": {
+     "real": 60,
+     "false": 0
+    }
    }
   },
   "t8_21": {
@@ -111,7 +150,15 @@
     ],
     "accuracy": 0.9949494949494949,
     "accuracy_if_never": 0.8754208754208754,
-    "auroc": 0.9998960498960499
+    "auroc": 0.9998960498960499,
+    "rated_likely": {
+     "real": 72,
+     "false": 1
+    },
+    "rated_possible_or_more": {
+     "real": 74,
+     "false": 4
+    }
    },
    "v3": {
     "found": 72,
@@ -129,7 +176,15 @@
     ],
     "accuracy": 0.9949494949494949,
     "accuracy_if_never": 0.8754208754208754,
-    "auroc": 0.9999220374220374
+    "auroc": 0.9999220374220374,
+    "rated_likely": {
+     "real": 72,
+     "false": 1
+    },
+    "rated_possible_or_more": {
+     "real": 74,
+     "false": 5
+    }
    }
   },
   "kmt2a": {
@@ -152,7 +207,15 @@
     ],
     "accuracy": 0.9865771812080537,
     "accuracy_if_never": 0.7986577181208054,
-    "auroc": 0.9983193277310924
+    "auroc": 0.9983193277310924,
+    "rated_likely": {
+     "real": 113,
+     "false": 1
+    },
+    "rated_possible_or_more": {
+     "real": 118,
+     "false": 5
+    }
    },
    "v3": {
     "found": 112,
@@ -170,7 +233,15 @@
     ],
     "accuracy": 0.9848993288590604,
     "accuracy_if_never": 0.7986577181208054,
-    "auroc": 0.9986344537815126
+    "auroc": 0.9986344537815126,
+    "rated_likely": {
+     "real": 112,
+     "false": 1
+    },
+    "rated_possible_or_more": {
+     "real": 118,
+     "false": 4
+    }
    }
   },
   "complex_or_del7": {
@@ -193,7 +264,15 @@
     ],
     "accuracy": 0.8813868613138686,
     "accuracy_if_never": 0.8978102189781022,
-    "auroc": 0.8747277874564461
+    "auroc": 0.8747277874564461,
+    "rated_likely": {
+     "real": 24,
+     "false": 14
+    },
+    "rated_possible_or_more": {
+     "real": 35,
+     "false": 44
+    }
    },
    "v3": {
     "found": 35,
@@ -211,7 +290,15 @@
     ],
     "accuracy": 0.8813868613138686,
     "accuracy_if_never": 0.8978102189781022,
-    "auroc": 0.8747277874564461
+    "auroc": 0.8747277874564461,
+    "rated_likely": {
+     "real": 24,
+     "false": 14
+    },
+    "rated_possible_or_more": {
+     "real": 35,
+     "false": 44
+    }
    }
   }
  },

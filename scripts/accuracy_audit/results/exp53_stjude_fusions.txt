@@ -6,6 +6,9 @@ panel genes in both (for the duplicate screen): 3722 of 3742
 highest rank correlation with a TARGET child, percentiles 50/90/99/100: 0.859, 0.893, 0.916, 0.928
 left out, 0.98 or more: 0
 scored: 596 samples
+highest rank correlation with a specimen of ba: 0.940
+highest rank correlation with a specimen of tcga: 0.920
+highest rank correlation with a specimen of leucegene: 0.930
   scored 100
   scored 200
   scored 300
