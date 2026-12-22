@@ -1,0 +1,555 @@
+{
+ "settings": {
+  "t15_17": "k3_f10-60",
+  "inv16": "k3_f10-60",
+  "t8_21": "k3_f10-60",
+  "kmt2a": "k3_f25-75",
+  "complex_or_del7": "none"
+ },
+ "results": {
+  "t15_17": {
+   "TCGA-LAML": {
+    "current": [
+     14,
+     15,
+     0,
+     136
+    ],
+    "new": [
+     14,
+     15,
+     0,
+     136
+    ]
+   },
+   "Leucegene": {
+    "current": [
+     29,
+     30,
+     0,
+     658
+    ],
+    "new": [
+     29,
+     30,
+     0,
+     658
+    ]
+   },
+   "FIMM": {
+    "current": [
+     0,
+     0,
+     0,
+     130
+    ],
+    "new": [
+     0,
+     0,
+     0,
+     130
+    ]
+   },
+   "AMLCG": {
+    "current": [
+     0,
+     0,
+     0,
+     246
+    ],
+    "new": [
+     0,
+     0,
+     0,
+     246
+    ]
+   },
+   "test_normals": {
+    "current": [
+     0,
+     0,
+     0,
+     33
+    ],
+    "new": [
+     0,
+     0,
+     0,
+     33
+    ]
+   },
+   "BeatAML_not_trained": {
+    "current": [
+     0,
+     2,
+     0,
+     68
+    ],
+    "new": [
+     0,
+     2,
+     0,
+     68
+    ]
+   },
+   "GSE172057": {
+    "current": [
+     290,
+     323,
+     0,
+     0
+    ],
+    "new": [
+     310,
+     323,
+     0,
+     0
+    ]
+   }
+  },
+  "inv16": {
+   "TCGA-LAML": {
+    "current": [
+     10,
+     10,
+     0,
+     141
+    ],
+    "new": [
+     10,
+     10,
+     0,
+     141
+    ]
+   },
+   "TARGET-AML": {
+    "current": [
+     154,
+     168,
+     4,
+     1314
+    ],
+    "new": [
+     163,
+     168,
+     11,
+     1314
+    ]
+   },
+   "Leucegene": {
+    "current": [
+     32,
+     32,
+     0,
+     656
+    ],
+    "new": [
+     32,
+     32,
+     0,
+     656
+    ]
+   },
+   "FIMM": {
+    "current": [
+     8,
+     8,
+     0,
+     122
+    ],
+    "new": [
+     8,
+     8,
+     0,
+     122
+    ]
+   },
+   "AMLCG": {
+    "current": [
+     7,
+     7,
+     1,
+     231
+    ],
+    "new": [
+     7,
+     7,
+     1,
+     231
+    ]
+   },
+   "test_normals": {
+    "current": [
+     0,
+     0,
+     0,
+     33
+    ],
+    "new": [
+     0,
+     0,
+     0,
+     33
+    ]
+   },
+   "BeatAML_not_trained": {
+    "current": [
+     1,
+     3,
+     0,
+     67
+    ],
+    "new": [
+     1,
+     3,
+     0,
+     67
+    ]
+   }
+  },
+  "t8_21": {
+   "TCGA-LAML": {
+    "current": [
+     7,
+     7,
+     0,
+     144
+    ],
+    "new": [
+     7,
+     7,
+     0,
+     144
+    ]
+   },
+   "TARGET-AML": {
+    "current": [
+     201,
+     211,
+     10,
+     1271
+    ],
+    "new": [
+     204,
+     211,
+     11,
+     1271
+    ]
+   },
+   "Leucegene": {
+    "current": [
+     20,
+     20,
+     1,
+     668
+    ],
+    "new": [
+     20,
+     20,
+     1,
+     668
+    ]
+   },
+   "FIMM": {
+    "current": [
+     2,
+     3,
+     0,
+     127
+    ],
+    "new": [
+     3,
+     3,
+     0,
+     127
+    ]
+   },
+   "AMLCG": {
+    "current": [
+     7,
+     7,
+     0,
+     231
+    ],
+    "new": [
+     7,
+     7,
+     0,
+     231
+    ]
+   },
+   "test_normals": {
+    "current": [
+     0,
+     0,
+     0,
+     33
+    ],
+    "new": [
+     0,
+     0,
+     0,
+     33
+    ]
+   },
+   "BeatAML_not_trained": {
+    "current": [
+     1,
+     4,
+     0,
+     66
+    ],
+    "new": [
+     1,
+     4,
+     0,
+     66
+    ]
+   }
+  },
+  "kmt2a": {
+   "TCGA-LAML": {
+    "current": [
+     8,
+     9,
+     2,
+     142
+    ],
+    "new": [
+     7,
+     9,
+     1,
+     142
+    ]
+   },
+   "TARGET-AML": {
+    "current": [
+     275,
+     313,
+     44,
+     1169
+    ],
+    "new": [
+     285,
+     313,
+     46,
+     1169
+    ]
+   },
+   "Leucegene": {
+    "current": [
+     43,
+     49,
+     1,
+     639
+    ],
+    "new": [
+     43,
+     49,
+     1,
+     639
+    ]
+   },
+   "FIMM": {
+    "current": [
+     3,
+     3,
+     6,
+     127
+    ],
+    "new": [
+     3,
+     3,
+     6,
+     127
+    ]
+   },
+   "AMLCG": {
+    "current": [
+     12,
+     13,
+     1,
+     225
+    ],
+    "new": [
+     13,
+     13,
+     1,
+     225
+    ]
+   },
+   "test_normals": {
+    "current": [
+     0,
+     0,
+     0,
+     33
+    ],
+    "new": [
+     0,
+     0,
+     0,
+     33
+    ]
+   },
+   "BeatAML_not_trained": {
+    "current": [
+     0,
+     1,
+     0,
+     69
+    ],
+    "new": [
+     0,
+     1,
+     0,
+     69
+    ]
+   }
+  },
+  "complex_or_del7": {
+   "TCGA-LAML": {
+    "current": [
+     17,
+     19,
+     14,
+     132
+    ],
+    "new": [
+     17,
+     19,
+     14,
+     132
+    ]
+   },
+   "TARGET-AML": {
+    "current": [
+     34,
+     119,
+     34,
+     1365
+    ],
+    "new": [
+     34,
+     119,
+     34,
+     1365
+    ]
+   },
+   "Leucegene": {
+    "current": [
+     97,
+     120,
+     40,
+     562
+    ],
+    "new": [
+     97,
+     120,
+     40,
+     562
+    ]
+   },
+   "FIMM": {
+    "current": [
+     13,
+     17,
+     27,
+     102
+    ],
+    "new": [
+     13,
+     17,
+     27,
+     102
+    ]
+   },
+   "AMLCG": {
+    "current": [
+     16,
+     37,
+     2,
+     196
+    ],
+    "new": [
+     16,
+     37,
+     2,
+     196
+    ]
+   },
+   "test_normals": {
+    "current": [
+     0,
+     0,
+     12,
+     33
+    ],
+    "new": [
+     0,
+     0,
+     12,
+     33
+    ]
+   },
+   "BeatAML_not_trained": {
+    "current": [
+     8,
+     9,
+     35,
+     58
+    ],
+    "new": [
+     8,
+     9,
+     35,
+     58
+    ]
+   }
+  }
+ },
+ "verdict": {
+  "t15_17": {
+   "adopt": true,
+   "found_more_on": [
+    "GSE172057"
+   ],
+   "worse_on": []
+  },
+  "inv16": {
+   "adopt": false,
+   "found_more_on": [
+    "TARGET-AML"
+   ],
+   "worse_on": [
+    "TARGET-AML"
+   ]
+  },
+  "t8_21": {
+   "adopt": false,
+   "found_more_on": [
+    "TARGET-AML",
+    "FIMM"
+   ],
+   "worse_on": [
+    "TARGET-AML"
+   ]
+  },
+  "kmt2a": {
+   "adopt": false,
+   "found_more_on": [
+    "TARGET-AML",
+    "AMLCG"
+   ],
+   "worse_on": [
+    "TCGA-LAML",
+    "TARGET-AML"
+   ]
+  },
+  "complex_or_del7": {
+   "adopt": false,
+   "found_more_on": [],
+   "worse_on": []
+  }
+ }
+}
