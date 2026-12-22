@@ -72,6 +72,12 @@
   "source": "GEO GSE232130 (Quebec Leukemia Cell Bank)",
   "how": "Gene counts of each specimen's GEO record and the cytogenetic groups published by the Quebec Leukemia Cell Bank; unit: specimens. No signature is scored by a model that trained on them."
  },
+ "cohort_shanghai": {
+  "name": "Shanghai",
+  "patients": 361,
+  "source": "Cheng et al., Blood 2025 (expression: Zenodo 14160480)",
+  "how": "Newly diagnosed AML patients of Ruijin Hospital, Shanghai (ages 15 to 80): TPM values scored as uploads by the app's own reader and caller at the app's cut-offs; labels from the paper's gene-fusion and karyotype columns. The APL counts leave out the patients also in the GSE172057 APL series. The rules were committed before the expression file was downloaded (exp55). No signature was trained, calibrated or given a cut-off on these patients. The median marrow had 74% blasts (5 of 361 under 20%)."
+ },
  "cohort_children": {
   "name": "TARGET-AML",
   "patients": 1536,
@@ -1058,6 +1064,36 @@
    },
    "target": null,
    "amlcg": null,
+   "shanghai": {
+    "patients": 355,
+    "positives": 51,
+    "found": 50,
+    "missed": 1,
+    "false_alarms": 0,
+    "accuracy_at_own_cutoff": 0.9972,
+    "accuracy_if_never_present": 0.8563,
+    "recall_95": [
+     0.897,
+     0.9965
+    ],
+    "precision_95": [
+     0.9286,
+     1.0
+    ],
+    "auroc": 0.9812,
+    "likely": {
+     "rows": 49,
+     "real": 49
+    },
+    "possible": {
+     "rows": 1,
+     "real": 1
+    },
+    "unlikely": {
+     "rows": 305,
+     "real": 1
+    }
+   },
    "apl_series": {
     "name": "GSE172057",
     "patients": 323,
@@ -1188,6 +1224,36 @@
      "rows": 230,
      "real": 0
     }
+   },
+   "shanghai": {
+    "patients": 361,
+    "positives": 33,
+    "found": 33,
+    "missed": 0,
+    "false_alarms": 0,
+    "accuracy_at_own_cutoff": 1.0,
+    "accuracy_if_never_present": 0.9086,
+    "recall_95": [
+     0.8957,
+     1.0
+    ],
+    "precision_95": [
+     0.8957,
+     1.0
+    ],
+    "auroc": 1.0,
+    "likely": {
+     "rows": 33,
+     "real": 33
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 328,
+     "real": 0
+    }
    }
   },
   "t8_21": {
@@ -1305,6 +1371,36 @@
     },
     "unlikely": {
      "rows": 230,
+     "real": 0
+    }
+   },
+   "shanghai": {
+    "patients": 361,
+    "positives": 25,
+    "found": 25,
+    "missed": 0,
+    "false_alarms": 0,
+    "accuracy_at_own_cutoff": 1.0,
+    "accuracy_if_never_present": 0.9307,
+    "recall_95": [
+     0.8668,
+     1.0
+    ],
+    "precision_95": [
+     0.8668,
+     1.0
+    ],
+    "auroc": 1.0,
+    "likely": {
+     "rows": 25,
+     "real": 25
+    },
+    "possible": {
+     "rows": 0,
+     "real": 0
+    },
+    "unlikely": {
+     "rows": 336,
      "real": 0
     }
    }
@@ -1426,6 +1522,36 @@
      "rows": 220,
      "real": 0
     }
+   },
+   "shanghai": {
+    "patients": 361,
+    "positives": 16,
+    "found": 14,
+    "missed": 2,
+    "false_alarms": 1,
+    "accuracy_at_own_cutoff": 0.9917,
+    "accuracy_if_never_present": 0.9557,
+    "recall_95": [
+     0.6398,
+     0.965
+    ],
+    "precision_95": [
+     0.7018,
+     0.9881
+    ],
+    "auroc": 0.9964,
+    "likely": {
+     "rows": 15,
+     "real": 14
+    },
+    "possible": {
+     "rows": 1,
+     "real": 1
+    },
+    "unlikely": {
+     "rows": 345,
+     "real": 1
+    }
    }
   },
   "complex_or_del7": {
@@ -1544,6 +1670,36 @@
     "unlikely": {
      "rows": 217,
      "real": 23
+    }
+   },
+   "shanghai": {
+    "patients": 355,
+    "positives": 38,
+    "found": 20,
+    "missed": 18,
+    "false_alarms": 44,
+    "accuracy_at_own_cutoff": 0.8254,
+    "accuracy_if_never_present": 0.893,
+    "recall_95": [
+     0.3726,
+     0.6752
+    ],
+    "precision_95": [
+     0.2123,
+     0.4339
+    ],
+    "auroc": 0.7586,
+    "likely": {
+     "rows": 21,
+     "real": 13
+    },
+    "possible": {
+     "rows": 43,
+     "real": 7
+    },
+    "unlikely": {
+     "rows": 291,
+     "real": 18
     }
    }
   }

@@ -1,0 +1,9 @@
+file check: {'negative_values': 0, 'share_exact_zeros': 0.42975014976966147, 'column_sum_min': 999999.999999984, 'column_sum_max': 1000000.0000000184} | 60735 genes, 361 patients
+GSE172057 overlap: {'by_clinical_record': 6, 'by_expression_0.98': 0, 'left_out_of_APL': 6, 'panel_genes_compared': 3736, 'highest_correlation_of_the_record_matches': [0.952, 0.965, 0.965, 0.969, 0.971, 0.971], 'highest_correlation_percentiles_of_the_others_50_99_100': [0.802, 0.914, 0.918]}
+t15_17                 found  50 of  51, false alarms   0 of 304 | recall 98.0% precision 100.0% | accuracy 99.7% (always no 85.6%) AUROC 0.981
+inv16                  found  33 of  33, false alarms   0 of 328 | recall 100.0% precision 100.0% | accuracy 100.0% (always no 90.9%) AUROC 1.000
+t8_21                  found  25 of  25, false alarms   0 of 336 | recall 100.0% precision 100.0% | accuracy 100.0% (always no 93.1%) AUROC 1.000
+kmt2a                  found  14 of  16, false alarms   1 of 345 | recall 87.5% precision 93.3% | accuracy 99.2% (always no 95.6%) AUROC 0.996
+complex_or_del7        found  20 of  38, false alarms  44 of 317 | recall 52.6% precision 31.2% | accuracy 82.5% (always no 89.3%) AUROC 0.759
+APL candidate (exp54)  found  50 of  51, false alarms   0 of 304 | recall 98.0% precision 100.0% | accuracy 99.7% (always no 85.6%) AUROC 0.981
+healthy-vs-AML check: {'indeterminate': 2, 'not_excluded': 359}

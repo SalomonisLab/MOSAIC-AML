@@ -43,8 +43,21 @@ test("accuracy evidence: the quoted numbers are the ones in the full record", ()
     assert.deepEqual(VALIDATION.fusions[name].tcga, slim(f), `${name} TCGA-LAML`);
     assert.deepEqual(VALIDATION.fusions[name].target, f.target ? slim(f.target) : null, `${name} TARGET-AML`);
     assert.deepEqual(VALIDATION.fusions[name].leucegene, slim(f.leucegene), `${name} Leucegene`);
+    assert.deepEqual(VALIDATION.fusions[name].shanghai, slim(f.shanghai), `${name} Shanghai`);
   }
   assert.deepEqual(VALIDATION.leucegene, { name: evidence.cohort_leucegene.name, specimens: evidence.cohort_leucegene.specimens });
+  // every Shanghai figure is the measured one (exp55), not a copy that could drift from it
+  const ruijin = JSON.parse(fs.readFileSync(path.join(repo, "scripts", "accuracy_audit", "results", "exp55_ruijin_fusions.json"), "utf8"));
+  const blasts = Math.round(ruijin.sample.bm_blasts_median_percent);
+  assert.deepEqual(VALIDATION.shanghai, { name: evidence.cohort_shanghai.name, patients: evidence.cohort_shanghai.patients,
+    note: `They were newly diagnosed patients of one hospital, and the median marrow had ${blasts}% blasts.` });
+  const r4 = (x) => (x === null ? null : Math.round(10000 * x) / 10000);
+  for (const [name, f] of Object.entries(evidence.fusions)) {
+    const m = ruijin.signatures[name], s = f.shanghai;
+    assert.deepEqual([s.found, s.positives, s.false_alarms, s.patients, s.auroc, s.recall_95, s.precision_95], [m.found, m.cases, m.false_alarms, m.cases + m.non_cases, r4(m.auroc), m.recall_95.map(r4), m.precision_95 && m.precision_95.map(r4)], `${name} Shanghai against exp55`);
+    assert.deepEqual(slim(s).rated_likely, m.rated_likely, `${name} Shanghai likely`);
+    assert.deepEqual(slim(s).rated_possible_or_more, m.rated_possible_or_more, `${name} Shanghai possible or more`);
+  }
   // the APL-only series is quoted as measured, on the APL row alone
   const series = evidence.fusions.t15_17.apl_series;
   assert.deepEqual(VALIDATION.fusions.t15_17.aplSeries, { name: series.name, patients: series.patients, found: series.found });
@@ -70,7 +83,7 @@ test("accuracy evidence: the numbers add up", () => {
     assert.equal(f.likely.rows + f.possible.rows + f.unlikely.rows, f.patients, `${name}: bands cover every patient`);
     assert.equal(f.likely.real + f.possible.real + f.unlikely.real, f.positives, `${name}: bands cover every real case`);
     // every figure has its same-answer-every-time baseline beside it, and the catch counts are consistent with the words
-    for (const [tag, c] of [["TCGA-LAML", f], ["TARGET-AML", f.target], ["AMLCG", f.amlcg], ["Leucegene", f.leucegene]].filter(([, c]) => c)) {
+    for (const [tag, c] of [["TCGA-LAML", f], ["TARGET-AML", f.target], ["AMLCG", f.amlcg], ["Leucegene", f.leucegene], ["Shanghai", f.shanghai]].filter(([, c]) => c)) {
       assert.equal(c.accuracy_if_never_present, Math.round(10000 * (1 - c.positives / c.patients)) / 10000, `${name} ${tag}: the always-no accuracy is 1 - prevalence`);
       assert.ok(c.found <= c.positives && c.false_alarms <= c.patients - c.positives, `${name} ${tag}: counts are possible`);
       assert.ok(c.likely.real <= c.likely.rows && c.possible.real <= c.possible.rows && c.unlikely.real <= c.unlikely.rows, `${name} ${tag}: real cases are rows`);
