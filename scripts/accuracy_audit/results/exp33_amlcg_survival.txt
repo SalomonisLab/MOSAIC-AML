@@ -9,6 +9,15 @@ clin             0.646    0.601 to 0.692
 age_alone        0.624    0.573 to 0.671
 eln_alone        0.613    0.570 to 0.659
 
+without the 41 AMLCG-1999 patients, who entered the set because their disease was resistant (205 patients, 114 deaths):
+  molecular        0.612    0.556 to 0.665
+  full             0.635    0.584 to 0.690
+  deployed_no_tx   0.638    0.586 to 0.691
+  age_eln          0.638    0.587 to 0.693
+  clin             0.623    0.574 to 0.676
+  age_alone        0.597    0.548 to 0.650
+  eln_alone        0.608    0.561 to 0.658
+
 gain over the age + ELN 2017 arm (paired resamples of patients):
   molecular        -0.024   (-0.063 to 0.016)
   full             +0.001   (-0.021 to 0.024)

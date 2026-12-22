@@ -2,7 +2,7 @@
  "cohort": {
   "name": "AMLCG (adults, GEO GSE146173)",
   "patients": 246,
-  "source": "Herold et al. 2020, PMID 32358566"
+  "source": "Bamopoulos et al. 2020, PMID 32358566"
  },
  "mutations": {
   "NPM1": {
@@ -483,35 +483,52 @@
  },
  "mutation_words": {
   "likely": {
-   "real": 49,
-   "rows": 54
+   "real": 48,
+   "rows": 53
   },
   "possible": {
    "real": 210,
    "rows": 406
   },
   "unlikely": {
-   "real": 230,
-   "rows": 3722
+   "real": 222,
+   "rows": 3231
   },
-  "all_real": 489,
-  "all_rows": 4182
+  "all_real": 480,
+  "all_rows": 3690
  },
- "mutation_pooled_auroc": 0.869,
+ "mutation_genes": [
+  "NPM1",
+  "FLT3_ITD",
+  "FLT3_TKD",
+  "IDH1",
+  "IDH2",
+  "DNMT3A",
+  "RUNX1",
+  "TET2",
+  "ASXL1",
+  "EZH2",
+  "TP53",
+  "SRSF2",
+  "CEBPA",
+  "U2AF1",
+  "SF3B1"
+ ],
+ "mutation_pooled_auroc": 0.856,
  "reliability": [
   {
    "lo": 0,
    "hi": 0.05,
-   "rows": 2546,
-   "mean_shown": 0.012,
-   "real": 65
+   "rows": 2061,
+   "mean_shown": 0.014,
+   "real": 61
   },
   {
    "lo": 0.05,
    "hi": 0.2,
-   "rows": 1176,
+   "rows": 1170,
    "mean_shown": 0.106,
-   "real": 165
+   "real": 161
   },
   {
    "lo": 0.2,
@@ -530,9 +547,9 @@
   {
    "lo": 0.8,
    "hi": 1.0,
-   "rows": 10,
-   "mean_shown": 0.89,
-   "real": 10
+   "rows": 9,
+   "mean_shown": 0.883,
+   "real": 9
   }
  ],
  "zones": {

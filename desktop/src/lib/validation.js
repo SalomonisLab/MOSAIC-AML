@@ -51,16 +51,16 @@ export const VALIDATION = {
     },
     "external2": {
       "likely": {
-        "rows": 54,
-        "mutated": 49
+        "rows": 53,
+        "mutated": 48
       },
       "possible": {
         "rows": 406,
         "mutated": 210
       },
       "unlikely": {
-        "rows": 3722,
-        "mutated": 230
+        "rows": 3231,
+        "mutated": 222
       }
     }
   },
@@ -359,6 +359,6 @@ export const VALIDATION = {
   "external2": {
     "name": "AMLCG",
     "patients": 246,
-    "genes": 17
+    "genes": 15
   }
 };

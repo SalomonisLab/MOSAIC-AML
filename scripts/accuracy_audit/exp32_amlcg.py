@@ -20,6 +20,7 @@ MAP = {   # AMLCG flag -> model categories of that gene (highest probability amo
     "EZH2": ["EZH2"], "TP53": ["TP53_hotspot_DBD", "TP53_LOF/splice/frameshift"], "SRSF2": ["SRSF2"],
     "CEBPA": ["CEBPA_bZIP", "CEBPA_Nterminal_frameshift/nonsense", "CEBPA_biallelic_or_double"],
     "U2AF1": ["U2AF1_S34", "U2AF1_Q157/R156"], "U2AF1_S34F": ["U2AF1_S34"], "SF3B1": ["SF3B1_K700", "SF3B1_K666"], "SF3B1_K700E": ["SF3B1_K700"]}
+SUBFLAGS = {"U2AF1_S34F": "U2AF1", "SF3B1_K700E": "SF3B1"}   # hotspot flags inside a gene flag: listed in the table, not pooled (the same mutations would be counted twice)
 CALIBRATED_ON_TCGA = {"NPM1", "FLT3_ITD", "IDH1", "SRSF2", "TET2", "ASXL1"}      # their probability curve was fitted with TCGA-LAML too; AMLCG is new to all of them
 CYTO = {"inv16": {"inv16/t(16;16)"}, "t8_21": {"t(8;21)"}, "kmt2a": {"t(v;11)(v;q23)", "t(9;11)"}, "complex_or_del7": {"Complex Cytogenetics", "del(7q)/monosomy 7"}}
 LEFT_OUT = {"complex_or_del7": {"del(5q)/monosomie 5"}}
@@ -53,7 +54,7 @@ n_pat = len(cyto)
 pc = lambda k, n: "%.0f%%" % (100 * k / n) if n else "-"
 ci = lambda k, n: "%.0f-%.0f%%" % (100 * wilson_lower(k, n), 100 * wilson_upper(k, n)) if n else "-"
 rng = np.random.default_rng(0)
-out = {"cohort": {"name": "AMLCG (adults, GEO GSE146173)", "patients": int(n_pat), "source": "Herold et al. 2020, PMID 32358566"}}
+out = {"cohort": {"name": "AMLCG (adults, GEO GSE146173)", "patients": int(n_pat), "source": "Bamopoulos et al. 2020, PMID 32358566"}}
 
 
 def boot_auroc(y, p, reps=1000):
@@ -84,9 +85,10 @@ for g, cs in MAP.items():
     if k >= MIN_AUROC and n - k >= MIN_AUROC:
         r["auroc"] = round(auroc(yy, p), 3); r["auroc_ci95"] = boot_auroc(yy, p)
     out["mutations"][g] = r
-    for w, m in (("likely", lk), ("possible", ps), ("unlikely", ul)):
-        pool[w][0] += int(yy[m].sum()); pool[w][1] += int(m.sum())
-    pool_y.append(yy); pool_p.append(p)
+    if g not in SUBFLAGS:
+        for w, m in (("likely", lk), ("possible", ps), ("unlikely", ul)):
+            pool[w][0] += int(yy[m].sum()); pool[w][1] += int(m.sum())
+        pool_y.append(yy); pool_p.append(p)
     print("%-12s %-30s %4d %5d | %6s | %2d / %-3d (%-4s)            | %2d / %-3d (%-4s)            | %3d / %-4d (%-4s)          | %d / %d%s" %
           (g, ",".join(c[:14] for c in cs)[:30], n, k, ("%.3f" % r["auroc"]) if "auroc" in r else "-", r["likely"]["real"], r["likely"]["rows"], pc(r["likely"]["real"], r["likely"]["rows"]),
            r["possible"]["real"], r["possible"]["rows"], pc(r["possible"]["real"], r["possible"]["rows"]), r["unlikely"]["real"], r["unlikely"]["rows"],
@@ -95,7 +97,8 @@ print("   (* = its probability curve was also fitted with TCGA-LAML; AMLCG took 
 tot_real = sum(v[0] for v in pool.values()); tot_rows = sum(v[1] for v in pool.values())
 out["mutation_words"] = {w: dict(real=v[0], rows=v[1]) for w, v in pool.items()}
 out["mutation_words"]["all_real"] = tot_real; out["mutation_words"]["all_rows"] = tot_rows
-print("\nWHAT EACH WORD WAS WORTH, pooled over the %d flags above (%d rows, %d real mutations; always 'no mutation' is right for %.1f%% of the rows)" % (len(out["mutations"]), tot_rows, tot_real, 100 * (1 - tot_real / tot_rows)))
+out["mutation_genes"] = [g for g in out["mutations"] if g not in SUBFLAGS]
+print("\nWHAT EACH WORD WAS WORTH, pooled over the %d genes above (the %d hotspot sub-flags are listed, not pooled; %d rows, %d real mutations; always 'no mutation' is right for %.1f%% of the rows)" % (len(out["mutation_genes"]), len(SUBFLAGS), tot_rows, tot_real, 100 * (1 - tot_real / tot_rows)))
 for w in ("likely", "possible", "unlikely"):
     k, n = pool[w]
     print("  %-9s really mutated %s (%d of %d; %s); holds %s of the real mutations" % (w, pc(k, n), k, n, ci(k, n), pc(k, tot_real)))

@@ -313,20 +313,22 @@ function fusionCohorts(ev) {
 
 // The hover text of one cohort's line: the counts behind it, how many of the patients it flagged really had it, and what a model that
 // always answered no would have scored (it is right for everyone without the signature, so its plain accuracy is high and it finds nothing).
-function recordTitle(name, c, unit) {
+// `direct`: no signature was built on this cohort, so the counts are the shipped signature's own; otherwise a copy built without it was scored.
+function recordTitle(name, c, unit, direct) {
   const flagged = c.found + c.false_alarms;
   const never = Number.isFinite(c.accuracy_if_never_present) ? ` A model that always answered no would be right for ${(100 * c.accuracy_if_never_present).toFixed(1)}% of these ${unit} and find none of the cases.` : "";
-  return `Checked on ${c.patients} ${name} ${unit} with a copy of the signature built without that cohort: it found ${c.found} of the ${c.positives} who have it and raised ${alarms(c.false_alarms)} among the ${c.patients - c.positives} who do not${flagged ? `; ${c.found} of the ${flagged} it flagged really had it` : ""}.${never}`;
+  const how = direct ? `${unit}, a cohort no signature was built on` : `${unit} with a copy of the signature built without that cohort`;
+  return `Checked on ${c.patients} ${name} ${how}: it found ${c.found} of the ${c.positives} who have it and raised ${alarms(c.false_alarms)} among the ${c.patients - c.positives} who do not${flagged ? `; ${c.found} of the ${flagged} it flagged really had it` : ""}.${never}`;
 }
 
 // What a fusion signature did on patients it was never built on: how many real cases it found and how many false alarms it raised.
-// A cohort the shipped signature was trained on is scored by a copy built without it. Every cohort is listed (adults and
-// children); a cohort with no cases says so rather than leaving a gap.
+// A cohort the shipped signature was trained on is scored by a copy built without it; AMLCG trained nothing, so the shipped signature
+// scored it directly. Every cohort is listed (adults and children); a cohort with no cases says so rather than leaving a gap.
 function FusionRecord({ ev }) {
   return (
     <div className="small" data-fusion-evidence>
       {fusionCohorts(ev).map(([name, c, unit]) => c
-        ? <div key={name} title={recordTitle(name, c, unit)}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
+        ? <div key={name} title={recordTitle(name, c, unit, c === ev.amlcg)}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
         : <div key={name}>{name}: no cases</div>)}
     </div>
   );

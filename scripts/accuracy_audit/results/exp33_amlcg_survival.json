@@ -93,6 +93,61 @@
   "pipeline/survival_model.pkl": "737c2c1cf4eeafe70ebf83cc5d87f5cbb93f644712a8a70515269b5128b8975c",
   "pipeline/bulk_mutation_predictor.pkl": "78576fb637e6d872069be88859d284c355623eb605c26ec7d4b85f844f1bfe45"
  },
+ "without_amlcg1999": {
+  "n": 205,
+  "deaths": 114,
+  "arms": {
+   "molecular": {
+    "c_index": 0.6115,
+    "ci95": [
+     0.5565,
+     0.6651
+    ]
+   },
+   "full": {
+    "c_index": 0.6353,
+    "ci95": [
+     0.5835,
+     0.6899
+    ]
+   },
+   "deployed_no_tx": {
+    "c_index": 0.6376,
+    "ci95": [
+     0.5862,
+     0.6905
+    ]
+   },
+   "age_eln": {
+    "c_index": 0.638,
+    "ci95": [
+     0.5872,
+     0.6933
+    ]
+   },
+   "clin": {
+    "c_index": 0.6227,
+    "ci95": [
+     0.5742,
+     0.6762
+    ]
+   },
+   "age_alone": {
+    "c_index": 0.5973,
+    "ci95": [
+     0.5476,
+     0.6498
+    ]
+   },
+   "eln_alone": {
+    "c_index": 0.6082,
+    "ci95": [
+     0.5608,
+     0.6584
+    ]
+   }
+  }
+ },
  "auc": {
   "molecular": {
    "1y": {

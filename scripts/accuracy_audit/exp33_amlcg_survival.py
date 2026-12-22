@@ -95,6 +95,15 @@ for a in ("molecular", "full", "deployed_no_tx", "clin"):
     d = boot[a] - boot["age_eln"]
     res["gain_over_age_eln"][a] = {"delta_c": round(res["arms"][a]["c_index"] - res["arms"]["age_eln"]["c_index"], 4),
                                    "ci95": [round(float(np.percentile(d, 2.5)), 4), round(float(np.percentile(d, 97.5)), 4)]}
+# a sensitivity: the 41 AMLCG-1999 patients entered this set because their disease was resistant, so the same orderings without them (their own resamples)
+keep1999 = clin["study"].astype(str).values != "AMLCG-1999"
+rng2 = np.random.default_rng(1); t2, e2 = t[keep1999], e[keep1999]
+idx2 = [rng2.integers(0, len(t2), len(t2)) for _ in range(B)]
+res["without_amlcg1999"] = {"n": int(keep1999.sum()), "deaths": int(e2.sum()), "arms": {}}
+for a in ARMS + ["age_alone", "eln_alone"]:
+    r2 = risk[a][keep1999]
+    bs = np.array([c_index(t2[j], e2[j], r2[j]) for j in idx2])
+    res["without_amlcg1999"]["arms"][a] = {"c_index": round(float(c_index(t2, e2, r2)), 4), "ci95": [round(float(np.nanpercentile(bs, 2.5)), 4), round(float(np.nanpercentile(bs, 97.5)), 4)]}
 # the one the app uses when age is supplied is deployed_no_tx; its 2- and 5-year ranking quality
 def auc_at(r, yrs):
     d = yrs * 365.25
@@ -140,6 +149,11 @@ L.append("")
 L.append("%-16s %-8s %-18s" % ("arm", "C-index", "95% interval"))
 for a in ARMS + ["age_alone", "eln_alone"]:
     r = res["arms"][a]; L.append("%-16s %.3f    %.3f to %.3f" % (a, r["c_index"], r["ci95"][0], r["ci95"][1]))
+L.append("")
+w = res["without_amlcg1999"]
+L.append("without the 41 AMLCG-1999 patients, who entered the set because their disease was resistant (%d patients, %d deaths):" % (w["n"], w["deaths"]))
+for a in ARMS + ["age_alone", "eln_alone"]:
+    r = w["arms"][a]; L.append("  %-16s %.3f    %.3f to %.3f" % (a, r["c_index"], r["ci95"][0], r["ci95"][1]))
 L.append("")
 L.append("gain over the age + ELN 2017 arm (paired resamples of patients):")
 for a, r in res["gain_over_age_eln"].items():

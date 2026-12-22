@@ -1546,41 +1546,41 @@
  "cohort_amlcg": {
   "name": "AMLCG",
   "patients": 246,
-  "source": "Herold et al. 2020, PMID 32358566, GEO GSE146173",
+  "source": "Bamopoulos et al. 2020, PMID 32358566, GEO GSE146173",
   "median_age_years": 58.0,
   "how": "Gene counts and the cohort's own labels (cytogenetics class, 20 mutation flags, overall survival, ELN 2017) from GEO; scored by the shipped models as they are. The probability counted is the one the report displays (the predictor's calibrated probability after desktop/engine/calibration.json); a mutation row is a gene flag of the cohort, scored by the highest probability among that gene's model categories. Fusion labels are the cohort's cytogenetics classes (no APL: the trials excluded it); patients without a karyotype, and del(5q) or monosomy 5 patients for the complex signature, are left out."
  },
  "mutation_words_amlcg": {
   "likely": {
-   "rows": 54,
-   "mutated": 49
+   "rows": 53,
+   "mutated": 48
   },
   "possible": {
    "rows": 406,
    "mutated": 210
   },
   "unlikely": {
-   "rows": 3722,
-   "mutated": 230
+   "rows": 3231,
+   "mutated": 222
   },
-  "genes": 17,
-  "rows": 4182,
-  "mutated": 489,
-  "pooled_auroc": 0.869,
+  "genes": 15,
+  "rows": 3690,
+  "mutated": 480,
+  "pooled_auroc": 0.856,
   "reliability": [
    {
     "lo": 0,
     "hi": 0.05,
-    "rows": 2546,
-    "mean_shown": 0.012,
-    "real": 65
+    "rows": 2061,
+    "mean_shown": 0.014,
+    "real": 61
    },
    {
     "lo": 0.05,
     "hi": 0.2,
-    "rows": 1176,
+    "rows": 1170,
     "mean_shown": 0.106,
-    "real": 165
+    "real": 161
    },
    {
     "lo": 0.2,
@@ -1599,9 +1599,9 @@
    {
     "lo": 0.8,
     "hi": 1.0,
-    "rows": 10,
-    "mean_shown": 0.89,
-    "real": 10
+    "rows": 9,
+    "mean_shown": 0.883,
+    "real": 9
    }
   ],
   "per_gene": {
@@ -2189,6 +2189,61 @@
   "model": {
    "pipeline/survival_model.pkl": "737c2c1cf4eeafe70ebf83cc5d87f5cbb93f644712a8a70515269b5128b8975c",
    "pipeline/bulk_mutation_predictor.pkl": "78576fb637e6d872069be88859d284c355623eb605c26ec7d4b85f844f1bfe45"
+  },
+  "without_amlcg1999": {
+   "n": 205,
+   "deaths": 114,
+   "arms": {
+    "molecular": {
+     "c_index": 0.6115,
+     "ci95": [
+      0.5565,
+      0.6651
+     ]
+    },
+    "full": {
+     "c_index": 0.6353,
+     "ci95": [
+      0.5835,
+      0.6899
+     ]
+    },
+    "deployed_no_tx": {
+     "c_index": 0.6376,
+     "ci95": [
+      0.5862,
+      0.6905
+     ]
+    },
+    "age_eln": {
+     "c_index": 0.638,
+     "ci95": [
+      0.5872,
+      0.6933
+     ]
+    },
+    "clin": {
+     "c_index": 0.6227,
+     "ci95": [
+      0.5742,
+      0.6762
+     ]
+    },
+    "age_alone": {
+     "c_index": 0.5973,
+     "ci95": [
+      0.5476,
+      0.6498
+     ]
+    },
+    "eln_alone": {
+     "c_index": 0.6082,
+     "ci95": [
+      0.5608,
+      0.6584
+     ]
+    }
+   }
   },
   "auc": {
    "molecular": {
