@@ -43,16 +43,8 @@ test("accuracy evidence: the quoted numbers are the ones in the full record", ()
     assert.deepEqual(VALIDATION.fusions[name].tcga, slim(f), `${name} TCGA-LAML`);
     assert.deepEqual(VALIDATION.fusions[name].target, f.target ? slim(f.target) : null, `${name} TARGET-AML`);
     assert.deepEqual(VALIDATION.fusions[name].leucegene, slim(f.leucegene), `${name} Leucegene`);
-    assert.deepEqual(VALIDATION.fusions[name].stjude, slim(f.stjude), `${name} St. Jude`);
   }
   assert.deepEqual(VALIDATION.leucegene, { name: evidence.cohort_leucegene.name, specimens: evidence.cohort_leucegene.specimens });
-  assert.deepEqual(VALIDATION.stjude, { name: evidence.cohort_stjude.name, patients: evidence.cohort_stjude.patients });
-  // the St. Jude counts are the measured ones (exp53), not a copy that could drift from them
-  const stjude = JSON.parse(fs.readFileSync(path.join(repo, "scripts", "accuracy_audit", "results", "exp53_stjude_fusions.json"), "utf8"));
-  for (const [name, f] of Object.entries(evidence.fusions)) {
-    const m = stjude.signatures[name];
-    assert.deepEqual([f.stjude.found, f.stjude.positives, f.stjude.false_alarms, f.stjude.patients], [m.v4.found, m.cases, m.v4.false_alarms, m.cases + m.non_cases], `${name} St. Jude against exp53`);
-  }
   // the APL-only series is quoted as measured, on the APL row alone
   const series = evidence.fusions.t15_17.apl_series;
   assert.deepEqual(VALIDATION.fusions.t15_17.aplSeries, { name: series.name, patients: series.patients, found: series.found });
@@ -78,7 +70,7 @@ test("accuracy evidence: the numbers add up", () => {
     assert.equal(f.likely.rows + f.possible.rows + f.unlikely.rows, f.patients, `${name}: bands cover every patient`);
     assert.equal(f.likely.real + f.possible.real + f.unlikely.real, f.positives, `${name}: bands cover every real case`);
     // every figure has its same-answer-every-time baseline beside it, and the catch counts are consistent with the words
-    for (const [tag, c] of [["TCGA-LAML", f], ["TARGET-AML", f.target], ["AMLCG", f.amlcg], ["Leucegene", f.leucegene], ["St. Jude", f.stjude]].filter(([, c]) => c)) {
+    for (const [tag, c] of [["TCGA-LAML", f], ["TARGET-AML", f.target], ["AMLCG", f.amlcg], ["Leucegene", f.leucegene]].filter(([, c]) => c)) {
       assert.equal(c.accuracy_if_never_present, Math.round(10000 * (1 - c.positives / c.patients)) / 10000, `${name} ${tag}: the always-no accuracy is 1 - prevalence`);
       assert.ok(c.found <= c.positives && c.false_alarms <= c.patients - c.positives, `${name} ${tag}: counts are possible`);
       assert.ok(c.likely.real <= c.likely.rows && c.possible.real <= c.possible.rows && c.unlikely.real <= c.unlikely.rows, `${name} ${tag}: real cases are rows`);

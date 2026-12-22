@@ -26,3 +26,5 @@ complex_or_del7  v4: found  35 of  56 (62.5%, 49.4-74.0), false alarms  44 of 49
 complex_or_del7  v3: found  35 of  56 (62.5%, 49.4-74.0), false alarms  44 of 492, precision 44.3% (33.9-55.3), accuracy 88.1% (always no 89.8%), AUROC 0.875
 KMT2A against the 95% rule here: {'enough_cases': True, 'both_lower_bounds_90': False}
 healthy-vs-AML check on these AML samples: {'indeterminate': 2, 'not_excluded': 594}
+
+ADDED AFTER AN AUDIT: these figures are NOT COUNTED. The expression file is ComBat-corrected log2 CPM, corrected together with TARGET-AML (ACCURACY_PLAN.md section 17).

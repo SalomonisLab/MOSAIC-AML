@@ -1,6 +1,10 @@
 """The shipped fusion signatures on a large children's cohort none of them ever saw. THE RULES BELOW WERE WRITTEN, AND COMMITTED, BEFORE THE COHORT'S EXPRESSION
 DATA WAS DOWNLOADED. Only its labels had been looked at (counts by category and source, to see whether it was large enough to test anything).
 
+ADDED AFTER AN AUDIT, so not part of the rules: the result is NOT COUNTED (ACCURACY_PLAN.md section 17). The study's expression file holds voom log2 CPM corrected
+with ComBat for strand and for TARGET against the rest, so the test patients were adjusted together with the children the signatures trained on; and the duplicate
+screen below misses most known TARGET children (ages are rounded to 0.1 year).
+
 The cohort: St. Jude pediatric AML, Umeda et al., Nature Genetics 2024 (cBioPortal study aml_stjude_2024; CPM expression; molecular categories from RNA-seq,
 WGS and WES; karyotype strings from the paper's Supplementary Table 1). Included: samples whose timepoint is Diagnosis and whose patient source is not TARGET
 (TARGET-AML children trained the signatures). One sample a patient. Left out also, as possible TARGET-AML children listed under another source: a sample whose

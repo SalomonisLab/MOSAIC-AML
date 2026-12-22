@@ -82,21 +82,6 @@ export const VALIDATION = {
         "accuracy_if_never_present": 0.9007
       },
       "target": null,
-      "stjude": {
-        "patients": 596,
-        "positives": 3,
-        "found": 3,
-        "false_alarms": 1,
-        "rated_likely": {
-          "real": 3,
-          "false": 1
-        },
-        "rated_possible_or_more": {
-          "real": 3,
-          "false": 1
-        },
-        "accuracy_if_never_present": 0.995
-      },
       "aplSeries": {
         "name": "GSE172057",
         "patients": 323,
@@ -149,21 +134,6 @@ export const VALIDATION = {
           "false": 7
         },
         "accuracy_if_never_present": 0.8866
-      },
-      "stjude": {
-        "patients": 594,
-        "positives": 60,
-        "found": 60,
-        "false_alarms": 0,
-        "rated_likely": {
-          "real": 60,
-          "false": 0
-        },
-        "rated_possible_or_more": {
-          "real": 60,
-          "false": 0
-        },
-        "accuracy_if_never_present": 0.899
       },
       "leucegene": {
         "patients": 688,
@@ -227,21 +197,6 @@ export const VALIDATION = {
         },
         "accuracy_if_never_present": 0.8576
       },
-      "stjude": {
-        "patients": 594,
-        "positives": 74,
-        "found": 72,
-        "false_alarms": 1,
-        "rated_likely": {
-          "real": 72,
-          "false": 1
-        },
-        "rated_possible_or_more": {
-          "real": 74,
-          "false": 4
-        },
-        "accuracy_if_never_present": 0.8754
-      },
       "leucegene": {
         "patients": 688,
         "positives": 20,
@@ -303,21 +258,6 @@ export const VALIDATION = {
           "false": 64
         },
         "accuracy_if_never_present": 0.7888
-      },
-      "stjude": {
-        "patients": 596,
-        "positives": 120,
-        "found": 113,
-        "false_alarms": 1,
-        "rated_likely": {
-          "real": 113,
-          "false": 1
-        },
-        "rated_possible_or_more": {
-          "real": 118,
-          "false": 5
-        },
-        "accuracy_if_never_present": 0.7987
       },
       "leucegene": {
         "patients": 688,
@@ -381,21 +321,6 @@ export const VALIDATION = {
         },
         "accuracy_if_never_present": 0.9198
       },
-      "stjude": {
-        "patients": 548,
-        "positives": 56,
-        "found": 35,
-        "false_alarms": 44,
-        "rated_likely": {
-          "real": 24,
-          "false": 14
-        },
-        "rated_possible_or_more": {
-          "real": 35,
-          "false": 44
-        },
-        "accuracy_if_never_present": 0.8978
-      },
       "leucegene": {
         "patients": 682,
         "positives": 120,
@@ -427,10 +352,6 @@ export const VALIDATION = {
         "accuracy_if_never_present": 0.8412
       }
     }
-  },
-  "stjude": {
-    "name": "St. Jude",
-    "patients": 596
   },
   "leucegene": {
     "name": "Leucegene",

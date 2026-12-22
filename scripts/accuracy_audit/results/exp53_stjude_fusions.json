@@ -1,4 +1,5 @@
 {
+ "not_counted": "the expression file is ComBat-corrected log2 CPM, corrected together with TARGET-AML, which the signatures trained on (ACCURACY_PLAN.md section 17)",
  "cohort": "St. Jude pediatric AML (cBioPortal aml_stjude_2024), diagnosis, not TARGET",
  "scored": 596,
  "cut_offs": {

@@ -308,8 +308,7 @@ function fusionCohorts(ev) {
   return [[V.external.name, ev.tcga, "patients"]]
     .concat(V.children ? [[V.children.name, ev.target, "patients"]] : [])
     .concat(V.external2 ? [[V.external2.name, ev.amlcg, "patients"]] : [])
-    .concat(V.leucegene ? [[V.leucegene.name, ev.leucegene, "specimens"]] : [])
-    .concat(V.stjude ? [[V.stjude.name, ev.stjude, "patients"]] : []);
+    .concat(V.leucegene ? [[V.leucegene.name, ev.leucegene, "specimens"]] : []);
 }
 
 // The hover text of one cohort's line: the counts behind it, how many of the patients it flagged really had it, and what a model that
@@ -323,15 +322,15 @@ function recordTitle(name, c, unit, direct) {
 }
 
 // What a fusion signature did on patients it was never built on: how many real cases it found and how many false alarms it raised.
-// A cohort the shipped signature was trained on is scored by a copy built without it; AMLCG and St. Jude trained nothing, so the shipped
-// signature scored them directly. Every cohort is listed (adults and children); a cohort with no cases says so rather than leaving a gap.
+// A cohort the shipped signature was trained on is scored by a copy built without it; AMLCG trained nothing, so the shipped signature
+// scored it directly. Every cohort is listed (adults and children); a cohort with no cases says so rather than leaving a gap.
 // APL also has a much larger series made of APL patients only: it shows how many are missed and nothing about false alarms.
 function FusionRecord({ ev }) {
   const apl = ev.aplSeries;
   return (
     <div className="small" data-fusion-evidence>
       {fusionCohorts(ev).map(([name, c, unit]) => c
-        ? <div key={name} title={recordTitle(name, c, unit, c === ev.amlcg || c === ev.stjude)}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
+        ? <div key={name} title={recordTitle(name, c, unit, c === ev.amlcg)}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
         : <div key={name}>{name}: no cases</div>)}
       {apl && (
         <>
