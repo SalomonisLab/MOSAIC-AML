@@ -210,8 +210,9 @@ def main(study, table1, v3_path):
     print("KMT2A against the 95%% rule here: %s" % out["kmt2a_rule"])
     out["healthy_vs_aml_check"] = {c: int(sum(g == c for g in gate)) for c in sorted(set(map(str, gate)))}
     print("healthy-vs-AML check on these AML samples: %s" % out["healthy_vs_aml_check"])
-    out["per_sample"] = [{"sample": sid, "category": c, **{n: (None if not np.isfinite(probs["v4"][n][i]) else round(float(probs["v4"][n][i]), 4)) for n in NAMES}}
-                         for i, (sid, c) in enumerate(zip(m["SAMPLE_ID"], cat))]
+    with io.open(os.path.join(D, "exp53_per_sample.json"), "w", encoding="utf-8") as fh:     # per-child scores stay out of the repository
+        json.dump([{"sample": sid, "category": c, **{n: (None if not np.isfinite(probs["v4"][n][i]) else round(float(probs["v4"][n][i]), 4)) for n in NAMES}}
+                   for i, (sid, c) in enumerate(zip(m["SAMPLE_ID"], cat))], fh)
     with io.open(os.path.join(HERE, "results", "exp53_stjude_fusions.json"), "w", encoding="utf-8", newline="\n") as fh:
         json.dump(out, fh, indent=1)
 
