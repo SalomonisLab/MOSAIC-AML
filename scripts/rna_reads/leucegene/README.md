@@ -102,38 +102,44 @@ is part of this test.
 
 ## FLT3 tandem duplications, added 2026-12-22, before any exome or read of these patients had been processed
 
-**Why.** On BeatAML the app's FLT3 duplication counter disagrees with the clinical FLT3-ITD field in 30 of 450 specimens, and the reads suggest the field
-is often wrong or about another sample: 17 of the 18 "false alarms" carry an in-frame duplication of the juxtamembrane domain on 1% or more of the read
-pairs there, and 9 of the 12 "misses" carry none. Those are the same reads the counter counts, so this proves nothing. An independent check needs DNA.
+Rewritten the same day after a design review, still before any.
+
+**Why.** On BeatAML, against the clinical FLT3-ITD field, the app's duplication counter finds 93 of 105 carriers (recall 88.6%) and 93 of its 111 findings
+are recorded positive (precision 83.8%): both under 90%, over 450 specimens. The reads suggest the field is often wrong or about another sample: 17 of the
+18 "false alarms" carry an in-frame duplication of the juxtamembrane domain on 1% or more of the read pairs there, and 9 of the 12 "misses" carry none
+(`why_beataml.py`). Those are the same reads the counter counts, so this proves nothing: BeatAML stays unresolved. An independent check needs DNA.
 
 **Question.** Does the counter, unchanged, find the FLT3 duplications that the patient's own tumour DNA shows?
 
-**Truth** (`flt3_truth.sh`: Pindel 0.2.5b9 on the exome alignment `exome_one.sh` keeps; `flt3_truth.py` reads its insertions and tandem duplications):
+**Truth** (`flt3_truth.sh`: PCR duplicates are removed from the exome alignment `exome_one.sh` keeps, then Pindel 0.2.5b9; `flt3_truth.py` reads its
+insertions, tandem duplications and deletions with inserted bases):
 
 * *covered*: the median depth over FLT3 exon 14 (chr13:28,034,082-28,034,214), mapping quality 20 or more and no duplicates, is 20 or more;
-* *event*: an inserted length of 6 or more that is a multiple of 3, with a breakpoint in chr13:28,033,840-28,034,390; records of one length within that
-  length of each other are one event and their supporting reads are added;
-* **carrier**: covered, and an event with 5 or more supporting reads; **non-carrier**: covered, and no event with more than 1; otherwise not determined,
-  left out and listed.
+* *qualifying record*: 6 or more inserted bases, a net gain that is a multiple of 3, and a breakpoint in chr13:28,033,840-28,034,390;
+* **carrier**: covered, and 5 or more sequenced fragments show a qualifying record (each fragment once, both mates together); **non-carrier**: covered,
+  and 1 or none; otherwise not determined.
 
-Before this was committed, Pindel was run on made-up reads with a planted duplication of 30, 60, 90 and 150 bases; it found all four.
+The truth shares no code with the counter, but takes its window (widened by 60 bases) and its 6-base minimum from it. Checked on made-up reads: planted
+duplications of 30, 60, 90 and 150 bases are found, one beside a deletion is found, and one molecule copied ten times counts once.
 
 **Counter.** `itd` in `extract_one.py`'s output: the app's `_itd_evidence` as released in v0.2.11, catalogue 4 (*found*: 3 or more reads with one length,
 0.5% or more of the reads there).
 
-**Checked before any verdict:** at least 70% of the patients published as FLT3-ITD positive (Metois et al.) whose DNA is determined must be carriers by
-this truth, or there is no verdict.
+**Checked before any verdict**, or there is none: at least 70% of the patients published as FLT3-ITD positive (Metois et al.) whose exome was processed
+are carriers by this truth (not determined counts as not seen), and 20 or more scored patients are carriers.
 
-**What counts as agreeing:** recall and precision each 90% or more (point estimates; 95% Wilson intervals shown), with "everyone carries it" and "no one
-does" beside them. `score_flt3.py`, once, after every job.
+**What is reported.** Recall and precision, both 90% or more or not (point estimates; 95% Wilson intervals shown), with "everyone carries it" and "no one
+does" beside them; the same for exomes of median depth 60 or more; every disagreement with its DNA depth and fragments; the counter's result for the
+patients the DNA cannot determine. `score_flt3.py`, once, after every job.
 
-**What it can mean.** This is a second cohort only. There is no first cohort for FLT3 duplications yet (the BeatAML field is not reliable enough to be
-one), so no outcome here makes the FLT3 duplication finding meet the plan's rule. Exome depth also limits the truth: a small clone can be in the RNA and
-below 5 reads in the DNA.
+**What it can mean.** There is no first cohort for FLT3 duplications (BeatAML is unresolved), so no outcome here makes the FLT3 duplication finding meet
+the plan's rule. With about 37 carriers at most, one or two patients can decide whether a figure is over 90%. The exome is the less sensitive side:
+recall covers only duplications that 5 or more exome fragments show, and a small clone present in RNA but below that reach is counted as a false alarm, so
+low precision alone would not show that the counter is wrong.
 
-**What was known before this was written.** The published FLT3-ITD statuses had been counted over all 691 specimens (220 positive), not looked at for
-these 110 patients. Audemard et al. 2019 report finding FLT3 duplications in Leucegene's RNA reads with their k-mer method. No exome alignment, RNA result
-or truth file of this cohort existed on the cluster.
+**What was known before this was written.** The published FLT3-ITD statuses had been counted over all 691 specimens (220 positive); during the design
+review also over these 110 patients (37 positive, 73 negative). Audemard et al. 2019 report finding FLT3 duplications in Leucegene's RNA reads with their
+k-mer method. No exome alignment, RNA result or truth file of this cohort existed on the cluster.
 
 ## What each outcome would mean
 

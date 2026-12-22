@@ -14,7 +14,9 @@ for bam in "$ROOT"/bam/*.bam; do
   out="$ROOT/truth/$id.flt3.json"
   [ -s "$out" ] && continue
   tmp=$(mktemp -d /tmp/flt3_${id}_XXXXXX)
-  if printf '%s\t250\t%s\n' "$bam" "$id" > "$tmp/config.txt" \
+  # Pindel counts copies of one molecule as separate reads, so the marked PCR duplicates are taken out first
+  if samtools view -b -F 0x400 "$bam" -o "$tmp/nodup.bam" && samtools index "$tmp/nodup.bam" \
+     && printf '%s\t250\t%s\n' "$tmp/nodup.bam" "$id" > "$tmp/config.txt" \
      && "$PINDEL" -f "$REF" -i "$tmp/config.txt" -c chr13:28032000-28038000 -w 0.1 -o "$tmp/p" -T "${LSB_DJOB_NUMPROC:-4}" > "$tmp/pindel.log" 2>&1 \
      && samtools depth -a -Q 20 -r chr13:28034082-28034214 "$bam" > "$tmp/depth.txt" \
      && python3 "$ROOT/code/flt3_truth.py" "$tmp/p" "$tmp/depth.txt" "$out"; then
