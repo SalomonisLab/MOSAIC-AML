@@ -1252,7 +1252,7 @@ test("Fusion screen: rows read in words, never 'absent' beside 51% or 'present' 
   // the capped signature says why in its hover text, with the measured shares from the evidence file
   const FV = (await import("../src/lib/validation.js")).VALIDATION.fusions.complex_or_del7;
   const alarmsOf = (c) => `${c.false_alarms} false alarm${c.false_alarms === 1 ? "" : "s"}`;
-  assert.ok(markup.includes(`It is never rated above possible: it is only partly visible in expression (TCGA-LAML: found ${FV.tcga.found} of ${FV.tcga.positives}, ${alarmsOf(FV.tcga)}; TARGET-AML: found ${FV.target.found} of ${FV.target.positives}, ${alarmsOf(FV.target)}; AMLCG: found ${FV.amlcg.found} of ${FV.amlcg.positives}, ${alarmsOf(FV.amlcg)}; Leucegene: found ${FV.leucegene.found} of ${FV.leucegene.positives}, ${alarmsOf(FV.leucegene)}).`));
+  assert.ok(markup.includes(`It is never rated above possible: it is only partly visible in expression (TCGA-LAML: found ${FV.tcga.found} of ${FV.tcga.positives}, ${alarmsOf(FV.tcga)}; TARGET-AML: found ${FV.target.found} of ${FV.target.positives}, ${alarmsOf(FV.target)}; AMLCG: found ${FV.amlcg.found} of ${FV.amlcg.positives}, ${alarmsOf(FV.amlcg)}; Leucegene: found ${FV.leucegene.found} of ${FV.leucegene.positives}, ${alarmsOf(FV.leucegene)}; Shanghai: found ${FV.shanghai.found} of ${FV.shanghai.positives}, ${alarmsOf(FV.shanghai)}).`));
   assert.equal(markup.split("It is never rated above possible").length - 1, 1);                // and only on that one row
   // drawn like its word: possible is a weak row, not a call, even when an older report says "present" for it
   assert.match(markup, /<tr class="weak-present"><td><b>Complex karyotype/);
@@ -1294,8 +1294,14 @@ test("Fusion screen: each signature quotes what it did on TCGA-LAML; the single-
   assert.match(page, /Leucegene: found 20 of 20, 1 false alarm(?!s)/);                              // t(8;21)
   assert.match(page, /Leucegene: found 43 of 49, 1 false alarm(?!s)/);                              // KMT2A
   assert.match(page, /Leucegene: found 97 of 120, 40 false alarms/);                                // complex karyotype
+  // the Shanghai cohort (361 patients of Ruijin Hospital), never seen by any signature, scored by the shipped signatures from TPM
+  assert.match(page, /Shanghai: found 50 of 51, 0 false alarms/);                                   // APL
+  assert.match(page, /Shanghai: found 33 of 33, 0 false alarms/);                                   // inv(16)
+  assert.match(page, /Shanghai: found 25 of 25, 0 false alarms/);                                   // t(8;21)
+  assert.match(page, /Shanghai: found 14 of 16, 1 false alarm(?!s)/);                               // KMT2A
+  assert.match(page, /Shanghai: found 20 of 38, 44 false alarms/);                                  // complex karyotype
   const sc = text(await render("Mutations", { report: fusionReport(rows, { experimental_unvalidated_on_scrna: true }), showAll: true }));
-  assert.doesNotMatch(sc, /TCGA-LAML|GSE172057/);
+  assert.doesNotMatch(sc, /TCGA-LAML|GSE172057|Shanghai/);
 });
 
 test("Fusion screen: a line's hover says how many of the flagged patients were right and what always answering no would score", async () => {
@@ -1308,8 +1314,10 @@ test("Fusion screen: a line's hover says how many of the flagged patients were r
   assert.ok(markup.includes("it found 34 of the 119 who have it and raised 34 false alarms among the 1365 who do not; 34 of the 68 it flagged really had it. A model that always answered no would be right for 92.0% of these patients and find none of the cases."));
   // Leucegene's rows are specimens, and the hover says so
   assert.ok(markup.includes("Checked on 688 Leucegene specimens with a copy of the signature built without that cohort: it found 29 of the 30 who have it"));
+  // Shanghai, t(8;21): no signature was built on it, so the counts are the shipped signature's own
+  assert.ok(markup.includes("Checked on 361 Shanghai patients, a cohort no signature was built on: it found 25 of the 25 who have it and raised 0 false alarms among the 336 who do not; 25 of the 25 it flagged really had it. A model that always answered no would be right for 93.1% of these patients and find none of the cases."));
   // the capped signature's reason carries the same baseline
-  assert.ok(markup.includes("Answering no for everyone would already be right for 87% of TCGA-LAML patients, 92% of TARGET-AML patients, 84% of AMLCG patients and 82% of Leucegene specimens, and would find none of the cases."));
+  assert.ok(markup.includes("Answering no for everyone would already be right for 87% of TCGA-LAML patients, 92% of TARGET-AML patients, 84% of AMLCG patients, 82% of Leucegene specimens and 89% of Shanghai patients, and would find none of the cases."));
   // adults never seen by any signature (AMLCG), inv(16): 8 flagged, 7 right; "no" for everyone would be right for 231 of 238
   assert.ok(markup.includes("Checked on 238 AMLCG patients, a cohort no signature was built on: it found 7 of the 7 who have it and raised 1 false alarm among the 231 who do not; 7 of the 8 it flagged really had it. A model that always answered no would be right for 97.1% of these patients and find none of the cases."));
   // a cohort with no cases is not given a baseline

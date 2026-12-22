@@ -82,6 +82,21 @@ export const VALIDATION = {
         "accuracy_if_never_present": 0.9007
       },
       "target": null,
+      "shanghai": {
+        "patients": 355,
+        "positives": 51,
+        "found": 50,
+        "false_alarms": 0,
+        "rated_likely": {
+          "real": 49,
+          "false": 0
+        },
+        "rated_possible_or_more": {
+          "real": 50,
+          "false": 0
+        },
+        "accuracy_if_never_present": 0.8563
+      },
       "aplSeries": {
         "name": "GSE172057",
         "patients": 323,
@@ -134,6 +149,21 @@ export const VALIDATION = {
           "false": 7
         },
         "accuracy_if_never_present": 0.8866
+      },
+      "shanghai": {
+        "patients": 361,
+        "positives": 33,
+        "found": 33,
+        "false_alarms": 0,
+        "rated_likely": {
+          "real": 33,
+          "false": 0
+        },
+        "rated_possible_or_more": {
+          "real": 33,
+          "false": 0
+        },
+        "accuracy_if_never_present": 0.9086
       },
       "leucegene": {
         "patients": 688,
@@ -197,6 +227,21 @@ export const VALIDATION = {
         },
         "accuracy_if_never_present": 0.8576
       },
+      "shanghai": {
+        "patients": 361,
+        "positives": 25,
+        "found": 25,
+        "false_alarms": 0,
+        "rated_likely": {
+          "real": 25,
+          "false": 0
+        },
+        "rated_possible_or_more": {
+          "real": 25,
+          "false": 0
+        },
+        "accuracy_if_never_present": 0.9307
+      },
       "leucegene": {
         "patients": 688,
         "positives": 20,
@@ -258,6 +303,21 @@ export const VALIDATION = {
           "false": 64
         },
         "accuracy_if_never_present": 0.7888
+      },
+      "shanghai": {
+        "patients": 361,
+        "positives": 16,
+        "found": 14,
+        "false_alarms": 1,
+        "rated_likely": {
+          "real": 14,
+          "false": 1
+        },
+        "rated_possible_or_more": {
+          "real": 15,
+          "false": 1
+        },
+        "accuracy_if_never_present": 0.9557
       },
       "leucegene": {
         "patients": 688,
@@ -321,6 +381,21 @@ export const VALIDATION = {
         },
         "accuracy_if_never_present": 0.9198
       },
+      "shanghai": {
+        "patients": 355,
+        "positives": 38,
+        "found": 20,
+        "false_alarms": 44,
+        "rated_likely": {
+          "real": 13,
+          "false": 8
+        },
+        "rated_possible_or_more": {
+          "real": 20,
+          "false": 44
+        },
+        "accuracy_if_never_present": 0.893
+      },
       "leucegene": {
         "patients": 682,
         "positives": 120,
@@ -352,6 +427,10 @@ export const VALIDATION = {
         "accuracy_if_never_present": 0.8412
       }
     }
+  },
+  "shanghai": {
+    "name": "Shanghai",
+    "patients": 361
   },
   "leucegene": {
     "name": "Leucegene",

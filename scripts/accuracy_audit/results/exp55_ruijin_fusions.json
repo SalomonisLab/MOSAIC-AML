@@ -63,7 +63,15 @@
    "accuracy": 0.9971830985915493,
    "accuracy_if_never": 0.856338028169014,
    "auroc": 0.9811984004127966,
-   "agrees_second_cohort": true
+   "agrees_second_cohort": true,
+   "rated_likely": {
+    "real": 49,
+    "false": 0
+   },
+   "rated_possible_or_more": {
+    "real": 50,
+    "false": 0
+   }
   },
   "inv16": {
    "found": 33,
@@ -84,7 +92,15 @@
    "accuracy": 1.0,
    "accuracy_if_never": 0.9085872576177285,
    "auroc": 1.0,
-   "agrees_second_cohort": true
+   "agrees_second_cohort": true,
+   "rated_likely": {
+    "real": 33,
+    "false": 0
+   },
+   "rated_possible_or_more": {
+    "real": 33,
+    "false": 0
+   }
   },
   "t8_21": {
    "found": 25,
@@ -105,7 +121,15 @@
    "accuracy": 1.0,
    "accuracy_if_never": 0.9307479224376731,
    "auroc": 0.9999999999999999,
-   "agrees_second_cohort": true
+   "agrees_second_cohort": true,
+   "rated_likely": {
+    "real": 25,
+    "false": 0
+   },
+   "rated_possible_or_more": {
+    "real": 25,
+    "false": 0
+   }
   },
   "kmt2a": {
    "found": 14,
@@ -126,7 +150,15 @@
    "accuracy": 0.9916897506925207,
    "accuracy_if_never": 0.9556786703601108,
    "auroc": 0.9963768115942029,
-   "agrees_second_cohort": false
+   "agrees_second_cohort": false,
+   "rated_likely": {
+    "real": 14,
+    "false": 1
+   },
+   "rated_possible_or_more": {
+    "real": 15,
+    "false": 1
+   }
   },
   "complex_or_del7": {
    "found": 20,
@@ -147,7 +179,15 @@
    "accuracy": 0.8253521126760563,
    "accuracy_if_never": 0.8929577464788733,
    "auroc": 0.7585920637556035,
-   "agrees_second_cohort": false
+   "agrees_second_cohort": false,
+   "rated_likely": {
+    "real": 13,
+    "false": 8
+   },
+   "rated_possible_or_more": {
+    "real": 20,
+    "false": 44
+   }
   }
  },
  "t15_17_with_overlap_patients": {

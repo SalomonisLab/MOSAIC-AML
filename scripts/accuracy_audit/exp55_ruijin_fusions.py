@@ -219,6 +219,9 @@ def main(tpm_path, labels_path, pnas_path, series_path):
         y = np.where(keep_apl, Y[n], np.nan) if n == "t15_17" else Y[n]
         v = measure(P[n], y, FUSION_CUT[n])
         v["agrees_second_cohort"] = bool(v["recall"] is not None and v["precision"] is not None and v["recall"] >= 0.9 and v["precision"] >= 0.9)
+        for word, low in (("rated_likely", 0.50), ("rated_possible_or_more", 0.20)):      # added after the first run: the report quotes these; they decide nothing
+            said = np.where(np.isfinite(P[n]), P[n], -1.0) >= low
+            v[word] = {"real": int((said & (y == 1)).sum()), "false": int((said & (y == 0)).sum())}
         out["signatures"][n] = v
     out["t15_17_with_overlap_patients"] = measure(P["t15_17"], Y["t15_17"], FUSION_CUT["t15_17"])
     out["apl_candidate_exp54"] = measure(Pc, np.where(keep_apl, Y["t15_17"], np.nan), FUSION_CUT["t15_17"])
