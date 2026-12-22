@@ -47,7 +47,7 @@ import pandas as pd
 from scipy.stats import rankdata
 from sklearn.metrics import roc_auc_score
 
-from lib_acc import D, PIPELINE, TARGET_DIR, FUSION_CUT, wilson_lower, wilson_upper
+from lib_acc import D, PIPELINE, TARGET_DIR, FUSION_CUT, wilson_lower, wilson_upper, signature_sha
 
 sys.path.insert(0, PIPELINE)
 import bulk_fusion_gate_layer as FG
@@ -141,6 +141,11 @@ def main(study, table1, v3_path):
     print("left out, 0.98 or more: %d" % int((best >= 0.98).sum()))
     m = m[best < 0.98].reset_index(drop=True)
     print("scored: %d samples" % len(m))
+    # added after the first run, to show the cohort is new to the other training cohorts too; reported only, nothing is left out for it
+    A = A[best < 0.98]
+    for other in ("ext_ba", "ext_tcga", "ext_leucegene"):
+        o = np.load(os.path.join(D, other + ".npz"), allow_pickle=True)["X"].astype(np.float64)
+        print("highest rank correlation with a specimen of %s: %.3f" % (other[4:], (A @ ranks(o[:, [col[g] for g in common]]).T).max()))
 
     # ------------------------------------------------------------------------------------------------ labels
     rows = list(openpyxl.load_workbook(table1, read_only=True)["Supplementary Table 1"].iter_rows(values_only=True))
@@ -181,7 +186,8 @@ def main(study, table1, v3_path):
                 print("  scored %d" % (i + 1), flush=True)
 
     # ------------------------------------------------------------------------------------------------ results
-    out = {"cohort": "St. Jude pediatric AML (cBioPortal aml_stjude_2024), diagnosis, not TARGET", "scored": int(len(m)), "cut_offs": CUT, "signatures": {}}
+    out = {"cohort": "St. Jude pediatric AML (cBioPortal aml_stjude_2024), diagnosis, not TARGET", "scored": int(len(m)), "cut_offs": CUT,
+           "signature_sha256": {n: signature_sha(v4, n) for n in NAMES}, "signatures": {}}      # make_evidence.py checks the shipped signatures are these
     interval = lambda k, n: [float(wilson_lower(k, n)), float(wilson_upper(k, n))]
     for n in NAMES:
         y = Y[n]
@@ -197,6 +203,9 @@ def main(study, table1, v3_path):
                         "precision": tp / (tp + fp) if tp + fp else None, "precision_95": interval(tp, tp + fp) if tp + fp else None,
                         "accuracy": float(((call.astype(int)) == yy).mean()), "accuracy_if_never": float(1 - yy.mean()),
                         "auroc": float(roc_auc_score(yy, np.where(np.isfinite(pr), pr, -1.0))) if 0 < yy.sum() < len(yy) else None}
+            for word, low in (("rated_likely", 0.50), ("rated_possible_or_more", 0.20)):      # added after the first run: the report quotes these
+                said = np.where(np.isfinite(pr), pr, -1.0) >= low
+                res[ver][word] = {"real": int((said & (yy == 1)).sum()), "false": int((said & (yy == 0)).sum())}
         out["signatures"][n] = res
         for ver in ("v4", "v3"):
             v = res[ver]
