@@ -315,11 +315,12 @@ function fusionCohorts(ev) {
 // The hover text of one cohort's line: the counts behind it, how many of the patients it flagged really had it, and what a model that
 // always answered no would have scored (it is right for everyone without the signature, so its plain accuracy is high and it finds nothing).
 // `direct`: no signature was built on this cohort, so the counts are the shipped signature's own; otherwise a copy built without it was scored.
-function recordTitle(name, c, unit, direct) {
+// `note`: what kind of patients the cohort is, where that limits what its counts say.
+function recordTitle(name, c, unit, direct, note) {
   const flagged = c.found + c.false_alarms;
   const never = Number.isFinite(c.accuracy_if_never_present) ? ` A model that always answered no would be right for ${(100 * c.accuracy_if_never_present).toFixed(1)}% of these ${unit} and find none of the cases.` : "";
   const how = direct ? `${unit}, a cohort no signature was built on` : `${unit} with a copy of the signature built without that cohort`;
-  return `Checked on ${c.patients} ${name} ${how}: it found ${c.found} of the ${c.positives} who have it and raised ${alarms(c.false_alarms)} among the ${c.patients - c.positives} who do not${flagged ? `; ${c.found} of the ${flagged} it flagged really had it` : ""}.${never}`;
+  return `Checked on ${c.patients} ${name} ${how}: it found ${c.found} of the ${c.positives} who have it and raised ${alarms(c.false_alarms)} among the ${c.patients - c.positives} who do not${flagged ? `; ${c.found} of the ${flagged} it flagged really had it` : ""}.${never}${note ? ` ${note}` : ""}`;
 }
 
 // What a fusion signature did on patients it was never built on: how many real cases it found and how many false alarms it raised.
@@ -331,7 +332,7 @@ function FusionRecord({ ev }) {
   return (
     <div className="small" data-fusion-evidence>
       {fusionCohorts(ev).map(([name, c, unit]) => c
-        ? <div key={name} title={recordTitle(name, c, unit, c === ev.amlcg || c === ev.shanghai)}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
+        ? <div key={name} title={recordTitle(name, c, unit, c === ev.amlcg || c === ev.shanghai, c === ev.shanghai ? VALIDATION.shanghai.note : "")}>{name}: found {c.found} of {c.positives}, {alarms(c.false_alarms)}</div>
         : <div key={name}>{name}: no cases</div>)}
       {apl && (
         <>

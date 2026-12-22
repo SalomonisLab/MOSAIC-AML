@@ -430,7 +430,8 @@ export const VALIDATION = {
   },
   "shanghai": {
     "name": "Shanghai",
-    "patients": 361
+    "patients": 361,
+    "note": "They were newly diagnosed patients of one hospital, and the median marrow had 74% blasts."
   },
   "leucegene": {
     "name": "Leucegene",

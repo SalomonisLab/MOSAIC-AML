@@ -766,7 +766,8 @@ the expression of 361 newly diagnosed AML patients of Ruijin Hospital as TPM (Ze
 (`exp55_ruijin_fusions.py`), including a check of its form (no negative value, exact zeros, every patient's column adding to a million), which it passed.
 
 **How.** The shipped version 4 caller, through the app's reader, each patient's TPM column as an upload, at the app's cut-offs. The APL counts leave out 6 patients whose clinical records match the GSE172057 series
-(section 16 uses that series); their expression matched one of its samples at 0.95 to 0.97 (Spearman), above any other patient's (at most 0.92).
+(section 16 uses that series); their expression matched one of its samples at 0.95 to 0.97 (Spearman), above any other patient's (at most 0.92). The 0.98
+correlation screen written beforehand would not have caught them: the clinical records did.
 
 | Signature | found | recall (95% interval) | false alarms | precision (95%) | accuracy, and always "no" | AUROC |
 |---|---|---|---|---|---|---|
@@ -776,11 +777,14 @@ the expression of 361 newly diagnosed AML patients of Ruijin Hospital as TPM (Ze
 | KMT2A | 14 of 16 | 87.5% (64.0 to 96.5) | 1 of 345 | 93.3% (70.2 to 98.8) | 99.2% and 95.6% | 0.996 |
 | Complex karyotype / -7 | 20 of 38 | 52.6% (37.3 to 67.5) | 44 of 317 | 31.2% (21.2 to 43.4) | 82.5% and 89.3% | 0.759 |
 
-**What it shows.** APL, inv(16) and t(8;21) agree with the earlier cohorts (found and flags right both 90% or more); none can be decided by the rule of section 6, with fewer than 100 cases each. KMT2A missed one
+**What it shows.** Here APL, inv(16) and t(8;21) have found and flags right both 90% or more; none can be decided by the rule of section 6, with fewer than 100 cases each.
+APL's much larger series (section 16) found 290 of 323 (89.8%), so 98% here is not APL's catch rate in general: the one patient missed here (APL morphology, 98% blasts) scored 0.001, and a low score does not rule APL out. KMT2A missed one
 KMT2A::MYH11 and one KMT2A::AFDN patient. The complex-karyotype signature is less often right than answering "no" for every patient, and under a third of its flags are right.
 The APL candidate of exp54 (Leucegene added to its training; on branch `exp/apl-leucegene`, not adopted) found the same 50 of 51 with no false alarm: no difference here, where only one patient was left to gain.
 
-**Limits.** One hospital; the signatures learned from read counts and this was TPM (section 16); fusions and karyotype classes as the paper reports them.
+**Limits.** One hospital, newly diagnosed patients only, and blast-rich marrows (median 74% blasts; 5 of 361 under 20%), so this says little about samples with few blasts. The signatures learned from read counts and this was TPM (section 16); fusions and
+karyotype classes as the paper reports them. The file also carries gene symbols: scored with them instead of its Ensembl IDs (they match fewer of the caller's genes), complex karyotype flags 58 patients instead of 65 (37 false alarms instead of 44); the other four
+signatures' calls are unchanged. An independent audit of this run reproduced every count, with its own reader and through the desktop engine.
 
 **What would decide t(8;21), inv(16) and APL.** A Chinese study of 1,474 patients (PNAS 2024, doi 10.1073/pnas.2319366121: 106 t(8;21), 112 inv(16), 123 APL) publishes its labels; the reads are controlled-access
 (GSA-Human HRA002693 and HRA006117) and I found no open expression matrix. An access request is the step that would settle them.

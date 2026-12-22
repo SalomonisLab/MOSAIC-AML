@@ -43,6 +43,11 @@
   "indeterminate": 2,
   "not_excluded": 359
  },
+ "sample": {
+  "patients": 361,
+  "bm_blasts_median_percent": 73.5,
+  "bm_blasts_under_20_percent": 5
+ },
  "signatures": {
   "t15_17": {
    "found": 50,

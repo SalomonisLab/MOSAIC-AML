@@ -76,7 +76,7 @@
   "name": "Shanghai",
   "patients": 361,
   "source": "Cheng et al., Blood 2025 (expression: Zenodo 14160480)",
-  "how": "Newly diagnosed AML patients of Ruijin Hospital, Shanghai (ages 15 to 80): TPM values scored as uploads by the app's own reader and caller at the app's cut-offs; labels from the paper's gene-fusion and karyotype columns. The APL counts leave out the patients also in the GSE172057 APL series. The rules were committed before the expression file was downloaded (exp55). No signature was trained, calibrated or given a cut-off on these patients."
+  "how": "Newly diagnosed AML patients of Ruijin Hospital, Shanghai (ages 15 to 80): TPM values scored as uploads by the app's own reader and caller at the app's cut-offs; labels from the paper's gene-fusion and karyotype columns. The APL counts leave out the patients also in the GSE172057 APL series. The rules were committed before the expression file was downloaded (exp55). No signature was trained, calibrated or given a cut-off on these patients. The median marrow had 74% blasts (5 of 361 under 20%)."
  },
  "cohort_children": {
   "name": "TARGET-AML",

@@ -1315,7 +1315,7 @@ test("Fusion screen: a line's hover says how many of the flagged patients were r
   // Leucegene's rows are specimens, and the hover says so
   assert.ok(markup.includes("Checked on 688 Leucegene specimens with a copy of the signature built without that cohort: it found 29 of the 30 who have it"));
   // Shanghai, t(8;21): no signature was built on it, so the counts are the shipped signature's own
-  assert.ok(markup.includes("Checked on 361 Shanghai patients, a cohort no signature was built on: it found 25 of the 25 who have it and raised 0 false alarms among the 336 who do not; 25 of the 25 it flagged really had it. A model that always answered no would be right for 93.1% of these patients and find none of the cases."));
+  assert.ok(markup.includes("Checked on 361 Shanghai patients, a cohort no signature was built on: it found 25 of the 25 who have it and raised 0 false alarms among the 336 who do not; 25 of the 25 it flagged really had it. A model that always answered no would be right for 93.1% of these patients and find none of the cases. They were newly diagnosed patients of one hospital, and the median marrow had 74% blasts."));
   // the capped signature's reason carries the same baseline
   assert.ok(markup.includes("Answering no for everyone would already be right for 87% of TCGA-LAML patients, 92% of TARGET-AML patients, 84% of AMLCG patients, 82% of Leucegene specimens and 89% of Shanghai patients, and would find none of the cases."));
   // adults never seen by any signature (AMLCG), inv(16): 8 flagged, 7 right; "no" for everyone would be right for 231 of 238

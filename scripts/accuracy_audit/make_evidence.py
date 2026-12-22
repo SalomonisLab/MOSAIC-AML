@@ -230,7 +230,8 @@ evidence = {
     **({"cohort_shanghai": {"name": "Shanghai", "patients": A55["signatures"]["inv16"]["cases"] + A55["signatures"]["inv16"]["non_cases"], "source": "Cheng et al., Blood 2025 (expression: Zenodo 14160480)",
                           "how": "Newly diagnosed AML patients of Ruijin Hospital, Shanghai (ages 15 to 80): TPM values scored as uploads by the app's own reader and caller at the app's cut-offs; labels from the paper's "
                                  "gene-fusion and karyotype columns. The APL counts leave out the patients also in the GSE172057 APL series. The rules were committed before the expression file was downloaded (exp55). "
-                                 "No signature was trained, calibrated or given a cut-off on these patients."}} if A55 else {}),
+                                 "No signature was trained, calibrated or given a cut-off on these patients. The median marrow had %.0f%% blasts (%d of %d under 20%%)."
+                                 % (A55["sample"]["bm_blasts_median_percent"], A55["sample"]["bm_blasts_under_20_percent"], A55["sample"]["patients"])}} if A55 else {}),
     **({"cohort_children": {"name": "TARGET-AML", "patients": TARGET["cohort"]["tumours"], "normal_marrow": TARGET["cohort"]["normal_marrow"], "median_age_years": TARGET["cohort"]["median_age_years"],
                             "how": "GDC open-access STAR counts of primary bone marrow (one per child) and of 'bone marrow normal' (remission marrow); labels from TARGET's clinical supplement (cytogenetics and molecular tests). Nothing here was used to build or calibrate a shipped mutation model or the healthy-vs-AML check; the shipped fusion caller was trained on these children, so the fusion signatures are scored by a copy built without them. APL was excluded from TARGET-AML, so the APL signature has no cases here."}} if TARGET else {}),
     "mutation_words": mutation_words,
@@ -265,7 +266,8 @@ slim = {
     "fusions": {n: {"tcga": record(f), "target": record(f["target"]) if f.get("target") else None} for n, f in fusions.items()},
 }
 if A55:
-    slim["shanghai"] = {"name": "Shanghai", "patients": evidence["cohort_shanghai"]["patients"]}
+    slim["shanghai"] = {"name": "Shanghai", "patients": evidence["cohort_shanghai"]["patients"],
+                        "note": "They were newly diagnosed patients of one hospital, and the median marrow had %.0f%% blasts." % A55["sample"]["bm_blasts_median_percent"]}
     for n, f in fusions.items():
         slim["fusions"][n]["shanghai"] = record(f["shanghai"])
 if "apl_series" in fusions["t15_17"]:

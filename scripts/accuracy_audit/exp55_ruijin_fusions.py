@@ -212,6 +212,9 @@ def main(tpm_path, labels_path, pnas_path, series_path):
         gate.append(g.get("call") if g.get("available") else "not scored")
     out["signature_sha256"] = {n: signature_sha(released, n) for n in NAMES}
     out["gate"] = {c: gate.count(c) for c in sorted(set(gate))}
+    # added after the audit, describing the patients (decides nothing): how blast-rich the marrows are, which the labels table gives
+    blasts = np.array([float(lab[i]["BM_blasts"]) for i in ids])
+    out["sample"] = {"patients": len(ids), "bm_blasts_median_percent": float(np.median(blasts)), "bm_blasts_under_20_percent": int((blasts < 20).sum())}
 
     keep_apl = ~overlap
     out["signatures"] = {}

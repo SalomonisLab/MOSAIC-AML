@@ -46,9 +46,11 @@ test("accuracy evidence: the quoted numbers are the ones in the full record", ()
     assert.deepEqual(VALIDATION.fusions[name].shanghai, slim(f.shanghai), `${name} Shanghai`);
   }
   assert.deepEqual(VALIDATION.leucegene, { name: evidence.cohort_leucegene.name, specimens: evidence.cohort_leucegene.specimens });
-  assert.deepEqual(VALIDATION.shanghai, { name: evidence.cohort_shanghai.name, patients: evidence.cohort_shanghai.patients });
   // every Shanghai figure is the measured one (exp55), not a copy that could drift from it
   const ruijin = JSON.parse(fs.readFileSync(path.join(repo, "scripts", "accuracy_audit", "results", "exp55_ruijin_fusions.json"), "utf8"));
+  const blasts = Math.round(ruijin.sample.bm_blasts_median_percent);
+  assert.deepEqual(VALIDATION.shanghai, { name: evidence.cohort_shanghai.name, patients: evidence.cohort_shanghai.patients,
+    note: `They were newly diagnosed patients of one hospital, and the median marrow had ${blasts}% blasts.` });
   const r4 = (x) => (x === null ? null : Math.round(10000 * x) / 10000);
   for (const [name, f] of Object.entries(evidence.fusions)) {
     const m = ruijin.signatures[name], s = f.shanghai;
