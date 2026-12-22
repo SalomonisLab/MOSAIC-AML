@@ -27,6 +27,13 @@ Stage 2, "test" (once, with the chosen setting only, beside the current recipe):
 The new recipe replaces the current one for a signature only if on every one of these its found count is at least as high and its false alarms no higher, with
 at least one more found somewhere. Anything else is reported as a trade-off and not adopted here.
 
+REVISED AFTER STAGE 1 AND BEFORE ANY TEST SET WAS SCORED (results/exp51_dev.json). The rule above chose "none": summed over signatures, false alarms rose,
+mostly because the complex-karyotype signature flags twice as many healthy test normals with the change (12 of 33 now, 25 or 26 with it), and because
+signatures that now see diluted leukaemia also flag some diluted non-carriers (the current model flags none there only because it sees nothing at that
+dilution). The choice is made per signature instead: among the settings whose false alarms on REAL specimens (the held-out specimens as they are, and the test
+normals) are no more than the current recipe's, the one that finds the most (originals + both dilutions). A signature with no such setting is not changed.
+Stage 2 and its adoption rule are exactly as written above; the diluted non-carriers are reported there too.
+
 Usage (audit environment):  python -I -B -X utf8 exp51_dilution.py dev
                             python -I -B -X utf8 exp51_dilution.py test <GSE172057_RNAseq_Expression.tpm.txt.gz>
 """
@@ -262,8 +269,20 @@ def dev(w):
         json.dump({"settings": out, "chosen": chosen}, fh, indent=1)
 
 
-def evaluate(w, setting, tpm_path):
-    """found / false alarms of the current recipe and of `setting` on every test set."""
+def choose(dev_out):
+    """The revised rule: per signature (see the docstring)."""
+    out = {}
+    for cat in NAMES:
+        base = dev_out["none"]["detail"][cat]
+        real_fa = lambda d: d["as_is"][2] + d["healthy_test_fa"][0]
+        found = lambda d: d["as_is"][0] + sum(d["diluted_%.1f" % f][0] for f in DILUTIONS)
+        ok = [k for k in dev_out if k != "none" and real_fa(dev_out[k]["detail"][cat]) <= real_fa(base) and found(dev_out[k]["detail"][cat]) > found(base)]
+        out[cat] = max(ok, key=lambda k: found(dev_out[k]["detail"][cat])) if ok else "none"
+    return out
+
+
+def evaluate(w, settings, tpm_path):
+    """found / false alarms of the current recipe and of each signature's chosen setting on every test set."""
     res = {}
 
     def put(setname, cat, rec, p, y, cut):
@@ -302,8 +321,13 @@ def evaluate(w, setting, tpm_path):
     fimm = w.cs["FIMM"]
     pid = np.array(["_".join(str(i).split("_")[:2]) for i in fimm["ids"]])
     excluded = np.where(~w.elig)[0]
-    for rec, s in (("current", None), ("new", setting)):
+    for rec in ("current", "new"):
         for j, cat in enumerate(NAMES):
+            s = None if rec == "current" else settings[cat]
+            if rec == "new" and s is None:
+                for r in res.get(cat, {}).values():
+                    r["new"] = list(r["current"])
+                continue
             cut = TF.CUT[cat]
             names = TF.training(cat)
             for te in ("TCGA-LAML", "TARGET-AML", "Leucegene"):
@@ -350,7 +374,7 @@ def evaluate(w, setting, tpm_path):
             c, nw = r["current"], r["new"]
             print("   %-20s found %3d -> %3d of %3d | false alarms %3d -> %3d of %4d" % (n, c[0], nw[0], c[1], c[2], nw[2], c[3]))
     with io.open(os.path.join(RES, "exp51_test.json"), "w", encoding="utf-8", newline="\n") as fh:
-        json.dump({"setting": key(setting), "results": res, "verdict": verdict}, fh, indent=1)
+        json.dump({"settings": {c: key(v) for c, v in settings.items()}, "results": res, "verdict": verdict}, fh, indent=1)
 
 
 if __name__ == "__main__":
@@ -360,8 +384,6 @@ if __name__ == "__main__":
         dev(w)
     else:
         with open(os.path.join(RES, "exp51_dev.json"), encoding="utf-8") as fh:
-            chosen = json.load(fh)["chosen"]
-        setting = next((s for s in SETTINGS if key(s) == chosen), None)
-        if setting is None:
-            raise SystemExit("stage dev chose no change; there is nothing to test")
-        evaluate(w, setting, sys.argv[2])
+            picked = choose(json.load(fh)["settings"])
+        print("chosen per signature:", picked, flush=True)
+        evaluate(w, {c: next((s for s in SETTINGS if key(s) == k), None) for c, k in picked.items()}, sys.argv[2])
