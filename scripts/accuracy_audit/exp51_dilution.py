@@ -294,11 +294,12 @@ def evaluate(w, settings, tpm_path):
     genes = [str(x) for x in a["genes"]]
     U = [str(x) for x in np.load(os.path.join(D, "ext_genes.npz"), allow_pickle=True)["genes"]]
     ui = {u.split(".")[0]: i for i, u in enumerate(U)}
-    Xa = np.zeros((len(a["X"]), len(U)), np.float32)
+    X_amlcg = a["X"]                             # read once: each access to an .npz member reads it from disk again
+    Xa = np.zeros((len(X_amlcg), len(U)), np.float32)
     for i, gname in enumerate(genes):
         j_ = ui.get(gname.split(".")[0])
         if j_ is not None:
-            Xa[:, j_] = a["X"][:, i]
+            Xa[:, j_] = X_amlcg[:, i]
     amlcg_M = Xa[:, w.panel.idx]
     amlcg_pm = amlcg_M.max(axis=0) > 0
     amlcg_rp = w.rp(amlcg_M, amlcg_pm)
