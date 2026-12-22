@@ -31,7 +31,8 @@ With **20 or more spanning reads**:
 
 ## Counter
 
-Identical to the Alliance test: `align_one.sh` (STAR 2.7.5c, GRCh38.d1.vd1 + GENCODE v36, the GDC's two-pass settings) and `extract_one.py`, with
+Identical to the Alliance test: `align_one.sh` (STAR 2.7.5c, GRCh38.d1.vd1 + GENCODE v36, the GDC's two-pass settings; the copy here adds only a step
+that keeps some reads) and `extract_one.py`, with
 `rna_reads.py`, `bam_reader.py` and catalogue version 4 as released in v0.2.11 (unchanged in v0.2.12). *Found*: 3 or more reads of mapping quality 20 or
 more carry the insertion, at 1% or more of the reads there. *Strong*: 10 or more and 15%.
 
@@ -94,8 +95,10 @@ The queued jobs were held while these were made.
 
 ## Kept for later
 
-The small alignment of each exome's target reads (which now include FLT3 exons 13-15) is kept on the cluster, so that a check of FLT3 tandem duplications
-against DNA can be written later, with its rules fixed before anyone reads the RNA results for it. It is not part of this test.
+The small alignment of each exome's target reads (which now include FLT3 exons 13-15) is kept on the cluster, and so are the RNA reads over the genes the
+app's counters look at (`rna_slice.bed`; `align_one.sh` here is the Alliance script plus that one step). Later checks, such as FLT3 tandem duplications
+against DNA or a changed read counter against the same exomes, can then be written with their rules fixed before anyone reads their results. None of that
+is part of this test.
 
 ## What each outcome would mean
 
@@ -104,5 +107,5 @@ meets the plan's rule; in any other case it does not. Either way this says nothi
 
 ## Files
 
-`sample_sheet.py` (public metadata -> `patients.tsv`, `jobs.tsv`), `targets.py` (regions for the exome step), `exome_one.sh` + `truth.py` +
-`hotspot_truth.py` (DNA), `../alliance/align_one.sh` + `extract_one.py` (RNA, unchanged), `worker.sh` (cluster), `score.py`.
+`sample_sheet.py` (public metadata -> `patients.tsv`, `jobs.tsv`), `targets.py` (regions), `exome_one.sh` + `truth.py` + `hotspot_truth.py` (DNA),
+`align_one.sh` + `../alliance/extract_one.py` (RNA), `worker.sh` (cluster), `score.py`.
