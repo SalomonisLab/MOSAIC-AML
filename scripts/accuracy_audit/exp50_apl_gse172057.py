@@ -109,9 +109,10 @@ def main(path):
         print("%-28s false alarms %d of %d without APL%s" % (name, r["false_alarms"], r["of"],
               ("; labelled APL there: %d of %d found" % (r["labelled_apl_found"], r["labelled_apl_in_this_set"])) if r["labelled_apl_in_this_set"] else ""))
 
+    kept = {}
     for name in ("TARGET-AML", "FIMM"):
         c = cohorts[name]
-        P = np.array([apl_prob(pd.Series(c["X"][i], index=ens))[0] for i in range(len(c["X"]))], float)
+        P = kept[name] = np.array([apl_prob(pd.Series(c["X"][i], index=ens))[0] for i in range(len(c["X"]))], float)
         add(name, P, c["fus"][:, J])                  # these two are scored from the counts on the audit's shared genes
 
     am = np.load(os.path.join(D, "amlcg_fusion_gate_scores.npz"), allow_pickle=True)     # the shipped signature's scores of the 246 AMLCG adults (exp32)
@@ -122,6 +123,11 @@ def main(path):
     Pl = np.array([apl_prob(pd.Series(lg["X"][i], index=ens))[0] for i in range(len(lg["X"]))], float)
     add("Leucegene", Pl, lg["fus"][:, J])
 
+    # ADDED AFTER THE FIRST RUN, so it is not part of what was fixed beforehand: TARGET-AML's labels carry no APL column, so the rule above counted none of its
+    # children. The study excluded APL from enrolment, and under that reading every child is a patient without it.
+    pt = kept["TARGET-AML"]
+    out["added_after_first_run_TARGET_by_design"] = {"false_alarms": int((pt >= FOUND).sum()), "of": int(len(pt)), "not_scored": int(np.isnan(pt).sum())}
+    print("TARGET-AML, APL excluded by design (added after the first run): false alarms %(false_alarms)d of %(of)d" % out["added_after_first_run_TARGET_by_design"])
     out["read_with"] = ("No set here has both 100 patients with APL and 100 without, so the plan's 95% rule cannot be met for APL on these numbers; "
                         "recall comes from GSE172057 alone, false alarms from the other sets.")
     res = os.path.join(HERE, "results", "exp50_apl_gse172057.json")
