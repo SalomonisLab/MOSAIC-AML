@@ -1,0 +1,93 @@
+{
+ "specimens": 361,
+ "genes": {
+  "NPM1": {
+   "as_uploaded": {
+    "rows": 361,
+    "real": 222,
+    "likely_real": 64,
+    "likely_false": 3,
+    "possible_real": 147,
+    "unlikely_real": 11,
+    "precision_likely": 0.9552,
+    "recall_likely": 0.2883,
+    "recall_low": 0.2327,
+    "precision_low": 0.8764,
+    "log_loss": 0.67448,
+    "present_found": 90,
+    "present_false": 6,
+    "rows_not_mutated": 139,
+    "auroc": 0.9336
+   },
+   "converted": {
+    "rows": 361,
+    "real": 222,
+    "likely_real": 141,
+    "likely_false": 7,
+    "possible_real": 74,
+    "unlikely_real": 7,
+    "precision_likely": 0.9527,
+    "recall_likely": 0.6351,
+    "recall_low": 0.57,
+    "precision_low": 0.9056,
+    "log_loss": 0.5541,
+    "present_found": 165,
+    "present_false": 10,
+    "rows_not_mutated": 139,
+    "auroc": 0.9335
+   }
+  }
+ },
+ "pooled": {
+  "as_uploaded": {
+   "rows": 361,
+   "real": 222,
+   "likely_real": 64,
+   "likely_false": 3,
+   "possible_real": 147,
+   "unlikely_real": 11,
+   "precision_likely": 0.9552,
+   "recall_likely": 0.2883,
+   "recall_low": 0.2327,
+   "precision_low": 0.8764,
+   "log_loss": 0.67448,
+   "present_found": 90,
+   "present_false": 6,
+   "rows_not_mutated": 139,
+   "auroc": 0.9336
+  },
+  "converted": {
+   "rows": 361,
+   "real": 222,
+   "likely_real": 141,
+   "likely_false": 7,
+   "possible_real": 74,
+   "unlikely_real": 7,
+   "precision_likely": 0.9527,
+   "recall_likely": 0.6351,
+   "recall_low": 0.57,
+   "precision_low": 0.9056,
+   "log_loss": 0.5541,
+   "present_found": 165,
+   "present_false": 10,
+   "rows_not_mutated": 139,
+   "auroc": 0.9335
+  }
+ },
+ "not_processed": [],
+ "rule": {
+  "more_real_rated_likely": true,
+  "not_more_real_rated_unlikely": true,
+  "worse": [
+   "precision of likely",
+   "false alarms",
+   "auroc"
+  ],
+  "passes": true
+ },
+ "plan_95_rule_first_cohort": {
+  "as_uploaded": false,
+  "converted": false
+ },
+ "baseline_always_mutant_precision": 0.615
+}
