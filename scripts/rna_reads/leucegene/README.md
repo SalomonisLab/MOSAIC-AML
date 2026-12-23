@@ -93,6 +93,12 @@ The queued jobs were held while these were made.
 * A second try now happens only after a first try has failed.
 * No pass mark for the pooled hotspot rows; they are reported as catalogued alleles found.
 
+## Technical change, 2026-12-23, before any result was read
+
+The first pilot job failed after 27 seconds: the temporary disk of the node it landed on was full, and nothing had been downloaded. Its lock was removed,
+the pilot was resubmitted with the workers' check of free space, and it and the queued workers were limited to nodes with more than 170 GB free in `/tmp`.
+No data, counter, truth definition or scoring rule changed.
+
 ## Kept for later
 
 The small alignment of each exome's target reads (which now include FLT3 exons 13-15) is kept on the cluster, and so are the RNA reads over the genes the
