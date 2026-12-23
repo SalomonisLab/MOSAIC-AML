@@ -1,0 +1,417 @@
+{
+ "samples_in_sheet": 361,
+ "samples_scored": 361,
+ "not_processed": [],
+ "share_mutant": 0.615,
+ "primary_any_grade": {
+  "found": 206,
+  "missed": 16,
+  "false_alarms": 11,
+  "true_negatives": 128,
+  "recall": {
+   "value": 0.9279,
+   "of": [
+    206,
+    222
+   ],
+   "ci95": [
+    0.8861,
+    0.9552
+   ]
+  },
+  "precision": {
+   "value": 0.9493,
+   "of": [
+    206,
+    217
+   ],
+   "ci95": [
+    0.9115,
+    0.9715
+   ]
+  },
+  "specificity": {
+   "value": 0.9209,
+   "of": [
+    128,
+    139
+   ],
+   "ci95": [
+    0.8638,
+    0.9552
+   ]
+  },
+  "accuracy": {
+   "value": 0.9252,
+   "of": [
+    334,
+    361
+   ],
+   "ci95": [
+    0.8934,
+    0.9481
+   ]
+  }
+ },
+ "secondary_strong_grade": {
+  "found": 0,
+  "missed": 222,
+  "false_alarms": 0,
+  "true_negatives": 139,
+  "recall": {
+   "value": 0.0,
+   "of": [
+    0,
+    222
+   ],
+   "ci95": [
+    -0.0,
+    0.017
+   ]
+  },
+  "precision": null,
+  "specificity": {
+   "value": 1.0,
+   "of": [
+    139,
+    139
+   ],
+   "ci95": [
+    0.9731,
+    1.0
+   ]
+  },
+  "accuracy": {
+   "value": 0.385,
+   "of": [
+    139,
+    361
+   ],
+   "ci95": [
+    0.3363,
+    0.4362
+   ]
+  }
+ },
+ "low_coverage_samples": 1,
+ "app_as_shipped": {
+  "validated_profile": 0,
+  "ran_npm1_scan": 0
+ },
+ "baselines": {
+  "always_mutant": {
+   "found": 222,
+   "missed": 0,
+   "false_alarms": 139,
+   "true_negatives": 0,
+   "recall": {
+    "value": 1.0,
+    "of": [
+     222,
+     222
+    ],
+    "ci95": [
+     0.983,
+     1.0
+    ]
+   },
+   "precision": {
+    "value": 0.615,
+    "of": [
+     222,
+     361
+    ],
+    "ci95": [
+     0.5638,
+     0.6637
+    ]
+   },
+   "specificity": {
+    "value": 0.0,
+    "of": [
+     0,
+     139
+    ],
+    "ci95": [
+     -0.0,
+     0.0269
+    ]
+   },
+   "accuracy": {
+    "value": 0.615,
+    "of": [
+     222,
+     361
+    ],
+    "ci95": [
+     0.5638,
+     0.6637
+    ]
+   }
+  },
+  "always_wild_type": {
+   "found": 0,
+   "missed": 222,
+   "false_alarms": 0,
+   "true_negatives": 139,
+   "recall": {
+    "value": 0.0,
+    "of": [
+     0,
+     222
+    ],
+    "ci95": [
+     -0.0,
+     0.017
+    ]
+   },
+   "precision": null,
+   "specificity": {
+    "value": 1.0,
+    "of": [
+     139,
+     139
+    ],
+    "ci95": [
+     0.9731,
+     1.0
+    ]
+   },
+   "accuracy": {
+    "value": 0.385,
+    "of": [
+     139,
+     361
+    ],
+    "ci95": [
+     0.3363,
+     0.4362
+    ]
+   }
+  }
+ },
+ "precision_at_typical_prevalence": {
+  "prevalence": 0.3,
+  "value": 0.8341,
+  "at_interval_ends": 0.736
+ },
+ "meets_first_cohort_condition": false,
+ "disagreements": [
+  {
+   "gsm": "GSM4089784",
+   "mutant": false,
+   "found": true,
+   "alt_reads": 10,
+   "depth": 299,
+   "vaf": 0.0334
+  },
+  {
+   "gsm": "GSM4089821",
+   "mutant": false,
+   "found": true,
+   "alt_reads": 42,
+   "depth": 417,
+   "vaf": 0.1007
+  },
+  {
+   "gsm": "GSM4089832",
+   "mutant": false,
+   "found": true,
+   "alt_reads": 34,
+   "depth": 388,
+   "vaf": 0.0876
+  },
+  {
+   "gsm": "GSM4089840",
+   "mutant": false,
+   "found": true,
+   "alt_reads": 7,
+   "depth": 470,
+   "vaf": 0.0149
+  },
+  {
+   "gsm": "GSM4089867",
+   "mutant": false,
+   "found": true,
+   "alt_reads": 38,
+   "depth": 528,
+   "vaf": 0.072
+  },
+  {
+   "gsm": "GSM4089872",
+   "mutant": false,
+   "found": true,
+   "alt_reads": 32,
+   "depth": 640,
+   "vaf": 0.05
+  },
+  {
+   "gsm": "GSM4089884",
+   "mutant": false,
+   "found": true,
+   "alt_reads": 7,
+   "depth": 272,
+   "vaf": 0.0257
+  },
+  {
+   "gsm": "GSM4089885",
+   "mutant": false,
+   "found": true,
+   "alt_reads": 18,
+   "depth": 269,
+   "vaf": 0.0669
+  },
+  {
+   "gsm": "GSM4089890",
+   "mutant": false,
+   "found": true,
+   "alt_reads": 15,
+   "depth": 284,
+   "vaf": 0.0528
+  },
+  {
+   "gsm": "GSM4089914",
+   "mutant": false,
+   "found": true,
+   "alt_reads": 27,
+   "depth": 487,
+   "vaf": 0.0554
+  },
+  {
+   "gsm": "GSM4089920",
+   "mutant": false,
+   "found": true,
+   "alt_reads": 20,
+   "depth": 258,
+   "vaf": 0.0775
+  },
+  {
+   "gsm": "GSM4089933",
+   "mutant": true,
+   "found": false,
+   "alt_reads": 0,
+   "depth": 401,
+   "vaf": 0.0
+  },
+  {
+   "gsm": "GSM4089961",
+   "mutant": true,
+   "found": false,
+   "alt_reads": 0,
+   "depth": 318,
+   "vaf": 0.0
+  },
+  {
+   "gsm": "GSM4089993",
+   "mutant": true,
+   "found": false,
+   "alt_reads": 0,
+   "depth": 114,
+   "vaf": 0.0
+  },
+  {
+   "gsm": "GSM4090002",
+   "mutant": true,
+   "found": false,
+   "alt_reads": 2,
+   "depth": 386,
+   "vaf": 0.0052
+  },
+  {
+   "gsm": "GSM4090008",
+   "mutant": true,
+   "found": false,
+   "alt_reads": 5,
+   "depth": 613,
+   "vaf": 0.0082
+  },
+  {
+   "gsm": "GSM4090028",
+   "mutant": true,
+   "found": false,
+   "alt_reads": 0,
+   "depth": 348,
+   "vaf": 0.0
+  },
+  {
+   "gsm": "GSM4090041",
+   "mutant": true,
+   "found": false,
+   "alt_reads": 0,
+   "depth": 358,
+   "vaf": 0.0
+  },
+  {
+   "gsm": "GSM4090074",
+   "mutant": true,
+   "found": false,
+   "alt_reads": 0,
+   "depth": 349,
+   "vaf": 0.0
+  },
+  {
+   "gsm": "GSM4090075",
+   "mutant": true,
+   "found": false,
+   "alt_reads": 2,
+   "depth": 80,
+   "vaf": 0.025
+  },
+  {
+   "gsm": "GSM4090076",
+   "mutant": true,
+   "found": false,
+   "alt_reads": 0,
+   "depth": 443,
+   "vaf": 0.0
+  },
+  {
+   "gsm": "GSM4090085",
+   "mutant": true,
+   "found": false,
+   "alt_reads": 0,
+   "depth": 366,
+   "vaf": 0.0
+  },
+  {
+   "gsm": "GSM4090096",
+   "mutant": true,
+   "found": false,
+   "alt_reads": 0,
+   "depth": 520,
+   "vaf": 0.0
+  },
+  {
+   "gsm": "GSM4090101",
+   "mutant": true,
+   "found": false,
+   "alt_reads": 0,
+   "depth": 310,
+   "vaf": 0.0
+  },
+  {
+   "gsm": "GSM4090102",
+   "mutant": true,
+   "found": false,
+   "alt_reads": 2,
+   "depth": 122,
+   "vaf": 0.0164
+  },
+  {
+   "gsm": "GSM4090110",
+   "mutant": true,
+   "found": false,
+   "alt_reads": 1,
+   "depth": 28,
+   "vaf": 0.0357
+  },
+  {
+   "gsm": "GSM4090118",
+   "mutant": true,
+   "found": false,
+   "alt_reads": 2,
+   "depth": 304,
+   "vaf": 0.0066
+  }
+ ]
+}

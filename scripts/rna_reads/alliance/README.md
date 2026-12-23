@@ -54,6 +54,17 @@ developed on, so it is not a second untouched cohort.
 * **Enforced.** The scorer stops on a missing result that is not listed as examined, above 5% missing without `--examined`, and if a counting step failed.
   A failure is a sample with no result file (the worker's second pass can overlap a first try still running).
 
+## Result (2026-12-23, scored once; `result.json`)
+
+All 361 samples were processed and none left out. **Recall 206 of 222 (92.8%, 95% interval 88.6 to 95.5); precision 206 of 217 (94.9%, 91.2 to 97.2)** at
+this cohort's 61.5% prevalence, 83.4% at 30% (73.6% at the unfavourable ends). Always answering "mutant" is right in 61.5% of its findings. **The
+first-cohort condition is not met** (the lower bound of recall is under 90%), so the NPM1 read finding does not meet the plan's rule, whatever the second
+cohort shows.
+
+Strong findings: none of 222 (on these 50-base reads the inserted share never reached 15%: median 5.7%, highest 13%). One sample had under 20 reads at the
+site. The app as shipped ran no NPM1 scan on any of them. The 11 findings in wild-type patients show the insertion in 7 to 42 reads (1.5 to 10% of the
+reads there); whether DNA testing missed those or the alignment produced them is not established.
+
 ## Files
 
 `sample_sheet.py` (public metadata -> `samples.tsv`, `jobs.tsv`), `align_one.sh`, `extract_one.py`, `worker.sh` (cluster), `score.py`.
