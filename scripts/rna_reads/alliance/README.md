@@ -65,6 +65,12 @@ Strong findings: none of 222 (on these 50-base reads the inserted share never re
 site. The app as shipped ran no NPM1 scan on any of them. The 11 findings in wild-type patients show the insertion in 7 to 42 reads (1.5 to 10% of the
 reads there); whether DNA testing missed those or the alignment produced them is not established.
 
+**A check of the disagreements after the scoring** (independent audit; not part of the test and it changes no verdict) suggests some DNA statuses may be
+wrong: 9 of the 11 wild-type patients with a finding have the HOX gene expression typical of NPM1-mutant AML (28 of the other 128 wild-types do), and 3 of
+the 16 missed patients look wild-type by expression and show no inserted read at 310 to 443 reads. So this test does not show that the counter finds less
+than 90%, nor that it finds more. The labels in `samples.tsv` match the GEO record for all 361, and the scorer as first committed gives the same table and
+verdict (54 result files existed when it was amended).
+
 ## Files
 
 `sample_sheet.py` (public metadata -> `samples.tsv`, `jobs.tsv`), `align_one.sh`, `extract_one.py`, `worker.sh` (cluster), `score.py`.
